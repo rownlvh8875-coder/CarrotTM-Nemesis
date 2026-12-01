@@ -79,6 +79,33 @@ sh tools/package-nemesis.sh build/dist/tm-road-view-2.7.0.zip build/dist
 - 태그·`packaging/mod.json`·`AndroidManifest.xml`의 버전이 다르거나, `CHANGELOG.md`에 해당 버전 항목이 없으면 중단합니다.
 - 같은 태그의 릴리스가 이미 있으면 릴리스는 건드리지 않고, 빌드 결과만 Actions 아티팩트로 남깁니다.
 
+### 차량 3D 모델 교체
+
+외부에서 구한 차량 모델(GLB·glTF·OBJ)을 앱용 `santafe.tm3`·`santafe-motion.tm3`로 바꿀 수 있습니다. Python 3, numpy, trimesh, embreex, vtk, matplotlib가 필요합니다.
+
+```sh
+python3 tools/import-vehicle-model.py model.glb /tmp/x.tm3 --list-materials
+python3 tools/import-vehicle-model.py model.glb app/src/main/assets/santafe.tm3
+python3 tools/import-vehicle-model.py model.glb app/src/main/assets/santafe-motion.tm3 --motion
+python3 tools/preview-vehicle-mesh.py app/src/main/assets/santafe.tm3 preview.png
+python3 tools/app-view-vehicle-mesh.py appview.png app/src/main/assets/santafe.tm3   # 앱 카메라·해상도·깊이 버퍼로 렌더링
+```
+
+- 차체 길이를 4785mm에 맞추고, 바퀴 바닥을 높이 0에 놓습니다.
+- 위쪽 반구로 쏜 광선이 빠져나가지 못하는 면(실내·하부·가려진 면)은 버립니다.
+- 재질 이름과 색으로 차체·유리·램프·타이어 등으로 나눈 뒤, 기본 1,700면(이동 중 700면)으로 줄입니다.
+- 앞뒤나 위쪽이 다르면 `--forward`·`--up`, 분류가 틀리면 `--map`으로 지정합니다.
+- 외부 모델은 GitHub 공개 저장소에 재배포할 수 있는 라이선스인지 확인합니다.
+
+현재 `santafe.tm3`·`santafe-motion.tm3`는 `tools/vehicle-src/SantaFe_TM_2021_v1.glb`(출처와 제약은 같은 폴더의 README)에서 아래 명령으로 만들었습니다. 같은 입력이면 같은 파일이 나옵니다.
+
+```sh
+python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb app/src/main/assets/santafe.tm3 \
+  --forward +z --up +y --map tools/vehicle-maps/santafe-tm-2021.json --wheel-wells
+python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb app/src/main/assets/santafe-motion.tm3 \
+  --forward +z --up +y --map tools/vehicle-maps/santafe-tm-2021.json --wheel-wells --motion
+```
+
 ## 검증
 
 차로·모션·풍경 테스트는 JDK로 실행합니다.
