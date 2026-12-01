@@ -309,6 +309,7 @@ public final class MainActivity extends Activity {
         private void appendReport(StringBuilder rows, NavHistory.Snapshot data, NavHistory.Session session) {
             appendSource(rows, "콤마 내비", NavHistory.COMMA, data, session);
             appendSource(rows, "GRT 순정 내비", NavHistory.GRT, data, session);
+            appendSource(rows, "콤마 carrotMan (GRT 중계)", NavHistory.CARROTMAN, data, session);
             if (session.frames30 > 0 || session.frames20 > 0 || session.frames15 > 0) {
                 rows.append("\n전체 화면 그리기 목표별 횟수\n30 FPS ").append(session.frames30)
                         .append("회 · 20 FPS ").append(session.frames20).append("회 · 15 FPS ")
@@ -323,16 +324,18 @@ public final class MainActivity extends Activity {
             for (int i = 0; i < NavHistory.LABELS.length; i++) {
                 boolean comma = past ? session.fieldSeen(NavHistory.COMMA, i) > 0 : data.fieldPresent(NavHistory.COMMA, i);
                 boolean grt = past ? session.fieldSeen(NavHistory.GRT, i) > 0 : data.fieldPresent(NavHistory.GRT, i);
+                boolean relay = past ? session.fieldSeen(NavHistory.CARROTMAN, i) > 0 : data.fieldPresent(NavHistory.CARROTMAN, i);
                 boolean merged = past ? session.fieldSeen(NavHistory.MERGED, i) > 0 : data.fieldPresent(NavHistory.MERGED, i);
                 rows.append('\n').append(NavHistory.LABELS[i]).append("   ");
-                if (!comma && !grt && !merged) {
+                if (!comma && !grt && !relay && !merged) {
                     rows.append(past && !session.tracksSources && i >= NavHistory.LEGACY_FIELDS ? "이전 버전 기록 없음" : "미수신");
                     continue;
                 }
                 rows.append("수신");
                 if (comma) appendFieldSource(rows, "콤마", session.fieldSeen(NavHistory.COMMA, i));
                 if (grt) appendFieldSource(rows, "GRT", session.fieldSeen(NavHistory.GRT, i));
-                if (past && !comma && !grt) rows.append(" · ").append(time.format(new Date(session.fieldSeen(NavHistory.MERGED, i))));
+                if (relay) appendFieldSource(rows, "carrotMan", session.fieldSeen(NavHistory.CARROTMAN, i));
+                if (past && !comma && !grt && !relay) rows.append(" · ").append(time.format(new Date(session.fieldSeen(NavHistory.MERGED, i))));
                 if (!past && !merged) rows.append(" · 통합 안내에서 제외");
             }
         }

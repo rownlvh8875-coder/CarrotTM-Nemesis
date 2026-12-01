@@ -2,7 +2,11 @@ package kr.carrot.tmwidget;
 
 /** Read-only, validated navigation hints. Distances are metres along the approach. */
 final class NavInfo {
-    static final int COMMA = 1, BRIDGE = 2, SIM = 3;
+    /** CARROTMAN: GRT's 5 Hz UDP 7706 packets as relayed by the comma in compact carrotMan (service 5). */
+    static final int COMMA = 1, BRIDGE = 2, SIM = 3, CARROTMAN = 4;
+    /** CarrotPilot's coarse turn classes (carrot_serv turn_type_mapping xTurnInfo); -1 unknown. */
+    static final int TURN_NOTICE = 0, TURN_LEFT = 1, TURN_RIGHT = 2, TURN_EXIT_LEFT = 3, TURN_EXIT_RIGHT = 4,
+            TURN_ROTARY = 5, TURN_TOLL = 6, TURN_UTURN = 7, TURN_ARRIVE = 8;
     static final int UNKNOWN_GUIDANCE = 0, ACTIVE_GUIDANCE = 1, INACTIVE_GUIDANCE = 2, OFF_ROUTE = 3;
     static final int RED = 1, GREEN = 2, LEFT = 4, RIGHT = 8, UTURN = 16;
     static final NavInfo EMPTY = new NavInfo(new Builder());
@@ -19,6 +23,7 @@ final class NavInfo {
     final boolean destinationApproach;
     final String destinationName;
     final String road, turn;
+    final int turnClass;
     final String nearDirection, farDirection, nextTurn;
     final boolean turnPoint, sdiPresent;
     final double turnLatitude, turnLongitude;
@@ -46,6 +51,7 @@ final class NavInfo {
         routeConflict = b.routeConflict;
         road = clean(b.road);
         turn = clean(b.turn);
+        turnClass = !turn.isEmpty() && b.turnClass >= TURN_NOTICE && b.turnClass <= TURN_ARRIVE ? b.turnClass : -1;
         turnM = distance(b.turnM);
         nearDirection = !suppressManeuver && !turn.isEmpty() ? clean(b.nearDirection) : "";
         farDirection = !suppressManeuver && !turn.isEmpty() ? clean(b.farDirection) : "";
@@ -120,7 +126,7 @@ final class NavInfo {
                 && suppressManeuver == other.suppressManeuver && routeConflict == other.routeConflict
                 && guidance == other.guidance && destinationApproach == other.destinationApproach
                 && destinationName.equals(other.destinationName)
-                && road.equals(other.road) && turn.equals(other.turn) && turnM == other.turnM
+                && road.equals(other.road) && turn.equals(other.turn) && turnClass == other.turnClass && turnM == other.turnM
                 && nearDirection.equals(other.nearDirection) && farDirection.equals(other.farDirection)
                 && nextTurn.equals(other.nextTurn) && nextTurnM == other.nextTurnM
                 && Double.compare(turnLatitude, other.turnLatitude) == 0 && Double.compare(turnLongitude, other.turnLongitude) == 0
@@ -160,6 +166,7 @@ final class NavInfo {
         if (useRoad) result.road = bridge.road;
         if (useTurn) {
             result.turn = bridge.turn;
+            result.turnClass = bridge.turnClass;
             result.turnM = bridge.turnM;
             result.destinationApproach = bridge.destinationApproach;
             result.destinationName = bridge.destinationName;
@@ -180,6 +187,74 @@ final class NavInfo {
         return result.build();
     }
 
+    /** CarrotPacket nTBTTurnType to CarrotPilot's xTurnInfo class, copied from carrot_serv.turn_type_mapping. */
+    static int turnClass(int code) {
+        switch (code) {
+            case 12: case 16: return TURN_LEFT;
+            case 13: case 19: return TURN_RIGHT;
+            case 7: case 17: case 44: case 75: case 76: case 102: case 105: case 112: case 115: case 118:
+                return TURN_EXIT_LEFT;
+            case 6: case 43: case 73: case 74: case 101: case 104: case 111: case 114: case 117: case 123: case 124:
+                return TURN_EXIT_RIGHT;
+            case 131: case 132: case 133: case 134: case 135: case 136: case 137: case 138: case 139:
+            case 140: case 141: case 142: return TURN_ROTARY;
+            case 153: case 154: case 249: return TURN_TOLL;
+            case 14: return TURN_UTURN;
+            case 201: return TURN_ARRIVE;
+            case 51: case 52: case 53: case 54: case 55: return TURN_NOTICE;
+            default: return -1;
+        }
+    }
+
+    /**
+     * GRT writes its status file every two seconds and the app reads it every two seconds,
+     * while the same GRT packet reaches the comma over UDP 7706 at 5 Hz. Refresh the status-file
+     * guidance from the relay only when both describe the same maneuver class and the relayed
+     * distance is the plausible newer one. Otherwise the status file stays authoritative.
+     * Fields the status file lacks (road limit, safety alert, route points) are filled from the relay.
+     */
+    static NavInfo relay(NavInfo bridge, NavInfo man) {
+        if (man == null || man.source == 0) return bridge;
+        if (bridge == null || bridge.source == 0) return man;
+        if (bridge.suppressManeuver) return bridge;
+        boolean sameTurn = !bridge.turn.isEmpty() && !man.turn.isEmpty() && bridge.turnClass >= 0
+                && bridge.turnClass == man.turnClass && bridge.turnM >= 0 && man.turnM >= 0
+                && man.turnM <= bridge.turnM + 15 && bridge.turnM - man.turnM <= Math.max(150, bridge.turnM / 3);
+        boolean noTurns = bridge.turn.isEmpty() && man.turn.isEmpty();
+        // The status file has no label for some GRT codes (e.g. 73, 74, 111) that carrot_serv classifies.
+        boolean useTurn = bridge.turn.isEmpty() && !man.turn.isEmpty();
+        boolean useDistance = sameTurn && man.turnM != bridge.turnM;
+        boolean useTotals = (sameTurn || noTurns || useTurn) && (man.remainingM > 0 || man.remainingSec > 0)
+                && (man.remainingM != bridge.remainingM || man.remainingSec != bridge.remainingSec);
+        boolean useLimit = bridge.roadLimitKph < 0 && man.roadLimitKph > 0;
+        boolean useSdi = !bridge.sdiPresent && man.sdiPresent;
+        boolean useRoad = bridge.road.isEmpty() && !man.road.isEmpty() && bridge.position;
+        boolean useRoute = bridge.routePointCount == 0 && man.routePointCount > 0;
+        if (!useTurn && !useDistance && !useTotals && !useLimit && !useSdi && !useRoad && !useRoute) return bridge;
+        Builder r = new Builder(bridge);
+        if (useTurn) {
+            r.turn = man.turn;
+            r.turnClass = man.turnClass;
+            r.turnM = man.turnM;
+            r.destinationApproach = man.destinationApproach;
+        }
+        if (useDistance) r.turnM = man.turnM;
+        if (useTotals) {
+            if (man.remainingM > 0) r.remainingM = man.remainingM;
+            if (man.remainingSec > 0) r.remainingSec = man.remainingSec;
+        }
+        if (useLimit) r.roadLimitKph = man.roadLimitKph;
+        if (useSdi) {
+            r.sdiPresent = true;
+            r.sdiType = man.sdiType;
+            r.sdiM = man.sdiM;
+            r.sdiLimitKph = man.sdiLimitKph;
+        }
+        if (useRoad) r.road = man.road;
+        if (useRoute) r.routePointCount = man.routePointCount;
+        return r.build();
+    }
+
     private static String maneuverLabel(String turn) {
         int separator = turn.indexOf(" · ");
         return separator >= 0 ? turn.substring(0, separator) : turn;
@@ -196,6 +271,7 @@ final class NavInfo {
         double latitude = Double.NaN, longitude = Double.NaN;
         float headingDeg = Float.NaN;
         String road = "", turn = "";
+        int turnClass = -1;
         String nearDirection = "", farDirection = "", nextTurn = "";
         int turnM = -1, junctionM = -1, laneM = -1, signalM = -1;
         int nextTurnM = -1;
@@ -215,6 +291,7 @@ final class NavInfo {
             routeConflict = nav.routeConflict;
             road = nav.road;
             turn = nav.turn;
+            turnClass = nav.turnClass;
             turnM = nav.turnM;
             nearDirection = nav.nearDirection;
             farDirection = nav.farDirection;

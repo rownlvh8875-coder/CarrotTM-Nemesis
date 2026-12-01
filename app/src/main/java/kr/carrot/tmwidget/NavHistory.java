@@ -18,7 +18,9 @@ final class NavHistory {
         "안전운전 안내 거리", "안전운전 안내 제한 속도", "안전운전 안내 종류"
     };
     static final String KEY = "nav.history.v1";
-    static final int MERGED = 0, COMMA = 1, GRT = 2;
+    // CARROTMAN was appended in 2.6.0; older records simply have no entry for it.
+    static final int MERGED = 0, COMMA = 1, GRT = 2, CARROTMAN = 3;
+    private static final int SOURCES = 4;
     static final int LEGACY_FIELDS = 11;
     private static final int LIMIT = 5;
     private static final long SESSION_GAP = 15 * 60000L, CHECKPOINT = 60000L, LIVE_TIMEOUT = 3000L;
@@ -26,12 +28,17 @@ final class NavHistory {
 
     private NavHistory() {}
 
-    static synchronized void observe(SharedPreferences prefs, NavInfo nav, NavInfo comma, NavInfo grt) {
-        observeAt(prefs, nav, comma, grt, System.currentTimeMillis(), SystemClock.elapsedRealtime());
+    static synchronized void observe(SharedPreferences prefs, NavInfo nav, NavInfo comma, NavInfo grt, NavInfo man) {
+        observeAt(prefs, nav, comma, grt, man, System.currentTimeMillis(), SystemClock.elapsedRealtime());
     }
 
     static synchronized void observeAt(SharedPreferences prefs, NavInfo nav, NavInfo comma, NavInfo grt,
                                        long wall, long elapsed) {
+        observeAt(prefs, nav, comma, grt, null, wall, elapsed);
+    }
+
+    static synchronized void observeAt(SharedPreferences prefs, NavInfo nav, NavInfo comma, NavInfo grt,
+                                       NavInfo man, long wall, long elapsed) {
         if (nav == null || nav.source == NavInfo.SIM || "sim".equals(prefs.getString("mode", "auto"))) return;
         State state = get(prefs);
         Session latest = state.sessions.isEmpty() ? null : state.sessions.get(0);
@@ -48,6 +55,7 @@ final class NavHistory {
         boolean changed = state.update(MERGED, capabilities(nav), latest);
         changed |= state.update(COMMA, comma != null && comma.source == NavInfo.COMMA ? capabilities(comma) : 0, latest);
         changed |= state.update(GRT, grt != null && grt.source == NavInfo.BRIDGE ? capabilities(grt) : 0, latest);
+        changed |= state.update(CARROTMAN, man != null && man.source == NavInfo.CARROTMAN ? capabilities(man) : 0, latest);
         state.lastPoll = elapsed;
         state.dirty = true;
         // Always checkpoint the first observation of a field/source, even on a short drive.
@@ -120,7 +128,7 @@ final class NavHistory {
         boolean live = state.isLive(elapsed) && !"sim".equals(prefs.getString("mode", "auto"));
         Session[] sessions = new Session[state.sessions.size()];
         for (int i = 0; i < sessions.length; i++) sessions[i] = new Session(state.sessions.get(i));
-        return new Snapshot(live, live ? state.current.clone() : new int[3], sessions);
+        return new Snapshot(live, live ? state.current.clone() : new int[SOURCES], sessions);
     }
 
     static final class Snapshot {
@@ -140,7 +148,7 @@ final class NavHistory {
         final long start;
         boolean tracksSources;
         long end, frames30, frames20, frames15, gaps, totalGapUs;
-        private final long[][] seen = new long[3][LABELS.length + 1];
+        private final long[][] seen = new long[SOURCES][LABELS.length + 1];
         Session(long start) { this.start = start; end = start; }
         Session(Session from) {
             this(from.start);
@@ -156,7 +164,7 @@ final class NavHistory {
 
     private static final class State {
         final ArrayList<Session> sessions = new ArrayList<Session>();
-        final int[] current = new int[3];
+        final int[] current = new int[SOURCES];
         long lastPoll = -1, lastWrite;
         boolean dirty, firstSeen;
         boolean isLive(long elapsed) {
@@ -204,6 +212,12 @@ final class NavHistory {
                             session.seen[source][j] = timestamp(data.optLong(j - first), session);
                         }
                     }
+                    JSONArray relay = extra.optJSONArray(4);
+                    if (relay != null) {
+                        for (int j = 0; j < session.seen[CARROTMAN].length; j++) {
+                            session.seen[CARROTMAN][j] = timestamp(relay.optLong(j), session);
+                        }
+                    }
                     JSONArray frames = extra.optJSONArray(3);
                     if (frames != null) {
                         session.frames30 = Math.max(0, frames.optLong(0));
@@ -241,6 +255,10 @@ final class NavHistory {
                 extra.put(fields);
             }
             extra.put(new JSONArray().put(s.frames30).put(s.frames20).put(s.frames15).put(s.gaps).put(s.totalGapUs));
+            // Index 4, after the frame counters, so 2.5.x readers ignore it.
+            JSONArray relay = new JSONArray();
+            for (int j = 0; j < s.seen[CARROTMAN].length; j++) relay.put(s.seen[CARROTMAN][j]);
+            extra.put(relay);
             row.put(extra);
         }
         prefs.edit().putString(KEY, list.toString()).apply();

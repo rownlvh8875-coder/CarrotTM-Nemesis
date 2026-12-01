@@ -28,7 +28,7 @@
 - `설정 → 자동 낮·밤 테마`를 켜면 실차 위치와 시각에서 일출·일몰을 계산합니다. 낮에는 밝은 테마, 밤에는 설정한 클래식 또는 미니멀을 사용합니다. `조향각·제동압·P단 시점 표시`를 켜면 HMG의 읽기 값을 표시하고 P단에서 위에서 내려다보는 시점으로 전환합니다. 콤마 차속이 없으면 현재 HMG 차속을 사용할 수 있습니다.
 - 미니멀에서 콤마의 측정 가속도로 감속 쉐브론을 표시합니다. 레이더의 상대속도로 앞차 접근 표시를 그립니다. 두 데이터가 만료되면 표시가 사라집니다. 읽어온 차량 수치에는 조향각과 제동압 원값이 포함됩니다.
 - `오프라인 풍경 지도 → 주차 후 홈 Wi-Fi에서 자동 갱신`은 기본값이 꺼짐입니다. 켜면 HMG가 주차 상태와 홈 Wi-Fi 연결을 확인한 뒤 7일 지난 저장 구역을 갱신합니다. 현재 차량 위치를 서버에 요청하지 않으며, 출차·연결 종료 시 이전 저장본을 사용할 수 있습니다.
-- 순정 내비는 GRT 브리지와 콤마의 `carrotNavi`로 계속 받습니다. 회전 좌표는 유효한 위치·진행 방향과 관측 경로가 일치할 때 마커에 추가로 반영합니다. 도로 제한속도의 원형 표지는 콤마 안내에서 유효 표시를 받은 값에 사용합니다.
+- 순정 내비는 GRT 브리지 상태 파일과 콤마로 받습니다. GRT 단독 구성에서 콤마 쪽 안내는 `carrotMan`(GRT가 UDP 7706으로 보낸 패킷의 중계)으로 들어오며, `carrotNavi`는 TCP 7714로 별도 안내가 들어올 때만 채워집니다. 두 출처의 회전 종류가 같을 때 회전 거리와 남은 거리·시간은 더 자주 갱신되는 `carrotMan` 값을 씁니다. 차로 정보는 `carrotNavi`에서만 받으므로 GRT 단독 구성에서는 표시되지 않습니다. 회전 좌표는 유효한 위치·진행 방향과 관측 경로가 일치할 때 마커에 추가로 반영합니다. 도로 제한속도의 원형 표지는 콤마 안내에서 유효 표시를 받은 값에 사용합니다.
 - 공식 rc.10 TMFL 맵에서 순정 내비 호출 프로세스를 특정할 정보는 확인되지 않았습니다. `내비 수신 기록`에서 GRT·콤마별 수신 항목과 마지막 확인 시각을 확인할 수 있습니다. [rc.10 모드 API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0-rc.10/docs/mod-reference.md) · [TMFL 맵](https://github.com/Open-HMG/HMG-API/blob/v1.1.0-rc.10/maps/hyundai/hmc/kor/260902/car.json)
 - 별도 진단 모드는 회전 안내와 교차로 등을 포함한 계기판 메서드 12곳의 첫 호출을 기록합니다. 다른 앱 프로세스까지 관찰하는 설정과 HMG-API에서 로그를 확인하는 방법은 작업순서에 있습니다. [순정 내비 호출 확인](docs/작업순서.md#순정-내비-호출-확인)
 
@@ -64,6 +64,7 @@ sh tools/package-nemesis.sh build/dist/tm-road-view-2.5.0.zip build/dist
 ./scenery-tests/test-daylight.sh
 ./motion-tests/test-turn-countdown.sh
 ./motion-tests/test-cues.sh
+./carrotman-tests/test-carrotman.sh
 cadence_classes=$(mktemp -d)
 javac -d "$cadence_classes" app/src/main/java/kr/carrot/tmwidget/UiCadence.java pacing-tests/UiCadenceTest.java
 java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest

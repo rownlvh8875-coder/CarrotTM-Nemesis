@@ -21,8 +21,9 @@ final class DriveSource {
     private SharedPreferences settings;
     private RoadFrame lastRoad, lastScene;
     private NavInfo lastRich, lastBridge, combined = NavInfo.EMPTY;
+    private NavInfo relayBridge, relayMan, relayed = NavInfo.EMPTY;
     private NavInfo recordedNav;
-    private NavInfo recordedRich, recordedBridge;
+    private NavInfo recordedRich, recordedBridge, recordedMan;
     private long nextHistoryUpdate;
     private final TurnCountdown countdown = new TurnCountdown();
     private final GuidanceDisplay guidance = new GuidanceDisplay();
@@ -71,7 +72,7 @@ final class DriveSource {
             if (demo == null) demo = new SimScenery();
             return compose(road, road.nav, demo.at(seconds), -1, state);
         }
-        NavInfo rich = NavInfo.EMPTY;
+        NavInfo rich = NavInfo.EMPTY, man = NavInfo.EMPTY;
         RoadFrame raw = null;
         long modelSample = 0;
         boolean connected = false;
@@ -80,31 +81,34 @@ final class DriveSource {
                 raw = client.snapshot();
                 modelSample = client.modelSample();
                 rich = client.navigation();
+                man = client.carrotManNavigation();
                 connected = client.connected();
             }
         }
         NavInfo bridge = usesBridge() ? BridgeAddress.navigation() : NavInfo.EMPTY;
-        merge(rich, bridge);
+        NavInfo grtView = relay(bridge, man);
+        merge(rich, grtView);
         // The display may now run several times per telemetry packet. Publish each
         // navigation change to diagnostics at once, and a heartbeat when unchanged.
         if (connected || combined.source != 0) {
             if (settings != null && (recordedNav != combined || recordedRich != rich || recordedBridge != bridge
-                    || now >= nextHistoryUpdate)) {
-                NavHistory.observe(settings, combined, rich, bridge);
+                    || recordedMan != man || now >= nextHistoryUpdate)) {
+                NavHistory.observe(settings, combined, rich, bridge, man);
                 recordedNav = combined;
                 recordedRich = rich;
                 recordedBridge = bridge;
+                recordedMan = man;
                 nextHistoryUpdate = now + 250;
             }
         } else {
-            recordedNav = recordedRich = recordedBridge = null;
+            recordedNav = recordedRich = recordedBridge = recordedMan = null;
         }
         NavInfo nav = lanes.update(raw, combined, now, modelSample);
         RoadFrame road = motion.update(raw, now, modelSample);
         Scenery.Area area = sceneryOn && combined.position && !Float.isNaN(combined.headingDeg)
                 ? SceneryStore.areaAt(combined.latitude, combined.longitude) : null;
         Scenery scenery = projector.project(area, combined.latitude, combined.longitude, combined.headingDeg);
-        NavInfo timing = rich.turn.isEmpty() ? bridge : rich;
+        NavInfo timing = rich.turn.isEmpty() ? grtView : rich;
         int displayed = countdown.sample(!nav.suppressManeuver && nav.turnM == timing.turnM && nav.turn.equals(timing.turn)
                 ? timing : NavInfo.EMPTY, road == null ? -1 : road.speedKph, now);
         int displayTurn = displayed == nav.turnM ? -1 : displayed;
@@ -115,8 +119,18 @@ final class DriveSource {
     NavInfo navigationFix() {
         if (simulation()) return NavInfo.EMPTY;
         NavInfo rich = client != null ? client.navigation() : NavInfo.EMPTY;
+        NavInfo man = client != null ? client.carrotManNavigation() : NavInfo.EMPTY;
         NavInfo bridge = usesBridge() ? BridgeAddress.navigation() : NavInfo.EMPTY;
-        return merge(rich, bridge);
+        return merge(rich, relay(bridge, man));
+    }
+
+    private NavInfo relay(NavInfo bridge, NavInfo man) {
+        if (bridge != relayBridge || man != relayMan) {
+            relayed = NavInfo.relay(bridge, man);
+            relayBridge = bridge;
+            relayMan = man;
+        }
+        return relayed;
     }
 
     private NavInfo merge(NavInfo rich, NavInfo bridge) {
@@ -198,7 +212,8 @@ final class DriveSource {
         motion.reset();
         lanes.reset();
         lastRich = lastBridge = recordedNav = null;
-        combined = NavInfo.EMPTY;
+        relayBridge = relayMan = null;
+        combined = relayed = NavInfo.EMPTY;
         lastRoad = lastScene = null;
         if (client != null) {
             LivePool.release(client);

@@ -88,6 +88,8 @@ public final class LiveClient {
     }
 
     public synchronized NavInfo navigation() { return parser.navigation(now()); }
+    /** GRT guidance relayed by the comma's carrotMan; arrives on the primary telemetry socket. */
+    public synchronized NavInfo carrotManNavigation() { return parser.carrotMan(now()); }
 
     public synchronized long modelSample() { return parser.modelSample(now()); }
 
