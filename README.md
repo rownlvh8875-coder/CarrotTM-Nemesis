@@ -4,9 +4,9 @@
 
 | 설치 경로 | 받을 파일 |
 |---|---|
-| 네메시스 USB로 설치 | [네메시스 USB 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/download/v1.5.0/tm-road-view-1.5.0-nemesis.zip) |
-| HMG-API에서 USB 업데이트 | [서명된 HMG-API ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/download/v1.5.0/tm-road-view-1.5.0.zip) |
-| PC에서 지도 준비 | [오프라인 지도 도구와 서울시청 예제](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/download/v1.5.0/tm-road-view-1.5.0-offline-maps.zip) |
+| 네메시스 USB로 설치 | [네메시스 USB 설치 ZIP](https://raw.githubusercontent.com/rownlvh8875-coder/CarrotTM-Nemesis/ee70ad99b644d018464b99e3ebeb7e1eb759cc44/v1.5.0/tm-road-view-1.5.0-nemesis.zip) |
+| HMG-API에서 USB 업데이트 | [서명된 HMG-API ZIP](https://raw.githubusercontent.com/rownlvh8875-coder/CarrotTM-Nemesis/ee70ad99b644d018464b99e3ebeb7e1eb759cc44/v1.5.0/tm-road-view-1.5.0.zip) |
+| PC에서 지도 준비 | [오프라인 지도 도구와 서울시청 예제](https://raw.githubusercontent.com/rownlvh8875-coder/CarrotTM-Nemesis/ee70ad99b644d018464b99e3ebeb7e1eb759cc44/v1.5.0/tm-road-view-1.5.0-offline-maps.zip) |
 
 [설치·실차 확인·개발 작업순서](docs/작업순서.md) · [변경 이력](CHANGELOG.md) · [릴리스와 주행 영상](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
 
