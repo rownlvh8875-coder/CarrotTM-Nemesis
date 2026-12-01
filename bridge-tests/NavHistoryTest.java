@@ -20,7 +20,9 @@ public final class NavHistoryTest {
                 switch (method.getName()) {
                     case "hashCode": return System.identityHashCode(p);
                     case "equals": return p == args[0];
-                    case "getString": return values.getOrDefault((String) args[0], (String) args[1]);
+                    case "getString":
+                        String key = (String) args[0];
+                        return values.containsKey(key) ? values.get(key) : (String) args[1];
                     case "edit": return editor();
                     default: throw new AssertionError(method);
                 }
