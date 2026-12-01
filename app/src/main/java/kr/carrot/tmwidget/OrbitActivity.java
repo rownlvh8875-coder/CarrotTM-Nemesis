@@ -10,11 +10,13 @@ import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -22,14 +24,21 @@ import android.widget.TextView;
 
 /** Full-screen navigation display. Touch changes the local camera. */
 public final class OrbitActivity extends Activity {
+    private static final long CONTROLS_IDLE_MS = 5000;
     private final DriveSource source = new DriveSource();
     private SharedPreferences settings;
     private SceneTheme theme;
     private FrameLayout root;
     private OrbitView scene;
-    private LinearLayout sourceBox, actions;
+    private LinearLayout sourceBox, bottom, actions;
     private TextView mode, connection, guidance, speed, speedUnit, limit, hint;
     private View speedRow, metrics;
+    private AccessibilityManager accessibility;
+    private final Runnable hideControls = new Runnable() {
+        @Override public void run() {
+            if (resumed && canHideControls()) bottom.setVisibility(View.GONE);
+        }
+    };
     private boolean resumed, previousSimulation, guidanceActive;
     private String displayedStatus, displayedGuidance;
     private int displayedMode = -1, displayedSpeed = -2, displayedLimit = -2;
@@ -39,6 +48,7 @@ public final class OrbitActivity extends Activity {
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
         settings = getSharedPreferences("widget", MODE_PRIVATE);
+        accessibility = (AccessibilityManager) getSystemService(ACCESSIBILITY_SERVICE);
         root = new FrameLayout(this);
         setContentView(root);
         scene = new OrbitView(this);
@@ -81,16 +91,17 @@ public final class OrbitActivity extends Activity {
         top.addView(readouts);
         metrics.setVisibility(View.GONE);
 
-        LinearLayout bottom = new LinearLayout(this);
+        bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setGravity(Gravity.CENTER_HORIZONTAL);
         FrameLayout.LayoutParams bottomLayout = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         bottomLayout.setMargins(dp(4), 0, dp(4), dp(8));
         root.addView(bottom, bottomLayout);
         hint = text(12);
-        hint.setText("한 손가락으로 회전 · 두 손가락으로 확대/축소");
+        hint.setText("화면 터치로 버튼 표시 · 드래그로 회전 · 두 손가락으로 확대/축소");
+        hint.setGravity(Gravity.CENTER);
         hint.setPadding(dp(10), dp(3), dp(10), dp(3));
-        bottom.addView(hint);
+        bottom.addView(hint, new LinearLayout.LayoutParams(-2, -2));
         actions = new LinearLayout(this);
         actions.setGravity(Gravity.CENTER);
         bottom.addView(actions);
@@ -138,6 +149,7 @@ public final class OrbitActivity extends Activity {
         super.onResume();
         applyTheme(SceneTheme.fromSetting(settings.getBoolean(SceneTheme.MINIMAL_SETTING, false)));
         resumed = true;
+        showControls();
         resumeUpdates();
     }
 
@@ -175,6 +187,7 @@ public final class OrbitActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        bottom.removeCallbacks(hideControls);
         pauseUpdates();
         super.onPause();
     }
@@ -256,6 +269,44 @@ public final class OrbitActivity extends Activity {
         if (hint.getVisibility() == View.VISIBLE) hint.setVisibility(View.GONE);
     }
 
+    private boolean canHideControls() {
+        return accessibility == null || !accessibility.isTouchExplorationEnabled();
+    }
+
+    private void scheduleControlsHide() {
+        bottom.removeCallbacks(hideControls);
+        if (resumed && bottom.getVisibility() == View.VISIBLE && canHideControls()) {
+            bottom.postDelayed(hideControls, CONTROLS_IDLE_MS);
+        }
+    }
+
+    private void showControls() {
+        bottom.setVisibility(View.VISIBLE);
+        scheduleControlsHide();
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) bottom.removeCallbacks(hideControls);
+        boolean handled = super.dispatchTouchEvent(event);
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) scheduleControlsHide();
+        return handled;
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        int key = event.getKeyCode();
+        if (event.getAction() == KeyEvent.ACTION_DOWN && (key == KeyEvent.KEYCODE_TAB
+                || key == KeyEvent.KEYCODE_ENTER || (key >= KeyEvent.KEYCODE_DPAD_UP && key <= KeyEvent.KEYCODE_DPAD_CENTER))) {
+            boolean hidden = bottom.getVisibility() != View.VISIBLE;
+            showControls();
+            if (hidden) {
+                actions.getChildAt(1).requestFocus();
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
     private final class OrbitView extends View {
         private final OrbitRenderer renderer = new OrbitRenderer();
         private final ScaleGestureDetector pinch;
@@ -268,7 +319,7 @@ public final class OrbitActivity extends Activity {
 
         OrbitView(Context context) {
             super(context);
-            setContentDescription("회전 가능한 3D 주행 화면");
+            setContentDescription("3D 주행 화면 · 탭하여 조작 버튼 표시");
             setClickable(true);
             slop = ViewConfiguration.get(context).getScaledTouchSlop();
             pinch = new ScaleGestureDetector(context, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -359,6 +410,7 @@ public final class OrbitActivity extends Activity {
 
         @Override public boolean performClick() {
             super.performClick();
+            showControls();
             return true;
         }
     }

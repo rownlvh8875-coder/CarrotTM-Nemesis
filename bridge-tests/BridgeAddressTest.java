@@ -108,6 +108,42 @@ public class BridgeAddressTest {
         }
     }
 
+    private void runRouteDetails() throws IOException {
+        Files.deleteIfExists(fallback.toPath());
+        String current = "\"nTBTTurnType\":13,\"nTBTDist\":280,\"szTBTMainText\":\"시청앞\"";
+        String optional = ",\"szNearDirName\":\"시청 방면\",\"szFarDirName\":\"종로 방면\""
+                + ",\"nGoPosDist\":12400,\"nGoPosTime\":1080,\"nTBTDistNext\":120";
+        write(primary, report(100, 0, true, false, current + optional
+                + ",\"nTBTTurnTypeNext\":51,\"szTBTMainTextNext\":\"시청앞\""));
+        NavInfo unknown = readNav(200, 1000);
+        check(unknown.nextTurnM == 120 && "다음 안내".equals(unknown.nextTurn),
+                "direction-less follow-up retains relative distance and excludes copied intersection name");
+        check("시청 방면".equals(unknown.nearDirection) && "종로 방면".equals(unknown.farDirection), "optional direction labels");
+        check(unknown.remainingM == 12400 && unknown.remainingSec == 1080, "stock route totals use metres and seconds");
+        write(primary, report(2200, 2000, true, false, current + optional
+                + ",\"nTBTTurnTypeNext\":12,\"szTBTMainTextNext\":\"광화문\""));
+        NavInfo known = readNav(2300, 3200);
+        check("좌회전 · 광화문".equals(known.nextTurn) && !unknown.same(known), "follow-up change enters frame identity");
+        NavInfo.Builder rich = new NavInfo.Builder();
+        rich.source = NavInfo.COMMA;
+        rich.turn = "우회전";
+        rich.turnM = 275;
+        NavInfo combined = NavInfo.combine(rich.build(), known);
+        check(combined.remainingM == 12400 && combined.nextTurn.equals(known.nextTurn), "matching first maneuvers can share details");
+        rich.turn = "좌회전";
+        check(NavInfo.combine(rich.build(), known).nextTurn.isEmpty(), "conflicting maneuvers do not share a follow-up");
+        rich.suppressManeuver = true;
+        combined = NavInfo.combine(rich.build(), known);
+        check(!combined.hasRouteSummary() && combined.nextTurn.isEmpty(), "off-route prevents supplemental guidance");
+        write(primary, report(4100, 4000, true, false, "\"nTBTTurnType\":-1,\"nGoPosDist\":980,\"nGoPosTime\":180"));
+        NavInfo totalsOnly = readNav(4200, 5200);
+        check(totalsOnly.turn.isEmpty() && totalsOnly.nextTurn.isEmpty() && totalsOnly.remainingM == 980,
+                "a recent stock summary can stand alone without a turn");
+        write(primary, report(6100, 6000, true, false, "\"nTBTTurnType\":-1,\"nGoPosDist\":0,\"nGoPosTime\":0,"
+                + "\"nTBTDistNext\":120,\"nTBTTurnTypeNext\":12"));
+        check(readNav(6200, 7200) == NavInfo.EMPTY, "cancellation clears follow-up data and route totals");
+    }
+
     private void run() throws IOException {
         String emulator = "10.0.2.2", car = "192.168.43.189";
         poll(0, 0, "");
@@ -167,6 +203,7 @@ public class BridgeAddressTest {
         try {
             tests.run();
             new BridgeAddressTest(dir).runNavigation();
+            new BridgeAddressTest(dir).runRouteDetails();
         } finally {
             Files.deleteIfExists(tests.primary.toPath());
             Files.deleteIfExists(tests.fallback.toPath());

@@ -14,7 +14,9 @@ final class NavInfo {
     private final boolean stationary;
     final boolean position, suppressManeuver;
     final String road, turn;
+    final String nearDirection, farDirection, nextTurn;
     final int turnM, junctionM, laneM, signalM;
+    final int nextTurnM;
     final int remainingM, remainingSec;
     final int guideCount, recommendedMask;
     final int roadCount, egoLane;
@@ -33,6 +35,10 @@ final class NavInfo {
         road = clean(b.road);
         turn = clean(b.turn);
         turnM = distance(b.turnM);
+        nearDirection = !suppressManeuver && !turn.isEmpty() ? clean(b.nearDirection) : "";
+        farDirection = !suppressManeuver && !turn.isEmpty() ? clean(b.farDirection) : "";
+        nextTurn = !suppressManeuver && !turn.isEmpty() ? clean(b.nextTurn) : "";
+        nextTurnM = nextTurn.isEmpty() ? -1 : distance(b.nextTurnM);
         junctionM = distance(b.junctionM);
         remainingM = !suppressManeuver && b.remainingM > 0 && b.remainingM <= 2_000_000 ? b.remainingM : -1;
         remainingSec = !suppressManeuver && b.remainingSec > 0 && b.remainingSec <= 172_800 ? b.remainingSec : -1;
@@ -89,6 +95,8 @@ final class NavInfo {
                 && stationary == other.stationary && positionSource == other.positionSource && Double.compare(latitude, other.latitude) == 0
                 && Double.compare(longitude, other.longitude) == 0 && Float.compare(headingDeg, other.headingDeg) == 0
                 && suppressManeuver == other.suppressManeuver && road.equals(other.road) && turn.equals(other.turn) && turnM == other.turnM
+                && nearDirection.equals(other.nearDirection) && farDirection.equals(other.farDirection)
+                && nextTurn.equals(other.nextTurn) && nextTurnM == other.nextTurnM
                 && remainingM == other.remainingM && remainingSec == other.remainingSec
                 && junctionM == other.junctionM && laneM == other.laneM && signalM == other.signalM
                 && guideCount == other.guideCount && recommendedMask == other.recommendedMask
@@ -100,11 +108,19 @@ final class NavInfo {
         if (rich.source == 0) return bridge;
         if (bridge.source == 0) return rich;
         boolean useTurn = !rich.suppressManeuver && rich.turn.isEmpty() && !bridge.turn.isEmpty();
+        boolean matchingTurn = !rich.suppressManeuver && !rich.turn.isEmpty() && !bridge.turn.isEmpty()
+                && rich.turnM >= 0 && bridge.turnM >= 0 && Math.abs(rich.turnM - bridge.turnM) <= 40
+                && maneuverLabel(rich.turn).equals(maneuverLabel(bridge.turn));
+        boolean useDetails = (useTurn || matchingTurn)
+                && (!bridge.nearDirection.isEmpty() || !bridge.farDirection.isEmpty() || !bridge.nextTurn.isEmpty());
+        boolean useTotals = !rich.suppressManeuver && bridge.hasRouteSummary()
+                && (matchingTurn || rich.turn.isEmpty())
+                && (rich.remainingM < 0 || rich.remainingSec < 0);
         boolean useRoad = rich.road.isEmpty() && !bridge.road.isEmpty();
         boolean useBridgeFix = bridge.position && (!rich.position
                 || (!rich.stationary && Float.isNaN(rich.headingDeg) && !Float.isNaN(bridge.headingDeg)
                     && distanceMetres(rich.latitude, rich.longitude, bridge.latitude, bridge.longitude) <= 8));
-        if (!useTurn && !useRoad && !useBridgeFix) return rich;
+        if (!useTurn && !useRoad && !useBridgeFix && !useDetails && !useTotals) return rich;
         NavInfo.Builder result = new NavInfo.Builder(rich);
         // Select the entire fix from one provider; a bearing observed elsewhere is unusable here.
         if (useBridgeFix) result.copyPose(bridge);
@@ -113,7 +129,22 @@ final class NavInfo {
             result.turn = bridge.turn;
             result.turnM = bridge.turnM;
         }
+        if (useDetails) {
+            result.nearDirection = bridge.nearDirection;
+            result.farDirection = bridge.farDirection;
+            result.nextTurn = bridge.nextTurn;
+            result.nextTurnM = bridge.nextTurnM;
+        }
+        if (useTotals) {
+            if (result.remainingM < 0) result.remainingM = bridge.remainingM;
+            if (result.remainingSec < 0) result.remainingSec = bridge.remainingSec;
+        }
         return result.build();
+    }
+
+    private static String maneuverLabel(String turn) {
+        int separator = turn.indexOf(" · ");
+        return separator >= 0 ? turn.substring(0, separator) : turn;
     }
 
     static final class Builder {
@@ -124,7 +155,9 @@ final class NavInfo {
         double latitude = Double.NaN, longitude = Double.NaN;
         float headingDeg = Float.NaN;
         String road = "", turn = "";
+        String nearDirection = "", farDirection = "", nextTurn = "";
         int turnM = -1, junctionM = -1, laneM = -1, signalM = -1;
+        int nextTurnM = -1;
         int remainingM = -1, remainingSec = -1;
 
         Builder() {}
@@ -135,6 +168,10 @@ final class NavInfo {
             road = nav.road;
             turn = nav.turn;
             turnM = nav.turnM;
+            nearDirection = nav.nearDirection;
+            farDirection = nav.farDirection;
+            nextTurn = nav.nextTurn;
+            nextTurnM = nav.nextTurnM;
             junctionM = nav.junctionM;
             remainingM = nav.remainingM;
             remainingSec = nav.remainingSec;

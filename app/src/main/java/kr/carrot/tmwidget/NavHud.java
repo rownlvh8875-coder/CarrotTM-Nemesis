@@ -39,10 +39,12 @@ final class NavHud {
     private final float[] measuredSize=new float[64], measuredWidth=new float[64];
     private NavInfo previous;
     private int action, mask, lamps;
-    private String turn="", roadDetail="", turnDistance="", guidance="", laneSummary="", laneDistance="",
+    private String turn="", roadDetail="", turnDistance="", directionNames="", following="", followingDistance="",
+            guidance="", laneSummary="", laneDistance="",
             countText="", crossing="", signalDistance="", signalText="", remainingDistance="", remainingTime="";
     private boolean maneuverRow,guideRow,currentRow,crossingRow,signalRow,combinedEvents;
     private static final int STRAIGHT=1, LEFT=2, RIGHT=3, UTURN=4, SLIGHT_L=5, SLIGHT_R=6;
+    private static final int DISTANCE_BAR_RANGE_M = 300;
 
     void setTheme(SceneTheme next) {
         theme = next;
@@ -104,6 +106,16 @@ final class NavHud {
             maneuverRow=!turn.isEmpty();
         }
         if(old==null || old.turnM!=n.turnM) turnDistance=dist(n.turnM);
+        if(old==null || !old.nearDirection.equals(n.nearDirection) || !old.farDirection.equals(n.farDirection)) {
+            directionNames = n.nearDirection.isEmpty() ? n.farDirection : n.nearDirection;
+            if(!n.nearDirection.isEmpty() && !n.farDirection.isEmpty() && !n.nearDirection.equals(n.farDirection)) {
+                directionNames += " / " + n.farDirection;
+            }
+        }
+        if(old==null || !old.nextTurn.equals(n.nextTurn) || old.nextTurnM!=n.nextTurnM) {
+            following = n.nextTurn.isEmpty() || n.nextTurn.startsWith("다음 안내") ? n.nextTurn : "이후 참고 · " + n.nextTurn;
+            followingDistance = n.nextTurnM > 0 ? "회전 후 " + dist(n.nextTurnM) : "";
+        }
         int guideCount=n.guideCount;
         if (old==null || old.guideCount!=guideCount || old.recommendedMask!=n.recommendedMask) {
             mask=guideCount>0 && guideCount<=30 ? n.recommendedMask & ((1<<guideCount)-1) : 0;
@@ -162,19 +174,24 @@ final class NavHud {
         if(font==null)font=UiFont.get(res);
         float u = Math.min(1.70f, Math.min(height / 312f, width / 385f));
         if (u <= 0) return;
+        boolean compact = theme == SceneTheme.MINIMAL;
         boolean landscape = width >= 640 && width >= 1.45f * height;
-        float card = landscape ? Math.min(width * .34f, 204 * u)
-                : Math.min(276 * u, Math.max(0, width - 2 * Math.min(142 * u, width * .25f)));
+        float card = landscape ? Math.min(width * (compact ? .29f : .34f), (compact ? 174 : 204) * u)
+                : Math.min((compact ? 224 : 276) * u, Math.max(0, width - 2 * Math.min(142 * u, width * .25f)));
         float left = landscape ? 9 * u : (width - card) / 2;
         float right = left + card;
         float density = res == null ? 1 : res.getDisplayMetrics().density;
         float top = landscape ? Math.max(49 * u, 74 * density) : 9 * u;
         if(right-left < 50*u) return;
         float w=(right-left)/u;
-        float mainH=maneuverRow?(turnDistance.isEmpty()?34:53):0, guideH=guideRow?18:0, lineH=15;
-        float h=8+mainH+guideH+(roadDetail.length()>0?13:0)
+        float mainH = !maneuverRow ? 0 : turnDistance.isEmpty() ? (compact ? 30 : 34) : (compact ? 45 : 53);
+        float guideH = guideRow ? (compact ? 16 : 18) : 0, lineH = compact ? 13 : 15;
+        float detailH = compact ? 12 : 13, summaryH = compact ? 30 : 39;
+        if (distanceBar(n)) mainH += 4;
+        float h=8+mainH+guideH+(roadDetail.length()>0?detailH:0)
+                +(directionNames.isEmpty()?0:detailH) + (following.isEmpty()?0:lineH)
                 +lineH*((currentRow?1:0)+(crossingRow&&!combinedEvents?1:0)+(signalRow?1:0))
-                +(n.hasRouteSummary()?39:0);
+                +(n.hasRouteSummary()?summaryH:0);
         int ix=(int)Math.floor(left), iy=(int)Math.floor(top);
         int pw=Math.max(1,(int)Math.ceil(right)-ix), ph=Math.max(1,(int)Math.ceil(top+h*u)-iy);
         Canvas output=c;
@@ -201,25 +218,42 @@ final class NavHud {
             box(c,4,y,w-4,y+mainH-3,6,MANEUVER);
             float start=10;
             if (action != 0) {
-                float r = turnDistance.isEmpty() ? 9 : 12;
-                float size = turnDistance.isEmpty() ? 26 : 42;
+                float size = turnDistance.isEmpty() ? (compact ? 23 : 26) : (compact ? 34 : 42);
+                float r = compact ? size * .29f : turnDistance.isEmpty() ? 9 : 12;
                 box(c,9,y+3,9+size,y+3+size,8,ACCENT_TILE);
                 direction(c,9+size*.5f,y+3+size*.5f,r,action,ARROW_INK);
                 start=16+size;
             }
             float maxText = w - start - 10;
             if (!turnDistance.isEmpty()) {
-                float distanceSize = Math.min(22, maxText * 22 / Math.max(22, textWidth(turnDistance,22)));
-                text(c,turnDistance,start,y+25,distanceSize,TEXT);
-                text(c,fit(turn,12.5f,maxText),start,y+41,12.5f,ACCENT_TILE);
+                float maximumSize = compact ? 21 : 22;
+                float distanceSize = Math.min(maximumSize, maxText * maximumSize / Math.max(maximumSize, textWidth(turnDistance,maximumSize)));
+                text(c,turnDistance,start,y+(compact ? 22 : 25),distanceSize,TEXT);
+                text(c,fit(turn,12.5f,maxText),start,y+(compact ? 36 : 41),12.5f,ACCENT_TILE);
             } else {
-                text(c,fit(turn,13,maxText),start,y+20,13,TEXT);
+                text(c,fit(turn,13,maxText),start,y+(compact ? 19 : 20),13,TEXT);
+            }
+            if (distanceBar(n)) {
+                float barY = y + mainH - 8, l = 9, r = w - 9;
+                box(c,l,barY,r,barY+2,1,CELL);
+                if (n.turnM > 0) {
+                    float end = l + (r - l) * n.turnM / DISTANCE_BAR_RANGE_M;
+                    box(c,l,barY,end,barY+2,1,TEAL);
+                }
             }
             y+=mainH;
         }
         if(!roadDetail.isEmpty()) {
             text(c,fit(roadDetail,9.5f,w-14),7,y+9,9.5f,MUTED);
-            y+=13;
+            y+=detailH;
+        }
+        if(!directionNames.isEmpty()) {
+            text(c,fit(directionNames,9.5f,w-14),7,y+9,9.5f,MUTED);
+            y+=detailH;
+        }
+        if(!following.isEmpty()) {
+            pair(c,following,followingDistance,7,w-6,y+10.8f);
+            y+=lineH;
         }
         if(guideRow) {
             float x=7;
@@ -255,24 +289,26 @@ final class NavHud {
             pair(c,s,signalDistance,21,w-6,y+10.8f);
             y+=lineH;
         }
-        if (n.hasRouteSummary()) routeSummary(c,w,y);
+        if (n.hasRouteSummary()) routeSummary(c,w,y,compact,summaryH);
         c.restoreToCount(saved);
         if(same)output.drawBitmap(panel,panelCrop,panelTarget,panelPaint);
     }
 
-    private void routeSummary(Canvas c, float width, float y) {
-        box(c,5,y+3,width-5,y+39,5,SUMMARY);
-        text(c,"목적지까지",11,y+15,9,MUTED);
+    private void routeSummary(Canvas c, float width, float y, boolean compact, float height) {
+        box(c,5,y+3,width-5,y+height,5,SUMMARY);
+        text(c,"목적지까지",11,y+(compact ? 12 : 15),9,MUTED);
+        float baseline = y + (compact ? 25 : 32);
         float available = width - 22;
         boolean both = !remainingDistance.isEmpty() && !remainingTime.isEmpty();
         String primary = remainingDistance.isEmpty() ? remainingTime : remainingDistance;
         String secondary = both ? "예상 " + remainingTime : "";
-        float size = both && textWidth(primary,14) + textWidth(secondary,14) + 10 > available ? 11 : 14;
-        text(c,fit(primary,size,available),11,y+32,size,TEXT);
+        float preferredSize = compact ? 12.5f : 14;
+        float size = both && textWidth(primary,preferredSize) + textWidth(secondary,preferredSize) + 10 > available ? 11 : preferredSize;
+        text(c,fit(primary,size,available),11,baseline,size,TEXT);
         if (both) {
             float secondaryWidth = textWidth(secondary,size);
             if (textWidth(primary,size)+secondaryWidth+6 <= available)
-                text(c,secondary,width-11-secondaryWidth,y+32,size,ACCENT_TILE);
+                text(c,secondary,width-11-secondaryWidth,baseline,size,ACCENT_TILE);
         }
     }
 
@@ -282,14 +318,38 @@ final class NavHud {
         text(c,fit(label,10,right-x-(d>0?d+4:0)),x,baseline,10,TEXT);
     }
 
+    private static boolean distanceBar(NavInfo nav) {
+        return !nav.suppressManeuver && nav.turnM >= 0 && nav.turnM <= DISTANCE_BAR_RANGE_M;
+    }
+
     /** Point events are symbols attached to the observed path, not reconstructed intersections. */
     void markers(Canvas c,RoadFrame f,Projection camera,float width,float height,float unit) {
         if(f==null || f.nav==null || f.nav==NavInfo.EMPTY || f.pathX==null || f.pathY==null)return;
         NavInfo n=f.nav;
-        if(n.junctionM>=0 && !(n.signalPresent && n.signalM>=0 && Math.abs(n.junctionM-n.signalM)<=2))
+        int arrowType = previous != null && previous.turn.equals(n.turn) ? action : turnIcon(n.turn);
+        boolean arrowDrawn = !n.suppressManeuver && arrowType >= LEFT
+                && turnMarker(c,f,n.turnM,camera,width,height,unit,arrowType);
+        if(n.junctionM>=0 && !(arrowDrawn && Math.abs(n.junctionM-n.turnM)<=5)
+                && !(n.signalPresent && n.signalM>=0 && Math.abs(n.junctionM-n.signalM)<=2))
             marker(c,f,n.junctionM,camera,width,height,unit,false,0);
         if(n.signalPresent && n.signalM>=0)
             marker(c,f,n.signalM,camera,width,height,unit,true,n.lampKnown?n.lampMask:0);
+    }
+    private boolean turnMarker(Canvas c,RoadFrame f,int metres,Projection camera,float w,float h,float u,int type) {
+        if(metres<0 || metres>150 || !along(f,metres) || !camera.projectEvent(point[0],point[1],screen))return false;
+        float x=screen[0], y=screen[1];
+        float r=Math.max(6.4f*u,Math.min(11*u,7*u+screen[2]*.12f));
+        if(x<r || x>w-r || y<0 || y>=h)return false;
+        float offset=2.25f*r;
+        float cy=y-offset>=r ? y-offset : y+offset;
+        if(cy>h-r)return false;
+        float edge=cy<y ? cy+r : cy-r;
+        paint(MARKER_STEM);
+        p.setStrokeWidth(Math.max(1,u*.9f));c.drawLine(x,edge,x,y,p);
+        c.drawCircle(x,y,Math.max(1,u*1.4f),p);
+        box(c,x-r,cy-r,x+r,cy+r,r*.25f,ACCENT_TILE);
+        direction(c,x,cy,r*.58f,type,ARROW_INK);
+        return true;
     }
     private void marker(Canvas c,RoadFrame f,int metres,Projection camera,float w,float h,float u,boolean light,int observed) {
         if(metres<0 || metres>150 || !along(f,metres) || !camera.projectEvent(point[0],point[1],screen)) return;

@@ -157,12 +157,31 @@ public final class BridgeAddress {
         if (!maneuver.isEmpty()) {
             result.turn = maneuver;
             if (!location.isEmpty() && !maneuver.equals(location)) result.turn += " · " + location;
-            long distance = integer(packet, "nTBTDist");
             // The bridge also writes zero for an unavailable distance.
-            if (distance > 0 && distance <= Integer.MAX_VALUE) result.turnM = (int) distance;
+            result.turnM = positive(packet, "nTBTDist", 100_000);
+            result.nearDirection = text(packet.opt("szNearDirName"));
+            result.farDirection = text(packet.opt("szFarDirName"));
+            result.nextTurnM = positive(packet, "nTBTDistNext", 100_000);
+            long nextCode = integer(packet, "nTBTTurnTypeNext");
+            String next = nextCode > 0 && nextCode <= 201 && nextCode != 51 ? maneuver((int) nextCode) : "";
+            if (!next.isEmpty() || result.nextTurnM > 0) {
+                String nextName = text(packet.opt("szTBTMainTextNext"));
+                result.nextTurn = next.isEmpty() ? "다음 안내" : next;
+                if (!nextName.isEmpty() && !nextName.equals(location) && !nextName.equals(result.nextTurn)) {
+                    result.nextTurn += " · " + nextName;
+                }
+            }
         }
-        if (!result.position && result.road.isEmpty() && result.turn.isEmpty()) return NavInfo.EMPTY;
+        result.remainingM = positive(packet, "nGoPosDist", 2_000_000);
+        result.remainingSec = positive(packet, "nGoPosTime", 172_800);
+        if (!result.position && result.road.isEmpty() && result.turn.isEmpty()
+                && result.remainingM < 0 && result.remainingSec < 0) return NavInfo.EMPTY;
         return result.build();
+    }
+
+    private static int positive(JSONObject packet, String key, int maximum) {
+        long value = integer(packet, key);
+        return value > 0 && value <= maximum ? (int) value : -1;
     }
 
     private static double coordinate(Object value) {
