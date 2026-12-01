@@ -12,7 +12,7 @@ final class TurnCountdown {
     int sample(NavInfo nav, int speedKph, long nowMillis) {
         int raw = nav == null ? -1 : nav.turnM;
         if (raw <= 0 || raw > 300 || speedKph < 4 || speedKph > 300 || nowMillis < 0
-                || (nav.source != NavInfo.COMMA && nav.source != NavInfo.BRIDGE)
+                || (nav.source != NavInfo.COMMA && nav.source != NavInfo.BRIDGE && nav.source != NavInfo.CARROTMAN)
                 || nav.suppressManeuver || (nav.turn.isEmpty() && !nav.turnPoint)) {
             reset();
             return raw;

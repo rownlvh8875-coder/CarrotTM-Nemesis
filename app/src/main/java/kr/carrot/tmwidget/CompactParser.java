@@ -13,6 +13,7 @@ final class CompactParser {
     private long modelTime = -1, speedTime = -1, limitTime = -1, radarTime = -1;
     private static final RoadFrame EMPTY = new RoadFrame();
     private final CompactNavigation navigation = new CompactNavigation();
+    private final CarrotManNav carrotMan = new CarrotManNav();
     private RoadFrame model;
     private RoadFrame published;
     private boolean checkGeometry;
@@ -28,9 +29,11 @@ final class CompactParser {
         modelTime = speedTime = limitTime = radarTime = -1;
         modelFrameId = observedModelAt = -1;
         navigation.suspended();
+        carrotMan.clear();
     }
 
     synchronized NavInfo navigation(long now) { return navigation.get(now); }
+    synchronized NavInfo carrotMan(long now) { return carrotMan.get(now); }
     synchronized void suspendNavigation() { navigation.suspended(); }
     synchronized long modelSample(long now) {
         return hasRoad(now) && fresh(observedModelAt, now, 1250) ? observedModelAt : 0;
@@ -145,10 +148,8 @@ final class CompactParser {
                 speedTime = now;
                 return true;
             }
-            case 5: { // carrotMan: activeCarrot, nRoadLimitSpeed, ...
-                in.getInt();
-                int limit = in.getInt();
-                roadLimit = limit > 0 && limit < 200 ? limit : -1;
+            case 5: { // carrotMan: activeCarrot, nRoadLimitSpeed, GRT guidance relay, ...
+                roadLimit = carrotMan.read(in, now);
                 limitTime = now;
                 return true;
             }

@@ -131,6 +131,36 @@ public final class NavHistoryTest {
         NavHistory.Snapshot limited = NavHistory.snapshot(restarted, TICK + 6 * 900_000L + 1100);
         check(limited.sessions.length == 5 && limited.sessions[4].start == START + 2 * 900_000L + 1100, "five-session limit");
         check(limited.sessions[0].gaps == 0 && limited.sessions[0].fieldSeen(NavHistory.COMMA, next) == 0, "new sessions start empty");
-        System.out.println("PASS legacy migration, source attribution, field expiry, privacy, bounded writes, live-only cadence and retention");
+        relayCoverage();
+        System.out.println("PASS legacy migration, source attribution, field expiry, privacy, bounded writes, live-only cadence, retention and carrotMan relay coverage");
+    }
+
+    /** 2.6.0 appends the carrotMan relay after the frame counters; 2.5.x readers stop at index 3. */
+    private static void relayCoverage() {
+        Prefs store = new Prefs();
+        SharedPreferences p = store.open();
+        NavInfo.Builder relay = new NavInfo.Builder();
+        relay.source = NavInfo.CARROTMAN;
+        relay.turn = "우측 분기";
+        relay.turnClass = NavInfo.TURN_EXIT_RIGHT;
+        relay.turnM = 120;
+        relay.roadLimitKph = 50;
+        NavInfo man = relay.build();
+        NavHistory.observeAt(p, man, NavInfo.EMPTY, NavInfo.EMPTY, man, START, TICK);
+        int turn = field("회전 안내"), limit = field("도로 제한 속도");
+        NavHistory.Snapshot live = NavHistory.snapshot(p, TICK);
+        check(live.sourcePresent(NavHistory.CARROTMAN) && live.fieldPresent(NavHistory.CARROTMAN, turn)
+                && live.fieldPresent(NavHistory.CARROTMAN, limit), "relay reported current");
+        check(!live.sourcePresent(NavHistory.COMMA) && !live.sourcePresent(NavHistory.GRT), "relay attributed separately");
+        NavHistory.flush(p);
+        NavHistory.Snapshot loaded = NavHistory.snapshot(store.open(), TICK + 5000);
+        check(loaded.sessions[0].sourceSeen(NavHistory.CARROTMAN) == START
+                && loaded.sessions[0].fieldSeen(NavHistory.CARROTMAN, turn) == START, "relay history survives restart");
+        try {
+            JSONArray extra = new JSONArray(store.values.get(NavHistory.KEY)).getJSONArray(0).getJSONArray(NavHistory.LEGACY_FIELDS + 2);
+            check(extra.length() == 5 && extra.getJSONArray(3).length() == 5, "frame counters stay at index 3");
+        } catch (org.json.JSONException bad) {
+            throw new AssertionError(bad);
+        }
     }
 }

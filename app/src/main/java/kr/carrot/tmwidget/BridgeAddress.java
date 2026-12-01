@@ -156,6 +156,7 @@ public final class BridgeAddress {
         String maneuver = code > 0 && code <= 201 ? maneuver((int) code) : "";
         if (!maneuver.isEmpty()) {
             result.turn = maneuver;
+            result.turnClass = NavInfo.turnClass((int) code);
             result.destinationApproach = code == 201;
             if (result.destinationApproach) result.destinationName = text(packet.opt("szGoalName"));
             else if (!location.isEmpty() && !maneuver.equals(location)) result.turn += " · " + location;

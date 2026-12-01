@@ -101,7 +101,7 @@ final class NavHud {
                 || (old.turnM>=0)!=(n.turnM>=0)) {
             action=turnIcon(safe(n.turn));
             turn=turnLabel(safe(n.turn),action);
-            roadDetail=n.source==NavInfo.BRIDGE && !turn.isEmpty() && !turn.equals(safe(n.road)) ? safe(n.road) : "";
+            roadDetail=(n.source==NavInfo.BRIDGE || n.source==NavInfo.CARROTMAN) && !turn.isEmpty() && !turn.equals(safe(n.road)) ? safe(n.road) : "";
             if(turn.isEmpty())turn=safe(n.road);
             if(turn.isEmpty() && n.turnM>=0)turn="다음 안내";
             maneuverRow=!turn.isEmpty();
