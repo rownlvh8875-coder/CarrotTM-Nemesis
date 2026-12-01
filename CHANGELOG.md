@@ -1,6 +1,6 @@
 # 변경 이력
 
-## 미배포
+## [2.7.0](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.7.0)
 
 - 앞차 외에 옆 차로·주변 차량을 회색 차량으로 최대 6대까지 표시합니다. 콤마 `radarState`의 `leadLeft`·`leadRight`와 `leadsLeft`·`leadsCenter`·`leadsRight`·`leadsLeft2`·`leadsRight2`·`leadsCutIn` 목록을 읽습니다. GRT·내비 수신과 무관합니다.
 - 선택 규칙은 Carrot Vision 3D v2.16과 같습니다. `status`가 꺼진 항목, SCC 앞차를 경로 위에 복사한 항목(레이더·`yRel`·`dPath`·`vLat`이 모두 0)은 제외하고, 같은 트랙 번호 또는 2.5m·1m 안에 겹치는 항목은 하나로 합칩니다. 표시 중인 앞차와 겹치는 항목도 제외합니다.
