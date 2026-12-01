@@ -5,6 +5,7 @@
     android:versionName="2.7.0">
     <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="19" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="19" />
 
@@ -29,5 +30,6 @@
             </intent-filter>
         </receiver>
         <service android:name=".SceneryRefreshService" android:exported="false" />
+        <service android:name=".FloatingBar" android:exported="false" />
     </application>
 </manifest>

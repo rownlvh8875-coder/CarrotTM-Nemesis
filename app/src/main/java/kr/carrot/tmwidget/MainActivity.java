@@ -108,6 +108,10 @@ public final class MainActivity extends Activity {
         form.addView(minimalTheme);
         addDisplayOption(form, "자동 낮·밤 테마", OrbitActivity.DAYLIGHT_SETTING);
         addDisplayOption(form, "조향각·제동압·P단 시점 표시", VehicleReadings.DISPLAY_SETTING);
+        addDisplayOption(form, "다른 화면에서 3D 내비 복귀 버튼 표시", FloatingBar.SETTING, true);
+        String floatingError = settings.getString(FloatingBar.LAST_ERROR, "");
+        if (!floatingError.isEmpty())
+            form.addView(label("복귀 버튼을 표시하지 못했습니다 (" + floatingError + "). 헤드유닛이 다른 앱 위 창을 막았을 수 있습니다.", 13, MUTED));
         scenery = new ScenerySettings(this, source, settings);
         scenery.addControls(form);
         form.addView(label("CarrotNavi에서 콤마 IP를 자동으로 읽습니다.", 14, MUTED));
@@ -171,13 +175,17 @@ public final class MainActivity extends Activity {
     }
 
     private void addDisplayOption(LinearLayout form, String title, final String key) {
+        addDisplayOption(form, title, key, false);
+    }
+
+    private void addDisplayOption(LinearLayout form, String title, final String key, boolean byDefault) {
         CheckBox choice = new CheckBox(this);
         choice.setText(title);
         choice.setTextSize(14);
         choice.setTextColor(INK);
         choice.setTypeface(UiFont.get(getResources()));
         choice.setMinHeight(dp(44));
-        choice.setChecked(settings.getBoolean(key, false));
+        choice.setChecked(settings.getBoolean(key, byDefault));
         choice.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(CompoundButton button, boolean checked) {
                 settings.edit().putBoolean(key, checked).apply();

@@ -19,6 +19,7 @@
 - GRT 1.3.7은 두 방면 이름 필드를 빈 값으로 초기화해 내보냅니다. 앱은 이름이 들어온 경우에 표시합니다. 브리지는 다다음 방향을 OSRM으로 추정하기도 하므로 `이후 참고`로 표시합니다. 유형 `51`의 표기는 `다음 안내`입니다. 다다음 회전 종류와 거리를 우선 표시하며, 장소 이름은 한 줄에 들어갈 때 표시합니다. 브리지 상태 파일의 전체 경로 정보는 점 개수와 상태입니다. [GRT 1.3.7 브리지 소스](https://github.com/GRT47/HKG_5W_CarrotNavi/blob/41d793699f306be79659ffb47e8042b7af973b3c/package_carrotnavi_bridge/src_java/com/hkg/carrotbridge/CarrotBridgeMain.java)
 - `주변 풍경 표시`를 켜면 저장한 OpenStreetMap 구역의 건물, 나무, 숲을 현재 위치·방향에 맞춰 표시합니다. 한 번에 약 600 × 600m, 최근 5곳을 저장합니다. 서울시청 예제는 USB의 `HMGAPI/maps/`에서 선택한 후 해당 구역에서 사용할 수 있습니다. [지도 저작권·라이선스](https://www.openstreetmap.org/copyright)
 - 감지가 끝난 앞차와 지도 표시 범위를 벗어난 개별 건물·나무·숲은 마지막 확인 위치에서 약 0.28초 동안 페이드아웃됩니다. 다시 감지되면 최신 위치로 표시됩니다.
+- 3D 내비 화면을 벗어나 다른 앱이나 순정 화면으로 가면 화면 가장자리에 `3D 내비` 버튼이 떠 있습니다. 누르면 3D 내비로 돌아오고, 끌어서 옮기면 가까운 좌우 가장자리에 붙습니다. 길게 누르면 3D 내비를 다시 열 때까지 숨깁니다. `설정 → 다른 화면에서 3D 내비 복귀 버튼 표시`로 끌 수 있습니다.
 - `설정 → 시뮬레이션 보기`에서는 콤마 연결 없이 약 46초 주기로 곡선, 분기와 추천 차로, 짧은 수신 지연과 복구, 교차로 신호, 경로 이탈, 목적지 접근과 긴 수신 끊김을 확인할 수 있습니다.
 
 ## HMG-API와 화면 설정
@@ -120,6 +121,7 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
 ./motion-tests/test-cues.sh
 ./carrotman-tests/test-carrotman.sh
 ./radar-tests/test-radar.sh
+./floating-tests/test-floating.sh
 cadence_classes=$(mktemp -d)
 javac -d "$cadence_classes" app/src/main/java/kr/carrot/tmwidget/UiCadence.java pacing-tests/UiCadenceTest.java
 java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest
