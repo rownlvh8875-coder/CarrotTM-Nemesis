@@ -49,7 +49,10 @@ jobs:
           mod=$(python3 -c 'import json; print(json.load(open("packaging/mod.json"))["version"])')
           name=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' app/src/main/AndroidManifest.xml)
           echo "tag=$version mod=$mod manifest=$name"
-          test "$version" = "$mod" && test "$version" = "$name"
+          if [ "$version" != "$mod" ] || [ "$version" != "$name" ]; then
+            echo "Tag, mod and APK versions must match." >&2
+            exit 1
+          fi
           grep -q "^## \[$version\]" CHANGELOG.md || { echo "CHANGELOG has no [$version] section" >&2; exit 1; }
 
       - name: Install Android SDK packages
