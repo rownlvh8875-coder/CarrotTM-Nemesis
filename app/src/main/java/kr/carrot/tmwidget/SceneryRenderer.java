@@ -22,15 +22,17 @@ final class SceneryRenderer {
         private final Paint style=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect=new RectF();
         private float size=-1,textWidth;
-        void draw(Canvas c,float w,float h,boolean osm,Resources resources) {
+        void draw(Canvas c,float w,float h,boolean osm,Resources resources,SceneTheme theme) {
             if(!osm || w<52 || h<50)return;
             float fontSize=Math.min(15,Math.max(9,w/68f));
             if(fontSize!=size){size=fontSize;style.setTypeface(UiFont.get(resources));style.setTextSize(size);textWidth=style.measureText(LABEL);}
             float inset=Math.min(w*.03f,10), x=inset;
             float y=w>h?h-inset:h-72*size/12;
             rect.set(x-3,y-size,x+textWidth+3,y+size*.30f);
-            style.setColor(0xd91a2931);c.drawRoundRect(rect,2,2,style);
-            style.setColor(0xffc5d1d4);c.drawText(LABEL,x,y,style);
+            style.setColor(theme == SceneTheme.MINIMAL ? theme.overlay.panel : 0xd91a2931);
+            c.drawRoundRect(rect,2,2,style);
+            style.setColor(theme == SceneTheme.MINIMAL ? theme.overlay.muted : 0xffc5d1d4);
+            c.drawText(LABEL,x,y,style);
         }
     }
 

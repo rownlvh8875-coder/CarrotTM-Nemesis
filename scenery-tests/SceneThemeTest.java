@@ -26,6 +26,17 @@ public final class SceneThemeTest {
                 && (roof & 255) < (carRoof & 255), "neutral lead stays darker and keeps its contours");
         check(classic.leadColor(carRoof) == carRoof && !grayscale(classic.sceneryHaze(tree, 18)),
                 "classic keeps its landscape and lead colors");
-        System.out.println("PASS classic and minimal geometry, distance haze and lead palette");
+        SceneTheme.Overlay classicUi = classic.overlay, minimalUi = minimal.overlay;
+        check(classicUi.panel == 0xe213202a && classicUi.active == 0xff73dfcd,
+                "classic keeps the original panel and active status colors");
+        check(grayscale(minimalUi.background) && grayscale(minimalUi.panel) && grayscale(minimalUi.border)
+                && grayscale(minimalUi.pressed) && grayscale(minimalUi.focused),
+                "minimal panels and all button states are neutral");
+        check(minimalUi.panel != minimalUi.pressed && minimalUi.pressed != minimalUi.focused,
+                "minimal controls have distinct idle, pressed and focused styles");
+        check(grayscale(minimalUi.secondaryStatus) && !grayscale(minimalUi.active)
+                && (minimalUi.active & 255) > ((minimalUi.active >> 16) & 255),
+                "minimal uses blue for active guidance and a neutral color for secondary labels");
+        System.out.println("PASS classic and minimal geometry, distance haze, lead and overlay palettes");
     }
 }

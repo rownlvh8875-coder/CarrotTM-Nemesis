@@ -181,7 +181,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         ego.draw(canvas,this,xyz,indices,colors,0,0,carDirty,255);
         if (leadInFront) drawLead(canvas, leadAlpha);
         navHud.draw(canvas,width,height,frame,resources);
-        sceneryCredit.draw(canvas,width,height,sceneryRenderer != null && sceneryRenderer.hasOsm(), resources);
+        sceneryCredit.draw(canvas,width,height,sceneryRenderer != null && sceneryRenderer.hasOsm(), resources, theme);
     }
 
     // The model starts at the ego origin. Soften that observed boundary on the

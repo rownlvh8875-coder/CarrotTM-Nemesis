@@ -22,19 +22,15 @@ import android.widget.TextView;
 
 /** Full-screen navigation display. Touch changes the local camera. */
 public final class OrbitActivity extends Activity {
-    private static final int TEXT = 0xffedf3f3;
-    private static final int MUTED = 0xffb2c3ca;
-    private static final int PANEL = 0xe213202a;
-    private static final int EDGE = 0xff384951;
-    private static final int SIM = 0xffffb576;
-    private static final int LIVE = 0xff73dfcd;
-
     private final DriveSource source = new DriveSource();
     private SharedPreferences settings;
+    private SceneTheme theme;
+    private FrameLayout root;
     private OrbitView scene;
-    private TextView mode, connection, guidance, speed, limit, hint;
+    private LinearLayout sourceBox, actions;
+    private TextView mode, connection, guidance, speed, speedUnit, limit, hint;
     private View speedRow, metrics;
-    private boolean resumed, previousSimulation;
+    private boolean resumed, previousSimulation, guidanceActive;
     private String displayedStatus, displayedGuidance;
     private int displayedMode = -1, displayedSpeed = -2, displayedLimit = -2;
 
@@ -43,8 +39,7 @@ public final class OrbitActivity extends Activity {
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
         settings = getSharedPreferences("widget", MODE_PRIVATE);
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0xff101b26);
+        root = new FrameLayout(this);
         setContentView(root);
         scene = new OrbitView(this);
         root.addView(scene, new FrameLayout.LayoutParams(-1, -1));
@@ -54,15 +49,15 @@ public final class OrbitActivity extends Activity {
         FrameLayout.LayoutParams topLayout = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
         topLayout.setMargins(dp(12), dp(12), dp(12), 0);
         root.addView(top, topLayout);
-        LinearLayout sourceBox = box();
-        mode = text(14, TEXT);
-        connection = text(13, MUTED);
+        sourceBox = box();
+        mode = text(14);
+        connection = text(13);
         connection.setSingleLine(true);
         connection.setEllipsize(TextUtils.TruncateAt.END);
         connection.setMaxWidth(dp(156));
         sourceBox.addView(mode);
         sourceBox.addView(connection);
-        guidance = text(12, LIVE);
+        guidance = text(12);
         guidance.setPadding(0, dp(3), 0, 0);
         sourceBox.addView(guidance);
         top.addView(sourceBox);
@@ -74,14 +69,14 @@ public final class OrbitActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         speedRow = row;
-        speed = text(27, TEXT);
+        speed = text(27);
         row.addView(speed);
-        TextView unit = text(12, MUTED);
-        unit.setText("km/h");
-        unit.setPadding(dp(4), 0, 0, 0);
-        row.addView(unit);
+        speedUnit = text(12);
+        speedUnit.setText("km/h");
+        speedUnit.setPadding(dp(4), 0, 0, 0);
+        row.addView(speedUnit);
         readouts.addView(row);
-        limit = text(13, SIM);
+        limit = text(13);
         readouts.addView(limit);
         top.addView(readouts);
         metrics.setVisibility(View.GONE);
@@ -92,12 +87,11 @@ public final class OrbitActivity extends Activity {
         FrameLayout.LayoutParams bottomLayout = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         bottomLayout.setMargins(dp(4), 0, dp(4), dp(8));
         root.addView(bottom, bottomLayout);
-        hint = text(12, MUTED);
+        hint = text(12);
         hint.setText("한 손가락으로 회전 · 두 손가락으로 확대/축소");
         hint.setPadding(dp(10), dp(3), dp(10), dp(3));
-        hint.setBackground(rounded(PANEL, false));
         bottom.addView(hint);
-        LinearLayout actions = new LinearLayout(this);
+        actions = new LinearLayout(this);
         actions.setGravity(Gravity.CENTER);
         bottom.addView(actions);
         addAction(actions, "닫기", new View.OnClickListener() {
@@ -142,9 +136,41 @@ public final class OrbitActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        scene.renderer.setTheme(SceneTheme.fromSetting(settings.getBoolean(SceneTheme.MINIMAL_SETTING, false)));
+        applyTheme(SceneTheme.fromSetting(settings.getBoolean(SceneTheme.MINIMAL_SETTING, false)));
         resumed = true;
         resumeUpdates();
+    }
+
+    private void applyTheme(SceneTheme next) {
+        if (theme == next) return;
+        theme = next;
+        scene.renderer.setTheme(next);
+        SceneTheme.Overlay colors = next.overlay;
+        root.setBackgroundColor(colors.background);
+        sourceBox.setBackground(rounded(colors.panel, true));
+        metrics.setBackground(rounded(colors.panel, true));
+        hint.setBackground(rounded(colors.panel, false));
+        mode.setTextColor(modeColor(displayedMode));
+        connection.setTextColor(colors.muted);
+        guidance.setTextColor(guidanceActive ? colors.active : colors.muted);
+        speed.setTextColor(colors.text);
+        speedUnit.setTextColor(colors.muted);
+        limit.setTextColor(colors.secondaryStatus);
+        hint.setTextColor(colors.muted);
+        for (int i = 0; i < actions.getChildCount(); i++) {
+            Button button = (Button) actions.getChildAt(i);
+            StateListDrawable states = new StateListDrawable();
+            states.addState(new int[]{android.R.attr.state_pressed}, rounded(colors.pressed, true));
+            states.addState(new int[]{android.R.attr.state_focused}, rounded(colors.focused, true));
+            states.addState(new int[0], rounded(colors.panel, true));
+            button.setBackground(states);
+            button.setTextColor(colors.text);
+        }
+    }
+
+    private int modeColor(int currentMode) {
+        SceneTheme.Overlay colors = theme.overlay;
+        return currentMode == 2 ? colors.secondaryStatus : currentMode == 1 ? colors.active : colors.muted;
     }
 
     @Override protected void onPause() {
@@ -192,7 +218,7 @@ public final class OrbitActivity extends Activity {
         int currentMode = simulation ? 2 : frame != null ? 1 : 0;
         if (currentMode != displayedMode) {
             mode.setText(simulation ? "시뮬레이션" : "실시간 3D");
-            mode.setTextColor(simulation ? SIM : currentMode == 1 ? LIVE : MUTED);
+            mode.setTextColor(modeColor(currentMode));
             displayedMode = currentMode;
         }
         if (!status.equals(displayedStatus)) {
@@ -204,8 +230,9 @@ public final class OrbitActivity extends Activity {
         boolean hasGuidance = nav.turnM >= 0 || !nav.turn.isEmpty() || nav.guideCount > 0 || nav.hasRouteSummary();
         String guide = simulation ? "" : hasGuidance ? "길안내 수신" : "길안내 대기";
         if (!guide.equals(displayedGuidance)) {
+            guidanceActive = !simulation && hasGuidance;
             guidance.setText(guide);
-            guidance.setTextColor(hasGuidance ? LIVE : MUTED);
+            guidance.setTextColor(guidanceActive ? theme.overlay.active : theme.overlay.muted);
             guidance.setVisibility(simulation ? View.GONE : View.VISIBLE);
             displayedGuidance = guide;
         }
@@ -340,11 +367,10 @@ public final class OrbitActivity extends Activity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    private TextView text(int size, int color) {
+    private TextView text(int size) {
         TextView label = new TextView(this);
         label.setTypeface(UiFont.get(getResources()));
         label.setTextSize(size);
-        label.setTextColor(color);
         label.setIncludeFontPadding(false);
         return label;
     }
@@ -353,7 +379,7 @@ public final class OrbitActivity extends Activity {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
         drawable.setCornerRadius(dp(10));
-        if (border) drawable.setStroke(dp(1), EDGE);
+        if (border) drawable.setStroke(dp(1), theme.overlay.border);
         return drawable;
     }
 
@@ -361,7 +387,6 @@ public final class OrbitActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(11), dp(7), dp(11), dp(7));
-        box.setBackground(rounded(PANEL, true));
         return box;
     }
 
@@ -370,15 +395,9 @@ public final class OrbitActivity extends Activity {
         button.setText(name);
         button.setTextSize(14);
         button.setTypeface(UiFont.get(getResources()));
-        button.setTextColor(TEXT);
         button.setMinHeight(dp(44));
         button.setMinWidth(dp(62));
         button.setPadding(dp(11), 0, dp(11), 0);
-        StateListDrawable states = new StateListDrawable();
-        states.addState(new int[]{android.R.attr.state_pressed}, rounded(0xff37505d, true));
-        states.addState(new int[]{android.R.attr.state_focused}, rounded(0xff293f4b, true));
-        states.addState(new int[0], rounded(PANEL, true));
-        button.setBackground(states);
         button.setOnClickListener(click);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(44));
         params.setMargins(dp(3), dp(5), dp(3), 0);

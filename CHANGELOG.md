@@ -1,5 +1,9 @@
 # 변경 이력
 
+## [2.1.1](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.1.1)
+
+미니멀 테마의 상태·속도 박스, 회전 도움말, 하단 버튼과 지도 출처 표시를 회색조로 맞췄습니다. 실시간 연결과 길안내 수신은 파란색으로 구분합니다.
+
 ## [2.1.0](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.1.0)
 
 미니멀 테마를 추가했습니다. 회색조 도로와 주변 풍경, 차 폭 정도의 반투명 파란 경로, 진회색 앞차를 설정 미리보기와 전체화면에 표시합니다.

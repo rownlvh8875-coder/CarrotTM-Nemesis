@@ -2,15 +2,19 @@ package kr.carrot.tmwidget;
 
 /** Selection and palette for the 3D scene, shared by settings and full-screen navigation. */
 enum SceneTheme {
-    CLASSIC(.52f, .073f),
-    MINIMAL(.96f, .055f);
+    CLASSIC(.52f, .073f, new Overlay(0xff101b26, 0xe213202a, 0xff384951,
+            0xff37505d, 0xff293f4b, 0xffedf3f3, 0xffb2c3ca, 0xff73dfcd, 0xffffb576)),
+    MINIMAL(.96f, .055f, new Overlay(0xff191919, 0xe2232323, 0xff484848,
+            0xff505050, 0xff3c3c3c, 0xfff1f1f1, 0xffc3c3c3, 0xffa0cbff, 0xffdedede));
 
     static final String MINIMAL_SETTING = "minimal_scene";
     final float routeHalfWidth, laneHalfWidth;
+    final Overlay overlay;
 
-    SceneTheme(float routeHalfWidth, float laneHalfWidth) {
+    SceneTheme(float routeHalfWidth, float laneHalfWidth, Overlay overlay) {
         this.routeHalfWidth = routeHalfWidth;
         this.laneHalfWidth = laneHalfWidth;
+        this.overlay = overlay;
     }
 
     static SceneTheme fromSetting(boolean minimal) { return minimal ? MINIMAL : CLASSIC; }
@@ -39,4 +43,21 @@ enum SceneTheme {
     private static int gray(int value) { return 0xff000000 | (value << 16) | (value << 8) | value; }
 
     private static int blend(int start, int end, float amount) { return start + (int) ((end - start) * amount); }
+
+    static final class Overlay {
+        final int background, panel, border, pressed, focused, text, muted, active, secondaryStatus;
+
+        Overlay(int background, int panel, int border, int pressed, int focused,
+                int text, int muted, int active, int secondaryStatus) {
+            this.background = background;
+            this.panel = panel;
+            this.border = border;
+            this.pressed = pressed;
+            this.focused = focused;
+            this.text = text;
+            this.muted = muted;
+            this.active = active;
+            this.secondaryStatus = secondaryStatus;
+        }
+    }
 }
