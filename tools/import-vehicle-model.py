@@ -40,7 +40,7 @@ LENGTH = 4.785
 FACE_LIMIT, VERTEX_LIMIT = 1800, 3000
 
 PALETTE = {  # linear base colours, as in make-vehicle-glb.py
-    "Body": (0.80, 0.82, 0.85),
+    "Body": (0.60, 0.63, 0.67),  # metallic silver; reads as a shape, not white plastic
     "Glass": (0.028, 0.048, 0.068),
     "Taillight": (0.50, 0.012, 0.021),
     "Tire": (0.018, 0.020, 0.024),
@@ -51,7 +51,7 @@ PALETTE = {  # linear base colours, as in make-vehicle-glb.py
     "Well": (0.012, 0.013, 0.015),
 }
 # Share of the triangle budget; small parts keep a floor so lamps survive.
-SHARE = {"Body": .50, "Glass": .10, "Trim": .11, "Tire": .11, "Rim": .07,
+SHARE = {"Body": .48, "Glass": .15, "Trim": .10, "Tire": .10, "Rim": .05,
          "Taillight": .05, "Headlight": .04, "Blinker": .02, "Well": .03}
 FLOOR = {"Taillight": 24, "Headlight": 20, "Blinker": 6, "Well": 40}
 
@@ -212,7 +212,11 @@ def simplify(vertices, faces, target):
         if left < 2:
             break
         share = int(round(target * areas[i] / total))
-        limit = min(len(f), left, max(2 if rank < target // 2 else 0, share))
+        # A visible part (mirror, lamp, handle) keeps enough faces to read as a
+        # shape instead of collapsing into a lone shard; tiny bits get none.
+        size = np.ptp(v, axis=0).max()
+        floor = min(len(f), 12) if size > .10 else 0
+        limit = min(len(f), left, max(floor, share))
         if limit < 2:
             continue
         if limit < len(f):
@@ -260,13 +264,28 @@ def part_faces(faces):
         yield np.where(labels == label)[0]
 
 
+def lift(vertices, faces, distance):
+    """Push glass a few mm out along its vertex normals. Decimation pulls thin
+    panes back into the body shell, which then shows through in patches."""
+    tri = vertices[faces]
+    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    normals = np.zeros_like(vertices)
+    for k in range(3):
+        np.add.at(normals, faces[:, k], n)
+    length = np.linalg.norm(normals, axis=1)[:, None]
+    return vertices + distance * normals / np.maximum(length, 1e-12)
+
+
 def face_color(group, normal, centre_z):
     base = np.array(PALETTE[group])
     key = max(0.0, np.dot(normal, [.30, .44, .846]))
     rim = max(0.0, np.dot(normal, [-.73, -.46, .504]))
     sky = max(0.0, normal[2])
     height = min(1.0, max(0.0, centre_z / 1.33))
-    rgb = base * ((.32 + .42 * key + .23 * rim + .10 * sky) * (.83 + .17 * height))
+    if group == "Body":  # stronger key/fill split so panels and edges read at 80 px
+        rgb = base * ((.24 + .58 * key + .26 * rim + .14 * sky) * (.80 + .20 * height))
+    else:
+        rgb = base * ((.32 + .42 * key + .23 * rim + .10 * sky) * (.83 + .17 * height))
     if group == "Body":
         rgb += (.060 * sky * sky + .022 * rim) * np.array([.82, .92, 1.0])
     elif group == "Glass":
@@ -402,6 +421,8 @@ def assemble(v, f, groups, keep, active, present, share, budget, motion, centre)
         if len(gf) == 0:
             continue
         gf = outward(gv, gf, centre)
+        if g == "Glass":
+            gv = lift(gv, gf, .008)
         tri = gv[gf]
         n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
         n /= np.linalg.norm(n, axis=1)[:, None] + 1e-12

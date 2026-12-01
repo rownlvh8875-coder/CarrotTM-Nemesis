@@ -1,7 +1,7 @@
 {
+  "\\|(Rear_wiper|Front_wipers)$": "Skip",
   "^paint(_dark)?\\|": "Body",
-  "^glass_edge\\|": "Trim",
-  "^glass\\|": "Glass",
+  "^glass(_edge)?\\|": "Glass",
   "^headlamp\\|": "Glass",
   "^light\\|": "Headlight",
   "^(red|red_bright|reflector)\\|": "Taillight",

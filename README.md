@@ -88,6 +88,7 @@ python3 tools/import-vehicle-model.py model.glb /tmp/x.tm3 --list-materials
 python3 tools/import-vehicle-model.py model.glb app/src/main/assets/santafe.tm3
 python3 tools/import-vehicle-model.py model.glb app/src/main/assets/santafe-motion.tm3 --motion
 python3 tools/preview-vehicle-mesh.py app/src/main/assets/santafe.tm3 preview.png
+python3 tools/app-view-vehicle-mesh.py appview.png app/src/main/assets/santafe.tm3   # 앱 카메라·해상도·깊이 버퍼로 렌더링
 ```
 
 - 차체 길이를 4785mm에 맞추고, 바퀴 바닥을 높이 0에 놓습니다.
