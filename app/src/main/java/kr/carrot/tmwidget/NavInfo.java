@@ -3,6 +3,7 @@ package kr.carrot.tmwidget;
 /** Read-only, validated navigation hints. Distances are metres along the approach. */
 final class NavInfo {
     static final int COMMA = 1, BRIDGE = 2, SIM = 3;
+    static final int UNKNOWN_GUIDANCE = 0, ACTIVE_GUIDANCE = 1, INACTIVE_GUIDANCE = 2, OFF_ROUTE = 3;
     static final int RED = 1, GREEN = 2, LEFT = 4, RIGHT = 8, UTURN = 16;
     static final NavInfo EMPTY = new NavInfo(new Builder());
 
@@ -14,6 +15,9 @@ final class NavInfo {
     private final boolean stationary;
     private final boolean routeConflict;
     final boolean position, suppressManeuver;
+    final int guidance;
+    final boolean destinationApproach;
+    final String destinationName;
     final String road, turn;
     final String nearDirection, farDirection, nextTurn;
     final boolean turnPoint, sdiPresent;
@@ -36,6 +40,9 @@ final class NavInfo {
         longitude = position ? b.longitude : Double.NaN;
         headingDeg = position && b.headingDeg >= 0 && b.headingDeg < 360 ? b.headingDeg : Float.NaN;
         suppressManeuver = b.suppressManeuver;
+        guidance = b.guidance;
+        destinationApproach = !suppressManeuver && b.destinationApproach;
+        destinationName = destinationApproach ? clean(b.destinationName) : "";
         routeConflict = b.routeConflict;
         road = clean(b.road);
         turn = clean(b.turn);
@@ -111,6 +118,8 @@ final class NavInfo {
                 && stationary == other.stationary && positionSource == other.positionSource && Double.compare(latitude, other.latitude) == 0
                 && Double.compare(longitude, other.longitude) == 0 && Float.compare(headingDeg, other.headingDeg) == 0
                 && suppressManeuver == other.suppressManeuver && routeConflict == other.routeConflict
+                && guidance == other.guidance && destinationApproach == other.destinationApproach
+                && destinationName.equals(other.destinationName)
                 && road.equals(other.road) && turn.equals(other.turn) && turnM == other.turnM
                 && nearDirection.equals(other.nearDirection) && farDirection.equals(other.farDirection)
                 && nextTurn.equals(other.nextTurn) && nextTurnM == other.nextTurnM
@@ -135,6 +144,8 @@ final class NavInfo {
                 && maneuverLabel(rich.turn).equals(maneuverLabel(bridge.turn));
         boolean useDetails = (useTurn || matchingTurn)
                 && (!bridge.nearDirection.isEmpty() || !bridge.farDirection.isEmpty() || !bridge.nextTurn.isEmpty());
+        boolean useDestinationName = matchingTurn && rich.destinationApproach && bridge.destinationApproach
+                && rich.destinationName.isEmpty() && !bridge.destinationName.isEmpty();
         boolean useTotals = mayMergeRoute && bridge.hasRouteSummary()
                 && (matchingTurn || richManeuverMissing)
                 && (rich.remainingM < 0 || rich.remainingSec < 0);
@@ -142,7 +153,7 @@ final class NavInfo {
         boolean useBridgeFix = bridge.position && (!rich.position
                 || (!rich.stationary && Float.isNaN(rich.headingDeg) && !Float.isNaN(bridge.headingDeg)
                     && distanceMetres(rich.latitude, rich.longitude, bridge.latitude, bridge.longitude) <= 8));
-        if (!useTurn && !useRoad && !useBridgeFix && !useDetails && !useTotals) return rich;
+        if (!useTurn && !useRoad && !useBridgeFix && !useDetails && !useTotals && !useDestinationName) return rich;
         NavInfo.Builder result = new NavInfo.Builder(rich);
         // Select the entire fix from one provider; a bearing observed elsewhere is unusable here.
         if (useBridgeFix) result.copyPose(bridge);
@@ -150,7 +161,10 @@ final class NavInfo {
         if (useTurn) {
             result.turn = bridge.turn;
             result.turnM = bridge.turnM;
+            result.destinationApproach = bridge.destinationApproach;
+            result.destinationName = bridge.destinationName;
         }
+        if (useDestinationName) result.destinationName = bridge.destinationName;
         if (useDetails) {
             result.nearDirection = bridge.nearDirection;
             result.farDirection = bridge.farDirection;
@@ -174,6 +188,9 @@ final class NavInfo {
     static final class Builder {
         int source, guideCount, recommendedMask, roadCount, egoLane, lampMask;
         boolean position, signalPresent, lampKnown, suppressManeuver, routeConflict;
+        int guidance;
+        boolean destinationApproach;
+        String destinationName = "";
         int positionSource;
         private boolean stationary;
         double latitude = Double.NaN, longitude = Double.NaN;
@@ -192,6 +209,9 @@ final class NavInfo {
             source = nav.source;
             copyPose(nav);
             suppressManeuver = nav.suppressManeuver;
+            guidance = nav.guidance;
+            destinationApproach = nav.destinationApproach;
+            destinationName = nav.destinationName;
             routeConflict = nav.routeConflict;
             road = nav.road;
             turn = nav.turn;

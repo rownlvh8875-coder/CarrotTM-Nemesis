@@ -15,6 +15,7 @@ public final class RoadFrame {
     int decelLevel;
     boolean leadClosing;
     int displayTurnM = -1;
+    int guidanceState;
 
     public float[] pathX = EMPTY;
     public float[] pathY = EMPTY;
@@ -38,6 +39,7 @@ public final class RoadFrame {
         decelLevel = original.decelLevel;
         leadClosing = original.leadClosing;
         displayTurnM = original.displayTurnM;
+        guidanceState = original.guidanceState;
         pathX = original.pathX;
         pathY = original.pathY;
         laneX = original.laneX;

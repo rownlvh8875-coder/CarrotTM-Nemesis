@@ -106,6 +106,7 @@ public final class SimFrames {
     }
 
     private static NavInfo navigation(double t, double shift, double signalDistance) {
+        if (t >= 40) return finalGuidance(t);
         int egoLane = shift < .28 ? 2 : shift > .72 ? 3 : 0;
         boolean fork = t < 18;
         int distance = fork ? (int) Math.round(10 * (18 - t))
@@ -152,6 +153,25 @@ public final class SimFrames {
                 nav.lampKnown = lamp != 0;
                 nav.lampMask = lamp;
             }
+        }
+        return nav.build();
+    }
+
+    private static NavInfo finalGuidance(double t) {
+        int state = t < 42 ? NavInfo.OFF_ROUTE : t < 44 ? NavInfo.UNKNOWN_GUIDANCE : NavInfo.ACTIVE_GUIDANCE;
+        int distance = state == NavInfo.ACTIVE_GUIDANCE ? (int) Math.ceil((46 - t) * 10) : -1;
+        if (previous != null && previous.nav.guidance == state && previous.nav.turnM == distance
+                && (state != NavInfo.UNKNOWN_GUIDANCE || previous.nav.road.isEmpty())) return previous.nav;
+        NavInfo.Builder nav = new NavInfo.Builder();
+        nav.source = NavInfo.SIM;
+        nav.guidance = state;
+        nav.roadLimitKph = 50;
+        nav.suppressManeuver = state == NavInfo.OFF_ROUTE;
+        if (state == NavInfo.ACTIVE_GUIDANCE) {
+            nav.destinationApproach = true;
+            nav.destinationName = "서울시청";
+            nav.turn = "목적지 접근";
+            nav.turnM = distance;
         }
         return nav.build();
     }

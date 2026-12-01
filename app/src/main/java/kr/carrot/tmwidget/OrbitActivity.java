@@ -53,6 +53,7 @@ public final class OrbitActivity extends Activity {
     private boolean resumed, previousSimulation, guidanceActive;
     private String displayedStatus, displayedGuidance;
     private int displayedMode = -1, displayedSpeed = -2, displayedLimit = -2;
+    private int displayedGuideState = -1;
     private int displayedAlert = -2, displayedAlertM = -2, displayedAlertLimit = -2;
     private boolean displayedVerifiedLimit;
 
@@ -340,13 +341,20 @@ public final class OrbitActivity extends Activity {
             displayedStatus = status;
         }
         NavInfo nav = frame == null ? NavInfo.EMPTY : frame.nav;
-        boolean hasGuidance = nav.turnM >= 0 || !nav.turn.isEmpty() || nav.guideCount > 0 || nav.hasRouteSummary();
-        String guide = simulation ? "" : hasGuidance ? "길안내 수신" : "길안내 대기";
+        int guideState = frame == null ? GuidanceDisplay.WAITING : frame.guidanceState;
+        boolean hasGuidance = guideState == GuidanceDisplay.GUIDING;
+        String noticeTitle = GuidanceDisplay.noticeTitle(guideState);
+        boolean notice = !noticeTitle.isEmpty();
+        if (guideState != displayedGuideState) {
+            scene.setContentDescription(notice ? noticeTitle + ". " + GuidanceDisplay.noticeDetail(guideState) : null);
+            displayedGuideState = guideState;
+        }
+        String guide = simulation || notice ? "" : hasGuidance ? "길안내 수신" : "길안내 대기";
         if (!guide.equals(displayedGuidance)) {
             guidanceActive = !simulation && hasGuidance;
             guidance.setText(guide);
             guidance.setTextColor(guidanceActive ? theme.overlay.active : theme.overlay.muted);
-            guidance.setVisibility(simulation ? View.GONE : View.VISIBLE);
+            guidance.setVisibility(guide.isEmpty() ? View.GONE : View.VISIBLE);
             displayedGuidance = guide;
         }
         int actual = frame == null ? -1 : frame.speedKph;

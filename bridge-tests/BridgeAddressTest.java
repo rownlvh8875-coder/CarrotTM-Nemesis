@@ -142,6 +142,20 @@ public class BridgeAddressTest {
         write(primary, report(6100, 6000, true, false, "\"nTBTTurnType\":-1,\"nGoPosDist\":0,\"nGoPosTime\":0,"
                 + "\"nTBTDistNext\":120,\"nTBTTurnTypeNext\":12"));
         check(readNav(6200, 7200) == NavInfo.EMPTY, "cancellation clears follow-up data and route totals");
+        write(primary, report(8100, 8000, true, false, "\"nTBTTurnType\":201,\"nTBTDist\":260,"
+                + "\"szTBTMainText\":\"인근 교차로\",\"szGoalName\":\"서울역\""));
+        NavInfo approach = readNav(8200, 9200);
+        check(approach.destinationApproach && "목적지 접근".equals(approach.turn)
+                        && approach.turnM == 260 && "서울역".equals(approach.destinationName),
+                "201 can arrive while the destination is still ahead");
+        rich = new NavInfo.Builder(approach);
+        rich.source = NavInfo.COMMA;
+        rich.destinationName = "";
+        check("서울역".equals(NavInfo.combine(rich.build(), approach).destinationName),
+                "matching approach can use the stock destination name");
+        rich.turnM = 900;
+        check(NavInfo.combine(rich.build(), approach).destinationName.isEmpty(),
+                "mismatched routes cannot reuse the stock destination name");
     }
 
     private void run() throws IOException {

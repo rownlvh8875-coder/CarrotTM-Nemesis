@@ -57,6 +57,7 @@ with tempfile.TemporaryDirectory() as folder:
         ('standardDeltas', dict(polyline=[(89.,127.), (.75,0.), (.8,0.)])),
         ('publishedExample', dict(turn_code=117, turn_distance=131, main='', following=(True,3339,104,''),
                                   primary_sdi=(True,1,420,60))),
+        ('destinationApproach', dict(turn_code=201, turn_distance=240, main='')),
     ]
     for i,(name,overrides) in enumerate(cases):
         fixtures[name]=nav(20+i,6000+100*i,session='restart',**dict(details, **overrides))

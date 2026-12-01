@@ -20,7 +20,8 @@ public final class NavParserTest {
         check(rich.source==NavInfo.COMMA && rich.position && rich.road.equals("시범로"), "vehicle");
         check(rich.positionSource==NavInfo.COMMA && rich.latitude==37.57 && rich.longitude==126.98 && rich.headingDeg==180f,
                 "fresh compact pose");
-        check(rich.turn.equals("좌회전") && rich.turnM==100 && rich.junctionM==90, "guidance");
+        check(rich.guidance==NavInfo.ACTIVE_GUIDANCE && rich.turn.equals("좌회전") && rich.turnM==100
+                && rich.junctionM==90, "guidance");
         check(rich.remainingM==420 && rich.remainingSec==40 && rich.hasRouteSummary(), "remaining distance and time");
         check(rich.guideCount==3 && rich.recommendedMask==6 && rich.laneM==82 && rich.egoLane==0, "recommended");
         check(rich.signalPresent && rich.lampKnown && rich.lampMask==(NavInfo.RED|NavInfo.LEFT), "lamps");
@@ -49,12 +50,13 @@ public final class NavParserTest {
         check(parser.navigation(start+2600)==next,"malformed input leaves current valid display intact");
         check(accept("offRoute",start+3000), "off-route frame in full batch");
         NavInfo off=parser.navigation(start+3000);
-        check(off.suppressManeuver && !off.signalPresent && off.guideCount==0 && off.junctionM<0
+        check(off.guidance==NavInfo.OFF_ROUTE && off.suppressManeuver && !off.signalPresent && off.guideCount==0 && off.junctionM<0
               && off.turn.isEmpty() && off.position && !off.hasRouteSummary(), "off-route hides guidance");
         check(accept("offHeartbeat",start+3900), "off-route heartbeat");
         NavInfo expiredOff=parser.navigation(start+4600);
-        check(expiredOff.suppressManeuver && expiredOff.source==NavInfo.COMMA && !expiredOff.hasDisplay(),
-              "current off-route heartbeat still suppresses fallback");
+        check(expiredOff.guidance==NavInfo.UNKNOWN_GUIDANCE && expiredOff.suppressManeuver
+                        && expiredOff.source==NavInfo.COMMA && !expiredOff.hasDisplay(),
+              "off-route heartbeat suppresses old fallback but does not report a fresh off-route status");
         check(accept("unknown",start+4950), "all signal states absent");
         NavInfo unknown=parser.navigation(start+4950);
         check(unknown.signalPresent && !unknown.lampKnown && unknown.lampMask==0 && !unknown.position, "unknown signal, fix");
@@ -122,6 +124,7 @@ public final class NavParserTest {
                 if(!name.equals("duplicates")) check(nav.nextTurn.isEmpty(), name+" no following direction");
             }
             if(name.equals("offDetail")) check(!nav.sdiPresent && nav.sdiM<0 && nav.roadLimitKph==80, "off-route alert hidden, current road independent");
+            if(name.equals("inactiveDetail")) check(nav.guidance==NavInfo.INACTIVE_GUIDANCE, "explicit guidance end");
             if(name.equals("routeMismatch")) {
                 NavInfo.Builder local=new NavInfo.Builder();
                 local.source=NavInfo.BRIDGE;
@@ -142,7 +145,11 @@ public final class NavParserTest {
         check(example.turn.equals("우측 분기") && example.turnM==131 && example.nextTurn.equals("오른쪽 연결로")
                 && example.nextTurnM==3339 && example.turnM+example.nextTurnM==3470 && example.sdiType==1
                 && example.sdiLimitKph==60 && example.sdiM==420, "upstream SDI and nextTBT 104 distance origin");
-        NavInfo oldDetails=parser.navigation(start+18200);
+        check(accept("destinationApproach",start+16800), "destination code");
+        NavInfo destination=parser.navigation(start+16800);
+        check(destination.destinationApproach && destination.turnM==240 && destination.turn.equals("목적지 접근"),
+                "code 201 alone does not say the vehicle has arrived");
+        NavInfo oldDetails=parser.navigation(start+18300);
         check(!oldDetails.turnPoint && oldDetails.routePointCount==0 && oldDetails.nextTurn.isEmpty()
                 && !oldDetails.sdiPresent && oldDetails.sdiType<0 && oldDetails.roadLimitKph<0,"all compact details expire");
         check(parser.accept(Files.readAllBytes(folder.resolve("edges")),start+11000), "edges");

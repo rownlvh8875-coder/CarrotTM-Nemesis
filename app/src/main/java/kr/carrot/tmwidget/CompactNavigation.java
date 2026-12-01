@@ -115,6 +115,7 @@ final class CompactNavigation {
             b.nextTurn = "";
         }
         if (in.hasRemaining()) return false;
+        b.guidance = offRoute ? NavInfo.OFF_ROUTE : guidance ? NavInfo.ACTIVE_GUIDANCE : NavInfo.INACTIVE_GUIDANCE;
         b.suppressManeuver = online && (!guidance || offRoute);
         if (b.suppressManeuver) {
             b.turn = ""; b.turnM = b.laneM = b.junctionM = -1;
@@ -195,13 +196,14 @@ final class CompactNavigation {
                 label = "왼쪽 연결로"; break;
             case 101: case 104: case 111: case 114: case 1007:
                 label = "오른쪽 연결로"; break;
-            case 201: label = "목적지 도착"; break;
+            case 201: label = "목적지 접근"; break;
             default: break; // Use only explicit guidance text for other codes.
         }
         if (label.trim().isEmpty()) return;
         if (current) {
             b.turn = label;
             b.turnM = distance(metres);
+            b.destinationApproach = type == 201;
         } else {
             // CarrotPilot.test_carrot_navi_serv adds this distance to the current turn's
             // distance for ego-relative placement. Here the HUD labels the original interval.

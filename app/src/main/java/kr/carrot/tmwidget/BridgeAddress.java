@@ -156,7 +156,9 @@ public final class BridgeAddress {
         String maneuver = code > 0 && code <= 201 ? maneuver((int) code) : "";
         if (!maneuver.isEmpty()) {
             result.turn = maneuver;
-            if (!location.isEmpty() && !maneuver.equals(location)) result.turn += " · " + location;
+            result.destinationApproach = code == 201;
+            if (result.destinationApproach) result.destinationName = text(packet.opt("szGoalName"));
+            else if (!location.isEmpty() && !maneuver.equals(location)) result.turn += " · " + location;
             // The bridge also writes zero for an unavailable distance.
             result.turnM = positive(packet, "nTBTDist", 100_000);
             result.nearDirection = text(packet.opt("szNearDirName"));
@@ -216,7 +218,7 @@ public final class BridgeAddress {
             case 105: return "고속도로 좌측 분기";
             case 131: return "회전교차로";
             case 153: return "톨게이트";
-            case 201: return "목적지 도착";
+            case 201: return "목적지 접근";
             default: return "";
         }
     }
