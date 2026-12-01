@@ -1,0 +1,6 @@
+b68cd37f3b3268a2ae9c3361f45ddb0fef79d42ce1375b2f3401181edfef0b35  tm-road-view-2.0.4.zip
+11381dea879d204d5bcbaec53d6b750cee76d65f17eb6a6f05fb9b2f6dc941c1  tm-road-view-2.0.4-nemesis.zip
+26654dbe0325e94d54fdaf2647c9278325798aaa0d17412206acbfc5f235b674  tm-road-view-2.0.4-source.zip
+4c0f111e9086a3b4a273ebd1e06255c5aad24a0314b317f3850b9ac9d529392d  tm-road-view-2.0.4-install.md
+fe150b3412f5b2789dc1ad04ea2777fac82afc3c0c263b1f845414a982444e79  tm-road-view-2.0.4-font.png
+80c5b17ab8489b295e1d3b19ba6c6a7ce5edfeb1690d3fa1315f9a3811df6df9  tm-road-view-2.0.4-font-comparison.png
