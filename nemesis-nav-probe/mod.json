@@ -1,0 +1,17 @@
+{
+  "id": "tm-stock-nav-probe",
+  "name": "당근 TM 순정 내비 호출 확인",
+  "version": "0.1.0-rc.1",
+  "hmgapi": ">=1.1.0-rc.10",
+  "description": "순정 내비 프로세스에서 계기판 안내 메서드의 첫 호출 여부를 기록합니다.",
+  "hooks": {
+    "jar": "hooks.jar",
+    "entry": "kr.carrot.tmprobe.NavigationProbe",
+    "points": {
+      "framework.navigation_cluster.update_tp_turn_list": "observe",
+      "framework.navigation_cluster.update_tp_turn_list_new": "observe",
+      "framework.navigation_cluster.update_tp_lane_info": "observe",
+      "framework.navigation_cluster.update_remain_dis": "observe"
+    }
+  }
+}

@@ -23,6 +23,8 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+
 /** Full-screen navigation display. Touch changes the local camera. */
 public final class OrbitActivity extends Activity {
     private static final long CONTROLS_IDLE_MS = 5000;
@@ -94,11 +96,12 @@ public final class OrbitActivity extends Activity {
         row.addView(speed);
         speedUnit = text(12);
         speedUnit.setText("km/h");
+        speedUnit.setSingleLine(true);
         speedUnit.setPadding(dp(4), 0, 0, 0);
         row.addView(speedUnit);
-        readouts.addView(row);
+        readouts.addView(row, WRAP_CONTENT, WRAP_CONTENT);
         limit = text(13);
-        readouts.addView(limit);
+        readouts.addView(limit, WRAP_CONTENT, WRAP_CONTENT);
         limitSign = text(19);
         limitSign.setGravity(Gravity.CENTER);
         limitSign.setTextColor(0xff161616);
@@ -116,7 +119,7 @@ public final class OrbitActivity extends Activity {
         alert = text(13);
         alert.setPadding(0,dp(4),0,0);
         alert.setGravity(Gravity.RIGHT);
-        readouts.addView(alert);
+        readouts.addView(alert, WRAP_CONTENT, WRAP_CONTENT);
         alert.setVisibility(View.GONE);
         top.addView(readouts);
         metrics.setVisibility(View.GONE);

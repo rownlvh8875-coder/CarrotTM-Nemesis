@@ -1,5 +1,10 @@
 # 변경 이력
 
+## [2.3.1](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.3.1)
+
+- 전체화면 오른쪽의 `km/h` 단위와 과속방지턱 등 도로 알림이 글자에 맞는 폭을 사용합니다.
+- 순정 내비의 계기판 안내 호출 여부를 확인하는 진단 모드를 별도 패키지로 제공합니다.
+
 ## [2.3.0](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.3.0)
 
 - 콤마의 유효한 회전 좌표를 관측 도로와 대조해 화살표 위치에 반영합니다. 같은 회전에서 일관된 수신이 이어지면 거리 표시를 짧게 보간합니다.
