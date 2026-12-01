@@ -31,6 +31,8 @@ public final class RoadFrame {
     public float leadX = Float.NaN;
     public float leadY = Float.NaN;
     int leadSource = NONE;
+    /** Other radar vehicles, packed {x0, y0, x1, y1, ...}; never includes the lead above. */
+    float[] others = RadarTargets.NONE;
 
     public RoadFrame() {}
 
@@ -52,6 +54,7 @@ public final class RoadFrame {
         leadX = original.leadX;
         leadY = original.leadY;
         leadSource = original.leadSource;
+        others = original.others;
         nav = original.nav;
         heldCard = original.heldCard;
         scenery = original.scenery;

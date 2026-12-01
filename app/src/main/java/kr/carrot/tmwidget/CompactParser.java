@@ -23,6 +23,7 @@ final class CompactParser {
     private static final long MOTION_CUE_AGE_MS = 600;
     private long modelFrameId = -1, observedModelAt = -1;
     private float radarX = Float.NaN, radarY = Float.NaN;
+    private float[] radarOthers = RadarTargets.NONE;
 
     synchronized void clear() {
         model = published = null;
@@ -54,11 +55,13 @@ final class CompactParser {
         float y = radarFresh ? radarY : model.leadY;
         int source = Float.isNaN(x) ? RoadFrame.NONE : (radarFresh ? RoadFrame.RADAR : RoadFrame.MODEL);
         boolean closing = source == RoadFrame.RADAR && radarClosing && fresh(radarTime,now,MOTION_CUE_AGE_MS);
+        float[] others = radarFresh ? radarOthers : RadarTargets.NONE;
 
         boolean same = published != null && published.speedKph == currentSpeed
                 && published.decelLevel == deceleration && published.leadClosing == closing
                 && published.limitKph == currentLimit && published.leadSource == source
                 && (source == RoadFrame.NONE || (published.leadX == x && published.leadY == y))
+                && java.util.Arrays.equals(published.others, others)
                 && (!checkGeometry || RoadFrame.sameGeometry(published, model));
         checkGeometry = false;
         if (same) return published;
@@ -79,6 +82,7 @@ final class CompactParser {
         out.leadSource = source;
         out.leadX = x;
         out.leadY = y;
+        out.others = others;
         published = out;
         return published;
     }
@@ -170,6 +174,7 @@ final class CompactParser {
                 return true;
             }
             case 13: { // First radar lead contains ten floats, then fcw and status.
+                int leadStart = in.position();
                 float x = in.getFloat();
                 float y = in.getFloat();
                 float relativeSpeed = in.getFloat();
@@ -181,6 +186,9 @@ final class CompactParser {
                 radarClosing = valid && radarBacked && relativeSpeed >= -100f && relativeSpeed <= -2f;
                 radarX = valid ? x : Float.NaN;
                 radarY = valid ? y : Float.NaN;
+                ((Buffer) in).position(leadStart);
+                float[] others = RadarTargets.others(in, radarX, radarY);
+                if (!java.util.Arrays.equals(others, radarOthers)) radarOthers = others;
                 radarTime = now;
                 return true;
             }
