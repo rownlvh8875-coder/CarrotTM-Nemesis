@@ -1,8 +1,8 @@
-Nanum Myeongjo Bold is bundled unmodified for the navigation display and settings.
+NanumSquareRound Bold (v1.000) is bundled unmodified for the navigation display and settings.
 Distributed under the SIL Open Font License 1.1 (ui-font-OFL.txt).
-Copyright (c) 2010, NHN Corporation.
-Source revision: https://github.com/google/fonts/tree/f12cf9db03e887b61a34ead809ec1b632bd013b5/ofl/nanummyeongjo
-Original font SHA-256: bc9ed8e60d93fe6db054b8fb988481b625f2eef8cb2317ad0e9834681b8fe3f3
-Original OFL SHA-256: 8eb1c1019fe7fe6d0b6e7d7bbbba1d9cbdd969d8c5f26455708f6cfb8a77284c
+Copyright ⓒ 2017 NAVER Corporation. All rights reserved.
+Font designed by Sandoll Communications Inc.
 
-The bundled license text has trailing whitespace removed.
+Original TTF: https://hangeul.pstatic.net/hangeul_static/webfont/NanumSquareRound/NanumSquareRoundB.ttf
+Original TTF SHA-256: 61fd37816a1ee1a9336876742392d80bdafd340e5124a088aeda20446e2e15de
+Official license: https://help.naver.com/service/30016/contents/18088
