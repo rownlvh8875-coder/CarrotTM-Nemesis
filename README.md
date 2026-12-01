@@ -4,7 +4,7 @@
 
 [최신 버전과 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/latest) · [설치·조작·실차 검증 순서](docs/작업순서.md) · [변경 이력](CHANGELOG.md)
 
-[![1024×600 내비 시뮬레이션 화면](https://raw.githubusercontent.com/rownlvh8875-coder/CarrotTM-Nemesis/057250cab2f78b99d03267879bc8d2c199d00c1d/v2.0.4/tm-road-view-2.0.4-font.png)](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.0.4)
+[![2.0.5 내비 시뮬레이션 화면 (1024×600)](https://raw.githubusercontent.com/rownlvh8875-coder/CarrotTM-Nemesis/0a045e46500b82dcdba76bd798734c6990baa175/v2.0.5/tm-road-view-2.0.5-simulation.png)](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.0.5)
 
 ## 화면과 데이터
 
