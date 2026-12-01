@@ -39,7 +39,7 @@ final class NavHud {
     private final float[] measuredSize=new float[64], measuredWidth=new float[64];
     private NavInfo previous;
     private int action, mask, lamps;
-    private String turn="", roadDetail="", turnDistance="", directionNames="", following="", followingDistance="",
+    private String turn="", roadDetail="", turnDistance="", directionNames="", following="", followingNamed="", followingDistance="",
             guidance="", laneSummary="", laneDistance="",
             countText="", crossing="", signalDistance="", signalText="", remainingDistance="", remainingTime="";
     private boolean maneuverRow,guideRow,currentRow,crossingRow,signalRow,combinedEvents;
@@ -113,7 +113,10 @@ final class NavHud {
             }
         }
         if(old==null || !old.nextTurn.equals(n.nextTurn) || old.nextTurnM!=n.nextTurnM) {
-            following = n.nextTurn.isEmpty() || n.nextTurn.startsWith("다음 안내") ? n.nextTurn : "이후 참고 · " + n.nextTurn;
+            int separator = n.nextTurn.indexOf(" · ");
+            String maneuver = separator < 0 ? n.nextTurn : n.nextTurn.substring(0, separator);
+            following = maneuver.isEmpty() || maneuver.equals("다음 안내") ? maneuver : "참고 · " + maneuver;
+            followingNamed = separator < 0 ? "" : following + n.nextTurn.substring(separator);
             followingDistance = n.nextTurnM > 0 ? "회전 후 " + dist(n.nextTurnM) : "";
         }
         int guideCount=n.guideCount;
@@ -252,7 +255,7 @@ final class NavHud {
             y+=detailH;
         }
         if(!following.isEmpty()) {
-            pair(c,following,followingDistance,7,w-6,y+10.8f);
+            followUp(c,w-6,y+10.8f);
             y+=lineH;
         }
         if(guideRow) {
@@ -316,6 +319,20 @@ final class NavHud {
         float d=textWidth(value,10);
         if(d>0)text(c,value,right-d,baseline,10,TEXT);
         text(c,fit(label,10,right-x-(d>0?d+4:0)),x,baseline,10,TEXT);
+    }
+
+    private void followUp(Canvas c, float right, float baseline) {
+        float left = 7, size = 10;
+        float distanceWidth = textWidth(followingDistance, size);
+        float available = right - left - (distanceWidth > 0 ? distanceWidth + 4 : 0);
+        if (distanceWidth > 0) text(c, followingDistance, right-distanceWidth, baseline, size, TEXT);
+        if (available <= 0) return;
+        // Keep the maneuver and distance intact. Place names only use spare room.
+        String label = !followingNamed.isEmpty() && textWidth(followingNamed, size) <= available
+                ? followingNamed : following;
+        float labelWidth = textWidth(label, size);
+        if (labelWidth > available) size *= available / labelWidth;
+        text(c, label, left, baseline, size, TEXT);
     }
 
     private static boolean distanceBar(NavInfo nav) {
