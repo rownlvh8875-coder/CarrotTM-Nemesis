@@ -35,7 +35,7 @@ public final class OrbitActivity extends Activity {
     private OrbitView scene;
     private TextView mode, connection, guidance, speed, limit, hint;
     private View speedRow, metrics;
-    private boolean resumed;
+    private boolean resumed, previousSimulation;
     private String displayedStatus, displayedGuidance;
     private int displayedMode = -1, displayedSpeed = -2, displayedLimit = -2;
 
@@ -162,6 +162,7 @@ public final class OrbitActivity extends Activity {
     private void pauseUpdates() {
         frames.stop();
         scene.renderer.setCameraInMotion(false);
+        scene.renderer.resetTransitions();
         scene.frame = null;
         scene.hasSample = false;
         source.closeAfterViewChange(this);
@@ -171,8 +172,12 @@ public final class OrbitActivity extends Activity {
         @Override int sample() {
             source.update(settings);
             RoadFrame next = source.frame();
-            updateReadouts(next, source.simulation(), source.status());
-            boolean changed = !scene.hasSample || scene.frame != next || scene.cameraDirty;
+            boolean simulation = source.simulation();
+            if (scene.hasSample && previousSimulation != simulation) scene.renderer.resetTransitions();
+            previousSimulation = simulation;
+            updateReadouts(next, simulation, source.status());
+            boolean changed = !scene.hasSample || scene.frame != next || scene.cameraDirty
+                    || scene.renderer.animating();
             scene.frame = next;
             scene.hasSample = true;
             if (scene.getWidth() <= 0 || scene.getHeight() <= 0) return UiCadence.EMPTY;
@@ -198,7 +203,7 @@ public final class OrbitActivity extends Activity {
             displayedStatus = status;
         }
         NavInfo nav = frame == null ? NavInfo.EMPTY : frame.nav;
-        boolean hasGuidance = nav.turnM >= 0 || !nav.turn.isEmpty() || nav.guideCount > 0;
+        boolean hasGuidance = nav.turnM >= 0 || !nav.turn.isEmpty() || nav.guideCount > 0 || nav.hasRouteSummary();
         String guide = simulation ? "" : hasGuidance ? "길안내 수신" : "길안내 대기";
         if (!guide.equals(displayedGuidance)) {
             guidance.setText(guide);

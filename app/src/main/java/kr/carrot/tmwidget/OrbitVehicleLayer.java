@@ -40,7 +40,8 @@ final class OrbitVehicleLayer {
         }
     }
     void draw(Canvas canvas,OrbitRenderer camera,float[] xyz,int[] indices,int[] colors,
-              float originX,float originY,boolean cameraChanged) {
+              float originX,float originY,boolean cameraChanged,int alpha) {
+        filter.setAlpha(alpha);
         if(translateLead && !cameraChanged && previousVertices==xyz && (originX!=previousX || originY!=previousY)
                 && !source.isEmpty() && shiftIfAccurate(camera,originX,originY)) {
             canvas.drawBitmap(tile,source,shifted,filter);

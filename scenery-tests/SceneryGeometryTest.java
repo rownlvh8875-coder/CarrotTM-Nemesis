@@ -112,8 +112,28 @@ public class SceneryGeometryTest {
         Scenery second=new SimScenery().at(34);
         close(stop.items[0].x[0],second.items[0].x[0],.0001,"deterministic per-consumer");
     }
+    private static void appearances() {
+        SceneryProjector projector = new SceneryProjector();
+        Scenery.Area tile = area(tree(10,20), tree(-4,25));
+        Scenery original = projector.project(tile,LAT,LON,0);
+        Scenery updated = projector.project(tile,LAT+.00001,LON,0);
+        SceneryFades fade = new SceneryFades();
+        need(fade.update(original, 100) && fade.hasOsm(), "initial observation");
+        need(fade.update(updated, 120) && fade.count == 0, "moving the same trees does not fade");
+        Scenery partial = new Scenery(new Scenery.Item[]{updated.items[1]}, true);
+        need(fade.update(partial, 130) && fade.count == 1, "only the missing tree exits");
+        need(fade.items[0] == updated.items[0] && VisualFade.alpha(fade.lostAt[0], 270) == 127,
+                "midpoint is half-visible at the last observed position");
+        need(fade.update(updated, 290) && fade.count == 0, "a returning tree replaces its fade");
+        need(fade.update(Scenery.EMPTY, 300) && fade.count == 2 && fade.hasOsm(), "lost fix fades and retains attribution");
+        need(!fade.update(Scenery.EMPTY, 510) && fade.count == 2, "unchanged frames continue fade");
+        need(fade.update(Scenery.EMPTY, 580) && fade.count == 0 && !fade.hasOsm(), "timer clears expired objects");
+        need(!Float.isNaN(SimFrames.at(12.99).leadX) && Float.isNaN(SimFrames.at(13.1).leadX)
+                && !Float.isNaN(SimFrames.at(14.7).leadX), "simulated lead dropout and return");
+    }
+
     public static void main(String[] a) {
-        poses(); bounds(); simulation();
-        System.out.println("PASS WGS84 headings, freshness invalidation and re-entry, bounded map selection, simulator motion and stop");
+        poses(); bounds(); simulation(); appearances();
+        System.out.println("PASS WGS84 headings, freshness invalidation and re-entry, bounded map selection, simulator motion, stop and visual exits");
     }
 }

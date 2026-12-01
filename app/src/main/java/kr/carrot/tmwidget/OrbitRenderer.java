@@ -8,6 +8,7 @@ import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Shader;
+import android.os.SystemClock;
 
 /** All geometry shares the observation axes: X forward, Y left, Z up, in metres. */
 public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.Camera {
@@ -27,6 +28,8 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private final Path[] egoShadows = {new Path(), new Path(), new Path()};
     private final Path[] leadShadows = {new Path(), new Path(), new Path()};
     private float shadowX=Float.NaN, shadowY=Float.NaN;
+    private float leadX = Float.NaN, leadY = Float.NaN;
+    private long leadLostAt = -1;
     private RoadFrame roadFrame;
     // One edge is emitted forward into the path; the other must be replayed in reverse.
     private float[] backX=new float[96],backY=new float[96];
@@ -59,6 +62,32 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         this.moving = moving;
         ego.setMotion(moving);
         lead.setMotion(moving);
+    }
+
+    boolean animating() { return leadLostAt >= 0 || (sceneryRenderer != null && sceneryRenderer.animating()); }
+
+    void resetTransitions() {
+        leadX = leadY = Float.NaN;
+        leadLostAt = -1;
+        if (sceneryRenderer != null) sceneryRenderer.reset();
+    }
+
+    private int updateLead(RoadFrame frame, long now) {
+        if (frame != null && finite(frame.leadX) && finite(frame.leadY)
+                && frame.leadX > 0 && frame.leadX <= 150 && Math.abs(frame.leadY) <= 40) {
+            leadX = frame.leadX;
+            leadY = frame.leadY;
+            leadLostAt = -1;
+        } else if (finite(leadX) && leadLostAt < 0) {
+            leadLostAt = now;
+        }
+        if (!finite(leadX)) return 0;
+        int alpha = VisualFade.alpha(leadLostAt, now);
+        if (alpha == 0) {
+            leadX = leadY = Float.NaN;
+            leadLostAt = -1;
+        }
+        return alpha;
     }
 
     private static LinearGradient groundGradient(int start,int end) {
@@ -97,35 +126,35 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         }
         fill(0xffffffff,sky);
         canvas.drawRect(0,0,w,h,paint);
-        Scenery scenery=frame==null?Scenery.EMPTY:frame.scenery;
-        if(sceneryRenderer==null && scenery!=null && scenery!=Scenery.EMPTY && scenery.items.length!=0)
-            sceneryRenderer=new SceneryRenderer();
-        if(sceneryRenderer!=null)sceneryRenderer.draw(canvas,scenery,this,w,h,carDirty);
-        if (frame!=null) road(canvas,frame);
-        else if (carDirty) roadFrame=null;
+        long now = SystemClock.uptimeMillis();
+        Scenery scenery = frame == null ? Scenery.EMPTY : frame.scenery;
+        if (sceneryRenderer == null && scenery.items.length != 0) sceneryRenderer = new SceneryRenderer();
+        if (sceneryRenderer != null) sceneryRenderer.draw(canvas, scenery, this, w, h, carDirty, now);
+        if (frame != null) road(canvas, frame);
+        else if (carDirty) roadFrame = null;
         navHud.markers(canvas,frame,this,width,height,Math.min(width/280f,height/330f));
 
-        boolean showLead=frame!=null && finite(frame.leadX) && finite(frame.leadY)
-                && frame.leadX>0 && frame.leadX<=150 && Math.abs(frame.leadY)<=40;
-        if (!showLead && carDirty) { lead.invalidate(); shadowX=Float.NaN; }
-        shadow(canvas,egoShadows,carDirty,0,0,2.55f,1.03f);
-        if (showLead) {
-            boolean changed=carDirty || shadowX!=frame.leadX || shadowY!=frame.leadY;
-            shadow(canvas,leadShadows,changed,frame.leadX,frame.leadY,2.19f,.88f);
-            shadowX=frame.leadX; shadowY=frame.leadY;
+        int leadAlpha = updateLead(frame, now);
+        if (leadAlpha == 0 && carDirty) { lead.invalidate(); shadowX = Float.NaN; }
+        shadow(canvas, egoShadows, carDirty, 0, 0, 2.55f, 1.03f, 255);
+        if (leadAlpha > 0) {
+            boolean changed = carDirty || shadowX != leadX || shadowY != leadY;
+            shadow(canvas, leadShadows, changed, leadX, leadY, 2.19f, .88f, leadAlpha);
+            shadowX = leadX;
+            shadowY = leadY;
         }
         // Sort whole objects front-to-back in reverse drawing order; each mesh
         // then uses a per-pixel depth buffer for wheels, glass and body panels.
-        boolean leadInFront=showLead && cameraDepth(frame.leadX,frame.leadY,.70f)<cameraDepth(0,0,.70f);
-        if (showLead && !leadInFront) drawLead(canvas,frame);
+        boolean leadInFront=leadAlpha>0 && cameraDepth(leadX,leadY,.70f)<cameraDepth(0,0,.70f);
+        if (leadAlpha > 0 && !leadInFront) drawLead(canvas, leadAlpha);
         VehicleMesh detail = moving && movingVehicle!=null ? movingVehicle : vehicle;
         float[] xyz=detail==null?generic.xyz:detail.xyz;
         int[] indices=detail==null?generic.indices:detail.indices;
         int[] colors=detail==null?generic.colors:detail.colors;
-        ego.draw(canvas,this,xyz,indices,colors,0,0,carDirty);
-        if (leadInFront) drawLead(canvas,frame);
+        ego.draw(canvas,this,xyz,indices,colors,0,0,carDirty,255);
+        if (leadInFront) drawLead(canvas, leadAlpha);
         navHud.draw(canvas,width,height,frame,resources);
-        sceneryCredit.draw(canvas,width,height,scenery);
+        sceneryCredit.draw(canvas,width,height,sceneryRenderer != null && sceneryRenderer.hasOsm());
     }
 
     // The model starts at the ego origin. Soften that observed boundary on the
@@ -153,8 +182,8 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         lane.setLocalMatrix(materialMatrix); centerLine.setLocalMatrix(materialMatrix);
     }
 
-    private void drawLead(Canvas c,RoadFrame f) {
-        lead.draw(c,this,generic.xyz,generic.indices,generic.colors,f.leadX,f.leadY,carDirty);
+    private void drawLead(Canvas c, int alpha) {
+        lead.draw(c,this,generic.xyz,generic.indices,generic.colors,leadX,leadY,carDirty,alpha);
     }
 
     @Override public void sceneryVertex(float x,float y,float z,float[] out,int i) {
@@ -256,7 +285,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         edgeCount=0;
     }
 
-    private void shadow(Canvas canvas,Path[] layers,boolean changed,float x,float y,float length,float halfWidth) {
+    private void shadow(Canvas canvas,Path[] layers,boolean changed,float x,float y,float length,float halfWidth,int alpha) {
         for (int layer=0;layer<3;layer++) {
             path=layers[layer];
             if(changed) {
@@ -267,6 +296,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
                 addPolygon(CIRCLE_COS.length);
             }
             fill(layer==0?0x2005090e:(layer==1?0x3905080c:0x5705080c),null);
+            paint.setAlpha(paint.getAlpha() * alpha / 255);
             canvas.drawPath(path,paint);
         }
     }

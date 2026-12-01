@@ -5,7 +5,8 @@ import struct
 def nav_record(generation=1, published=1_000_000_000, session='local', connected=True,
                active=True, off_route=False, road='시범로', main='좌회전', turn_distance=100, lane=(0, 1, 1),
                lane_distance=82, lamps=(1, 1, 0, 0, 0), signal_distance=65, junction_distance=90,
-               current_lane=True, latitude=37.57, longitude=126.98, version=1, heading=180., speed=40.):
+               current_lane=True, latitude=37.57, longitude=126.98, version=1, heading=180., speed=40.,
+               remaining_m=420, remaining_sec=40, route_present=True, route_status=True):
     """Lamps are wire order (red, left, green, right, uturn), values 1=valid+on, 0=valid+off, None=invalid."""
     def pack(fmt, *v): return struct.pack('<' + fmt, *v)
     def text(v):
@@ -26,7 +27,7 @@ def nav_record(generation=1, published=1_000_000_000, session='local', connected
         signals += pack('BBh', value is not None, value == 1, 30)
     signals += pack('Bh', 1, 30)
     tail = pack('Bii', 1, junction_distance, 97)
-    route = pack('BiiiiBddff', 1, 420, 40, 10, 430, 2, latitude, longitude, .001, .002)
+    route = pack('BiiiiBddff', route_present, remaining_m, remaining_sec, 10, 430, 2, latitude, longitude, .001, .002)
     data = (prefix + vehicle + guide(True) + guide(False) + group(current_lane) + pack('B', 1)
-            + group(True) + speed + signals + tail + route + pack('BBB', active, off_route, 1))
+            + group(True) + speed + signals + tail + route + pack('BBB', active, off_route, route_status))
     return b'CVS1' + pack('BBH', 21, 0, generation % 65536) + data

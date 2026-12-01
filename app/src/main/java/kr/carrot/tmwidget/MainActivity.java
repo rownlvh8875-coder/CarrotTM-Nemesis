@@ -327,6 +327,7 @@ public final class MainActivity extends Activity {
 
     private void restartPreview() {
         preview.hasContent = false;
+        preview.renderer.resetTransitions();
         if (resumed && preview.getWindowVisibility() == View.VISIBLE) frames.start();
     }
 
@@ -367,7 +368,8 @@ public final class MainActivity extends Activity {
         Preview() { super(MainActivity.this); }
 
         boolean show(RoadFrame next) {
-            if (hasContent && next == frame && width == getWidth() && height == getHeight()) return false;
+            if (hasContent && next == frame && width == getWidth() && height == getHeight()
+                    && !renderer.animating()) return false;
             frame = next;
             width = getWidth();
             height = getHeight();
@@ -420,6 +422,7 @@ public final class MainActivity extends Activity {
     private void releasePreview() {
         frames.stop();
         preview.hasContent = false;
+        preview.renderer.resetTransitions();
         preview.frame = null;
         source.closeAfterViewChange(this);
         NavHistory.flush(settings);

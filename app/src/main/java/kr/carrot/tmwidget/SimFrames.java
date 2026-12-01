@@ -45,11 +45,12 @@ public final class SimFrames {
         if (t < 18) leadX = 36;
         else if (t < 36) leadX = (float) (8 + 28 * (signalDistance - 14) / 90);
         else leadX = (float) (8 + 28 * smooth((t-36) / 10));
+        if (t >= 13 && t < 14.6) leadX = Float.NaN;
         NavInfo nav = navigation(t, shift, signalDistance);
         boolean samePath = previous != null && curve == lastCurve;
         boolean sameLanes = samePath && shift == lastShift;
         lastTime = t;
-        if (sameLanes && previous.leadX == leadX && previous.speedKph == speedKph
+        if (sameLanes && Float.compare(previous.leadX, leadX) == 0 && previous.speedKph == speedKph
                 && previous.nav == nav) return previous;
 
         RoadFrame f = new RoadFrame();
@@ -76,9 +77,10 @@ public final class SimFrames {
                 for (int i = 0; i < SAMPLES; i++) f.laneY[lane][i] = f.pathY[i] + offset;
             }
         }
+        // The demo briefly loses its lead observation to show the exit transition.
         f.leadX = leadX;
         f.leadY = (float) (curve * f.leadX * f.leadX);
-        f.leadSource = RoadFrame.MODEL;
+        f.leadSource = Float.isNaN(f.leadX) ? RoadFrame.NONE : RoadFrame.MODEL;
         f.nav = nav;
         previous = f;
         lastCurve = curve;
@@ -92,14 +94,18 @@ public final class SimFrames {
         int distance = fork ? (int) Math.round(10 * (18 - t))
                 : signalDistance >= 0 ? (int) Math.round(signalDistance) : -1;
         int lamp = !fork && distance >= 0 && t >= 26 ? (t < 36 ? NavInfo.RED : NavInfo.GREEN) : 0;
+        int remainingM = 12400 - 10 * (int) t;
+        int remainingSec = 1120 - (int) t;
         if (previous != null) {
             NavInfo nav = previous.nav;
             if (nav.egoLane == egoLane && nav.guideCount == (fork ? 3 : 0)
-                    && nav.turnM == distance && nav.lampMask == lamp) return nav;
+                    && nav.turnM == distance && nav.lampMask == lamp && nav.remainingM == remainingM) return nav;
         }
 
         NavInfo.Builder nav = new NavInfo.Builder();
         nav.source = NavInfo.SIM;
+        nav.remainingM = remainingM;
+        nav.remainingSec = remainingSec;
         nav.roadCount = 3;
         nav.egoLane = egoLane;
         if (fork) {

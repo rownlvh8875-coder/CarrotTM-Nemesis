@@ -91,7 +91,7 @@ final class SceneryProjector {
                 int[] keep = simplify(x, y, MAX_RING);
                 x = gather(x, keep); y = gather(y, keep);
             }
-            items[used++] = new Scenery.Item(g.kind, x, y, g.height);
+            items[used++] = new Scenery.Item(g, g.kind, x, y, g.height);
         }
         return used;
     }

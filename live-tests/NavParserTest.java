@@ -21,6 +21,7 @@ public final class NavParserTest {
         check(rich.positionSource==NavInfo.COMMA && rich.latitude==37.57 && rich.longitude==126.98 && rich.headingDeg==180f,
                 "fresh compact pose");
         check(rich.turn.equals("좌회전") && rich.turnM==100 && rich.junctionM==90, "guidance");
+        check(rich.remainingM==420 && rich.remainingSec==40 && rich.hasRouteSummary(), "remaining distance and time");
         check(rich.guideCount==3 && rich.recommendedMask==6 && rich.laneM==82 && rich.egoLane==0, "recommended");
         check(rich.signalPresent && rich.lampKnown && rich.lampMask==(NavInfo.RED|NavInfo.LEFT), "lamps");
         check(parser.snapshot(start)==null, "navigation independent of geometry");
@@ -29,7 +30,7 @@ public final class NavParserTest {
         check(parser.navigation(start+1499)==rich, "identity until expiration");
         NavInfo noLamps = parser.navigation(start+1500);
         check(noLamps.source==NavInfo.COMMA && !noLamps.signalPresent && noLamps.guideCount==0
-              && !noLamps.position && noLamps.junctionM<0, "heartbeat does not extend observation");
+              && !noLamps.position && noLamps.junctionM<0 && !noLamps.hasRouteSummary(), "heartbeat does not extend observation");
         check(parser.navigation(start+2400)==NavInfo.EMPTY, "heartbeat timeout");
         check(accept("next",start+2500), "new source generation");
         NavInfo next=parser.navigation(start+2500);
@@ -49,7 +50,7 @@ public final class NavParserTest {
         check(accept("offRoute",start+3000), "off-route frame in full batch");
         NavInfo off=parser.navigation(start+3000);
         check(off.suppressManeuver && !off.signalPresent && off.guideCount==0 && off.junctionM<0
-              && off.turn.isEmpty() && off.position, "off-route hides guidance");
+              && off.turn.isEmpty() && off.position && !off.hasRouteSummary(), "off-route hides guidance");
         check(accept("offHeartbeat",start+3900), "off-route heartbeat");
         NavInfo expiredOff=parser.navigation(start+4600);
         check(expiredOff.suppressManeuver && expiredOff.source==NavInfo.COMMA && !expiredOff.hasDisplay(),
@@ -88,6 +89,18 @@ public final class NavParserTest {
         NavInfo expired=parser.navigation(start+15100);
         check(!expired.position && Double.isNaN(expired.latitude) && Double.isNaN(expired.longitude)
                 && Float.isNaN(expired.headingDeg), "expiry removes entire pose");
+        check(accept("routePayloadMissing",start+15400)
+                && !parser.navigation(start+15400).hasRouteSummary(), "route payload flag required");
+        check(accept("routeStatusMissing",start+15500)
+                && !parser.navigation(start+15500).hasRouteSummary(), "route status flag required");
+        check(accept("routeInactive",start+15600)
+                && !parser.navigation(start+15600).hasRouteSummary(), "disabled route hides summary");
+        check(accept("routeTimeOnly",start+15700)
+                && parser.navigation(start+15700).remainingM < 0
+                && parser.navigation(start+15700).remainingSec == 12345, "one valid metric is visible");
+        check(accept("routeDistanceOnly",start+15800)
+                && parser.navigation(start+15800).remainingM == 12400
+                && parser.navigation(start+15800).remainingSec < 0, "zero is an unavailable time");
         check(parser.accept(Files.readAllBytes(folder.resolve("edges")),start+11000), "edges");
         RoadFrame f=parser.snapshot(start+11000);
         check(f.edgeX.length==2 && f.edgeY[0][1]==4f && f.edgeStd[1]==.25f, "edge decoding, positive-left");

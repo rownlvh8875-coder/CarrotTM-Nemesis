@@ -99,11 +99,17 @@ final class CompactNavigation {
         int junction = in.getInt();
         if (junctionVisible && junction > 0) b.junctionM = junction;
         in.getInt(); // crossroad image code
-        flag(in); skip(in, 16); // route present, total/remaining metrics
+        boolean routeIndicated = flag(in);
+        int remainingM = in.getInt(), remainingSec = in.getInt();
+        skip(in, 8); // moved and total distance
         int points = in.get() & 255;
         if (points > 0) skip(in, 16 + (points - 1) * 8); // absolute f64 pair, then f32 delta pairs
         boolean guidance = flag(in), offRoute = flag(in);
-        flag(in); // route present
+        boolean routePresent = flag(in);
+        if (guidance && !offRoute && routeIndicated && routePresent) {
+            b.remainingM = remainingM;
+            b.remainingSec = remainingSec;
+        }
         if (in.hasRemaining()) return false;
         b.suppressManeuver = online && (!guidance || offRoute);
         if (b.suppressManeuver) {

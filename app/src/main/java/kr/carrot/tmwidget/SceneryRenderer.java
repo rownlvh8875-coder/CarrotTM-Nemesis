@@ -22,8 +22,8 @@ final class SceneryRenderer {
         private final Paint style=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect=new RectF();
         private float size=-1,textWidth;
-        void draw(Canvas c,float w,float h,Scenery scene) {
-            if(scene==null || !scene.osm || scene.items.length==0 || w<52 || h<50)return;
+        void draw(Canvas c,float w,float h,boolean osm) {
+            if(!osm || w<52 || h<50)return;
             float fontSize=Math.min(15,Math.max(9,w/68f));
             if(fontSize!=size){size=fontSize;style.setTypeface(Typeface.DEFAULT);style.setTextSize(size);textWidth=style.measureText(LABEL);}
             float inset=Math.min(w*.03f,10), x=inset;
@@ -35,48 +35,79 @@ final class SceneryRenderer {
     }
 
     private static final float NEAR=.65f;
-    private static final int LIMIT=36, RING=64, COMMANDS=256;
+    private static final int LIMIT=2*SceneryFades.LIMIT, RING=64, COMMANDS=384;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path[] paths=new Path[COMMANDS];
     private final int[] colors=new int[COMMANDS];
+    private final long[] commandLostAt = new long[COMMANDS];
+    private final SceneryFades fades = new SceneryFades();
     private final float[] ring=new float[RING*6], polygon=new float[RING*3];
     private final float[] dx=new float[RING*2+2],dy=new float[RING*2+2];
     private final int[] order=new int[LIMIT];
     private final float[] depth=new float[LIMIT];
     private int used;
     private float width,height;
-    private Scenery previous;
-    void draw(Canvas canvas,Scenery scene,Camera camera,int w,int h,boolean cameraChanged) {
-        if(scene==null || scene==Scenery.EMPTY || scene.items.length==0) { previous=null; return; }
-        if(scene!=previous || cameraChanged || width!=w || height!=h) {
-            width=w; height=h; used=0; previous=scene;
-            int n=Math.min(scene.items.length,LIMIT),count=0;
-            for(int i=0;i<n;i++) {
-                Scenery.Item item=scene.items[i];
-                if(item==null || item.x==null || item.y==null || item.x.length==0 || item.x.length!=item.y.length) continue;
-                int vertices=item.x.length;
-                if(vertices>RING)continue;
-                float x=0,y=0;
-                for(int j=0;j<vertices;j++) { x+=item.x[j];y+=item.y[j]; }
-                if(!finite(x) || !finite(y) || !finite(item.height))continue;
-                camera.sceneryVertex(x/vertices,y/vertices,0,polygon,0);
-                float key=polygon[2];
-                // Paint low continuous green cover underneath point and building features.
-                if(item.kind==Scenery.WOOD) key+=10000;
-                int at=count;
-                while(at>0 && depth[at-1]<key) {
-                    depth[at]=depth[at-1];order[at]=order[at-1];at--;
+    private long lostAt = -1;
+
+    boolean animating() { return fades.count > 0; }
+    boolean hasOsm() { return fades.hasOsm(); }
+    void reset() {
+        fades.reset();
+        used = 0;
+        width = height = 0;
+    }
+    void draw(Canvas canvas, Scenery scene, Camera camera, int w, int h, boolean cameraChanged, long now) {
+        boolean changed = fades.update(scene, now);
+        if (scene.items.length == 0 && fades.count == 0) {
+            used = 0;
+            return;
+        }
+        if (changed || cameraChanged || width != w || height != h) {
+            width = w;
+            height = h;
+            used = 0;
+            int currentCount = Math.min(scene.items.length, SceneryFades.LIMIT);
+            int count = 0;
+            for (int i = 0; i < currentCount + fades.count; i++) {
+                Scenery.Item item = i < currentCount ? scene.items[i] : fades.items[i - currentCount];
+                int vertices = item.x.length;
+                if (vertices == 0 || vertices > RING || vertices != item.y.length) continue;
+                float x = 0, y = 0;
+                for (int j = 0; j < vertices; j++) {
+                    x += item.x[j];
+                    y += item.y[j];
                 }
-                order[at]=i;depth[at]=key;count++;
+                if (!finite(x) || !finite(y) || !finite(item.height)) continue;
+                camera.sceneryVertex(x / vertices, y / vertices, 0, polygon, 0);
+                float key = polygon[2];
+                if (item.kind == Scenery.WOOD) key += 10000;
+                int at = count;
+                while (at > 0 && depth[at-1] < key) {
+                    depth[at] = depth[at-1];
+                    order[at] = order[at-1];
+                    at--;
+                }
+                order[at] = i;
+                depth[at] = key;
+                count++;
             }
-            for(int i=0;i<count;i++){
-                Scenery.Item item=scene.items[order[i]];
-                if(item.kind==Scenery.TREE) tree(item,camera);
-                else if(item.kind==Scenery.BUILDING || item.kind==Scenery.WOOD) block(item,camera);
+            for (int i = 0; i < count; i++) {
+                int index = order[i];
+                boolean current = index < currentCount;
+                Scenery.Item item = current ? scene.items[index] : fades.items[index - currentCount];
+                lostAt = current ? -1 : fades.lostAt[index - currentCount];
+                if (item.kind == Scenery.TREE) tree(item, camera);
+                else if (item.kind == Scenery.BUILDING || item.kind == Scenery.WOOD) block(item, camera);
             }
         }
         paint.setStyle(Paint.Style.FILL);
-        for(int i=0;i<used;i++){paint.setColor(colors[i]); canvas.drawPath(paths[i],paint);}
+        for (int i = 0; i < used; i++) {
+            int alpha = VisualFade.alpha(commandLostAt[i], now);
+            if (alpha == 0) continue;
+            paint.setColor(colors[i]);
+            paint.setAlpha(alpha);
+            canvas.drawPath(paths[i], paint);
+        }
     }
 
     private int command(int color) {
@@ -85,6 +116,7 @@ final class SceneryRenderer {
         if(paths[i]==null) paths[i]=new Path();
         else paths[i].rewind();
         colors[i]=color;
+        commandLostAt[i] = lostAt;
         return i;
     }
     private static boolean finite(float f){return !Float.isNaN(f) && !Float.isInfinite(f);}

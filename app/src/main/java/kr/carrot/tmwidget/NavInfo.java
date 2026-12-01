@@ -15,6 +15,7 @@ final class NavInfo {
     final boolean position, suppressManeuver;
     final String road, turn;
     final int turnM, junctionM, laneM, signalM;
+    final int remainingM, remainingSec;
     final int guideCount, recommendedMask;
     final int roadCount, egoLane;
     final boolean signalPresent, lampKnown;
@@ -33,6 +34,8 @@ final class NavInfo {
         turn = clean(b.turn);
         turnM = distance(b.turnM);
         junctionM = distance(b.junctionM);
+        remainingM = !suppressManeuver && b.remainingM > 0 && b.remainingM <= 2_000_000 ? b.remainingM : -1;
+        remainingSec = !suppressManeuver && b.remainingSec > 0 && b.remainingSec <= 172_800 ? b.remainingSec : -1;
         guideCount = count(b.guideCount);
         recommendedMask = b.recommendedMask & ((1 << guideCount) - 1);
         laneM = guideCount > 0 ? distance(b.laneM) : -1;
@@ -74,9 +77,11 @@ final class NavInfo {
         return shortText.replace('\n', ' ').replace('\r', ' ').trim();
     }
 
+    boolean hasRouteSummary() { return remainingM > 0 || remainingSec > 0; }
+
     boolean hasDisplay() {
         return !road.isEmpty() || !turn.isEmpty() || junctionM >= 0 || signalPresent
-                || guideCount != 0 || roadCount != 0;
+                || guideCount != 0 || roadCount != 0 || hasRouteSummary();
     }
 
     boolean same(NavInfo other) {
@@ -84,6 +89,7 @@ final class NavInfo {
                 && stationary == other.stationary && positionSource == other.positionSource && Double.compare(latitude, other.latitude) == 0
                 && Double.compare(longitude, other.longitude) == 0 && Float.compare(headingDeg, other.headingDeg) == 0
                 && suppressManeuver == other.suppressManeuver && road.equals(other.road) && turn.equals(other.turn) && turnM == other.turnM
+                && remainingM == other.remainingM && remainingSec == other.remainingSec
                 && junctionM == other.junctionM && laneM == other.laneM && signalM == other.signalM
                 && guideCount == other.guideCount && recommendedMask == other.recommendedMask
                 && roadCount == other.roadCount && egoLane == other.egoLane
@@ -119,6 +125,7 @@ final class NavInfo {
         float headingDeg = Float.NaN;
         String road = "", turn = "";
         int turnM = -1, junctionM = -1, laneM = -1, signalM = -1;
+        int remainingM = -1, remainingSec = -1;
 
         Builder() {}
         Builder(NavInfo nav) {
@@ -129,6 +136,8 @@ final class NavInfo {
             turn = nav.turn;
             turnM = nav.turnM;
             junctionM = nav.junctionM;
+            remainingM = nav.remainingM;
+            remainingSec = nav.remainingSec;
             laneM = nav.laneM;
             signalM = nav.signalM;
             guideCount = nav.guideCount;

@@ -19,6 +19,7 @@ final class NavHud {
 
     private static final int TEXT=0xffeef5f6, MUTED=0xffb5c9cb, TEAL=0xff80e5cf;
     private static final int PANEL=0xf013222d, EDGE=0xff3d5562, CELL=0xff293d49;
+    private static final int MANEUVER=0xff153938, ACCENT_TILE=0xff9eeab7;
     private static final int RED=0xffff8479, GREEN=0xff7ce6a7;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect=new RectF();
@@ -37,7 +38,7 @@ final class NavHud {
     private NavInfo previous;
     private int action, mask, lamps;
     private String turn="", roadDetail="", turnDistance="", guidance="", laneSummary="", laneDistance="",
-            countText="", crossing="", signalDistance="", signalText="";
+            countText="", crossing="", signalDistance="", signalText="", remainingDistance="", remainingTime="";
     private boolean maneuverRow,guideRow,currentRow,crossingRow,signalRow,combinedEvents;
     private static final int STRAIGHT=1, LEFT=2, RIGHT=3, UTURN=4, SLIGHT_L=5, SLIGHT_R=6;
 
@@ -48,6 +49,16 @@ final class NavHud {
         int hundred=(m+50)/100;
         return hundred/10+(hundred%10==0?"":"."+hundred%10)+" km";
     }
+    private static String duration(int seconds) {
+        if (seconds < 0) return "";
+        if (seconds < 60) return "1분 미만";
+        int minutes = (seconds + 59) / 60;
+        int hours = minutes / 60;
+        int remainder = minutes % 60;
+        if (hours == 0) return minutes + "분";
+        return hours + "시간" + (remainder == 0 ? "" : " " + remainder + "분");
+    }
+
     private static int turnIcon(String value) {
         String t=value.toLowerCase(Locale.ROOT);
         if(t.contains("금지") || t.contains(" 이후") || t.contains(" 후 ") || t.contains(" then ")) return 0;
@@ -114,6 +125,8 @@ final class NavHud {
         combinedEvents=crossingRow && signalRow && n.signalM>=0 && Math.abs(n.junctionM-n.signalM)<=2;
         if(old==null || old.junctionM!=n.junctionM) crossing=n.junctionM==n.turnM?turnDistance:dist(n.junctionM);
         if(old==null || old.signalM!=n.signalM) signalDistance=n.signalM==n.junctionM?crossing:dist(n.signalM);
+        if (old == null || old.remainingM != n.remainingM) remainingDistance = dist(n.remainingM);
+        if (old == null || old.remainingSec != n.remainingSec) remainingTime = duration(n.remainingSec);
         int nextLamps=n.lampKnown?n.lampMask:0;
         if(old!=null && lamps==nextLamps)return;
         lamps=nextLamps;
@@ -138,7 +151,7 @@ final class NavHud {
         if(!same) update(n);
         int rows=(maneuverRow?1:0)+(guideRow?1:0)+(currentRow?1:0)+
                 (crossingRow && !combinedEvents?1:0)+(signalRow?1:0);
-        if(rows==0) { cachedWidth=-1; return; }
+        if(rows==0 && !n.hasRouteSummary()) { cachedWidth=-1; return; }
         if(font==null)font=UiFont.get(res);
         float u = Math.min(1.70f, Math.min(height / 312f, width / 385f));
         if (u <= 0) return;
@@ -151,8 +164,10 @@ final class NavHud {
         float top = landscape ? Math.max(49 * u, 74 * density) : 9 * u;
         if(right-left < 50*u) return;
         float w=(right-left)/u;
-        float mainH=maneuverRow?28:0, guideH=guideRow?18:0, lineH=15;
-        float h=7+mainH+guideH+(roadDetail.length()>0?13:0)+lineH*((currentRow?1:0)+(crossingRow&&!combinedEvents?1:0)+(signalRow?1:0));
+        float mainH=maneuverRow?(turnDistance.isEmpty()?34:53):0, guideH=guideRow?18:0, lineH=15;
+        float h=8+mainH+guideH+(roadDetail.length()>0?13:0)
+                +lineH*((currentRow?1:0)+(crossingRow&&!combinedEvents?1:0)+(signalRow?1:0))
+                +(n.hasRouteSummary()?39:0);
         int ix=(int)Math.floor(left), iy=(int)Math.floor(top);
         int pw=Math.max(1,(int)Math.ceil(right)-ix), ph=Math.max(1,(int)Math.ceil(top+h*u)-iy);
         Canvas output=c;
@@ -175,17 +190,24 @@ final class NavHud {
         box(c,0,0,w,h,7,EDGE);
         box(c,.65f,.65f,w-.65f,h-.65f,6.45f,PANEL);
         float y=4;
-        if(maneuverRow) {
-            float start=7;
-            if(action!=0) {
-                box(c,6,y+2,31,y+25,6,0xff243e47);
-                direction(c,18.5f,y+13.5f,7.6f,action,TEAL);
-                start=38;
+        if (maneuverRow) {
+            box(c,4,y,w-4,y+mainH-3,6,MANEUVER);
+            float start=10;
+            if (action != 0) {
+                float r = turnDistance.isEmpty() ? 9 : 12;
+                float size = turnDistance.isEmpty() ? 26 : 42;
+                box(c,9,y+3,9+size,y+3+size,8,ACCENT_TILE);
+                direction(c,9+size*.5f,y+3+size*.5f,r,action,0xff102a25);
+                start=16+size;
             }
-            float rightEdge=w-6;
-            float dw=textWidth(turnDistance,16);
-            if(dw>0)text(c,turnDistance,rightEdge-dw,y+19,16,TEXT);
-            text(c,fit(turn,13.5f,rightEdge-start-(dw>0?dw+5:0)),start,y+18.5f,13.5f,TEAL);
+            float maxText = w - start - 10;
+            if (!turnDistance.isEmpty()) {
+                float distanceSize = Math.min(22, maxText * 22 / Math.max(22, textWidth(turnDistance,22)));
+                text(c,turnDistance,start,y+25,distanceSize,TEXT);
+                text(c,fit(turn,12.5f,maxText),start,y+41,12.5f,ACCENT_TILE);
+            } else {
+                text(c,fit(turn,13,maxText),start,y+20,13,TEXT);
+            }
             y+=mainH;
         }
         if(!roadDetail.isEmpty()) {
@@ -224,9 +246,27 @@ final class NavHud {
             traffic(c,12,y+6,5,lamps);
             String s=!combinedEvents?signalText:lamps==0?"교차로 신호":"교차로"+signalText.substring(2);
             pair(c,s,signalDistance,21,w-6,y+10.8f);
+            y+=lineH;
         }
+        if (n.hasRouteSummary()) routeSummary(c,w,y);
         c.restoreToCount(saved);
         if(same)output.drawBitmap(panel,panelCrop,panelTarget,panelPaint);
+    }
+
+    private void routeSummary(Canvas c, float width, float y) {
+        box(c,5,y+3,width-5,y+39,5,0xff20343e);
+        text(c,"목적지까지",11,y+15,9,MUTED);
+        float available = width - 22;
+        boolean both = !remainingDistance.isEmpty() && !remainingTime.isEmpty();
+        String primary = remainingDistance.isEmpty() ? remainingTime : remainingDistance;
+        String secondary = both ? "예상 " + remainingTime : "";
+        float size = both && textWidth(primary,14) + textWidth(secondary,14) + 10 > available ? 11 : 14;
+        text(c,fit(primary,size,available),11,y+32,size,TEXT);
+        if (both) {
+            float secondaryWidth = textWidth(secondary,size);
+            if (textWidth(primary,size)+secondaryWidth+6 <= available)
+                text(c,secondary,width-11-secondaryWidth,y+32,size,ACCENT_TILE);
+        }
     }
 
     private void pair(Canvas c,String label,String value,float x,float right,float baseline) {

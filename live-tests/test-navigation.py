@@ -36,5 +36,10 @@ with tempfile.TemporaryDirectory() as folder:
             ('poseParked',5,2000,37.60015,127.10,45,0), ('poseMissing',6,2600,0,127.10,125,30),
             ('poseEast',7,3200,37.61,127.11,90,30), ('poseJump',8,3600,37.68,127.90,0,30)]:
         fixtures[name] = nav(gen, ms, session='restart', latitude=lat, longitude=lon, heading=hdg, speed=speed)
+    fixtures.update(routePayloadMissing=nav(9,5400,session='restart',route_present=False),
+        routeStatusMissing=nav(10,5500,session='restart',route_status=False),
+        routeInactive=nav(11,5600,session='restart',active=False),
+        routeTimeOnly=nav(12,5700,session='restart',remaining_m=-1,remaining_sec=12345),
+        routeDistanceOnly=nav(13,5800,session='restart',remaining_m=12_400,remaining_sec=0))
     for name, data in fixtures.items(): (Path(folder)/name).write_bytes(data)
     subprocess.run(['java','-cp',str(root/'classes'),'kr.carrot.tmwidget.NavParserTest',folder],check=True)

@@ -13,11 +13,13 @@ final class Scenery {
     }
 
     static final class Item {
+        final Object key;
         final int kind;
         final float[] x, y;
         final float height;
 
-        Item(int kind, float[] x, float[] y, float height) {
+        Item(Object key, int kind, float[] x, float[] y, float height) {
+            this.key = key;
             this.kind = kind;
             this.x = x;
             this.y = y;
