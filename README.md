@@ -1,19 +1,22 @@
-# 당근 TM 분할 화면 위젯 1.0.0
+# 당근 TM 분할 화면 위젯 1.1.0
 
-2021년형 더 뉴 싼타페 TM의 순정 내비 옆에서 콤마의 경로·차선·앞차를 볼 수 있는 Android 4.4(API 19)용 HMG-API 패널입니다. 기본 모드는 시뮬레이션입니다. 기존 CarrotNavi 브리지와 함께 설치할 수 있습니다.
+2021년형 더 뉴 싼타페 TM의 순정 내비 옆에서 콤마의 경로·차선·앞차를 볼 수 있는 Android 4.4(API 19)용 HMG-API 패널입니다. 새 설치의 기본 모드는 CarrotNavi 자동 연결입니다. 기존 CarrotNavi 브리지와 함께 설치할 수 있습니다.
 
 ## 순정 내비에서 열기
 
-1. 주차한 상태에서 USB의 `HMGAPI/updates/` 폴더에 `tm-road-view-1.0.0.zip`을 압축 그대로 넣습니다.
+1. 주차한 상태에서 USB의 `HMGAPI/updates/` 폴더에 `tm-road-view-1.1.0.zip`을 압축 그대로 넣습니다.
 2. 기존 HMG-API 앱에서 `Check USB updates`를 열고 `당근 TM`을 설치한 뒤 `Apply changes`를 누릅니다. 첫 설치 때 표시되는 독립 개발자 서명의 UUID는 `7cbae9f1-4623-8812-9750-2b84c14292ac`입니다.
 3. 순정 `설정 → 화면 → 분할 화면`에서 패널을 선택합니다. 여러 모드가 패널을 제공하면 `HMG-API`로 묶일 수 있습니다. 순정 지도를 열고 오른쪽 패널 화살표로 `당근 TM`을 선택합니다.
-4. 하단에 `SIM`이 표시되고 직선, 좌우 커브, 앞차 접근이 약 46초 주기로 재생됩니다. 패널을 한 번 누르면 미리보기와 연결 설정이 열립니다.
-5. 실시간 표시를 시작하려면 CarrotNavi의 연결 화면에서 본 **콤마 기기 IP**를 입력하고 `콤마 연결`을 누릅니다. 기본 포트는 `7000`입니다. 차량 내비와 콤마가 핫스팟 등을 통해 서로 접속 가능해야 합니다. 뒤로 가면 선택한 모드로 분할 화면이 갱신됩니다.
+4. CarrotNavi가 콤마를 찾으면 위젯이 같은 IP와 기본 포트 `7000`으로 연결합니다. 패널을 누르면 현재 자동으로 적용한 IP를 확인할 수 있습니다. 핫스팟에서 주소가 바뀌어도 위젯이 새 주소를 따라갑니다.
+5. 실차 없이 보려면 `시뮬레이션 보기`를 누릅니다. 직선, 좌우 커브와 앞차 접근이 약 46초 주기로 재생됩니다. 실시간으로 돌아갈 때는 `자동 연결 사용`을 누릅니다.
+
+**1.0에서 업데이트할 때** 기존 실시간 모드는 자동 연결을 사용합니다. 저장해 둔 수동 IP와 포트는 보존하고, 명시적으로 선택했던 시뮬레이션도 유지합니다. 새 환경에서 `CarrotNavi 주소 대기`가 계속되면 먼저 CarrotNavi의 콤마 연결 상태를 확인하세요. 필요한 경우 패널을 눌러 `직접 연결할 주소`에 IP를 적고 `직접 연결`을 선택할 수 있습니다. 자동·수동 연결 모두 포트 입력값을 사용합니다.
 
 `LIVE`는 선택한 모드를 뜻합니다. 연결 및 데이터 수신 상태는 하단 오른쪽 문구로 확인할 수 있습니다. 경로 수신이 끊기면 이전 경로·차선·차속·앞차를 지웁니다. 콤마가 경로는 보내지만 일부 항목은 보내지 않을 때는 확인된 항목만 표시합니다. 현재 차로 번호 또는 도로 전체의 차로 수는 표시하지 않습니다.
 
 ## 데이터와 화면
 
+- GRT CarrotNavi 1.3.6과 1.3.7의 분할 위젯용 공유 상태에서 `discoveredCarrotIp`를 읽습니다. 자동 모드에서 약 2초마다 확인하며, 최근 상태에 콤마 연결 및 송신이 켜진 경우에만 IP를 사용합니다. 공유 상태를 읽을 수 없거나 만료되면 주소를 기다립니다.
 - 휴대폰 당근 TM과 같은 로컬 WebSocket의 읽기 전용 구독을 사용합니다. `/ws/compact_state`에서 `modelV2`, `radarState`, `carState`, `carrotMan`의 CVS1/CVB1 레코드를 읽습니다. 지도 API 키나 외부 지도 서버는 필요하지 않습니다.
 - 원근 투영한 예상 경로와 관측 차선, 선행차 거리, 차속과 제한속도를 하나의 이미지로 만듭니다. 내 차 이미지는 기존 당근 TM에 사용한 싼타페 2021 모델을 기반으로 렌더링했습니다. 총 차로 수, 주변 건물·사람·신호등을 추정해서 추가하지 않습니다.
 - 위젯은 최대 360×440픽셀, 초당 최대 2회로 그립니다. 호스트 크기와 비율에 맞춰 줄입니다. 실제 갱신 속도와 지연은 내비 하드웨어에서 측정해야 합니다.
@@ -35,7 +38,7 @@ export ANDROID_SDK_ROOT=/path/to/android-sdk
 export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 export HMGAPI_SDK=/path/to/hmgapi-mod-sdk
 ./tools/package-panel.sh build/widget.apk /path/to/your/author.key build
-python3 tools/verify-panel.py build/tm-road-view-1.0.0.zip build/widget.apk
+python3 tools/verify-panel.py build/tm-road-view-1.1.0.zip build/widget.apk
 ```
 
 다른 서명 키로 빌드한 패키지는 이미 설치한 배포판과 작성자 식별자가 달라집니다. 개발용 별도 설치에는 고유한 모드 ID와 Android 패키지명이 필요합니다.
@@ -53,6 +56,8 @@ javac -cp 'app/libs/*' -d live-tests/classes \
   live-tests/LiveTest.java
 python3 live-tests/test-live.py
 ```
+
+자동 주소 읽기는 `./bridge-tests/test-bridge.sh`로 따로 확인합니다. GRT와 같은 형식의 임시 상태 파일에서 IP 변경, 연결 해제, 파일 재기록, 시간 만료를 재현합니다.
 
 WebSocket 연결, 서비스 선택, 수신 축 방향, 앞차·속도·제한속도 변환, 데이터 만료, 연결 종료와 재시도를 확인합니다.
 

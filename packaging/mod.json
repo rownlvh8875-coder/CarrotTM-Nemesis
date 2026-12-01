@@ -1,7 +1,7 @@
 {
   "id": "tm-road-view",
   "name": "당근 TM",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "hmgapi": ">=1.0.0",
   "description": "순정 분할화면에 콤마 주행 정보와 시뮬레이션을 표시하는 위젯",
   "live": true,

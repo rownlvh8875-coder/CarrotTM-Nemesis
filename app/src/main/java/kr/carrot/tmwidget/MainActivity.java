@@ -33,8 +33,8 @@ public final class MainActivity extends Activity {
     private EditText hostInput, portInput;
     private ImageView preview;
     private TextView activeMode;
-    private LiveClient client;
-    private boolean simulation;
+    private final DriveSource source = new DriveSource();
+    private String displayedMode;
     private String lastEmptyStatus;
     private int drawnWidth, drawnHeight;
 
@@ -69,7 +69,17 @@ public final class MainActivity extends Activity {
         form.addView(title);
         activeMode = label("", 15, ACCENT);
         form.addView(activeMode);
-        form.addView(label("직선 · 커브 · 앞차 접근 장면을 재생합니다.", 14, MUTED));
+        form.addView(label("CarrotNavi에서 콤마 IP를 자동으로 읽습니다.", 14, MUTED));
+        Button automatic = button("자동 연결 사용");
+        form.addView(automatic);
+        automatic.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                int port = readPort();
+                if (port < 1) return;
+                settings.edit().putString("mode", "auto").putInt("port", port).apply();
+                applyMode();
+            }
+        });
         Button sim = button("시뮬레이션 보기");
         form.addView(sim);
         sim.setOnClickListener(new View.OnClickListener() {
@@ -79,7 +89,7 @@ public final class MainActivity extends Activity {
             }
         });
 
-        TextView address = label("콤마 주소", 16, INK);
+        TextView address = label("직접 연결할 주소", 16, INK);
         address.setPadding(0, dp(10), 0, dp(2));
         form.addView(address);
         hostInput = new EditText(this);
@@ -87,7 +97,7 @@ public final class MainActivity extends Activity {
         hostInput.setSingleLine();
         hostInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         hostInput.setTypeface(UiFont.get(getResources()));
-        hostInput.setHint("CarrotNavi에 표시된 콤마 IP");
+        hostInput.setHint("수동 연결 시 콤마 IP 입력");
         hostInput.setText(settings.getString("host", ""));
         hostInput.setSelectAllOnFocus(true);
         hostInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(253)});
@@ -107,7 +117,7 @@ public final class MainActivity extends Activity {
         portLabel.setLabelFor(portInput.getId());
         portRow.addView(portInput, new LinearLayout.LayoutParams(dp(100), -2));
         form.addView(portRow);
-        Button connect = button("콤마 연결");
+        Button connect = button("직접 연결");
         form.addView(connect);
         connect.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { connect(); }
@@ -121,6 +131,13 @@ public final class MainActivity extends Activity {
             hostInput.requestFocus();
             return;
         }
+        int port = readPort();
+        if (port < 1) return;
+        settings.edit().putString("host", host).putInt("port", port).putString("mode", "manual").apply();
+        applyMode();
+    }
+
+    private int readPort() {
         int port;
         try {
             port = Integer.parseInt(portInput.getText().toString());
@@ -130,10 +147,9 @@ public final class MainActivity extends Activity {
         if (port < 1 || port > 65535) {
             portInput.setError("1부터 65535 사이의 포트를 입력하세요.");
             portInput.requestFocus();
-            return;
+            return -1;
         }
-        settings.edit().putString("host", host).putInt("port", port).putString("mode", "live").apply();
-        applyMode();
+        return port;
     }
 
     static boolean validHost(String value) {
@@ -150,11 +166,7 @@ public final class MainActivity extends Activity {
     }
 
     private void applyMode() {
-        releasePreview();
-        simulation = !"live".equals(settings.getString("mode", "sim"));
-        String host = settings.getString("host", "");
-        if (!simulation && !host.isEmpty()) client = LivePool.acquire(host, settings.getInt("port", 7000));
-        activeMode.setText(simulation ? "시뮬레이션 모드" : "실시간 모드 · " + host);
+        handler.removeCallbacks(tick);
         lastEmptyStatus = null;
         handler.post(tick);
         RoadWidget.refresh(this);
@@ -162,13 +174,23 @@ public final class MainActivity extends Activity {
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
+            source.update(settings);
+            boolean simulation = source.simulation();
+            String label;
+            if (simulation) label = "시뮬레이션 모드";
+            else if (source.automatic()) label = source.address().isEmpty() ? "자동 연결 · 콤마 IP 대기" : "자동 연결 · " + source.address();
+            else label = "수동 연결 · " + source.address();
+            if (!label.equals(displayedMode)) {
+                activeMode.setText(label);
+                displayedMode = label;
+            }
             int viewWidth = preview.getWidth(), viewHeight = preview.getHeight();
             if (viewWidth > 0 && viewHeight > 0) {
                 float scale = Math.min(1f, Math.min(500f / viewWidth, 430f / viewHeight));
                 int width = Math.max(1, Math.round(viewWidth * scale));
                 int height = Math.max(1, Math.round(viewHeight * scale));
-                RoadFrame frame = simulation ? SimFrames.at(SimClock.seconds()) : client == null ? null : client.snapshot();
-                String status = simulation ? "시뮬레이션" : client == null ? "콤마 주소 필요" : client.status();
+                RoadFrame frame = source.frame();
+                String status = source.status();
                 if (frame != null || !status.equals(lastEmptyStatus) || width != drawnWidth || height != drawnHeight) {
                     Bitmap image = RoadRenderer.draw(getResources(), width, height, frame, simulation, status);
                     preview.setImageBitmap(image);
@@ -193,10 +215,7 @@ public final class MainActivity extends Activity {
 
     private void releasePreview() {
         handler.removeCallbacks(tick);
-        if (client != null) {
-            LivePool.release(client);
-            client = null;
-        }
+        source.close();
     }
 
     private int dp(int n) { return Math.round(getResources().getDisplayMetrics().density * n); }

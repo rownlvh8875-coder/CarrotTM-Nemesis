@@ -39,9 +39,7 @@ public final class WidgetService extends Service {
     private volatile boolean destroyed;
 
     // Only the worker thread accesses the client, widget sizes and last-frame state.
-    private LiveClient client;
-    private String clientHost = "";
-    private int clientPort;
+    private final DriveSource source = new DriveSource();
     private Map<Integer, ArrayList<Integer>> targets =
             new LinkedHashMap<Integer, ArrayList<Integer>>();
     private long nextTargetCheck;
@@ -66,7 +64,7 @@ public final class WidgetService extends Service {
             if (destroyed) return;
             PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
             if (!power.isScreenOn()) {
-                releaseClient();
+                releaseSource();
                 return;
             }
             try {
@@ -76,7 +74,7 @@ public final class WidgetService extends Service {
                     nextTargetCheck = now + TARGET_CHECK_MS;
                 }
                 if (targets.isEmpty()) {
-                    releaseClient();
+                    releaseSource();
                     stopSelf();
                     return;
                 }
@@ -127,18 +125,15 @@ public final class WidgetService extends Service {
         worker.removeCallbacksAndMessages(null);
         worker.post(new Runnable() {
             @Override public void run() {
-                releaseClient();
+                releaseSource();
                 thread.quit();
             }
         });
         super.onDestroy();
     }
 
-    private void releaseClient() {
-        if (client != null) {
-            LivePool.release(client);
-            client = null;
-        }
+    private void releaseSource() {
+        source.close();
         lastFrame = null;
         lastStatus = null;
     }
@@ -176,29 +171,10 @@ public final class WidgetService extends Service {
 
     private void render() {
         SharedPreferences prefs = getSharedPreferences("widget", MODE_PRIVATE);
-        boolean sim = !"live".equals(prefs.getString("mode", "sim"));
-        String host = prefs.getString("host", "").trim();
-        int port = prefs.getInt("port", 7000);
-        if (client != null && (sim || !host.equals(clientHost) || port != clientPort)) {
-            releaseClient();
-        }
-        RoadFrame frame;
-        String status;
-        if (sim) {
-            frame = SimFrames.at(SimClock.seconds());
-            status = "시뮬레이션";
-        } else if (host.length() == 0 || port < 1 || port > 65535) {
-            frame = null;
-            status = "콤마 연결 주소를 설정하세요";
-        } else {
-            if (client == null) {
-                client = LivePool.acquire(host, port);
-                clientHost = host;
-                clientPort = port;
-            }
-            frame = client.snapshot();
-            status = client.status();
-        }
+        source.update(prefs);
+        boolean sim = source.simulation();
+        RoadFrame frame = source.frame();
+        String status = source.status();
         if (!sim && lastStatus != null && lastStatus.equals(status) && lastFrame == frame) {
             return;
         }
