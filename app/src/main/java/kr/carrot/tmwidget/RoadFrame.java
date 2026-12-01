@@ -25,6 +25,7 @@ public final class RoadFrame {
     public float[][] edgeX = NO_LINES, edgeY = NO_LINES;
     public float[] edgeStd = EMPTY;
     NavInfo nav = NavInfo.EMPTY;
+    NavInfo heldCard = NavInfo.EMPTY;
     Scenery scenery = Scenery.EMPTY;
 
     public float leadX = Float.NaN;
@@ -52,6 +53,7 @@ public final class RoadFrame {
         leadY = original.leadY;
         leadSource = original.leadSource;
         nav = original.nav;
+        heldCard = original.heldCard;
         scenery = original.scenery;
     }
 

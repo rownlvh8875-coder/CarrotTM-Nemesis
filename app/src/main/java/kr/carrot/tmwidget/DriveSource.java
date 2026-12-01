@@ -62,15 +62,15 @@ final class DriveSource {
 
     RoadFrame frame() {
         boolean sceneryOn = settings != null && settings.getBoolean("scenery_enabled", true);
+        long now = SystemClock.elapsedRealtime();
         if (simulation()) {
             double seconds = SimClock.seconds();
             RoadFrame road = SimFrames.at(seconds);
-            int state = guidance.update(road.nav);
+            int state = guidance.update(road.nav, -1, now);
             if (!sceneryOn) return compose(road, road.nav, Scenery.EMPTY, -1, state);
             if (demo == null) demo = new SimScenery();
             return compose(road, road.nav, demo.at(seconds), -1, state);
         }
-        long now = SystemClock.elapsedRealtime();
         NavInfo rich = NavInfo.EMPTY;
         RoadFrame raw = null;
         long modelSample = 0;
@@ -107,7 +107,8 @@ final class DriveSource {
         NavInfo timing = rich.turn.isEmpty() ? bridge : rich;
         int displayed = countdown.sample(!nav.suppressManeuver && nav.turnM == timing.turnM && nav.turn.equals(timing.turn)
                 ? timing : NavInfo.EMPTY, road == null ? -1 : road.speedKph, now);
-        return compose(road, nav, scenery, displayed == nav.turnM ? -1 : displayed, guidance.update(combined));
+        int displayTurn = displayed == nav.turnM ? -1 : displayed;
+        return compose(road, nav, scenery, displayTurn, guidance.update(nav, displayTurn, now));
     }
 
     /** Read the pose at button-press time, including the original providers' expiry checks. */
@@ -128,19 +129,22 @@ final class DriveSource {
     }
 
     private RoadFrame compose(RoadFrame road, NavInfo nav, Scenery scenery, int displayedTurn, int state) {
+        NavInfo heldCard = guidance.heldCard();
+        if (state == GuidanceDisplay.HOLD) displayedTurn = guidance.heldTurnM();
         if (state == GuidanceDisplay.WAITING && displayedTurn < 0 && scenery == Scenery.EMPTY && ((road != null && road.nav == nav)
                 || (!nav.hasDisplay() && !nav.position))) {
             lastRoad = lastScene = null;
             return road;
         }
         if (lastScene != null && lastRoad == road && lastScene.scenery == scenery && lastScene.displayTurnM == displayedTurn
-                && lastScene.guidanceState == state && lastScene.nav.same(nav)) return lastScene;
+                && lastScene.guidanceState == state && lastScene.heldCard == heldCard && lastScene.nav.same(nav)) return lastScene;
         lastRoad = road;
         lastScene = road == null ? new RoadFrame() : new RoadFrame(road);
         lastScene.nav = nav;
         lastScene.scenery = scenery;
         lastScene.displayTurnM = displayedTurn;
         lastScene.guidanceState = state;
+        lastScene.heldCard = heldCard;
         return lastScene;
     }
 

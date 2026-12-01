@@ -107,6 +107,7 @@ public final class SimFrames {
 
     private static NavInfo navigation(double t, double shift, double signalDistance) {
         if (t >= 40) return finalGuidance(t);
+        if (t >= 14.8 && t < 16.1) return simulatedStatus(NavInfo.UNKNOWN_GUIDANCE, -1);
         int egoLane = shift < .28 ? 2 : shift > .72 ? 3 : 0;
         boolean fork = t < 18;
         int distance = fork ? (int) Math.round(10 * (18 - t))
@@ -158,8 +159,12 @@ public final class SimFrames {
     }
 
     private static NavInfo finalGuidance(double t) {
-        int state = t < 42 ? NavInfo.OFF_ROUTE : t < 44 ? NavInfo.UNKNOWN_GUIDANCE : NavInfo.ACTIVE_GUIDANCE;
-        int distance = state == NavInfo.ACTIVE_GUIDANCE ? (int) Math.ceil((46 - t) * 10) : -1;
+        int state = t < 41 ? NavInfo.OFF_ROUTE : t < 42 ? NavInfo.ACTIVE_GUIDANCE : NavInfo.UNKNOWN_GUIDANCE;
+        int distance = state == NavInfo.ACTIVE_GUIDANCE ? (int) Math.ceil((43 - t) * 10) : -1;
+        return simulatedStatus(state, distance);
+    }
+
+    private static NavInfo simulatedStatus(int state, int distance) {
         if (previous != null && previous.nav.guidance == state && previous.nav.turnM == distance
                 && (state != NavInfo.UNKNOWN_GUIDANCE || previous.nav.road.isEmpty())) return previous.nav;
         NavInfo.Builder nav = new NavInfo.Builder();

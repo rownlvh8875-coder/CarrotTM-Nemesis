@@ -31,6 +31,7 @@ final class NavHud {
     private final Rect panelCrop=new Rect(), panelTarget=new Rect();
     private Bitmap panel;
     private float cachedWidth,cachedHeight;
+    private boolean cachedHeld;
     private SceneTheme theme = SceneTheme.CLASSIC;
     private static final String[] NUMBERS={"1","2","3","4","5","6","7","8","9","10"};
     private final float[] point=new float[2], screen=new float[3];
@@ -159,16 +160,13 @@ final class NavHud {
     void draw(Canvas c,float width,float height,RoadFrame f,Resources res) {
         if(f==null || f.nav==null)return;
         boolean notice = f.guidanceState==GuidanceDisplay.OFF_ROUTE || f.guidanceState==GuidanceDisplay.LOST;
+        boolean held = f.guidanceState==GuidanceDisplay.HOLD;
         if(notice) cachedWidth=-1;
-        if(!notice && f.nav==NavInfo.EMPTY)return;
-        NavInfo n=f.nav;
+        if(!notice && !held && f.nav==NavInfo.EMPTY)return;
+        NavInfo n=held ? f.heldCard : f.nav;
         int shown = f.displayTurnM >= 0 ? f.displayTurnM : n.turnM;
         boolean sameNavigation=previous!=null && previous.same(n);
         boolean same=sameNavigation && lastShownDistance == shown;
-        if(!notice && same && panel!=null && width==cachedWidth && height==cachedHeight) {
-            c.drawBitmap(panel,panelCrop,panelTarget,panelPaint);
-            return;
-        }
         if(!sameNavigation) update(n);
         if(lastShownDistance != shown) {
             turnDistance=dist(shown);
@@ -177,7 +175,8 @@ final class NavHud {
         boolean showSummary = n.hasRouteSummary() && !n.destinationApproach;
         int rows=(maneuverRow?1:0)+(laneCount>0?1:0)+
                 (crossingRow && !combinedEvents?1:0)+(signalRow?1:0);
-        if(!notice && rows==0 && !showSummary) { cachedWidth=-1; return; }
+        boolean hasCard = rows>0 || showSummary;
+        if(!notice && !held && !hasCard) { cachedWidth=-1; return; }
         if(font==null)font=UiFont.get(res);
         float u = Math.min(1.70f, Math.min(height / 312f, width / 385f));
         if (u <= 0) return;
@@ -195,6 +194,15 @@ final class NavHud {
             drawNotice(c,left,top,w,u,f.guidanceState);
             return;
         }
+        if(held) {
+            drawDelay(c,left,top,w,u);
+            top+=23*u;
+            if(!hasCard) { cachedWidth=-1; return; }
+        }
+        if(same && panel!=null && width==cachedWidth && height==cachedHeight && held==cachedHeld) {
+            drawPanel(c,held);
+            return;
+        }
         String detail = n.destinationApproach ? n.destinationName : directionNames.isEmpty() ? roadDetail : directionNames;
         boolean showFollowUp = GuidanceDisplay.showFollowUp(n);
         float mainH = !maneuverRow ? 0 : turnDistance.isEmpty() ? 32 : 49;
@@ -207,7 +215,8 @@ final class NavHud {
         int ix=(int)Math.floor(left), iy=(int)Math.floor(top);
         int pw=Math.max(1,(int)Math.ceil(right)-ix), ph=Math.max(1,(int)Math.ceil(top+h*u)-iy);
         Canvas output=c;
-        if(same) {
+        boolean buffered=same || held;
+        if(buffered) {
             if(panel==null || panel.getWidth()<pw || panel.getHeight()<ph) {
                 int prevW=panel==null?0:panel.getWidth(),prevH=panel==null?0:panel.getHeight();
                 panel=Bitmap.createBitmap(Math.max(pw,prevW),Math.max(ph,prevH),Bitmap.Config.ARGB_8888);
@@ -215,14 +224,14 @@ final class NavHud {
             }
             panel.eraseColor(0);
             panelCrop.set(0,0,pw,ph);panelTarget.set(ix,iy,ix+pw,iy+ph);
-            cachedWidth=width;cachedHeight=height;
+            cachedWidth=width;cachedHeight=height;cachedHeld=held;
             c=panelCanvas;
         } else {
             // Keep continuously changing turn distances on the direct paint path.
             cachedWidth=-1;
         }
         int saved=c.save();
-        c.translate(same?left-ix:left,same?top-iy:top);c.scale(u,u);
+        c.translate(buffered?left-ix:left,buffered?top-iy:top);c.scale(u,u);
         box(c,0,0,w,h,7,EDGE);
         box(c,.65f,.65f,w-.65f,h-.65f,6.45f,PANEL);
         float y=4;
@@ -279,7 +288,23 @@ final class NavHud {
         }
         if (showSummary) routeSummary(c,w,y,summaryH);
         c.restoreToCount(saved);
-        if(same)output.drawBitmap(panel,panelCrop,panelTarget,panelPaint);
+        if(buffered)drawPanel(output,held);
+    }
+
+    private void drawPanel(Canvas c, boolean held) {
+        panelPaint.setAlpha(held?166:255);
+        c.drawBitmap(panel,panelCrop,panelTarget,panelPaint);
+    }
+
+    private void drawDelay(Canvas c, float left, float top, float width, float scale) {
+        int saved=c.save();
+        c.translate(left,top);
+        c.scale(scale,scale);
+        box(c,0,0,width,20,5,EDGE);
+        box(c,.8f,.8f,width-.8f,19.2f,4,PANEL);
+        String label=fit("수신 지연 · 마지막 안내",10.5f,width-16);
+        text(c,label,8,14,10.5f,TEXT);
+        c.restoreToCount(saved);
     }
 
     private void drawNotice(Canvas c, float left, float top, float width, float scale, int state) {
@@ -370,6 +395,7 @@ final class NavHud {
     /** Point events are symbols attached to the observed path, not reconstructed intersections. */
     void markers(Canvas c,RoadFrame f,Projection camera,float width,float height,float unit) {
         if(f==null || f.nav==null || f.nav==NavInfo.EMPTY || f.pathX==null || f.pathY==null)return;
+        if(f.guidanceState==GuidanceDisplay.HOLD)return;
         NavInfo n=f.nav;
         int arrowType = previous != null && previous.turn.equals(n.turn) ? action : turnIcon(n.turn);
         boolean arrowDrawn = !n.suppressManeuver && arrowType >= LEFT
