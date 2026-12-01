@@ -21,7 +21,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Full-screen view opened from the panel. Touch only changes the local camera. */
+/** Full-screen navigation display. Touch changes the local camera. */
 public final class OrbitActivity extends Activity {
     private static final int TEXT = 0xffedf3f3;
     private static final int MUTED = 0xffb2c3ca;
@@ -29,15 +29,16 @@ public final class OrbitActivity extends Activity {
     private static final int EDGE = 0xff384951;
     private static final int SIM = 0xffffb576;
     private static final int LIVE = 0xff73dfcd;
-    private static final float DEFAULT_PITCH = 28f;
+    private static final float DEFAULT_PITCH = 31f;
+    private static final float DEFAULT_ZOOM = .74f;
 
     private final DriveSource source = new DriveSource();
     private SharedPreferences settings;
     private OrbitView scene;
-    private TextView mode, connection, speed, limit, hint;
+    private TextView mode, connection, guidance, speed, limit, hint;
     private View speedRow, metrics;
     private boolean resumed;
-    private String displayedStatus;
+    private String displayedStatus, displayedGuidance;
     private int displayedMode = -1, displayedSpeed = -2, displayedLimit = -2;
 
     @Override protected void onCreate(Bundle state) {
@@ -58,13 +59,16 @@ public final class OrbitActivity extends Activity {
         root.addView(top, topLayout);
         LinearLayout sourceBox = box();
         mode = text(14, TEXT);
-        mode.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        mode.setTypeface(UiFont.get(getResources()), Typeface.BOLD);
         connection = text(13, MUTED);
         connection.setSingleLine(true);
         connection.setEllipsize(TextUtils.TruncateAt.END);
         connection.setMaxWidth(dp(156));
         sourceBox.addView(mode);
         sourceBox.addView(connection);
+        guidance = text(12, LIVE);
+        guidance.setPadding(0, dp(3), 0, 0);
+        sourceBox.addView(guidance);
         top.addView(sourceBox);
         top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
@@ -101,44 +105,29 @@ public final class OrbitActivity extends Activity {
         LinearLayout actions = new LinearLayout(this);
         actions.setGravity(Gravity.CENTER);
         bottom.addView(actions);
-        addAction(actions, "뒤로", new View.OnClickListener() {
+        addAction(actions, "닫기", new View.OnClickListener() {
             @Override public void onClick(View view) { finish(); }
         });
         addAction(actions, "기본 시점", new View.OnClickListener() {
             @Override public void onClick(View view) {
                 scene.yaw = 0;
                 scene.pitch = DEFAULT_PITCH;
-                scene.zoom = 1;
+                scene.zoom = DEFAULT_ZOOM;
                 scene.cameraChanged();
             }
         });
         addAction(actions, "설정", new View.OnClickListener() {
             @Override public void onClick(View view) {
-                startActivity(new Intent(OrbitActivity.this, MainActivity.class)
-                        .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+                startActivity(new Intent(OrbitActivity.this, MainActivity.class));
             }
         });
 
         if (state != null) {
             scene.yaw = state.getFloat("yaw", 0f);
             scene.pitch = state.getFloat("pitch", DEFAULT_PITCH);
-            scene.zoom = state.getFloat("zoom", 1f);
+            scene.zoom = state.getFloat("zoom", DEFAULT_ZOOM);
             if (state.getBoolean("explored")) hideHint();
-        } else applyPanelView(getIntent());
-    }
-
-    @Override protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        setIntent(intent);
-        applyPanelView(intent);
-    }
-
-    private void applyPanelView(Intent intent) {
-        if (!intent.hasExtra(RoadWidget.EXTRA_VIEW)) return;
-        scene.yaw = RoadWidget.yawDegrees(intent.getIntExtra(RoadWidget.EXTRA_VIEW, 0));
-        scene.pitch = DEFAULT_PITCH;
-        scene.zoom = 1;
-        scene.cameraChanged();
+        }
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
@@ -146,12 +135,6 @@ public final class OrbitActivity extends Activity {
         if (hasFocus) getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                         | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-        reportVisibility();
-    }
-
-    private void reportVisibility() {
-        boolean visible = resumed && hasWindowFocus() && scene != null && scene.getWindowVisibility() == View.VISIBLE;
-        RoadWidget.setOrbitVisible(this, visible);
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -175,12 +158,10 @@ public final class OrbitActivity extends Activity {
     }
 
     private void resumeUpdates() {
-        reportVisibility();
         if (resumed && scene.getWindowVisibility() == View.VISIBLE) frames.start();
     }
 
     private void pauseUpdates() {
-        reportVisibility();
         frames.stop();
         scene.renderer.setCameraInMotion(false);
         scene.frame = null;
@@ -209,13 +190,23 @@ public final class OrbitActivity extends Activity {
     private void updateReadouts(RoadFrame frame, boolean simulation, String status) {
         int currentMode = simulation ? 2 : frame != null ? 1 : 0;
         if (currentMode != displayedMode) {
-            mode.setText(simulation ? "SIM" : "LIVE");
+            mode.setText(simulation ? "시뮬레이션" : "실시간 3D");
             mode.setTextColor(simulation ? SIM : currentMode == 1 ? LIVE : MUTED);
             displayedMode = currentMode;
         }
         if (!status.equals(displayedStatus)) {
-            connection.setText(status);
+            connection.setText(simulation ? "" : status);
+            connection.setVisibility(simulation ? View.GONE : View.VISIBLE);
             displayedStatus = status;
+        }
+        NavInfo nav = frame == null ? NavInfo.EMPTY : frame.nav;
+        boolean hasGuidance = nav.turnM >= 0 || !nav.turn.isEmpty() || nav.guideCount > 0;
+        String guide = simulation ? "" : hasGuidance ? "길안내 수신" : "길안내 대기";
+        if (!guide.equals(displayedGuidance)) {
+            guidance.setText(guide);
+            guidance.setTextColor(hasGuidance ? LIVE : MUTED);
+            guidance.setVisibility(simulation ? View.GONE : View.VISIBLE);
+            displayedGuidance = guide;
         }
         int actual = frame == null ? -1 : frame.speedKph;
         int maximum = frame == null ? -1 : frame.limitKph;
@@ -242,7 +233,7 @@ public final class OrbitActivity extends Activity {
         private final ScaleGestureDetector pinch;
         private final int slop;
         private RoadFrame frame;
-        private float yaw, pitch = DEFAULT_PITCH, zoom = 1;
+        private float yaw, pitch = DEFAULT_PITCH, zoom = DEFAULT_ZOOM;
         private float startX, startY, lastX, lastY;
         private int pointer = MotionEvent.INVALID_POINTER_ID;
         private boolean dragging, hadMultiple, hasSample, cameraDirty;
@@ -284,11 +275,6 @@ public final class OrbitActivity extends Activity {
             if (!resumed || scene != this) return;
             if (visibility == View.VISIBLE) resumeUpdates();
             else pauseUpdates();
-        }
-
-        @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-            super.onSizeChanged(w, h, oldw, oldh);
-            if (scene == this && resumed) reportVisibility();
         }
 
         private void track(MotionEvent event, int index) {

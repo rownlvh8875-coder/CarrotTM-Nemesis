@@ -21,15 +21,30 @@ unzip -oq "$work/usb/packages/hmgapi.tm-road-view.zip" -d "$work/package"
 cmp "$2" "$work/package/mod/package.zip"
 grep -Fx 'id=hmgapi.tm-road-view' "$work/package/NEMESIS.data"
 grep -Fx 'depends="hmgapi@>=1.0"' "$work/package/NEMESIS.data"
-printf 'rc.10 host test uses the SDK engine (%s)\n' "$(cat "$sdk/VERSION")"
+printf 'Host test uses the HMG-API SDK engine (%s)\n' "$(cat "$sdk/VERSION")"
+unzip -p "$2" mod.json | python3 -c 'import json,sys; m=json.load(sys.stdin); assert m["provides"] == {"launcher": [{"package": "kr.carrot.tmwidget", "class": ".OrbitActivity"}]}'
 
 mkdir -p "$work/bin"
 cat > "$work/bin/getprop" <<'MOCK'
 #!/bin/sh
 exit 0
 MOCK
-chmod 755 "$work/bin/getprop"
+cat > "$work/bin/am" <<'MOCK'
+#!/bin/sh
+printf '%s\n' "$@"
+MOCK
+chmod 755 "$work/bin/getprop" "$work/bin/am"
 export PATH="$work/bin:$PATH"
+sh "$work/package/bin/open.sh" > "$work/launch-args"
+cmp "$work/launch-args" /dev/stdin <<'LAUNCH'
+start
+-a
+android.intent.action.MAIN
+-c
+android.intent.category.LAUNCHER
+-n
+kr.carrot.tmwidget/.OrbitActivity
+LAUNCH
 
 engine() {
     java -cp "$HMGAPI_ENGINE" hmgapi.engine.Engine "$@"
@@ -42,7 +57,7 @@ prepare() {
 hook() {
     (cd "$work/package" && sh "scripts/$1.sh")
 }
-assert_panel() {
+assert_mod() {
     python3 - "$ROOT/data/hmgapi/public/state.json" "$1" <<'PY'
 import json
 import sys
@@ -56,7 +71,11 @@ if sys.argv[2] == "removed":
 else:
     mod = mods[mod_id]
     assert mod["version"] == sys.argv[2] and mod["enabled"], mod
-    assert mod["panel"] == [{"title": "당근 TM", "widget": "kr.carrot.tmwidget/.RoadWidget"}], mod
+    panel = mod.get("panel", [])
+    if sys.argv[2] == "1.5.0":
+        assert panel == [{"title": "당근 TM", "widget": "kr.carrot.tmwidget/.RoadWidget"}], mod
+    else:
+        assert not panel, mod
 PY
 }
 prepare clean
@@ -79,20 +98,20 @@ MOCK
     if [ "$scenario" = upgrade ]; then
         engine install "$3" --from-nemesis
         engine apply
-        assert_panel 1.4.1
+        assert_mod 1.5.0
         stage="$ROOT/data/local/tmp/nemesis/stage/hmgapi.tm-road-view"
         mkdir -p "$stage"
         cp "$work/package/NEMESIS.data" "$stage/NEMESIS.data"
         hook preuninstall
-        assert_panel 1.4.1
+        assert_mod 1.5.0
         rm "$stage/NEMESIS.data"
     fi
     hook preinstall
     hook postinstall
-    assert_panel 1.5.0
+    assert_mod 2.0.0
     unzip -p "$2" app/TmRoadView.apk > "$work/expected.apk"
     cmp "$work/expected.apk" "$ROOT/data/hmgapi/mods/tm-road-view/app/TmRoadView.apk"
     hook preuninstall
-    assert_panel removed
+    assert_mod removed
     printf 'PASS %s and uninstall\n' "$scenario"
 done

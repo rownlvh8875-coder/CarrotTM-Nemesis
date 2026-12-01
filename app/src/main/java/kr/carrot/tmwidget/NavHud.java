@@ -28,7 +28,6 @@ final class NavHud {
     private final Rect panelCrop=new Rect(), panelTarget=new Rect();
     private Bitmap panel;
     private float cachedWidth,cachedHeight;
-    private boolean cachedFullscreen;
     private static final String[] NUMBERS={"1","2","3","4","5","6","7","8","9","10"};
     private final float[] point=new float[2], screen=new float[3];
     private Typeface font;
@@ -128,11 +127,11 @@ final class NavHud {
     }
 
     /** Compact layout sits between the existing speed and limit readouts. */
-    void draw(Canvas c,float width,float height,RoadFrame f,Resources res,boolean fullscreen) {
+    void draw(Canvas c,float width,float height,RoadFrame f,Resources res) {
         if(f==null || f.nav==null || f.nav==NavInfo.EMPTY)return;
         NavInfo n=f.nav;
         boolean same=previous!=null && previous.same(n);
-        if(same && panel!=null && width==cachedWidth && height==cachedHeight && fullscreen==cachedFullscreen) {
+        if(same && panel!=null && width==cachedWidth && height==cachedHeight) {
             c.drawBitmap(panel,panelCrop,panelTarget,panelPaint);
             return;
         }
@@ -141,22 +140,16 @@ final class NavHud {
                 (crossingRow && !combinedEvents?1:0)+(signalRow?1:0);
         if(rows==0) { cachedWidth=-1; return; }
         if(font==null)font=UiFont.get(res);
-        float u=fullscreen?Math.min(1.70f,Math.min(height/312f,width/385f)):
-                Math.min(width/280f,height/330f);
-        if(u<=0)return;
-        float left,right,top;
-        if(fullscreen) {
-            float avail=Math.max(0,width-2*Math.min(142*u,width*.25f));
-            float w=Math.min(250*u,avail);
-            left=(width-w)/2;right=left+w;top=9*u;
-        } else {
-            float lo=Math.min(width*.47f,110*u),hi=width-52*u;
-            float desired=Math.min(175*u,hi-lo);
-            left=lo+(hi-lo-desired)/2;right=left+desired;top=6*u;
-        }
+        float u = Math.min(1.70f, Math.min(height / 312f, width / 385f));
+        if (u <= 0) return;
+        float available = Math.max(0, width - 2 * Math.min(142 * u, width * .25f));
+        float card = Math.min(276 * u, available);
+        float left = (width - card) / 2;
+        float right = left + card;
+        float top = 9 * u;
         if(right-left < 50*u) return;
         float w=(right-left)/u;
-        float mainH=maneuverRow?21:0, guideH=guideRow?18:0, lineH=15;
+        float mainH=maneuverRow?28:0, guideH=guideRow?18:0, lineH=15;
         float h=7+mainH+guideH+(roadDetail.length()>0?13:0)+lineH*((currentRow?1:0)+(crossingRow&&!combinedEvents?1:0)+(signalRow?1:0));
         int ix=(int)Math.floor(left), iy=(int)Math.floor(top);
         int pw=Math.max(1,(int)Math.ceil(right)-ix), ph=Math.max(1,(int)Math.ceil(top+h*u)-iy);
@@ -169,7 +162,7 @@ final class NavHud {
             }
             panel.eraseColor(0);
             panelCrop.set(0,0,pw,ph);panelTarget.set(ix,iy,ix+pw,iy+ph);
-            cachedWidth=width;cachedHeight=height;cachedFullscreen=fullscreen;
+            cachedWidth=width;cachedHeight=height;
             c=panelCanvas;
         } else {
             // Keep continuously changing turn distances on the direct paint path.
@@ -181,11 +174,11 @@ final class NavHud {
         float y=4;
         if(maneuverRow) {
             float start=7;
-            if(action!=0) { direction(c,15,y+10,6,action,TEAL);start=27; }
+            if(action!=0) { direction(c,19,y+13,8,action,TEAL);start=34; }
             float rightEdge=w-6;
-            float dw=textWidth(turnDistance,12);
-            if(dw>0)text(c,turnDistance,rightEdge-dw,y+14,12,TEXT);
-            text(c,fit(turn,10.5f,rightEdge-start-(dw>0?dw+4:0)),start,y+13.5f,10.5f,TEAL);
+            float dw=textWidth(turnDistance,16);
+            if(dw>0)text(c,turnDistance,rightEdge-dw,y+19,16,TEXT);
+            text(c,fit(turn,13.5f,rightEdge-start-(dw>0?dw+5:0)),start,y+18.5f,13.5f,TEAL);
             y+=mainH;
         }
         if(!roadDetail.isEmpty()) {

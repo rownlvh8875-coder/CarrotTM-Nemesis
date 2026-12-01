@@ -52,7 +52,7 @@ final class SceneryStore {
                         synchronized(DISK) {
                             try { ensureLoaded(file(app)); }
                             catch(IOException bad) {
-                                Log.w("RoadWidget","Saved scenery could not be loaded",bad);
+                                Log.w("TmRoadNav","Saved scenery could not be loaded",bad);
                                 // A later explicit write may replace the unreadable catalogue.
                                 catalog=new Status(true,new Entry[0]);
                             }

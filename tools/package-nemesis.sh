@@ -9,8 +9,8 @@ sdk=${HMGAPI_SDK:?Set HMGAPI_SDK to the unpacked official HMG-API mod SDK}
 here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-unzip -p "$1" app/TmRoadView.apk > "$work/panel.apk"
-python3 "$here/verify-panel.py" "$1" "$work/panel.apk"
+unzip -p "$1" app/TmRoadView.apk > "$work/app.apk"
+python3 "$here/verify-mod.py" "$1" "$work/app.apk"
 if [ "$#" -eq 3 ]; then
     python3 - "$3" <<'PY'
 import json
@@ -27,7 +27,12 @@ if not isinstance(data, dict) or data.get("remark") or not isinstance(data.get("
     raise SystemExit("Expected a complete Overpass JSON export with an elements array")
 PY
 fi
-sh "$sdk/bin/mknemesismod.sh" "$1" "$2"
+# Keep the official install and removal hooks. Supply the app's own launcher.
+mkdir -p "$work/sdk/bin" "$work/sdk/nemesis/bin"
+cp "$sdk/bin/mknemesismod.sh" "$sdk/bin/nemesis-version.py" "$sdk/bin/nemesis-meta.py" "$work/sdk/bin/"
+cp -R "$sdk/nemesis/mod" "$work/sdk/nemesis/"
+cp "$here/../packaging/nemesis-open.sh" "$work/sdk/nemesis/bin/open.sh"
+sh "$work/sdk/bin/mknemesismod.sh" "$1" "$2"
 if [ "$#" -eq 3 ]; then
     version=$(unzip -p "$1" mod.json | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')
     archive="$2/tm-road-view-$version-nemesis.zip"

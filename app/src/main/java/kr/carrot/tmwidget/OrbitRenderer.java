@@ -15,8 +15,6 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private SceneryRenderer sceneryRenderer;
     private final SceneryRenderer.Credit sceneryCredit=new SceneryRenderer.Credit();
     private final NavHud navHud = new NavHud();
-    private boolean widgetPanel;
-    void setWidgetPanel(boolean enabled) { widgetPanel=enabled; }
     private static final float NEAR = .65f;
     private static final float TARGET_Z = .72f;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -121,10 +119,8 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         int[] colors=detail==null?generic.colors:detail.colors;
         ego.draw(canvas,this,xyz,indices,colors,0,0,carDirty);
         if (leadInFront) drawLead(canvas,frame);
-        if(!widgetPanel) {
-            navHud.draw(canvas,width,height,frame,resources,true);
-            sceneryCredit.draw(canvas,width,height,scenery,true);
-        }
+        navHud.draw(canvas,width,height,frame,resources);
+        sceneryCredit.draw(canvas,width,height,scenery);
     }
 
     // The model starts at the ego origin. Soften that observed boundary on the

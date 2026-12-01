@@ -27,7 +27,7 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-/** An ordinary launcher activity, also opened by tapping the panel. */
+/** Settings opened from the full-screen navigation view. */
 public final class MainActivity extends Activity {
     private static final int INK = Color.rgb(238, 242, 246);
     private static final int MUTED = Color.rgb(171, 185, 198);
@@ -59,7 +59,7 @@ public final class MainActivity extends Activity {
         setContentView(root);
 
         preview = new Preview();
-        preview.setContentDescription("분할 화면 미리보기");
+        preview.setContentDescription("3D 주행 미리보기");
         root.addView(preview, wide ? new LinearLayout.LayoutParams(0, -1, 1.0f)
                 : new LinearLayout.LayoutParams(-1, 0, 0.48f));
 
@@ -71,17 +71,16 @@ public final class MainActivity extends Activity {
         form.setPadding(dp(16), dp(14), dp(16), dp(14));
         form.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(form);
-        TextView title = label("당근 TM", 23, INK);
+        TextView title = label("3D 내비 설정", 23, INK);
         title.setTypeface(UiFont.get(getResources()), Typeface.BOLD);
         form.addView(title);
         activeMode = label("", 15, ACCENT);
         form.addView(activeMode);
-        Button orbit = button("3D 주행 화면");
+        Button orbit = button("3D 내비로 돌아가기");
         form.addView(orbit);
         orbit.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                startActivity(new Intent(MainActivity.this, OrbitActivity.class)
-                        .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+                finish();
             }
         });
         Button diagnostics = button("내비 수신 기록");
@@ -324,7 +323,6 @@ public final class MainActivity extends Activity {
 
     void applyMode() {
         restartPreview();
-        RoadWidget.refresh(this);
     }
 
     private void restartPreview() {
@@ -355,25 +353,22 @@ public final class MainActivity extends Activity {
             }
             if (preview.getWidth() <= 0 || preview.getHeight() <= 0) return UiCadence.EMPTY;
             RoadFrame frame = source.frame();
-            if (preview.show(frame, simulation, source.status())) return UiCadence.CHANGED;
+            if (preview.show(frame)) return UiCadence.CHANGED;
             return frame == null ? UiCadence.EMPTY : UiCadence.UNCHANGED;
         }
     };
 
     private final class Preview extends View {
         private RoadFrame frame;
-        private String status;
-        private boolean simulation, hasContent;
+        private final OrbitRenderer renderer = new OrbitRenderer();
+        private boolean hasContent;
         private int width, height;
 
         Preview() { super(MainActivity.this); }
 
-        boolean show(RoadFrame next, boolean sim, String message) {
-            if (hasContent && next == frame && simulation == sim && message.equals(status)
-                    && width == getWidth() && height == getHeight()) return false;
+        boolean show(RoadFrame next) {
+            if (hasContent && next == frame && width == getWidth() && height == getHeight()) return false;
             frame = next;
-            simulation = sim;
-            status = message;
             width = getWidth();
             height = getHeight();
             hasContent = true;
@@ -392,8 +387,7 @@ public final class MainActivity extends Activity {
                 int logicalHeight = Math.max(1, Math.round(viewHeight * scale));
                 int save = canvas.save();
                 canvas.scale((float) viewWidth / logicalWidth, (float) viewHeight / logicalHeight);
-                RoadRenderer.paintInto(getResources(), canvas, logicalWidth, logicalHeight,
-                        frame, simulation, status);
+                renderer.draw(canvas, logicalWidth, logicalHeight, frame, 0, 30, .72f, getResources());
                 canvas.restoreToCount(save);
             }
             frames.drawn(started);

@@ -22,12 +22,12 @@ final class SceneryRenderer {
         private final Paint style=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect=new RectF();
         private float size=-1,textWidth;
-        void draw(Canvas c,float w,float h,Scenery scene,boolean full) {
+        void draw(Canvas c,float w,float h,Scenery scene) {
             if(scene==null || !scene.osm || scene.items.length==0 || w<52 || h<50)return;
-            float fontSize=full?Math.min(15,Math.max(9,w/68f)):Math.min(12,Math.max(7,w/30f));
+            float fontSize=Math.min(15,Math.max(9,w/68f));
             if(fontSize!=size){size=fontSize;style.setTypeface(Typeface.DEFAULT);style.setTextSize(size);textWidth=style.measureText(LABEL);}
-            float inset=Math.min(w*.03f,10), x=full?inset:Math.max(inset,w-textWidth-inset);
-            float y=full?(w>h?h-inset:h-72*size/12):h-31*Math.min(w/280f,h/330f);
+            float inset=Math.min(w*.03f,10), x=inset;
+            float y=w>h?h-inset:h-72*size/12;
             rect.set(x-3,y-size,x+textWidth+3,y+size*.30f);
             style.setColor(0xd91a2931);c.drawRoundRect(rect,2,2,style);
             style.setColor(0xffc5d1d4);c.drawText(LABEL,x,y,style);
@@ -46,43 +46,18 @@ final class SceneryRenderer {
     private int used;
     private float width,height;
     private Scenery previous;
-    private final boolean compact;
-    private final RectF crown=new RectF();
-
-    SceneryRenderer(){this(false);}
-    SceneryRenderer(boolean compact) {
-        this.compact=compact;
-        if(compact)paint.setAntiAlias(false); // The final panel-sized blit filters these small silhouettes.
-    }
-
     void draw(Canvas canvas,Scenery scene,Camera camera,int w,int h,boolean cameraChanged) {
         if(scene==null || scene==Scenery.EMPTY || scene.items.length==0) { previous=null; return; }
         if(scene!=previous || cameraChanged || width!=w || height!=h) {
             width=w; height=h; used=0; previous=scene;
             int n=Math.min(scene.items.length,LIMIT),count=0;
-            float halfView=compact?w/(2*camera.sceneryFocal()):0;
             for(int i=0;i<n;i++) {
                 Scenery.Item item=scene.items[i];
                 if(item==null || item.x==null || item.y==null || item.x.length==0 || item.x.length!=item.y.length) continue;
                 int vertices=item.x.length;
                 if(vertices>RING)continue;
                 float x=0,y=0;
-                if(compact) {
-                    // This camera always faces +X. Reject wholly hidden footprints before projection.
-                    boolean inFront=false,insideLeft=false,insideRight=false;
-                    float margin=item.kind==Scenery.TREE?3.5f:0;
-                    for(int j=0;j<vertices;j++) {
-                        float xx=item.x[j],yy=item.y[j],depth=xx+7.5f;
-                        float edge=depth*halfView+margin;
-                        if(depth>=NEAR)inFront=true;
-                        if(yy<=edge)insideLeft=true;
-                        if(yy>=-edge)insideRight=true;
-                        x+=xx;y+=yy;
-                    }
-                    if(!inFront || !insideLeft || !insideRight)continue;
-                } else {
-                    for(int j=0;j<vertices;j++) { x+=item.x[j];y+=item.y[j]; }
-                }
+                for(int j=0;j<vertices;j++) { x+=item.x[j];y+=item.y[j]; }
                 if(!finite(x) || !finite(y) || !finite(item.height))continue;
                 camera.sceneryVertex(x/vertices,y/vertices,0,polygon,0);
                 float key=polygon[2];
@@ -216,7 +191,7 @@ final class SceneryRenderer {
             if(facets[shade]<0)facets[shade]=command(haze(wallColor(shade),meanDepth));
             append(facets[shade],count);
             // Window marks are decorative details on a mapped facade, never extra buildings.
-            if(!compact && meanDepth>4 && meanDepth<82 && rise>3.4f && length>=5 && length<60 &&
+            if(meanDepth>4 && meanDepth<82 && rise>3.4f && length>=5 && length<60 &&
                     ring[j*3+2]>1 && ring[i*3+2]>1) {
                 float area=Math.abs((dx[1]-dx[0])*(dy[2]-dy[0])-(dy[1]-dy[0])*(dx[2]-dx[0]));
                 if(area>best && area>90) { best=area;window=i; }
@@ -263,24 +238,13 @@ final class SceneryRenderer {
         float mx=polygon[6]/polygon[8],my=polygon[7]/polygon[8];
         float trunk=Math.max(.5f,size*.105f);
         int cmd=command(haze(0xff566059,d));
-        if(cmd>=0 && compact) {
-            paths[cmd].addRect(bx-trunk,my,bx+trunk,by,Path.Direction.CW);
-        } else if(cmd>=0) {
+        if(cmd>=0) {
             Path p=paths[cmd];p.moveTo(bx-trunk,by);p.lineTo(bx+trunk,by);
             p.lineTo(mx+trunk*.66f,my);p.lineTo(mx-trunk*.66f,my);p.close();
         }
-        // A single continuous crown silhouette remains legible at tiny panel sizes.
         // Height is a stable attribute; it avoids flickering as local GPS coordinates change.
         float crownWidth=size*(.87f+.045f*((int)(h*11)%4));
         float crownHeight=size*1.02f;
-        if(compact) {
-            cmd=command(haze(0xff3b594c,d));
-            if(cmd>=0) {
-                crown.set(cx-crownWidth,cy-crownHeight,cx+crownWidth,cy+crownHeight*.82f);
-                paths[cmd].addOval(crown,Path.Direction.CW);
-            }
-            return;
-        }
         cmd=command(haze(0xff345247,d));
         if(cmd>=0) {
             Path p=paths[cmd];float a=crownWidth,b=crownHeight;

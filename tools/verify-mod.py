@@ -29,8 +29,8 @@ def verify(package, original_apk):
         check(mod["id"] == manifest["id"] == "tm-road-view", "Incorrect mod identifier")
         check(mod["version"] == manifest["version"] and manifest["format"] == 1, "Incorrect version")
         check(mod["apps"] == [{"apk": apk_name, "package": "kr.carrot.tmwidget"}], "Incorrect app")
-        page = {"title": "당근 TM", "widget": "kr.carrot.tmwidget/.RoadWidget"}
-        check(mod["provides"] == {"panel": [page]}, "Incorrect panel registration")
+        launcher = {"package": "kr.carrot.tmwidget", "class": ".OrbitActivity"}
+        check(mod["provides"] == {"launcher": [launcher]}, "Incorrect launcher registration")
         hashes = {name: hashlib.sha256(archive.read(name)).hexdigest() for name in payload}
         check(manifest["files"] == hashes, "File digest mismatch")
         check(archive.read(apk_name) == original_apk.read_bytes(), "Packaged APK differs from input")
@@ -57,5 +57,5 @@ def verify(package, original_apk):
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        sys.exit("Usage: verify-panel.py <mod.zip> <original.apk>")
+        sys.exit("Usage: verify-mod.py <mod.zip> <original.apk>")
     verify(Path(sys.argv[1]), Path(sys.argv[2]))

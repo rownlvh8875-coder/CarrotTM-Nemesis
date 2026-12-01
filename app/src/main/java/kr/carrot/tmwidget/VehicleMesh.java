@@ -57,7 +57,7 @@ final class VehicleMesh {
                     new BufferedInputStream(res.getAssets().open(ASSETS[index])))) {
                 cached[index] = new VehicleMesh(in);
             } catch (IOException invalidAsset) {
-                android.util.Log.w("RoadWidget", "Vehicle mesh unavailable: " + ASSETS[index], invalidAsset);
+                android.util.Log.w("TmRoadNav", "Vehicle mesh unavailable: " + ASSETS[index], invalidAsset);
             }
         }
         return cached[index];

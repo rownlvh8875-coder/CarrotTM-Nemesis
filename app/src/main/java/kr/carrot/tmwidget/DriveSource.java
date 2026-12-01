@@ -18,16 +18,11 @@ final class DriveSource {
     private final LaneEstimator lanes = new LaneEstimator();
     private final SceneryProjector projector = new SceneryProjector();
     private SimScenery demo;
-    private final boolean compactPanel;
     private SharedPreferences settings;
     private RoadFrame lastRoad, lastScene;
     private NavInfo lastRich, lastBridge, combined = NavInfo.EMPTY;
     private NavInfo recordedNav;
     private long nextHistoryUpdate;
-
-    DriveSource() { this(false); }
-
-    DriveSource(boolean compactPanel) { this.compactPanel = compactPanel; }
 
     void update(SharedPreferences prefs) {
         settings = prefs;
@@ -38,9 +33,10 @@ final class DriveSource {
             releaseClient();
             host = "";
             port = 0;
-            if ("auto".equals(mode)) BridgeAddress.release();
+            boolean hadBridge = usesBridge();
             mode = selected;
-            if ("auto".equals(mode)) BridgeAddress.acquire();
+            if (hadBridge && !usesBridge()) BridgeAddress.release();
+            if (!hadBridge && usesBridge()) BridgeAddress.acquire();
         }
         String address = "manual".equals(mode) ? prefs.getString("host", "").trim()
                 : "auto".equals(mode) ? BridgeAddress.host() : "";
@@ -57,6 +53,8 @@ final class DriveSource {
     boolean automatic() { return "auto".equals(mode); }
     String address() { return host; }
 
+    private boolean usesBridge() { return automatic() || "manual".equals(mode); }
+
     RoadFrame frame() {
         boolean sceneryOn = settings != null && settings.getBoolean("scenery_enabled", true);
         if (simulation()) {
@@ -64,10 +62,7 @@ final class DriveSource {
             RoadFrame road = SimFrames.at(seconds);
             if (!sceneryOn) return compose(road, road.nav, Scenery.EMPTY);
             if (demo == null) demo = new SimScenery();
-            // Cache the simulated streetscape between ticks on legacy RemoteViews hosts.
-            // Road, guidance, lead and ego still use the current simulation time.
-            double sceneryTime = compactPanel ? Math.floor(seconds * 4) * .25 : seconds;
-            return compose(road, road.nav, demo.at(sceneryTime));
+            return compose(road, road.nav, demo.at(seconds));
         }
         long now = SystemClock.elapsedRealtime();
         NavInfo rich = NavInfo.EMPTY;
@@ -82,7 +77,7 @@ final class DriveSource {
                 connected = client.connected();
             }
         }
-        NavInfo bridge = automatic() ? BridgeAddress.navigation() : NavInfo.EMPTY;
+        NavInfo bridge = usesBridge() ? BridgeAddress.navigation() : NavInfo.EMPTY;
         merge(rich, bridge);
         // The display may now run several times per telemetry packet. Publish each
         // navigation change to diagnostics at once, and a heartbeat when unchanged.
@@ -107,7 +102,7 @@ final class DriveSource {
     NavInfo navigationFix() {
         if (simulation()) return NavInfo.EMPTY;
         NavInfo rich = client != null ? client.navigation() : NavInfo.EMPTY;
-        NavInfo bridge = automatic() ? BridgeAddress.navigation() : NavInfo.EMPTY;
+        NavInfo bridge = usesBridge() ? BridgeAddress.navigation() : NavInfo.EMPTY;
         return merge(rich, bridge);
     }
 
@@ -138,14 +133,14 @@ final class DriveSource {
     String status() {
         if (simulation()) return "시뮬레이션";
         if (client != null) return client.status();
-        if (automatic() && combined.hasDisplay()) return "순정 내비 수신 · 콤마 대기";
+        if (usesBridge() && combined.hasDisplay()) return "순정 내비 수신 · 콤마 대기";
         return automatic() ? "CarrotNavi 주소 대기" : "콤마 주소 필요";
     }
 
     void close() { close(false); }
 
     void closeAfterViewChange(Context context) {
-        if (client == null && !automatic()) {
+        if (client == null && !usesBridge()) {
             close(false);
             return;
         }
@@ -157,7 +152,7 @@ final class DriveSource {
         if (settings != null) NavHistory.flush(settings);
         settings = null;
         final LiveClient previous = client;
-        final boolean bridgeLease = automatic();
+        final boolean bridgeLease = usesBridge();
         client = null;
         mode = "";
         host = "";
