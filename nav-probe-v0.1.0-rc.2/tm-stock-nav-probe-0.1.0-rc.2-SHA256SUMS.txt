@@ -1,0 +1,2 @@
+7ecbd0ee192ebcbc6446e4b82ca345a281d020973c9817b7ff1584386cad35cd  tm-stock-nav-probe-0.1.0-rc.2.zip
+a7bf4d20adf92796f6d2c1f99796e78ccbd0797852e282cb2965b5fa49e660ec  tm-stock-nav-probe-0.1.0-rc.2-install.md
