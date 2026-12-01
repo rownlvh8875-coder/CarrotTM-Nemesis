@@ -3,21 +3,21 @@ package kr.carrot.tmwidget;
 import android.content.res.Resources;
 import android.graphics.Typeface;
 
-/** Reads the dashboard's Hangul typeface on systems whose fallback font has no Korean glyphs. */
+/** Loads the bundled bold Hangul typeface, including on older head units. */
 public final class UiFont {
-    private static Typeface regular;
+    private static Typeface bold;
 
     private UiFont() {}
 
     public static synchronized Typeface get(Resources resources) {
-        if (regular != null) return regular;
+        if (bold != null) return bold;
         if (resources == null) return Typeface.DEFAULT;
         try {
-            regular = Typeface.createFromAsset(resources.getAssets(), "fonts/tm_road_ui.ttf");
+            bold = Typeface.createFromAsset(resources.getAssets(), "fonts/tm_road_ui.ttf");
         } catch (RuntimeException unavailable) {
-            // Some widget preview/test contexts expose only framework assets.
+            // Some test contexts expose only framework assets.
             return Typeface.DEFAULT;
         }
-        return regular;
+        return bold;
     }
 }

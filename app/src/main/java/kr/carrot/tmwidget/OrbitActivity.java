@@ -5,7 +5,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
@@ -57,7 +56,6 @@ public final class OrbitActivity extends Activity {
         root.addView(top, topLayout);
         LinearLayout sourceBox = box();
         mode = text(14, TEXT);
-        mode.setTypeface(UiFont.get(getResources()), Typeface.BOLD);
         connection = text(13, MUTED);
         connection.setSingleLine(true);
         connection.setEllipsize(TextUtils.TruncateAt.END);
@@ -77,7 +75,6 @@ public final class OrbitActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         speedRow = row;
         speed = text(27, TEXT);
-        speed.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
         row.addView(speed);
         TextView unit = text(12, MUTED);
         unit.setText("km/h");

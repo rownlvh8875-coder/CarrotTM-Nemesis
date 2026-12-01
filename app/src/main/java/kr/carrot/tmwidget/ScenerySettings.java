@@ -7,7 +7,6 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -106,7 +105,6 @@ final class ScenerySettings implements Runnable {
         box.setPadding(activity.dp(16), activity.dp(12), activity.dp(16), activity.dp(4));
         scroll.addView(box);
         TextView title = activity.label("오프라인 풍경 지도", 20, INK);
-        title.setTypeface(UiFont.get(activity.getResources()), Typeface.BOLD);
         box.addView(title);
         count = activity.label("", 14, MUTED);
         box.addView(count);

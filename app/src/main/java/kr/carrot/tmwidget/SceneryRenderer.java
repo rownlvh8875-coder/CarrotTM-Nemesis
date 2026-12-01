@@ -1,10 +1,10 @@
 package kr.carrot.tmwidget;
 
+import android.content.res.Resources;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.graphics.Typeface;
 
 /** Quiet map backdrop. X is forward, Y left and Z up, in metres. */
 final class SceneryRenderer {
@@ -22,10 +22,10 @@ final class SceneryRenderer {
         private final Paint style=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect=new RectF();
         private float size=-1,textWidth;
-        void draw(Canvas c,float w,float h,boolean osm) {
+        void draw(Canvas c,float w,float h,boolean osm,Resources resources) {
             if(!osm || w<52 || h<50)return;
             float fontSize=Math.min(15,Math.max(9,w/68f));
-            if(fontSize!=size){size=fontSize;style.setTypeface(Typeface.DEFAULT);style.setTextSize(size);textWidth=style.measureText(LABEL);}
+            if(fontSize!=size){size=fontSize;style.setTypeface(UiFont.get(resources));style.setTextSize(size);textWidth=style.measureText(LABEL);}
             float inset=Math.min(w*.03f,10), x=inset;
             float y=w>h?h-inset:h-72*size/12;
             rect.set(x-3,y-size,x+textWidth+3,y+size*.30f);

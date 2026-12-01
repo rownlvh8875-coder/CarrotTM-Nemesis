@@ -8,7 +8,6 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
@@ -72,7 +71,6 @@ public final class MainActivity extends Activity {
         form.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(form);
         TextView title = label("3D 내비 설정", 23, INK);
-        title.setTypeface(UiFont.get(getResources()), Typeface.BOLD);
         form.addView(title);
         activeMode = label("", 15, ACCENT);
         form.addView(activeMode);
@@ -132,6 +130,7 @@ public final class MainActivity extends Activity {
         portInput.setId(0x100012);
         portInput.setInputType(InputType.TYPE_CLASS_NUMBER);
         portInput.setSingleLine();
+        portInput.setTypeface(UiFont.get(getResources()));
         portInput.setSelectAllOnFocus(true);
         portInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(5)});
         portInput.setText(String.valueOf(settings.getInt("port", 7000)));

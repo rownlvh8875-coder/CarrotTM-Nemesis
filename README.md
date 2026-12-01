@@ -26,7 +26,7 @@ bash build-apk.sh
 export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 export HMGAPI_SDK=/path/to/unpacked-hmgapi-mod-sdk-1.1.0-rc.10
 sh tools/package-mod.sh build/widget.apk /path/to/author.key build/dist
-sh tools/package-nemesis.sh build/dist/tm-road-view-2.0.2.zip build/dist
+sh tools/package-nemesis.sh build/dist/tm-road-view-2.0.3.zip build/dist
 ```
 
 `tools/package-nemesis.sh`에 세 번째 인수로 Overpass JSON 파일을 주면 USB 이미지의 `HMGAPI/maps/`에 포함합니다. 다운로드가 어려운 단말에서는 PC에서 `python3 tools/download-scenery.py 37.5664 126.9781 -o seoul-city-hall.json`으로 공개 예제 구역을 받을 수 있습니다. 다운로드할 때 선택한 구역의 범위가 공개 Overpass 서버로 전송됩니다. 지도 저장 시각과 OSM 원본 기준 시각은 앱에서 볼 수 있습니다.
@@ -41,6 +41,6 @@ sh tools/package-nemesis.sh build/dist/tm-road-view-2.0.2.zip build/dist
 ./motion-tests/test-motion.sh
 ./scenery-tests/test-geometry.sh
 ./map-io-tests/test-maps.sh
-sh nemesis-tests/test-install.sh build/dist/tm-road-view-2.0.2-nemesis.zip \
-  build/dist/tm-road-view-2.0.2.zip /path/to/tm-road-view-1.5.0.zip
+sh nemesis-tests/test-install.sh build/dist/tm-road-view-2.0.3-nemesis.zip \
+  build/dist/tm-road-view-2.0.3.zip /path/to/tm-road-view-1.5.0.zip
 ```

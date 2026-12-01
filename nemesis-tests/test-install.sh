@@ -109,7 +109,7 @@ MOCK
     fi
     hook preinstall
     hook postinstall
-    assert_mod 2.0.2
+    assert_mod 2.0.3
     unzip -p "$2" app/TmRoadView.apk > "$work/expected.apk"
     cmp "$work/expected.apk" "$ROOT/data/hmgapi/mods/tm-road-view/app/TmRoadView.apk"
     hook preuninstall
