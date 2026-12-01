@@ -1,6 +1,7 @@
 package kr.carrot.tmwidget;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
@@ -69,6 +70,14 @@ public final class MainActivity extends Activity {
         form.addView(title);
         activeMode = label("", 15, ACCENT);
         form.addView(activeMode);
+        Button orbit = button("3D 주행 화면");
+        form.addView(orbit);
+        orbit.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, OrbitActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+            }
+        });
         form.addView(label("CarrotNavi에서 콤마 IP를 자동으로 읽습니다.", 14, MUTED));
         Button automatic = button("자동 연결 사용");
         form.addView(automatic);

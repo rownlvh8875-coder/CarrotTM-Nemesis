@@ -11,6 +11,7 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -19,6 +20,8 @@ import android.os.IBinder;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
+import android.util.SparseArray;
+import android.util.SparseIntArray;
 import android.view.View;
 import android.widget.RemoteViews;
 import java.util.ArrayList;
@@ -34,7 +37,11 @@ public final class WidgetService extends Service {
     private HandlerThread thread;
     private Handler worker;
     private AppWidgetManager manager;
-    private PendingIntent openSettings;
+    private final PendingIntent[] openOrbit = new PendingIntent[4];
+    private final SparseArray<PendingIntent> cycleButtons = new SparseArray<PendingIntent>();
+    private final SparseIntArray presets = new SparseIntArray();
+    private int clickFlags;
+    private OrbitRenderer orbit;
     private volatile boolean destroyed;
     private volatile boolean screenOn;
 
@@ -100,12 +107,15 @@ public final class WidgetService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         manager = AppWidgetManager.getInstance(this);
-        Intent settings = new Intent(this, MainActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        // FLAG_IMMUTABLE was introduced in API 23. Build against KitKat as well.
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= 23) flags |= 0x04000000;
-        openSettings = PendingIntent.getActivity(this, 0, settings, flags);
+        clickFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) clickFlags |= 0x04000000; // FLAG_IMMUTABLE
+        for (int i = 0; i < openOrbit.length; i++) {
+            Intent open = new Intent(this, OrbitActivity.class)
+                    .putExtra(RoadWidget.EXTRA_VIEW, i)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            openOrbit[i] = PendingIntent.getActivity(this, i, open, clickFlags);
+        }
         thread = new HandlerThread("road-widget");
         thread.start();
         worker = new Handler(thread.getLooper());
@@ -154,7 +164,15 @@ public final class WidgetService extends Service {
         Map<Integer, ArrayList<Integer>> updated = new LinkedHashMap<Integer, ArrayList<Integer>>();
         boolean landscape = getResources().getConfiguration().orientation
                 == Configuration.ORIENTATION_LANDSCAPE;
+        presets.clear();
+        SharedPreferences prefs = getSharedPreferences("widget", MODE_PRIVATE);
         for (int id : manager.getAppWidgetIds(new ComponentName(this, RoadWidget.class))) {
+            presets.put(id, RoadWidget.preset(prefs, id));
+            if (cycleButtons.get(id) == null) {
+                Intent cycle = new Intent(this, RoadWidget.class).setAction(RoadWidget.CYCLE)
+                        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+                cycleButtons.put(id, PendingIntent.getBroadcast(this, id, cycle, clickFlags));
+            }
             Bundle opts = manager.getAppWidgetOptions(id);
             int width = opts.getInt(landscape ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
                     : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
@@ -179,6 +197,9 @@ public final class WidgetService extends Service {
         }
         if (!targets.equals(updated)) lastStatus = null;
         targets = updated;
+        for (int i = cycleButtons.size() - 1; i >= 0; i--) {
+            if (presets.indexOfKey(cycleButtons.keyAt(i)) < 0) cycleButtons.removeAt(i);
+        }
     }
 
     private boolean render() {
@@ -194,18 +215,32 @@ public final class WidgetService extends Service {
             if (destroyed) return false;
             int size = entry.getKey();
             int width = size >>> 16, height = size & 0xffff;
-            Bitmap bitmap = RoadRenderer.draw(getResources(), raster.width(width, height),
-                    raster.height(width, height), frame, sim, status, raster.compact());
-            RemoteViews views = new RemoteViews(getPackageName(), R.layout.road_widget);
-            views.setImageViewBitmap(R.id.road_image, bitmap);
-            views.setViewVisibility(R.id.loading, View.GONE);
-            views.setOnClickPendingIntent(R.id.widget_root, openSettings);
-            int[] ids = new int[entry.getValue().size()];
-            for (int i = 0; i < ids.length; i++) ids[i] = entry.getValue().get(i);
-            manager.updateAppWidget(ids, views);
+            int w = raster.width(width, height), h = raster.height(width, height);
+            Bitmap[] pictures = new Bitmap[openOrbit.length];
+            for (int id : entry.getValue()) {
+                int preset = presets.get(id);
+                if (pictures[preset] == null) pictures[preset] = renderPreset(preset, w, h, frame, sim, status);
+                RemoteViews views = new RemoteViews(getPackageName(), R.layout.road_widget);
+                views.setImageViewBitmap(R.id.road_image, pictures[preset]);
+                views.setViewVisibility(R.id.loading, View.GONE);
+                views.setOnClickPendingIntent(R.id.widget_root, openOrbit[preset]);
+                views.setOnClickPendingIntent(R.id.cycle_camera, cycleButtons.get(id));
+                manager.updateAppWidget(id, views);
+            }
         }
         lastFrame = frame;
         lastStatus = status;
         return true;
+    }
+
+    private Bitmap renderPreset(int preset, int w, int h, RoadFrame frame, boolean sim, String status) {
+        if (preset == 0) return RoadRenderer.draw(getResources(), w, h, frame, sim, status, raster.compact());
+        if (orbit == null) orbit = new OrbitRenderer();
+        Bitmap.Config format = raster.compact() ? Bitmap.Config.RGB_565 : Bitmap.Config.ARGB_8888;
+        Bitmap image = Bitmap.createBitmap(w, h, format);
+        Canvas canvas = new Canvas(image);
+        orbit.draw(canvas, w, h, frame, RoadWidget.yawDegrees(preset), 32f, 1f, getResources());
+        RoadRenderer.paintHud(getResources(), canvas, w, h, frame, sim, status);
+        return image;
     }
 }

@@ -16,4 +16,15 @@
         android:text="@string/widget_loading"
         android:textColor="#e6edf5"
         android:textSize="18sp" />
+    <ImageButton android:id="@+id/cycle_camera"
+        android:layout_width="48dp"
+        android:layout_height="42dp"
+        android:layout_gravity="top|right"
+        android:layout_marginRight="6dp"
+        android:layout_marginTop="58dp"
+        android:background="@drawable/camera_button"
+        android:src="@drawable/camera_orbit"
+        android:scaleType="fitCenter"
+        android:padding="8dp"
+        android:contentDescription="@string/cycle_camera" />
 </FrameLayout>

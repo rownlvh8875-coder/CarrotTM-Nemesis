@@ -33,6 +33,7 @@ public final class RoadRenderer {
     private final RectF carBounds;
     private final LinearGradient asphalt;
     private final LinearGradient route;
+    private final LinearGradient routeEdge;
     private final Typeface statusFont;
     private final Resources resources;
     private float[] leftSide = new float[96], rightSide = new float[96], rows = new float[96];
@@ -68,7 +69,9 @@ public final class RoadRenderer {
                 new int[]{ 0xff34454e, 0xff33434d, 0xeb293944, 0x00293944 },
                 new float[]{ 0, .48f, .78f, 1 }, Shader.TileMode.CLAMP);
         route = new LinearGradient(0, horizon, 0, egoBase,
-                new int[]{ 0x418cf2df, 0x9644c5b6, 0xb61aab9f }, null, Shader.TileMode.CLAMP);
+                new int[]{ 0x404bccb6, 0x8450c3b3, 0xa722afa0 }, null, Shader.TileMode.CLAMP);
+        routeEdge = new LinearGradient(0, horizon, 0, egoBase,
+                new int[]{ 0x8258d6c6, 0xdc93e8da, 0xe48af1da }, null, Shader.TileMode.CLAMP);
         float carWidth = 2.02f * metre;
         carBounds = new RectF((float)Math.floor(w*.5f - carWidth*.85f),
                 (float)Math.floor(egoBase - carWidth*1.35f),
@@ -116,6 +119,23 @@ public final class RoadRenderer {
             view.scene(frame == null ? EMPTY : frame, sim, status);
         } finally {
             view.canvas = view.bitmapCanvas;
+        }
+    }
+
+    /** Place the same readouts over a caller's camera view. */
+    public static void paintHud(Resources resources, Canvas destination, int w, int h,
+                                RoadFrame frame, boolean sim, String status) {
+        if (w <= 0 || h <= 0) return;
+        RoadRenderer view = geometry(resources, w, h);
+        Canvas previous = view.canvas;
+        int saved = destination.save();
+        view.canvas = destination;
+        try {
+            view.header(frame == null ? EMPTY : frame);
+            view.footer(sim, status, view.statusFont);
+        } finally {
+            view.canvas = previous;
+            destination.restoreToCount(saved);
         }
     }
 
@@ -184,16 +204,14 @@ public final class RoadRenderer {
         }
         paint(Color.WHITE);
         brush.setShader(route);
-        strip(frame.pathX, frame.pathY, .65f, .65f * unit);
-        paint(0xb995fff1);
-        strip(frame.pathX, frame.pathY, .035f, .6f * unit);
+        strip(frame.pathX, frame.pathY, .70f, .65f * unit, true);
         if (frame.laneX != null && frame.laneY != null && frame.laneProb != null) {
             int count = Math.min(frame.laneProb.length, Math.min(frame.laneX.length, frame.laneY.length));
             for (int i = 0; i < count; i++) {
                 float probability = frame.laneProb[i];
                 if (!finite(probability) || probability < .5f) continue;
                 paint(Color.argb((int) (85 + 140 * Math.min(1, probability)), 214, 230, 232));
-                strip(frame.laneX[i], frame.laneY[i], .065f, .6f * unit);
+                strip(frame.laneX[i], frame.laneY[i], .065f, .6f * unit, false);
             }
         }
         if (finite(frame.leadX) && finite(frame.leadY) && frame.leadX > 0 && frame.leadX <= 150) {
@@ -210,7 +228,7 @@ public final class RoadRenderer {
     }
 
     /** Break each strip at invalid, reversed or out-of-range samples. */
-    private void strip(float[] xs, float[] ys, float halfMetres, float minimumHalfPixels) {
+    private void strip(float[] xs, float[] ys, float halfMetres, float minimumHalfPixels, boolean pathEdges) {
         if (xs == null || ys == null) return;
         int count = Math.min(xs.length, ys.length);
         reserve(count);
@@ -232,14 +250,15 @@ public final class RoadRenderer {
                     rightSide[n]=center+half;
                     rows[n++]=groundY(d);
                 }
-                fillRun(n);
+                int kept = fillRun(n);
+                if (pathEdges) drawRouteEdges(kept);
             }
             first = end;
         }
     }
 
-    private void fillRun(int n) {
-        if (n < 2) return;
+    private int fillRun(int n) {
+        if (n < 2) return 0;
         // The far end can contain many model samples in the same pixel.
         int kept=1;
         for (int i=1; i<n; i++) {
@@ -255,6 +274,28 @@ public final class RoadRenderer {
         for (int i=kept-1; i>=0; i--) shape.lineTo(rightSide[i], rows[i]);
         shape.close();
         canvas.drawPath(shape, brush);
+        return kept;
+    }
+
+    // Follow the two projected edges already used for the filled path. Leave its ends open.
+    private void drawRouteEdges(int kept) {
+        shape.rewind();
+        shape.moveTo(leftSide[0], rows[0]);
+        for (int i=1; i<kept; i++) shape.lineTo(leftSide[i], rows[i]);
+        for (int i=kept-1; i>=0; i--) shape.lineTo(leftSide[i]+edgeInset(i), rows[i]);
+        shape.close();
+        shape.moveTo(rightSide[0], rows[0]);
+        for (int i=1; i<kept; i++) shape.lineTo(rightSide[i], rows[i]);
+        for (int i=kept-1; i>=0; i--) shape.lineTo(rightSide[i]-edgeInset(i), rows[i]);
+        shape.close();
+        brush.setShader(routeEdge);
+        canvas.drawPath(shape, brush);
+        brush.setShader(route);
+    }
+
+    private float edgeInset(int i) {
+        float span = rightSide[i] - leftSide[i];
+        return Math.min(.5f * span, Math.max(.8f * unit, .06f * span));
     }
 
     private void reserve(int required) {
@@ -345,6 +386,12 @@ public final class RoadRenderer {
         paint(0x95050e14);
         rect.set(center-.58f*w,base-.15f*h,center+.58f*w,base+.12f*h);
         canvas.drawOval(rect,brush);
+        // The amber contact arc ties the distance readout to this observation's road position.
+        paint(0xcce8c68c);
+        brush.setStyle(Paint.Style.STROKE);
+        brush.setStrokeWidth(Math.max(.75f, 1.2f*unit));
+        rect.set(center-.71f*w,base-.17f*h,center+.71f*w,base+.24f*h);
+        canvas.drawArc(rect,15f,150f,false,brush);
         Path body=shape;
         body.rewind();
         body.moveTo(center-.50f*w,base-.10f*h);

@@ -1,0 +1,242 @@
+package kr.carrot.tmwidget;
+
+import android.content.res.Resources;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Shader;
+
+/** All geometry shares the observation axes: X forward, Y left, Z up, in metres. */
+public final class OrbitRenderer {
+    private static final float NEAR = .65f;
+    private static final float TARGET_Z = .72f;
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Path path = new Path();
+    private final float[] px = new float[40], py = new float[40], pz = new float[40];
+    private final OrbitVehicleLayer ego = new OrbitVehicleLayer(352,320);
+    private final OrbitVehicleLayer lead = new OrbitVehicleLayer(192,160);
+    private final OrbitVehicleLayer.Generic generic = new OrbitVehicleLayer.Generic();
+    private float width, height, cx, cy, focal, distance;
+    private float cosYaw, sinYaw, cosPitch, sinPitch;
+    private float lastYaw=Float.NaN, lastPitch=Float.NaN, lastZoom=Float.NaN;
+    private Resources loadedFrom;
+    private VehicleMesh vehicle, movingVehicle;
+    private boolean moving;
+    private LinearGradient sky;
+    private final LinearGradient pavement = groundGradient(0x002e414b,0xff344650);
+    private final LinearGradient track = groundGradient(0x002db6a6,0xbf2db6a6);
+    private final LinearGradient lane = groundGradient(0x00e1e8e7,0xffe1e8e7);
+    private final LinearGradient centerLine = groundGradient(0x00c2ffed,0xd4c2ffed);
+    private final Matrix materialMatrix = new Matrix();
+    private final float[] materialValues = {1,0,0,0,1,0,0,0,1};
+    private boolean carDirty;
+    private int previousW, previousH;
+
+    /** Reduce only vehicle raster density while dragging; settled poses use full detail. */
+    public void setCameraInMotion(boolean moving) {
+        this.moving = moving;
+        ego.setMotion(moving);
+        lead.setMotion(moving);
+    }
+
+    private static LinearGradient groundGradient(int start,int end) {
+        return new LinearGradient(0,0,1,0,start,end,Shader.TileMode.CLAMP);
+    }
+
+    /** Yaw 0 looks forward over the rear bumper; 90 looks from the left side. */
+    public void draw(Canvas canvas, int w, int h, RoadFrame frame, float yawDegrees,
+                     float pitchDegrees, float zoom, Resources resources) {
+        if (w<=0 || h<=0) return;
+        float yaw=finite(yawDegrees)?yawDegrees%360:0;
+        float pitch=clamp(pitchDegrees,10,82,28);
+        float scale=clamp(zoom,.55f,2.2f,1);
+        carDirty = w!=previousW || h!=previousH || yaw!=lastYaw || pitch!=lastPitch || scale!=lastZoom;
+        if (w!=previousW || h!=previousH) {
+            previousW=w; previousH=h;
+            width=w; height=h;
+            focal=Math.min(h*1.16f,w*1.08f); cx=w*.5f; cy=h*.59f;
+            sky=new LinearGradient(0,0,0,h,new int[]{0xff0d1722,0xff1b2d38,0xff182932,0xff101b25},
+                    new float[]{0,.34f,.64f,1},Shader.TileMode.CLAMP);
+        }
+        if (carDirty) {
+            double y=Math.toRadians(yaw), p=Math.toRadians(pitch);
+            cosYaw=(float)Math.cos(y); sinYaw=(float)Math.sin(y);
+            cosPitch=(float)Math.cos(p); sinPitch=(float)Math.sin(p);
+            distance=8.4f/scale;
+            lastYaw=yaw; lastPitch=pitch; lastZoom=scale;
+            roadMaterials();
+        }
+        if (loadedFrom!=resources) {
+            loadedFrom=resources;
+            vehicle=resources==null?null:VehicleMesh.get(resources);
+            // Read both tiny meshes together so the first drag has no asset I/O.
+            movingVehicle=resources==null?null:VehicleMesh.moving(resources);
+            carDirty=true;
+        }
+        fill(0xffffffff,sky);
+        canvas.drawRect(0,0,w,h,paint);
+        if (frame!=null) road(canvas,frame);
+
+        boolean showLead=frame!=null && finite(frame.leadX) && finite(frame.leadY)
+                && frame.leadX>0 && frame.leadX<=150 && Math.abs(frame.leadY)<=40;
+        if (!showLead && carDirty) lead.invalidate();
+        shadow(canvas,0,0,2.55f,1.03f);
+        if (showLead) shadow(canvas,frame.leadX,frame.leadY,2.19f,.88f);
+        // Sort whole objects front-to-back in reverse drawing order; each mesh
+        // then uses a per-pixel depth buffer for wheels, glass and body panels.
+        boolean leadInFront=showLead && cameraDepth(frame.leadX,frame.leadY,.70f)<cameraDepth(0,0,.70f);
+        if (showLead && !leadInFront) drawLead(canvas,frame);
+        VehicleMesh detail = moving && movingVehicle!=null ? movingVehicle : vehicle;
+        float[] xyz=detail==null?generic.xyz:detail.xyz;
+        int[] indices=detail==null?generic.indices:detail.indices;
+        int[] colors=detail==null?generic.colors:detail.colors;
+        ego.draw(canvas,this,xyz,indices,colors,0,0,carDirty);
+        if (leadInFront) drawLead(canvas,frame);
+    }
+
+    // The model starts at the ego origin. Soften that observed boundary on the
+    // ground plane, without extending any lane or plan points behind the car.
+    private void roadMaterials() {
+        float d0=cameraDepth(0,0,0), dl=cameraDepth(0,.5f,0), d3=cameraDepth(3,0,0);
+        float x0=screenX(0,d0),y0=screenY(cameraY(0,0,0),d0);
+        float lx=screenX(cameraX(0,.5f),dl)-x0,ly=screenY(cameraY(0,.5f,0),dl)-y0;
+        float nx=-ly,ny=lx;
+        float len=(float)Math.sqrt(nx*nx+ny*ny);
+        if(len>0){nx/=len; ny/=len;}
+        float along=(screenX(cameraX(3,0),d3)-x0)*nx + (screenY(cameraY(3,0,0),d3)-y0)*ny;
+        // At a low frontal angle the reference can be at/behind the camera.
+        if (d3<NEAR) along=(screenX(cameraX(.8f,0),cameraDepth(.8f,0,0))-x0)*nx
+                +(screenY(cameraY(.8f,0,0),cameraDepth(.8f,0,0))-y0)*ny;
+        if(Math.abs(along)<.01f || !finite(along)) along=.01f;
+        float vx=along*nx, vy=along*ny;
+        materialValues[0]=vx; materialValues[1]=-vy; materialValues[2]=x0;
+        materialValues[3]=vy; materialValues[4]=vx; materialValues[5]=y0;
+        materialMatrix.setValues(materialValues);
+        pavement.setLocalMatrix(materialMatrix); track.setLocalMatrix(materialMatrix);
+        lane.setLocalMatrix(materialMatrix); centerLine.setLocalMatrix(materialMatrix);
+    }
+
+    private void drawLead(Canvas c,RoadFrame f) {
+        lead.draw(c,this,generic.xyz,generic.indices,generic.colors,f.leadX,f.leadY,carDirty);
+    }
+
+    float viewportW() { return width; }
+    float viewportH() { return height; }
+    static float near() { return NEAR; }
+    float cameraX(float x,float y) { return -sinYaw*x-cosYaw*y; }
+    float cameraY(float x,float y,float z) { return sinPitch*(cosYaw*x-sinYaw*y)+cosPitch*(z-TARGET_Z); }
+    float cameraDepth(float x,float y,float z) { return distance+cosPitch*(cosYaw*x-sinYaw*y)-sinPitch*(z-TARGET_Z); }
+    float screenX(float x,float z) { return cx+focal*x/z; }
+    float screenY(float y,float z) { return cy-focal*y/z; }
+
+    private static boolean finite(float n) { return !Float.isNaN(n) && !Float.isInfinite(n); }
+    private static float clamp(float v,float min,float max,float fallback) {
+        return finite(v)?Math.max(min,Math.min(max,v)):fallback;
+    }
+    private void fill(int color,Shader shader) {
+        paint.setColor(color); paint.setShader(shader); paint.setStyle(Paint.Style.FILL);
+    }
+    private static boolean valid(float x,float y) {
+        return finite(x) && finite(y) && x>=0 && x<=155 && Math.abs(y)<=160;
+    }
+    private void vertex(int i,float x,float y,float z) {
+        px[i]=cameraX(x,y); py[i]=cameraY(x,y,z); pz[i]=cameraDepth(x,y,z);
+    }
+    // Clip to camera near plane *before* perspective division. Other clipping is
+    // left to Canvas; X/Y are bounded by the input's validated metric range.
+    private void addPolygon(int n) {
+        int out=0, p=n-1;
+        for (int i=0;i<n;i++) {
+            boolean in=pz[i]>=NEAR, prevIn=pz[p]>=NEAR;
+            if (in!=prevIn) {
+                float t=(NEAR-pz[p])/(pz[i]-pz[p]);
+                float x=screenX(px[p]+t*(px[i]-px[p]),NEAR);
+                float y=screenY(py[p]+t*(py[i]-py[p]),NEAR);
+                if (out++==0) path.moveTo(x,y); else path.lineTo(x,y);
+            }
+            if (in) {
+                float x=screenX(px[i],pz[i]), y=screenY(py[i],pz[i]);
+                if (out++==0) path.moveTo(x,y); else path.lineTo(x,y);
+            }
+            p=i;
+        }
+        if (out>0) path.close();
+    }
+    private void quad(float x0,float l0,float r0,float x1,float l1,float r1,float z) {
+        vertex(0,x0,l0,z); vertex(1,x1,l1,z); vertex(2,x1,r1,z); vertex(3,x0,r0,z);
+        addPolygon(4);
+    }
+    private void shadow(Canvas canvas,float x,float y,float length,float halfWidth) {
+        for (int layer=0;layer<3;layer++) {
+            float size=1.16f-.13f*layer;
+            path.rewind();
+            for (int i=0;i<CIRCLE_COS.length;i++)
+                vertex(i,x+length*size*CIRCLE_COS[i],y+halfWidth*size*CIRCLE_SIN[i],.009f);
+            addPolygon(CIRCLE_COS.length);
+            fill(layer==0?0x2005090e:(layer==1?0x3905080c:0x5705080c),null);
+            canvas.drawPath(path,paint);
+        }
+    }
+    private static final float[] CIRCLE_COS=new float[32], CIRCLE_SIN=new float[32];
+    static {
+        for(int i=0;i<CIRCLE_COS.length;i++){
+            double a=i*2*Math.PI/CIRCLE_COS.length;
+            CIRCLE_COS[i]=(float)Math.cos(a); CIRCLE_SIN[i]=(float)Math.sin(a);
+        }
+    }
+
+    private void road(Canvas c,RoadFrame f) {
+        int lanes=f.laneProb==null || f.laneX==null || f.laneY==null?0:
+                Math.min(f.laneProb.length,Math.min(f.laneX.length,f.laneY.length));
+        path.rewind();
+        for (int i=1;i<lanes;i++) {
+            if(f.laneProb[i-1]>=.5f && f.laneProb[i]>=.5f)
+                joinLanes(f.laneX[i-1],f.laneY[i-1],f.laneX[i],f.laneY[i]);
+        }
+        fill(0xffffffff,pavement); c.drawPath(path,paint);
+        ribbon(c,f.pathX,f.pathY,.58f,.025f,0xffffffff,track);
+        ribbon(c,f.pathX,f.pathY,.024f,.032f,0xffffffff,centerLine);
+        for (int i=0;i<lanes;i++) {
+            if (!(f.laneProb[i]>=.5f)) continue;
+            int alpha=100+Math.round(127*Math.min(1,f.laneProb[i]));
+            ribbon(c,f.laneX[i],f.laneY[i],.073f,.045f,(alpha<<24)|0x00ffffff,lane);
+        }
+    }
+    private void ribbon(Canvas c,float[] xs,float[] ys,float half,float z,int color,Shader shader) {
+        if (xs==null || ys==null) return;
+        path.rewind();
+        int n=Math.min(xs.length,ys.length);
+        for (int i=1;i<n;i++) {
+            float x0=xs[i-1],x1=xs[i],y0=ys[i-1],y1=ys[i];
+            if (valid(x0,y0) && valid(x1,y1) && x1>x0)
+                quad(x0,y0+half,y0-half,x1,y1+half,y1-half,z);
+        }
+        fill(color,shader); c.drawPath(path,paint);
+    }
+
+    // Paint surface only where two neighbouring confident observations overlap.
+    // Independently sampled lines are interpolated within their observed ranges.
+    private void joinLanes(float[] ax,float[] ay,float[] bx,float[] by) {
+        if(ax==null || ay==null || bx==null || by==null) return;
+        int a=0,b=0,na=Math.min(ax.length,ay.length),nb=Math.min(bx.length,by.length);
+        while(a+1<na && b+1<nb) {
+            float a0=ax[a],a1=ax[a+1],b0=bx[b],b1=bx[b+1];
+            boolean va=valid(a0,ay[a]) && valid(a1,ay[a+1]) && a1>a0;
+            boolean vb=valid(b0,by[b]) && valid(b1,by[b+1]) && b1>b0;
+            if(!va || !vb) { if(!va)a++; if(!vb)b++; continue; }
+            float lo=Math.max(a0,b0),hi=Math.min(a1,b1);
+            if(hi>lo){
+                float ma=(ay[a+1]-ay[a])/(a1-a0),mb=(by[b+1]-by[b])/(b1-b0);
+                float yl=ay[a]+(lo-a0)*ma,yr=by[b]+(lo-b0)*mb;
+                float el=ay[a]+(hi-a0)*ma,er=by[b]+(hi-b0)*mb;
+                if(yl-yr>=1.6f && yl-yr<=5.8f && el-er>=1.6f && el-er<=5.8f)
+                    quad(lo,yl,yr,hi,el,er,0);
+            }
+            if(a1<=b1)a++;
+            if(b1<=a1)b++;
+        }
+    }
+}
