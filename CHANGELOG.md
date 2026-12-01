@@ -1,5 +1,9 @@
 # 변경 이력
 
+## [순정 내비 진단 모드 0.1.0-rc.2](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/nav-probe-v0.1.0-rc.2)
+
+회전 안내 본체·하위 정보와 교차로·목적지 관련 호출을 추가했습니다. 설정에서 다른 앱 프로세스까지 첫 호출을 관찰할 수 있습니다. HMG-API에서 ADB 없이 로그를 확인하는 경로를 설치 안내에 추가했습니다.
+
 ## [2.3.1](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.3.1)
 
 - 전체화면 오른쪽의 `km/h` 단위와 과속방지턱 등 도로 알림이 글자에 맞는 폭을 사용합니다.

@@ -28,7 +28,7 @@
 - `오프라인 풍경 지도 → 주차 후 홈 Wi-Fi에서 자동 갱신`은 기본값이 꺼짐입니다. 켜면 HMG가 주차 상태와 홈 Wi-Fi 연결을 확인한 뒤 7일 지난 저장 구역을 갱신합니다. 현재 차량 위치를 서버에 요청하지 않으며, 출차·연결 종료 시 이전 저장본을 사용할 수 있습니다.
 - 순정 내비는 GRT 브리지와 콤마의 `carrotNavi`로 계속 받습니다. 회전 좌표는 유효한 위치·진행 방향과 관측 경로가 일치할 때 마커에 추가로 반영합니다. 도로 제한속도의 원형 표지는 콤마 안내에서 유효 표시를 받은 값에 사용합니다.
 - 공식 rc.10 TMFL 맵에서 순정 내비 호출 프로세스를 특정할 정보는 확인되지 않았습니다. `내비 수신 기록`에서 GRT·콤마별 수신 항목과 마지막 확인 시각을 확인할 수 있습니다. [rc.10 모드 API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0-rc.10/docs/mod-reference.md) · [TMFL 맵](https://github.com/Open-HMG/HMG-API/blob/v1.1.0-rc.10/maps/hyundai/hmc/kor/260902/car.json)
-- 별도 진단 모드는 `com.mnsoft.navi`에서 계기판 안내 메서드의 첫 호출을 기록합니다. 설치와 로그를 확인하는 방법은 작업순서의 실차 체크리스트에 있습니다. [순정 내비 호출 확인](docs/작업순서.md#순정-내비-호출-확인)
+- 별도 진단 모드는 회전 안내와 교차로 등을 포함한 계기판 메서드 12곳의 첫 호출을 기록합니다. 다른 앱 프로세스까지 관찰하는 설정과 HMG-API에서 로그를 확인하는 방법은 작업순서에 있습니다. [순정 내비 호출 확인](docs/작업순서.md#순정-내비-호출-확인)
 
 ## 빌드와 모드 패키징
 
@@ -92,4 +92,5 @@ python3 live-tests/test-live.py
 ```sh
 sh nemesis-tests/test-install.sh ./tm-road-view-2.3.1-nemesis.zip \
   ./tm-road-view-2.3.1.zip ./tm-road-view-2.3.0.zip
+./nemesis-tests/test-nav-probe.sh
 ```

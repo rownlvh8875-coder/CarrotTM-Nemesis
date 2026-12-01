@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "settings": [
+    {
+      "key": "observe_all_processes",
+      "type": "toggle",
+      "title": "모든 앱 프로세스에서 호출 찾기",
+      "default": false,
+      "apply": "rebuild"
+    }
+  ]
+}
