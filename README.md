@@ -63,6 +63,22 @@ sh tools/package-nemesis.sh build/dist/tm-road-view-2.6.0.zip build/dist
 
 공식 릴리스를 빌드하기 전에 APK 서명 폴더의 `widget.p12`, `password`와 HMG-API 작성자 키가 있는지 확인합니다. APK 키가 없는 경로에서 빌드하면 새 키가 생성되고, 그 키로 서명한 APK는 기존 공식 설치본을 업데이트할 수 없습니다. 새 작업 환경에서 공식 릴리스를 만들려면 기존 키가 등록된 환경을 사용합니다. 키와 암호는 로컬 서명 디렉터리에 보관합니다. 설치 테스트에 사용할 서명된 ZIP은 GitHub에서 받을 수 있습니다. [공식 릴리스](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/latest)
 
+### GitHub Actions 서명 릴리스
+
+`.github/workflows/release.yml`은 `v*` 태그를 올리거나, Actions에서 기존 태그를 지정해 실행하면 서명된 릴리스를 만듭니다. 키는 저장소의 암호화된 Actions Secrets에만 두므로, 로컬 서명 디렉터리가 없는 작업 환경에서도 같은 키로 릴리스할 수 있습니다.
+
+| 종류 | 이름 | 내용 |
+| --- | --- | --- |
+| Secret | `TM_WIDGET_P12_B64` | `widget.p12`의 base64 |
+| Secret | `TM_WIDGET_PASSWORD` | `password` 파일 내용 |
+| Secret | `HMG_AUTHOR_KEY_B64` | `author.key`의 base64 |
+| Variable | `TM_WIDGET_CERT_SHA256` | 2.6.0 APK 서명 인증서 SHA-256 (콜론 없는 소문자 16진수) |
+
+- Secret이 하나라도 비어 있으면 새 키를 만들지 않고 중단합니다.
+- 서명 인증서가 `TM_WIDGET_CERT_SHA256`과 다르면 중단합니다.
+- 태그·`packaging/mod.json`·`AndroidManifest.xml`의 버전이 다르거나, `CHANGELOG.md`에 해당 버전 항목이 없으면 중단합니다.
+- 같은 태그의 릴리스가 이미 있으면 릴리스는 건드리지 않고, 빌드 결과만 Actions 아티팩트로 남깁니다.
+
 ## 검증
 
 차로·모션·풍경 테스트는 JDK로 실행합니다.
