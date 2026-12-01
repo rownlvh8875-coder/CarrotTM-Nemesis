@@ -39,23 +39,44 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private final OrbitVehicleLayer ego = new OrbitVehicleLayer(352,320);
     private final OrbitVehicleLayer lead = new OrbitVehicleLayer(192,160,true);
     private final OrbitVehicleLayer.Generic generic = new OrbitVehicleLayer.Generic();
+    private final int[] minimalLeadColors = new int[generic.colors.length];
     private float width, height, cx, cy, focal, distance;
     private float cosYaw, sinYaw, cosPitch, sinPitch;
     private float lastYaw=Float.NaN, lastPitch=Float.NaN, lastZoom=Float.NaN;
     private Resources loadedFrom;
     private VehicleMesh vehicle, movingVehicle;
     private boolean moving;
+    private SceneTheme theme = SceneTheme.CLASSIC;
     private LinearGradient sky;
-    private final LinearGradient pavement = groundGradient(0x00323640, 0xff343b46);
-    private final LinearGradient pavementEdge = groundGradient(0x00495660, 0x99495660);
+    private LinearGradient pavement, pavementEdge, track, lane;
     private final LinearGradient trackEdge = groundGradient(0x0040b6aa, 0x7740b6aa);
-    private final LinearGradient track = groundGradient(0x00218b81, 0xca218b81);
-    private final LinearGradient lane = groundGradient(0x00dbe3ec, 0xf2dbe3ec);
     private final LinearGradient centerLine = groundGradient(0x00acffe9, 0xdbacffe9);
     private final Matrix materialMatrix = new Matrix();
     private final float[] materialValues = {1,0,0,0,1,0,0,0,1};
     private boolean carDirty;
     private int previousW, previousH;
+
+    public OrbitRenderer() {
+        for (int i = 0; i < minimalLeadColors.length; i++)
+            minimalLeadColors[i] = SceneTheme.MINIMAL.leadColor(generic.colors[i]);
+        updatePalette();
+    }
+
+    void setTheme(SceneTheme next) {
+        if (theme == next) return;
+        theme = next;
+        navHud.setTheme(next);
+        updatePalette();
+        sky = null;
+    }
+
+    private void updatePalette() {
+        boolean minimal = theme == SceneTheme.MINIMAL;
+        pavement = minimal ? groundGradient(0x003c3c3c, 0xff3c3c3c) : groundGradient(0x00323640, 0xff343b46);
+        pavementEdge = minimal ? groundGradient(0x005c5c5c, 0x995c5c5c) : groundGradient(0x00495660, 0x99495660);
+        track = minimal ? groundGradient(0x004398ed, 0xd03d93ee) : groundGradient(0x00218b81, 0xca218b81);
+        lane = minimal ? groundGradient(0x00e5e5e5, 0xf2e5e5e5) : groundGradient(0x00dbe3ec, 0xf2dbe3ec);
+    }
 
     /** Reduce only vehicle raster density while dragging; settled poses use full detail. */
     public void setCameraInMotion(boolean moving) {
@@ -101,12 +122,18 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         float yaw=finite(yawDegrees)?yawDegrees%360:0;
         float pitch=clamp(pitchDegrees,10,82,DEFAULT_PITCH);
         float scale=clamp(zoom,MIN_ZOOM,2.2f,DEFAULT_ZOOM);
-        carDirty = w!=previousW || h!=previousH || yaw!=lastYaw || pitch!=lastPitch || scale!=lastZoom;
-        if (w!=previousW || h!=previousH) {
+        boolean viewportChanged = w!=previousW || h!=previousH;
+        boolean redrawSky = viewportChanged || sky == null;
+        carDirty = redrawSky || yaw!=lastYaw || pitch!=lastPitch || scale!=lastZoom;
+        if (viewportChanged) {
             previousW=w; previousH=h;
             width=w; height=h;
             focal=Math.min(h*1.16f,w*1.08f); cx=w*.5f; cy=h*.61f;
-            sky=new LinearGradient(0,0,0,h,new int[]{0xff2b4050,0xff202f3a,0xff17242d,0xff101920},
+        }
+        if (redrawSky) {
+            int[] colors = theme == SceneTheme.MINIMAL ? new int[]{0xff3b3b3b,0xff2e2e2e,0xff222222,0xff191919}
+                    : new int[]{0xff2b4050,0xff202f3a,0xff17242d,0xff101920};
+            sky=new LinearGradient(0,0,0,h,colors,
                     new float[]{0,.34f,.73f,1},Shader.TileMode.CLAMP);
         }
         if (carDirty) {
@@ -129,7 +156,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         long now = SystemClock.uptimeMillis();
         Scenery scenery = frame == null ? Scenery.EMPTY : frame.scenery;
         if (sceneryRenderer == null && scenery.items.length != 0) sceneryRenderer = new SceneryRenderer();
-        if (sceneryRenderer != null) sceneryRenderer.draw(canvas, scenery, this, w, h, carDirty, now);
+        if (sceneryRenderer != null) sceneryRenderer.draw(canvas, scenery, this, w, h, carDirty, now, theme);
         if (frame != null) road(canvas, frame);
         else if (carDirty) roadFrame = null;
         navHud.markers(canvas,frame,this,width,height,Math.min(width/280f,height/330f));
@@ -183,7 +210,8 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     }
 
     private void drawLead(Canvas c, int alpha) {
-        lead.draw(c,this,generic.xyz,generic.indices,generic.colors,leadX,leadY,carDirty,alpha);
+        int[] colors = theme == SceneTheme.MINIMAL ? minimalLeadColors : generic.colors;
+        lead.draw(c,this,generic.xyz,generic.indices,colors,leadX,leadY,carDirty,alpha);
     }
 
     @Override public void sceneryVertex(float x,float y,float z,float[] out,int i) {
@@ -309,6 +337,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     }
 
     private void road(Canvas c,RoadFrame f) {
+        boolean classic = theme == SceneTheme.CLASSIC;
         int lanes=f.laneProb==null || f.laneX==null || f.laneY==null?0:
                 Math.min(f.laneProb.length,Math.min(f.laneX.length,f.laneY.length));
         if(carDirty || roadFrame==null || !RoadFrame.sameGeometry(roadFrame,f)) {
@@ -325,14 +354,16 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
                 }
                 first=after;
             }
-            ribbon(trackEdgePath,f.pathX,f.pathY,.69f,.021f);
-            ribbon(trackPath,f.pathX,f.pathY,.52f,.025f);
-            ribbon(centerPath,f.pathX,f.pathY,.024f,.032f);
+            if (classic) {
+                ribbon(trackEdgePath,f.pathX,f.pathY,.69f,.021f);
+                ribbon(centerPath,f.pathX,f.pathY,.024f,.032f);
+            }
+            ribbon(trackPath,f.pathX,f.pathY,theme.routeHalfWidth,.025f);
             if(lanePaths.length<lanes) lanePaths=java.util.Arrays.copyOf(lanePaths,lanes);
             for(int i=0;i<lanes;i++) {
                 if(!(f.laneProb[i]>=.5f)) continue;
                 if(lanePaths[i]==null)lanePaths[i]=new Path();
-                ribbon(lanePaths[i],f.laneX[i],f.laneY[i],.073f,.045f);
+                ribbon(lanePaths[i],f.laneX[i],f.laneY[i],theme.laneHalfWidth,.045f);
             }
             roadFrame=f;
         }
@@ -341,9 +372,9 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         paint.setStrokeWidth(Math.max(1, height / 340f));
         c.drawPath(pavementPath,paint);
         fill(0xffffffff,pavement); c.drawPath(pavementPath,paint);
-        fill(0xffffffff,trackEdge); c.drawPath(trackEdgePath,paint);
+        if (classic) { fill(0xffffffff,trackEdge); c.drawPath(trackEdgePath,paint); }
         fill(0xffffffff,track); c.drawPath(trackPath,paint);
-        fill(0xffffffff,centerLine); c.drawPath(centerPath,paint);
+        if (classic) { fill(0xffffffff,centerLine); c.drawPath(centerPath,paint); }
         for(int i=0;i<lanes;i++) {
             if(!(f.laneProb[i]>=.5f))continue;
             int alpha=100+Math.round(127*Math.min(1,f.laneProb[i]));

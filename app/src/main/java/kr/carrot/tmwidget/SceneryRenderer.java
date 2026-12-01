@@ -48,6 +48,7 @@ final class SceneryRenderer {
     private int used;
     private float width,height;
     private long lostAt = -1;
+    private SceneTheme theme = SceneTheme.CLASSIC;
 
     boolean animating() { return fades.count > 0; }
     boolean hasOsm() { return fades.hasOsm(); }
@@ -56,13 +57,16 @@ final class SceneryRenderer {
         used = 0;
         width = height = 0;
     }
-    void draw(Canvas canvas, Scenery scene, Camera camera, int w, int h, boolean cameraChanged, long now) {
+    void draw(Canvas canvas, Scenery scene, Camera camera, int w, int h, boolean cameraChanged, long now,
+              SceneTheme nextTheme) {
         boolean changed = fades.update(scene, now);
+        boolean themeChanged = theme != nextTheme;
+        theme = nextTheme;
         if (scene.items.length == 0 && fades.count == 0) {
             used = 0;
             return;
         }
-        if (changed || cameraChanged || width != w || height != h) {
+        if (changed || cameraChanged || themeChanged || width != w || height != h) {
             width = w;
             height = h;
             used = 0;
@@ -120,12 +124,6 @@ final class SceneryRenderer {
         return i;
     }
     private static boolean finite(float f){return !Float.isNaN(f) && !Float.isInfinite(f);}
-    private static int haze(int color,float depth) {
-        float amount=Math.min(.49f,Math.max(0,(depth-16)/164f));
-        int r=(color>>16)&255,g=(color>>8)&255,b=color&255;
-        return (0xff000000 | ((r+(int)((45-r)*amount))<<16) |
-                ((g+(int)((60-g)*amount))<<8) | (b+(int)((73-b)*amount)));
-    }
     private static int wallColor(int level) {
         switch(level) {
             case 0:return 0xff324451;
@@ -200,9 +198,9 @@ final class SceneryRenderer {
         if(wood) {
             System.arraycopy(ring,0,polygon,0,n*3);
             int count=clip(n);
-            if(count>0)append(command(haze(0xff263e3b,meanDepth)),count);
+            if(count>0)append(command(theme.sceneryHaze(0xff263e3b,meanDepth)),count);
             ringTop(n);count=clip(n);
-            if(count>0)append(command(haze(0xff314b43,meanDepth)),count);
+            if(count>0)append(command(theme.sceneryHaze(0xff314b43,meanDepth)),count);
             return;
         }
         facets[0]=facets[1]=facets[2]=facets[3]=-1;
@@ -220,10 +218,10 @@ final class SceneryRenderer {
             if(length<=.05f)continue;
             float light=(nx*.31f+ny*.84f)/length;
             int shade=Math.max(0,Math.min(3,(int)((light+1)*2)));
-            if(facets[shade]<0)facets[shade]=command(haze(wallColor(shade),meanDepth));
+            if(facets[shade]<0)facets[shade]=command(theme.sceneryHaze(wallColor(shade),meanDepth));
             append(facets[shade],count);
             // Window marks are decorative details on a mapped facade, never extra buildings.
-            if(meanDepth>4 && meanDepth<82 && rise>3.4f && length>=5 && length<60 &&
+            if(theme==SceneTheme.CLASSIC && meanDepth>4 && meanDepth<82 && rise>3.4f && length>=5 && length<60 &&
                     ring[j*3+2]>1 && ring[i*3+2]>1) {
                 float area=Math.abs((dx[1]-dx[0])*(dy[2]-dy[0])-(dy[1]-dy[0])*(dx[2]-dx[0]));
                 if(area>best && area>90) { best=area;window=i; }
@@ -233,7 +231,7 @@ final class SceneryRenderer {
         if(cam.sceneryEyeZ()>rise) {
             ringTop(n);
             int count=clip(n);
-            if(count>0)append(command(haze(0xff7c858b,meanDepth)),count);
+            if(count>0)append(command(theme.sceneryHaze(0xff7c858b,meanDepth)),count);
         }
     }
 
@@ -257,7 +255,7 @@ final class SceneryRenderer {
                 cam.sceneryVertex(x+a*ex,y+a*ey,top,polygon,9);
                 int count = clip(4);
                 if (count > 0) {
-                    if (cmd < 0) cmd = command(haze(0xff324956,depth));
+                    if (cmd < 0) cmd = command(theme.sceneryHaze(0xff324956,depth));
                     append(cmd,count);
                 }
             }
@@ -278,7 +276,7 @@ final class SceneryRenderer {
         float bx=polygon[0]/polygon[2],by=polygon[1]/polygon[2];
         float mx=polygon[6]/polygon[8],my=polygon[7]/polygon[8];
         float trunk=Math.max(.5f,size*.105f);
-        int cmd=command(haze(0xff646655,d));
+        int cmd=command(theme.sceneryHaze(0xff646655,d));
         if(cmd>=0) {
             Path p=paths[cmd];p.moveTo(bx-trunk,by);p.lineTo(bx+trunk,by);
             p.lineTo(mx+trunk*.66f,my);p.lineTo(mx-trunk*.66f,my);p.close();
@@ -286,7 +284,7 @@ final class SceneryRenderer {
         // Height is a stable attribute; it avoids flickering as local GPS coordinates change.
         float crownWidth=size*(.87f+.045f*((int)(h*11)%4));
         float crownHeight=size*1.02f;
-        cmd=command(haze(0xff3b594b,d));
+        cmd=command(theme.sceneryHaze(0xff3b594b,d));
         if(cmd>=0) {
             Path p=paths[cmd];float a=crownWidth,b=crownHeight;
             p.moveTo(cx-a*.88f,cy+b*.30f);
@@ -298,8 +296,8 @@ final class SceneryRenderer {
             p.cubicTo(cx+a*.59f,cy+b*.78f,cx+a*.33f,cy+b*.81f,cx+a*.11f,cy+b*.73f);
             p.cubicTo(cx-a*.24f,cy+b*.98f,cx-a*.76f,cy+b*.75f,cx-a*.88f,cy+b*.30f);p.close();
         }
-        if(size>=5) {
-            cmd=command(haze(0xff50745b,d));
+        if(theme==SceneTheme.CLASSIC && size>=5) {
+            cmd=command(theme.sceneryHaze(0xff50745b,d));
             if(cmd>=0) {
                 float a=crownWidth,b=crownHeight;Path p=paths[cmd];
                 p.moveTo(cx-a*.67f,cy-b*.24f);

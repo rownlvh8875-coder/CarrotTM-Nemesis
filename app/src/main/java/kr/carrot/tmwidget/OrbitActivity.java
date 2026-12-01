@@ -142,6 +142,7 @@ public final class OrbitActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        scene.renderer.setTheme(SceneTheme.fromSetting(settings.getBoolean(SceneTheme.MINIMAL_SETTING, false)));
         resumed = true;
         resumeUpdates();
     }

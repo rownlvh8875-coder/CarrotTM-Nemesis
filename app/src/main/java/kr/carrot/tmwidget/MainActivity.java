@@ -17,6 +17,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -86,6 +88,24 @@ public final class MainActivity extends Activity {
         diagnostics.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { openHistory(false, 0); }
         });
+        CheckBox minimalTheme = new CheckBox(this);
+        minimalTheme.setText("미니멀 테마");
+        minimalTheme.setTextSize(14);
+        minimalTheme.setTextColor(INK);
+        minimalTheme.setTypeface(UiFont.get(getResources()));
+        minimalTheme.setMinHeight(dp(44));
+        boolean minimal = settings.getBoolean(SceneTheme.MINIMAL_SETTING, false);
+        minimalTheme.setChecked(minimal);
+        preview.renderer.setTheme(SceneTheme.fromSetting(minimal));
+        minimalTheme.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton button, boolean checked) {
+                settings.edit().putBoolean(SceneTheme.MINIMAL_SETTING, checked).apply();
+                preview.renderer.setTheme(SceneTheme.fromSetting(checked));
+                preview.hasContent = false;
+                frames.wake();
+            }
+        });
+        form.addView(minimalTheme);
         scenery = new ScenerySettings(this, source, settings);
         scenery.addControls(form);
         form.addView(label("CarrotNavi에서 콤마 IP를 자동으로 읽습니다.", 14, MUTED));

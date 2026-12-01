@@ -20,6 +20,7 @@ final class NavHud {
     private static final int TEXT=0xffeef5f6, MUTED=0xffb5c9cb, TEAL=0xff80e5cf;
     private static final int PANEL=0xf013222d, EDGE=0xff3d5562, CELL=0xff293d49;
     private static final int MANEUVER=0xff153938, ACCENT_TILE=0xff9eeab7;
+    private static final int ARROW_INK=0xff102a25, SUMMARY=0xff20343e, MARKER_STEM=0xffaac8c9;
     private static final int RED=0xffff8479, GREEN=0xff7ce6a7;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect=new RectF();
@@ -29,6 +30,7 @@ final class NavHud {
     private final Rect panelCrop=new Rect(), panelTarget=new Rect();
     private Bitmap panel;
     private float cachedWidth,cachedHeight;
+    private SceneTheme theme = SceneTheme.CLASSIC;
     private static final String[] NUMBERS={"1","2","3","4","5","6","7","8","9","10"};
     private final float[] point=new float[2], screen=new float[3];
     private Typeface font;
@@ -41,6 +43,11 @@ final class NavHud {
             countText="", crossing="", signalDistance="", signalText="", remainingDistance="", remainingTime="";
     private boolean maneuverRow,guideRow,currentRow,crossingRow,signalRow,combinedEvents;
     private static final int STRAIGHT=1, LEFT=2, RIGHT=3, UTURN=4, SLIGHT_L=5, SLIGHT_R=6;
+
+    void setTheme(SceneTheme next) {
+        theme = next;
+        cachedWidth = -1;
+    }
 
     private static String safe(String s) { return s==null?"":s.trim(); }
     private static String dist(int m) {
@@ -197,7 +204,7 @@ final class NavHud {
                 float r = turnDistance.isEmpty() ? 9 : 12;
                 float size = turnDistance.isEmpty() ? 26 : 42;
                 box(c,9,y+3,9+size,y+3+size,8,ACCENT_TILE);
-                direction(c,9+size*.5f,y+3+size*.5f,r,action,0xff102a25);
+                direction(c,9+size*.5f,y+3+size*.5f,r,action,ARROW_INK);
                 start=16+size;
             }
             float maxText = w - start - 10;
@@ -254,7 +261,7 @@ final class NavHud {
     }
 
     private void routeSummary(Canvas c, float width, float y) {
-        box(c,5,y+3,width-5,y+39,5,0xff20343e);
+        box(c,5,y+3,width-5,y+39,5,SUMMARY);
         text(c,"목적지까지",11,y+15,9,MUTED);
         float available = width - 22;
         boolean both = !remainingDistance.isEmpty() && !remainingTime.isEmpty();
@@ -293,7 +300,7 @@ final class NavHud {
         // Offset the badge, not its world anchor, so the lead's range label stays legible.
         float offset=r*2.6f;
         float badgeX=x+offset+r<w?x+offset:x-offset;
-        paint(0xffaac8c9);
+        paint(MARKER_STEM);
         p.setStrokeWidth(Math.max(1,u*.9f));c.drawLine(badgeX,cy+r,x,y,p);
         c.drawCircle(x,y,Math.max(1,u*1.4f),p);
         paint(EDGE);c.drawCircle(badgeX,cy,r,p);
@@ -370,7 +377,25 @@ final class NavHud {
     private void box(Canvas c,float l,float t,float r,float b,float radius,int color) {
         paint(color);rect.set(l,t,r,b);c.drawRoundRect(rect,radius,radius,p);
     }
-    private void paint(int color) { p.setStyle(Paint.Style.FILL);p.setColor(color); }
+    private void paint(int color) {
+        if (theme == SceneTheme.MINIMAL) {
+            switch (color) {
+                case MUTED: color = 0xffc7c7c7; break;
+                case TEAL: color = 0xffa0cbff; break;
+                case PANEL: color = 0xf0202020; break;
+                case EDGE: color = 0xff474747; break;
+                case CELL: color = 0xff393939; break;
+                case MANEUVER: color = 0xff292929; break;
+                case ACCENT_TILE: color = 0xffafd4ff; break;
+                case ARROW_INK: color = 0xff182737; break;
+                case SUMMARY: color = 0xff303030; break;
+                case MARKER_STEM: color = 0xffd0d0d0; break;
+                default: break;
+            }
+        }
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(color);
+    }
     private void type(float size) {
         if(activeSize<0)p.setTypeface(font);
         if(activeSize!=size){p.setTextSize(size);activeSize=size;}

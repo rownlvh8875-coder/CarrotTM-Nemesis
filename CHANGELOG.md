@@ -1,5 +1,9 @@
 # 변경 이력
 
+## [2.1.0](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.1.0)
+
+미니멀 테마를 추가했습니다. 회색조 도로와 주변 풍경, 차 폭 정도의 반투명 파란 경로, 진회색 앞차를 설정 미리보기와 전체화면에 표시합니다.
+
 ## [2.0.5](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.0.5)
 
 지도 요청의 User-Agent를 앱 또는 소스 버전에 맞춥니다. 2.0.0~2.0.3의 설치 ZIP과 체크섬을 GitHub 릴리스에 보관하고 빌드·검증 순서를 보완했습니다.
