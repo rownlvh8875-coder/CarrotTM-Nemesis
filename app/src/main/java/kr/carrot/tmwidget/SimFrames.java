@@ -58,6 +58,7 @@ public final class SimFrames {
         else leadX = (float) (8 + 28 * smooth((t-36) / 10));
         if (t >= 13 && t < 14.6) leadX = Float.NaN;
         NavInfo nav = navigation(t, shift, signalDistance);
+        float[] others = others(t, shift, curve);
         boolean samePath = previous != null && curve == lastCurve;
         boolean sameLanes = samePath && shift == lastShift;
         lastTime = t;
@@ -66,7 +67,7 @@ public final class SimFrames {
         int leadSource = Float.isNaN(leadX) ? RoadFrame.NONE : t>=18 && t<32 ? RoadFrame.RADAR : RoadFrame.MODEL;
         if (sameLanes && Float.compare(previous.leadX, leadX) == 0 && previous.speedKph == speedKph
                 && previous.decelLevel == decel && previous.leadClosing == closing && previous.leadSource == leadSource
-                && previous.nav == nav) return previous;
+                && previous.nav == nav && java.util.Arrays.equals(previous.others, others)) return previous;
 
         RoadFrame f = new RoadFrame();
         f.speedKph = speedKph;
@@ -98,11 +99,37 @@ public final class SimFrames {
         f.leadX = leadX;
         f.leadY = (float) (curve * f.leadX * f.leadX);
         f.leadSource = leadSource;
+        f.others = others;
         f.nav = nav;
         previous = f;
         lastCurve = curve;
         lastShift = shift;
         return f;
+    }
+
+    /** Adjacent-lane radar vehicles: one is overtaken on the left, then both queue at the signal. */
+    private static float[] others(double t, double shift, double curve) {
+        double left = Double.NaN, right = Double.NaN;
+        if (t < 14) left = 22 - 1.6 * t;
+        if (t < 12) right = 30;
+        if (t >= 26) {
+            double go = smooth((t - 36) / 10);
+            left = 7 + 20 * go;
+            right = 15 + 20 * go;
+        }
+        int n = (Double.isNaN(left) ? 0 : 1) + (Double.isNaN(right) ? 0 : 1);
+        if (n == 0) return RadarTargets.NONE;
+        float[] out = new float[2 * n];
+        int k = 0;
+        if (!Double.isNaN(left)) {
+            out[k++] = (float) left;
+            out[k++] = (float) (curve * left * left + (1 + shift) * WIDTH);
+        }
+        if (!Double.isNaN(right)) {
+            out[k++] = (float) right;
+            out[k++] = (float) (curve * right * right + (shift - 1) * WIDTH);
+        }
+        return out;
     }
 
     private static NavInfo navigation(double t, double shift, double signalDistance) {

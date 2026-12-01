@@ -213,6 +213,7 @@ final class MotionFilter {
         return a == b || (a.speedKph == b.speedKph && a.limitKph == b.limitKph
                 && a.decelLevel == b.decelLevel && a.leadClosing == b.leadClosing
                 && a.leadSource == b.leadSource && same(a.leadX, b.leadX) && same(a.leadY, b.leadY)
+                && Arrays.equals(a.others, b.others)
                 && a.nav.same(b.nav) && RoadFrame.sameGeometry(a, b));
     }
 

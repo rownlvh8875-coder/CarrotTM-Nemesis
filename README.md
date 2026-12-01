@@ -65,6 +65,7 @@ sh tools/package-nemesis.sh build/dist/tm-road-view-2.6.0.zip build/dist
 ./motion-tests/test-turn-countdown.sh
 ./motion-tests/test-cues.sh
 ./carrotman-tests/test-carrotman.sh
+./radar-tests/test-radar.sh
 cadence_classes=$(mktemp -d)
 javac -d "$cadence_classes" app/src/main/java/kr/carrot/tmwidget/UiCadence.java pacing-tests/UiCadenceTest.java
 java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest
@@ -83,7 +84,7 @@ java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest
 ```bash
 src=app/src/main/java/kr/carrot/tmwidget
 javac -cp 'app/libs/*' -d live-tests/classes \
-  "$src"/{NavInfo,Scenery,SceneryProjector,RoadFrame,CarrotManNav,CompactNavigation,CompactParser,LiveClient}.java \
+  "$src"/{NavInfo,Scenery,SceneryProjector,RoadFrame,RadarTargets,CarrotManNav,CompactNavigation,CompactParser,LiveClient}.java \
   live-tests/*Test.java
 java -cp live-tests/classes kr.carrot.tmwidget.CombinationTest
 java -cp live-tests/classes kr.carrot.tmwidget.FrameIdentityTest

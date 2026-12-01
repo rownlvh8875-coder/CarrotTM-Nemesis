@@ -52,6 +52,14 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private final OrbitVehicleLayer lead = new OrbitVehicleLayer(192,160,true);
     private final OrbitVehicleLayer.Generic generic = new OrbitVehicleLayer.Generic();
     private final int[] themedLeadColors = new int[generic.colors.length];
+    private final int[] themedOtherColors = new int[generic.colors.length];
+    private final OrbitVehicleLayer[] otherLayers = new OrbitVehicleLayer[RadarTargets.MAX];
+    private final Path[][] otherShadows = new Path[RadarTargets.MAX][];
+    private final float[] otherShadowX = new float[RadarTargets.MAX], otherShadowY = new float[RadarTargets.MAX];
+    // Painter's order for the ego, lead and other vehicles; reused every frame.
+    private final float[] drawDepth = new float[RadarTargets.MAX + 2];
+    private final int[] drawItem = new int[RadarTargets.MAX + 2];
+    private static final int DRAW_EGO = -1, DRAW_LEAD = -2;
     private float width, height, cx, cy, focal, distance;
     private float cosYaw, sinYaw, cosPitch, sinPitch;
     private float lastYaw=Float.NaN, lastPitch=Float.NaN, lastZoom=Float.NaN;
@@ -69,6 +77,11 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private int previousW, previousH;
 
     public OrbitRenderer() {
+        for (int i = 0; i < otherLayers.length; i++) {
+            otherLayers[i] = new OrbitVehicleLayer(192,160,true);
+            otherShadows[i] = new Path[]{new Path(), new Path(), new Path()};
+            otherShadowX[i] = otherShadowY[i] = Float.NaN;
+        }
         updatePalette();
     }
 
@@ -82,6 +95,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
 
     private void updatePalette() {
         for (int i=0; i<themedLeadColors.length; i++) themedLeadColors[i]=theme.leadColor(generic.colors[i]);
+        for (int i=0; i<themedOtherColors.length; i++) themedOtherColors[i]=theme.otherColor(generic.colors[i]);
         if (theme == SceneTheme.DAY) {
             pavement = groundGradient(0x00848e94,0xff858f96);
             pavementEdge = groundGradient(0x00566068,0xb759686f);
@@ -101,6 +115,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         this.moving = moving;
         ego.setMotion(moving);
         lead.setMotion(moving);
+        for (OrbitVehicleLayer other : otherLayers) other.setMotion(moving);
     }
 
     boolean animating() { return leadLostAt >= 0 || (sceneryRenderer != null && sceneryRenderer.animating()); }
@@ -214,16 +229,34 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
             if(frame!=null && frame.leadSource==RoadFrame.RADAR && frame.leadClosing)
                 closingMarker(canvas);
         }
+        float[] targets = frame == null ? RadarTargets.NONE : frame.others;
+        int otherCount = Math.min(otherLayers.length, targets.length / 2);
+        for (int i = 0; i < otherCount; i++) {
+            float x = targets[2*i], y = targets[2*i+1];
+            boolean changed = carDirty || x != otherShadowX[i] || y != otherShadowY[i];
+            shadow(canvas, otherShadows[i], changed, x, y, 2.19f, .88f, 255);
+            otherShadowX[i] = x;
+            otherShadowY[i] = y;
+        }
+        for (int i = otherCount; i < otherLayers.length; i++) otherShadowX[i] = otherShadowY[i] = Float.NaN;
         // Sort whole objects front-to-back in reverse drawing order; each mesh
         // then uses a per-pixel depth buffer for wheels, glass and body panels.
-        boolean leadInFront=leadAlpha>0 && cameraDepth(leadX,leadY,.70f)<cameraDepth(0,0,.70f);
-        if (leadAlpha > 0 && !leadInFront) drawLead(canvas, leadAlpha);
+        int items = 0;
+        items = queue(items, DRAW_EGO, 0, 0);
+        if (leadAlpha > 0) items = queue(items, DRAW_LEAD, leadX, leadY);
+        for (int i = 0; i < otherCount; i++) items = queue(items, i, targets[2*i], targets[2*i+1]);
         VehicleMesh detail = moving && movingVehicle!=null ? movingVehicle : vehicle;
         float[] xyz=detail==null?generic.xyz:detail.xyz;
         int[] indices=detail==null?generic.indices:detail.indices;
         int[] colors=detail==null?generic.colors:detail.colors;
-        ego.draw(canvas,this,xyz,indices,colors,0,0,carDirty,255);
-        if (leadInFront) drawLead(canvas, leadAlpha);
+        int[] otherColors = theme == SceneTheme.CLASSIC ? generic.colors : themedOtherColors;
+        for (int k = 0; k < items; k++) {
+            int item = drawItem[k];
+            if (item == DRAW_EGO) ego.draw(canvas,this,xyz,indices,colors,0,0,carDirty,255);
+            else if (item == DRAW_LEAD) drawLead(canvas, leadAlpha);
+            else otherLayers[item].draw(canvas,this,generic.xyz,generic.indices,otherColors,
+                    targets[2*item],targets[2*item+1],carDirty,255);
+        }
         navHud.draw(canvas,width,height,frame,resources);
         vehicleReadout(canvas,resources);
         sceneryCredit.draw(canvas,width,height,sceneryRenderer != null && sceneryRenderer.hasOsm(), resources, theme);
@@ -285,6 +318,20 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         trackEdge.setLocalMatrix(materialMatrix);
         track.setLocalMatrix(materialMatrix);
         lane.setLocalMatrix(materialMatrix); centerLine.setLocalMatrix(materialMatrix);
+    }
+
+    /** Insert by camera depth, farthest first; equal depths keep insertion order. */
+    private int queue(int count, int item, float x, float y) {
+        float depth = cameraDepth(x, y, .70f);
+        int at = count;
+        while (at > 0 && drawDepth[at-1] < depth) {
+            drawDepth[at] = drawDepth[at-1];
+            drawItem[at] = drawItem[at-1];
+            at--;
+        }
+        drawDepth[at] = depth;
+        drawItem[at] = item;
+        return count + 1;
     }
 
     private void drawLead(Canvas c, int alpha) {

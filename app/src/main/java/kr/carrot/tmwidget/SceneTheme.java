@@ -43,6 +43,12 @@ enum SceneTheme {
         return this == MINIMAL ? gray(24 + luminance(color) * 54 / 100) : color;
     }
 
+    /** Other radar vehicles: lighter than the lead so the car the driver follows stands out. */
+    int otherColor(int color) {
+        if (this == DAY) return gray(98 + luminance(color) * 40 / 100);
+        return this == MINIMAL ? gray(110 + luminance(color) * 45 / 100) : color;
+    }
+
     private static int luminance(int color) {
         return (54 * ((color >> 16) & 255) + 183 * ((color >> 8) & 255) + 19 * (color & 255)) >> 8;
     }
