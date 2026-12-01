@@ -1,0 +1,177 @@
+# Signed release build. The APK key and HMG-API author key live only in the
+# repository's encrypted Actions secrets, so any agent or person with push
+# access can cut a release with the same identity as earlier releases.
+#
+# Required repository secrets:
+#   TM_WIDGET_P12_B64     base64 of tm-widget-signing/widget.p12
+#   TM_WIDGET_PASSWORD    contents of tm-widget-signing/password
+#   HMG_AUTHOR_KEY_B64    base64 of tm-road-signing/author.key
+# Required repository variable (public, not secret):
+#   TM_WIDGET_CERT_SHA256 signer certificate SHA-256 of the 2.6.0 APK,
+#                         lowercase hex without colons
+name: Signed release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to build, e.g. v2.7.0'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Check tag matches app and mod versions
+        run: |
+          version=${TAG#v}
+          mod=$(python3 -c 'import json; print(json.load(open("packaging/mod.json"))["version"])')
+          name=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' app/src/main/AndroidManifest.xml)
+          echo "tag=$version mod=$mod manifest=$name"
+          if [ "$version" != "$mod" ] || [ "$version" != "$name" ]; then
+            echo "Tag, mod and APK versions must match." >&2
+            exit 1
+          fi
+          grep -q "^## \[$version\]" CHANGELOG.md || { echo "CHANGELOG has no [$version] section" >&2; exit 1; }
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$sdkmanager" --licenses >/dev/null || true
+          "$sdkmanager" --install "platforms;android-19" "build-tools;35.0.0" >/dev/null
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_BUILD_TOOLS=$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_ENV"
+
+      - name: Restore signing keys
+        env:
+          P12: ${{ secrets.TM_WIDGET_P12_B64 }}
+          PASS: ${{ secrets.TM_WIDGET_PASSWORD }}
+          AUTHOR: ${{ secrets.HMG_AUTHOR_KEY_B64 }}
+        run: |
+          # Never let build-apk.sh mint a new key: a different key cannot
+          # update the installed app.
+          if [ -z "$P12" ] || [ -z "$PASS" ] || [ -z "$AUTHOR" ]; then
+            echo "Signing secrets are missing; refusing to build with a new key." >&2
+            exit 1
+          fi
+          umask 077
+          dir="$RUNNER_TEMP/signing"
+          mkdir -p "$dir"
+          printf '%s' "$P12" | base64 -d > "$dir/widget.p12"
+          printf '%s' "$PASS" > "$dir/password"
+          printf '%s' "$AUTHOR" | base64 -d > "$dir/author.key"
+          echo "TM_WIDGET_SIGNING_DIR=$dir" >> "$GITHUB_ENV"
+
+      - name: Run JDK tests
+        run: |
+          ./lane-tests/test-lanes.sh
+          ./guidance-tests/test-guidance.sh
+          ./motion-tests/test-motion.sh
+          ./scenery-tests/test-geometry.sh
+          ./scenery-tests/test-daylight.sh
+          ./motion-tests/test-turn-countdown.sh
+          ./motion-tests/test-cues.sh
+          ./carrotman-tests/test-carrotman.sh
+          ./radar-tests/test-radar.sh
+          cadence_classes=$(mktemp -d)
+          javac -d "$cadence_classes" app/src/main/java/kr/carrot/tmwidget/UiCadence.java pacing-tests/UiCadenceTest.java
+          java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest
+
+      - name: Run Android platform tests
+        run: |
+          ./bridge-tests/test-bridge.sh
+          ./bridge-tests/test-nav-history.sh
+          ./map-io-tests/test-maps.sh
+
+      - name: Build and sign APK
+        run: |
+          bash build-apk.sh
+          "$ANDROID_BUILD_TOOLS/apksigner" verify --print-certs build/widget.apk > "$RUNNER_TEMP/certs.txt"
+          actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs.txt" | tr -d ':' | tr 'A-F' 'a-f')
+          expected=$(printf '%s' "${{ vars.TM_WIDGET_CERT_SHA256 }}" | tr -d ': ' | tr 'A-F' 'a-f')
+          echo "signer SHA-256: $actual"
+          if [ -z "$expected" ] || [ "$actual" != "$expected" ]; then
+            echo "Signer differs from TM_WIDGET_CERT_SHA256 ($expected); this APK could not update the installed app." >&2
+            exit 1
+          fi
+
+      - name: Fetch official HMG-API mod SDK rc.10
+        run: |
+          mkdir -p "$RUNNER_TEMP/sdk-download" "$RUNNER_TEMP/hmgapi-sdk"
+          gh release download v1.1.0-rc.10 -R Open-HMG/HMG-API -p '*sdk*' -D "$RUNNER_TEMP/sdk-download"
+          archive=$(ls "$RUNNER_TEMP"/sdk-download/* | head -1)
+          case "$archive" in
+            *.zip) unzip -q "$archive" -d "$RUNNER_TEMP/hmgapi-sdk" ;;
+            *) tar -xf "$archive" -C "$RUNNER_TEMP/hmgapi-sdk" ;;
+          esac
+          root=$(dirname "$(find "$RUNNER_TEMP/hmgapi-sdk" -path '*/bin/mkmodpkg.sh' | head -1)")/..
+          test -f "$root/bin/mkmodpkg.sh" && test -f "$root/bin/mknemesismod.sh"
+          echo "HMGAPI_SDK=$(cd "$root" && pwd)" >> "$GITHUB_ENV"
+
+      - name: Package HMG-API and NEMESIS ZIPs
+        run: |
+          version=${TAG#v}
+          mkdir -p build/dist
+          sh tools/package-mod.sh build/widget.apk "$TM_WIDGET_SIGNING_DIR/author.key" build/dist
+          sh tools/package-nemesis.sh "build/dist/tm-road-view-$version.zip" build/dist
+          usb="build/dist/tm-road-view-$version-nemesis.zip"
+          unzip -l "$usb" | grep -q ' NEMESIS.data$'
+          unzip -l "$usb" | grep -q ' packages/'
+          (cd build/dist && sha256sum *.zip | tee SHA256SUMS.txt)
+
+      - name: Remove signing keys
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/signing"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tm-road-view-${{ env.TAG }}
+          path: |
+            build/dist/*.zip
+            build/dist/SHA256SUMS.txt
+
+      - name: Publish release
+        run: |
+          version=${TAG#v}
+          # A release someone already published (for example from a local
+          # build) is left untouched; this run then only leaves artifacts.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; artifacts uploaded only."
+            exit 0
+          fi
+          usb="tm-road-view-$version-nemesis.zip"
+          {
+            echo "## 설치 파일"
+            echo
+            echo "- **네메시스 USB 설치:** \`$usb\`를 받아 USB 최상위에 압축을 풉니다. \`NEMESIS.data\`와 \`packages/\`가 USB 바로 아래에 놓여야 합니다."
+            echo "- **HMG-API 업데이트:** \`tm-road-view-$version.zip\`"
+            echo
+            echo '```'
+            cat build/dist/SHA256SUMS.txt
+            echo '```'
+            echo
+            awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {f=1; next} f && /^## /{exit} f' CHANGELOG.md
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --verify-tag --title "$version" --notes-file "$RUNNER_TEMP/notes.md" \
+            build/dist/*.zip build/dist/SHA256SUMS.txt
