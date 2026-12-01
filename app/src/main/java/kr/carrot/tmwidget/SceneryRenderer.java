@@ -89,17 +89,17 @@ final class SceneryRenderer {
     }
     private static boolean finite(float f){return !Float.isNaN(f) && !Float.isInfinite(f);}
     private static int haze(int color,float depth) {
-        float amount=Math.min(.49f,Math.max(0,(depth-22)/195f));
+        float amount=Math.min(.49f,Math.max(0,(depth-16)/164f));
         int r=(color>>16)&255,g=(color>>8)&255,b=color&255;
-        return (0xff000000 | ((r+(int)((36-r)*amount))<<16) |
-                ((g+(int)((51-g)*amount))<<8) | (b+(int)((60-b)*amount)));
+        return (0xff000000 | ((r+(int)((45-r)*amount))<<16) |
+                ((g+(int)((60-g)*amount))<<8) | (b+(int)((73-b)*amount)));
     }
     private static int wallColor(int level) {
         switch(level) {
-            case 0:return 0xff31414c;
-            case 1:return 0xff394b55;
-            case 2:return 0xff43545c;
-            default:return 0xff495b63;
+            case 0:return 0xff324451;
+            case 1:return 0xff455662;
+            case 2:return 0xff58636c;
+            default:return 0xff636d73;
         }
     }
     private void vertexFromRing(int dst,int src) {
@@ -201,24 +201,33 @@ final class SceneryRenderer {
         if(cam.sceneryEyeZ()>rise) {
             ringTop(n);
             int count=clip(n);
-            if(count>0)append(command(haze(0xff63727b,meanDepth)),count);
+            if(count>0)append(command(haze(0xff7c858b,meanDepth)),count);
         }
     }
 
     private void windows(Scenery.Item f,int end,float h,float depth,Camera cam) {
         int start=(end+f.x.length-1)%f.x.length;
         float x=f.x[start],y=f.y[start],ex=f.x[end]-x,ey=f.y[end]-y;
-        int cmd=-1;
-        for(int i=0;i<3;i++) {
-            float a=.17f+i*.235f,b=a+.15f;
-            cam.sceneryVertex(x+a*ex,y+a*ey,h*.58f,polygon,0);
-            cam.sceneryVertex(x+b*ex,y+b*ey,h*.58f,polygon,3);
-            cam.sceneryVertex(x+b*ex,y+b*ey,h*.76f,polygon,6);
-            cam.sceneryVertex(x+a*ex,y+a*ey,h*.76f,polygon,9);
-            int count=clip(4);
-            if(count>0) {
-                if(cmd<0)cmd=command(haze(0xff2b3e49,depth));
-                append(cmd,count);
+        int cmd = -1;
+        int rows = depth < 64 && h >= 6 ? Math.min(3, (int) (h / 3)) : 1;
+        int columns = depth < 58 && Math.hypot(ex, ey) >= 9 ? 4 : 3;
+        float rowStep = .73f / rows;
+        float columnStep = .82f / columns;
+        for (int row = 0; row < rows; row++) {
+            float bottom = (.13f + row * rowStep + .21f * rowStep) * h;
+            float top = bottom + rowStep * .47f * h;
+            for (int column = 0; column < columns; column++) {
+                float a = .09f + (column + .18f) * columnStep;
+                float b = a + .62f * columnStep;
+                cam.sceneryVertex(x+a*ex,y+a*ey,bottom,polygon,0);
+                cam.sceneryVertex(x+b*ex,y+b*ey,bottom,polygon,3);
+                cam.sceneryVertex(x+b*ex,y+b*ey,top,polygon,6);
+                cam.sceneryVertex(x+a*ex,y+a*ey,top,polygon,9);
+                int count = clip(4);
+                if (count > 0) {
+                    if (cmd < 0) cmd = command(haze(0xff324956,depth));
+                    append(cmd,count);
+                }
             }
         }
     }
@@ -237,7 +246,7 @@ final class SceneryRenderer {
         float bx=polygon[0]/polygon[2],by=polygon[1]/polygon[2];
         float mx=polygon[6]/polygon[8],my=polygon[7]/polygon[8];
         float trunk=Math.max(.5f,size*.105f);
-        int cmd=command(haze(0xff566059,d));
+        int cmd=command(haze(0xff646655,d));
         if(cmd>=0) {
             Path p=paths[cmd];p.moveTo(bx-trunk,by);p.lineTo(bx+trunk,by);
             p.lineTo(mx+trunk*.66f,my);p.lineTo(mx-trunk*.66f,my);p.close();
@@ -245,7 +254,7 @@ final class SceneryRenderer {
         // Height is a stable attribute; it avoids flickering as local GPS coordinates change.
         float crownWidth=size*(.87f+.045f*((int)(h*11)%4));
         float crownHeight=size*1.02f;
-        cmd=command(haze(0xff345247,d));
+        cmd=command(haze(0xff3b594b,d));
         if(cmd>=0) {
             Path p=paths[cmd];float a=crownWidth,b=crownHeight;
             p.moveTo(cx-a*.88f,cy+b*.30f);
@@ -258,7 +267,7 @@ final class SceneryRenderer {
             p.cubicTo(cx-a*.24f,cy+b*.98f,cx-a*.76f,cy+b*.75f,cx-a*.88f,cy+b*.30f);p.close();
         }
         if(size>=5) {
-            cmd=command(haze(0xff426254,d));
+            cmd=command(haze(0xff50745b,d));
             if(cmd>=0) {
                 float a=crownWidth,b=crownHeight;Path p=paths[cmd];
                 p.moveTo(cx-a*.67f,cy-b*.24f);

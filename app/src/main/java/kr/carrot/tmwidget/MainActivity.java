@@ -387,7 +387,7 @@ public final class MainActivity extends Activity {
                 int logicalHeight = Math.max(1, Math.round(viewHeight * scale));
                 int save = canvas.save();
                 canvas.scale((float) viewWidth / logicalWidth, (float) viewHeight / logicalHeight);
-                renderer.draw(canvas, logicalWidth, logicalHeight, frame, 0, 30, .72f, getResources());
+                renderer.draw(canvas, logicalWidth, logicalHeight, frame, 0, OrbitRenderer.DEFAULT_PITCH, OrbitRenderer.DEFAULT_ZOOM, getResources());
                 canvas.restoreToCount(save);
             }
             frames.drawn(started);

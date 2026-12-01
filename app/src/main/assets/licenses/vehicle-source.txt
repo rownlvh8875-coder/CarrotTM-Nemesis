@@ -15,8 +15,8 @@ blender -b --factory-startup -P tools/make-vehicle-glb.py -- /tmp/santafe.glb
 python3 tools/build-vehicle-mesh.py /tmp/santafe.glb app/src/main/assets/santafe.tm3
 python3 tools/build-vehicle-mesh.py --motion /tmp/santafe.glb app/src/main/assets/santafe-motion.tm3
 
-The stationary view uses 1,584 triangles. The gesture mesh uses 691 triangles
+The stationary mesh keeps more curved body and glass detail while staying below 1,800 triangles. The gesture mesh uses 691 triangles
 and retains the front grille, tail light bar, side glazing and wheel silhouette.
 
 Conversion keeps the source materials, corrects the outward winding, reduces
-individual parts and bakes directional lighting into each triangle.
+individual parts and bakes directional light, reflections and lower body shading into each triangle.

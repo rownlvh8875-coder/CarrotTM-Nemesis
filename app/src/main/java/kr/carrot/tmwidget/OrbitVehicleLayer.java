@@ -105,7 +105,10 @@ final class OrbitVehicleLayer {
         if(r<=l || b<=t) return;
         int capW = moving ? Math.min(144, maxW/2) : maxW;
         int capH = moving ? Math.min(136, maxH/2) : maxH;
-        rasterScale=Math.min(moving ? .85f : 1.45f,Math.min(capW/(r-l),capH/(b-t)));
+        // The settled ego tile is cached. Two samples per axis give Canvas's bilinear
+        // filter four subpixel samples without spending that work on the moving lead.
+        float detailScale = moving ? .85f : translateLead ? 1.45f : 2f;
+        rasterScale = Math.min(detailScale, Math.min(capW / (r - l), capH / (b - t)));
         w=Math.min(capW,Math.max(1,(int)Math.ceil((r-l)*rasterScale)));
         h=Math.min(capH,Math.max(1,(int)Math.ceil((b-t)*rasterScale)));
         target.set(l,t,l+w/rasterScale,t+h/rasterScale);

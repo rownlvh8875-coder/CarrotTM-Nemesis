@@ -6,7 +6,7 @@
 
 ## 화면과 데이터
 
-- 앱 메뉴의 `당근 TM 3D 내비`에서 전체화면이 바로 열립니다. 한 손가락으로 회전하고 두 손가락으로 확대·축소합니다. `기본 시점`을 누르면 앞 도로를 보는 기본 구도로 돌아갑니다.
+- 앱 메뉴의 `당근 TM 3D 내비`에서 전체화면이 바로 열립니다. 한 손가락으로 회전하고 두 손가락으로 확대·축소합니다. `기본 시점`을 누르면 앞 도로를 보는 기본 구도로 돌아갑니다. 2.0.1은 기본 카메라를 차량 뒤쪽으로 더 멀리 두고, 넓은 화면에서 길안내를 왼쪽에 띄워 앞쪽 도로를 볼 수 있게 했습니다.
 - 순정 내비에 목적지를 설정하고 CarrotNavi가 안내를 수신하면 상단에 다음 회전과 거리가 표시됩니다. 안내가 들어오면 `길안내 수신`이 표시되고, 데이터가 만료되면 이전 안내가 지워집니다. 목적지 검색, 경로 계산, 음성은 순정 내비에서 담당합니다.
 - 청록색 선은 **콤마가 관측한 전방 경로**입니다. 순정 내비 안내는 상단 카드에 별도로 표시되며, 안내 위치가 관측 범위에 들어오면 교차로와 신호 표식을 표시할 수 있습니다. 수신되는 내비 데이터에 따라 추천 차로, 교차로 거리와 실제 신호 색이 채워집니다.
 - CarrotNavi 자동 연결은 GRT 브리지에서 콤마 주소를 가져옵니다. 수동 연결에서도 GRT 브리지가 최신 순정 내비 패킷을 쓰면 안내를 보완합니다. `설정 → 내비 수신 기록`에서 최근 수신 항목을 볼 수 있습니다. 기록에는 수신 여부와 시각이 저장됩니다.
@@ -24,7 +24,7 @@ bash build-apk.sh
 export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 export HMGAPI_SDK=/path/to/unpacked-hmgapi-mod-sdk-1.1.0-rc.10
 sh tools/package-mod.sh build/widget.apk /path/to/author.key build/dist
-sh tools/package-nemesis.sh build/dist/tm-road-view-2.0.0.zip build/dist
+sh tools/package-nemesis.sh build/dist/tm-road-view-2.0.1.zip build/dist
 ```
 
 `tools/package-nemesis.sh`에 세 번째 인수로 Overpass JSON 파일을 주면 USB 이미지의 `HMGAPI/maps/`에 포함합니다. 다운로드가 어려운 단말에서는 PC에서 `python3 tools/download-scenery.py 37.5664 126.9781 -o seoul-city-hall.json`으로 공개 예제 구역을 받을 수 있습니다. 다운로드할 때 선택한 구역의 범위가 공개 Overpass 서버로 전송됩니다. 지도 저장 시각과 OSM 원본 기준 시각은 앱에서 볼 수 있습니다.
@@ -39,6 +39,6 @@ sh tools/package-nemesis.sh build/dist/tm-road-view-2.0.0.zip build/dist
 ./motion-tests/test-motion.sh
 ./scenery-tests/test-geometry.sh
 ./map-io-tests/test-maps.sh
-sh nemesis-tests/test-install.sh build/dist/tm-road-view-2.0.0-nemesis.zip \
-  build/dist/tm-road-view-2.0.0.zip /path/to/tm-road-view-1.5.0.zip
+sh nemesis-tests/test-install.sh build/dist/tm-road-view-2.0.1-nemesis.zip \
+  build/dist/tm-road-view-2.0.1.zip /path/to/tm-road-view-1.5.0.zip
 ```

@@ -12,6 +12,8 @@ import android.graphics.Shader;
 /** All geometry shares the observation axes: X forward, Y left, Z up, in metres. */
 public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.Camera {
     static final float MIN_ZOOM = .28f;
+    static final float DEFAULT_PITCH = 33f;
+    static final float DEFAULT_ZOOM = .41f;
     private SceneryRenderer sceneryRenderer;
     private final SceneryRenderer.Credit sceneryCredit=new SceneryRenderer.Credit();
     private final NavHud navHud = new NavHud();
@@ -20,6 +22,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private Path path = new Path();
     private final Path pavementPath = new Path(), trackPath = new Path(), centerPath = new Path();
+    private final Path trackEdgePath = new Path();
     private Path[] lanePaths = new Path[4];
     private final Path[] egoShadows = {new Path(), new Path(), new Path()};
     private final Path[] leadShadows = {new Path(), new Path(), new Path()};
@@ -40,10 +43,12 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private VehicleMesh vehicle, movingVehicle;
     private boolean moving;
     private LinearGradient sky;
-    private final LinearGradient pavement = groundGradient(0x002e414b,0xff344650);
-    private final LinearGradient track = groundGradient(0x002db6a6,0xbf2db6a6);
-    private final LinearGradient lane = groundGradient(0x00e1e8e7,0xffe1e8e7);
-    private final LinearGradient centerLine = groundGradient(0x00c2ffed,0xd4c2ffed);
+    private final LinearGradient pavement = groundGradient(0x00323640, 0xff343b46);
+    private final LinearGradient pavementEdge = groundGradient(0x00495660, 0x99495660);
+    private final LinearGradient trackEdge = groundGradient(0x0040b6aa, 0x7740b6aa);
+    private final LinearGradient track = groundGradient(0x00218b81, 0xca218b81);
+    private final LinearGradient lane = groundGradient(0x00dbe3ec, 0xf2dbe3ec);
+    private final LinearGradient centerLine = groundGradient(0x00acffe9, 0xdbacffe9);
     private final Matrix materialMatrix = new Matrix();
     private final float[] materialValues = {1,0,0,0,1,0,0,0,1};
     private boolean carDirty;
@@ -65,15 +70,15 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
                      float pitchDegrees, float zoom, Resources resources) {
         if (w<=0 || h<=0) return;
         float yaw=finite(yawDegrees)?yawDegrees%360:0;
-        float pitch=clamp(pitchDegrees,10,82,28);
-        float scale=clamp(zoom,MIN_ZOOM,2.2f,1);
+        float pitch=clamp(pitchDegrees,10,82,DEFAULT_PITCH);
+        float scale=clamp(zoom,MIN_ZOOM,2.2f,DEFAULT_ZOOM);
         carDirty = w!=previousW || h!=previousH || yaw!=lastYaw || pitch!=lastPitch || scale!=lastZoom;
         if (w!=previousW || h!=previousH) {
             previousW=w; previousH=h;
             width=w; height=h;
-            focal=Math.min(h*1.16f,w*1.08f); cx=w*.5f; cy=h*.59f;
-            sky=new LinearGradient(0,0,0,h,new int[]{0xff0d1722,0xff1b2d38,0xff182932,0xff101b25},
-                    new float[]{0,.34f,.64f,1},Shader.TileMode.CLAMP);
+            focal=Math.min(h*1.16f,w*1.08f); cx=w*.5f; cy=h*.61f;
+            sky=new LinearGradient(0,0,0,h,new int[]{0xff2b4050,0xff202f3a,0xff17242d,0xff101920},
+                    new float[]{0,.34f,.73f,1},Shader.TileMode.CLAMP);
         }
         if (carDirty) {
             double y=Math.toRadians(yaw), p=Math.toRadians(pitch);
@@ -141,7 +146,10 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         materialValues[0]=vx; materialValues[1]=-vy; materialValues[2]=x0;
         materialValues[3]=vy; materialValues[4]=vx; materialValues[5]=y0;
         materialMatrix.setValues(materialValues);
-        pavement.setLocalMatrix(materialMatrix); track.setLocalMatrix(materialMatrix);
+        pavement.setLocalMatrix(materialMatrix);
+        pavementEdge.setLocalMatrix(materialMatrix);
+        trackEdge.setLocalMatrix(materialMatrix);
+        track.setLocalMatrix(materialMatrix);
         lane.setLocalMatrix(materialMatrix); centerLine.setLocalMatrix(materialMatrix);
     }
 
@@ -287,7 +295,8 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
                 }
                 first=after;
             }
-            ribbon(trackPath,f.pathX,f.pathY,.58f,.025f);
+            ribbon(trackEdgePath,f.pathX,f.pathY,.69f,.021f);
+            ribbon(trackPath,f.pathX,f.pathY,.52f,.025f);
             ribbon(centerPath,f.pathX,f.pathY,.024f,.032f);
             if(lanePaths.length<lanes) lanePaths=java.util.Arrays.copyOf(lanePaths,lanes);
             for(int i=0;i<lanes;i++) {
@@ -297,7 +306,12 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
             }
             roadFrame=f;
         }
+        fill(0xffffffff,pavementEdge);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(1, height / 340f));
+        c.drawPath(pavementPath,paint);
         fill(0xffffffff,pavement); c.drawPath(pavementPath,paint);
+        fill(0xffffffff,trackEdge); c.drawPath(trackEdgePath,paint);
         fill(0xffffffff,track); c.drawPath(trackPath,paint);
         fill(0xffffffff,centerLine); c.drawPath(centerPath,paint);
         for(int i=0;i<lanes;i++) {

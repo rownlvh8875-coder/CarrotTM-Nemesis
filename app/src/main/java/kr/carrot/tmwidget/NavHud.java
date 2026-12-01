@@ -18,7 +18,7 @@ final class NavHud {
     }
 
     private static final int TEXT=0xffeef5f6, MUTED=0xffb5c9cb, TEAL=0xff80e5cf;
-    private static final int PANEL=0xee14252e, EDGE=0xff344b55, CELL=0xff30454e;
+    private static final int PANEL=0xf013222d, EDGE=0xff3d5562, CELL=0xff293d49;
     private static final int RED=0xffff8479, GREEN=0xff7ce6a7;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect=new RectF();
@@ -126,7 +126,7 @@ final class NavHud {
         signalText=s.toString();
     }
 
-    /** Compact layout sits between the existing speed and limit readouts. */
+    /** Wide screens keep guidance at the left so the road ahead stays visible. */
     void draw(Canvas c,float width,float height,RoadFrame f,Resources res) {
         if(f==null || f.nav==null || f.nav==NavInfo.EMPTY)return;
         NavInfo n=f.nav;
@@ -142,11 +142,13 @@ final class NavHud {
         if(font==null)font=UiFont.get(res);
         float u = Math.min(1.70f, Math.min(height / 312f, width / 385f));
         if (u <= 0) return;
-        float available = Math.max(0, width - 2 * Math.min(142 * u, width * .25f));
-        float card = Math.min(276 * u, available);
-        float left = (width - card) / 2;
+        boolean landscape = width >= 640 && width >= 1.45f * height;
+        float card = landscape ? Math.min(width * .34f, 204 * u)
+                : Math.min(276 * u, Math.max(0, width - 2 * Math.min(142 * u, width * .25f)));
+        float left = landscape ? 9 * u : (width - card) / 2;
         float right = left + card;
-        float top = 9 * u;
+        float density = res == null ? 1 : res.getDisplayMetrics().density;
+        float top = landscape ? Math.max(49 * u, 74 * density) : 9 * u;
         if(right-left < 50*u) return;
         float w=(right-left)/u;
         float mainH=maneuverRow?28:0, guideH=guideRow?18:0, lineH=15;
@@ -170,11 +172,16 @@ final class NavHud {
         }
         int saved=c.save();
         c.translate(same?left-ix:left,same?top-iy:top);c.scale(u,u);
-        box(c,0,0,w,h,5,EDGE);box(c,.65f,.65f,w-.65f,h-.65f,4.6f,PANEL);
+        box(c,0,0,w,h,7,EDGE);
+        box(c,.65f,.65f,w-.65f,h-.65f,6.45f,PANEL);
         float y=4;
         if(maneuverRow) {
             float start=7;
-            if(action!=0) { direction(c,19,y+13,8,action,TEAL);start=34; }
+            if(action!=0) {
+                box(c,6,y+2,31,y+25,6,0xff243e47);
+                direction(c,18.5f,y+13.5f,7.6f,action,TEAL);
+                start=38;
+            }
             float rightEdge=w-6;
             float dw=textWidth(turnDistance,16);
             if(dw>0)text(c,turnDistance,rightEdge-dw,y+19,16,TEXT);

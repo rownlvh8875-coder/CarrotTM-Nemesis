@@ -72,7 +72,7 @@ else:
     mod = mods[mod_id]
     assert mod["version"] == sys.argv[2] and mod["enabled"], mod
     panel = mod.get("panel", [])
-    if sys.argv[2] == "1.5.0":
+    if sys.argv[2].startswith("1."):
         assert panel == [{"title": "당근 TM", "widget": "kr.carrot.tmwidget/.RoadWidget"}], mod
     else:
         assert not panel, mod
@@ -83,6 +83,7 @@ if hook preinstall; then
     echo 'Preinstall unexpectedly accepted a missing HMG-API installation' >&2
     exit 1
 fi
+previous=$(unzip -p "$3" mod.json | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')
 for scenario in clean upgrade; do
     prepare "$scenario"
     touch "$ROOT/data/hmgapi/uninstall.sh"
@@ -98,17 +99,17 @@ MOCK
     if [ "$scenario" = upgrade ]; then
         engine install "$3" --from-nemesis
         engine apply
-        assert_mod 1.5.0
+        assert_mod "$previous"
         stage="$ROOT/data/local/tmp/nemesis/stage/hmgapi.tm-road-view"
         mkdir -p "$stage"
         cp "$work/package/NEMESIS.data" "$stage/NEMESIS.data"
         hook preuninstall
-        assert_mod 1.5.0
+        assert_mod "$previous"
         rm "$stage/NEMESIS.data"
     fi
     hook preinstall
     hook postinstall
-    assert_mod 2.0.0
+    assert_mod 2.0.1
     unzip -p "$2" app/TmRoadView.apk > "$work/expected.apk"
     cmp "$work/expected.apk" "$ROOT/data/hmgapi/mods/tm-road-view/app/TmRoadView.apk"
     hook preuninstall

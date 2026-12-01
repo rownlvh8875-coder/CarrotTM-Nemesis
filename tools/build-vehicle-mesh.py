@@ -22,8 +22,8 @@ from vtkmodules.util.numpy_support import numpy_to_vtk, numpy_to_vtkIdTypeArray,
 SOURCE_SHA256 = "c521d21563aaec964be6d2392c6bb6693ce8d9aa47e80f4f4c3095eb220cab08"
 # Budget by source component. Separate simplification preserves small lamps and window seals.
 BUDGET = {
-    "Body": [290, 100, 0, 0, 14, 0, 0, 14, 12, 14],
-    "Glass": [12, 8, 12] * 2 + [24, 20],
+    "Body": [330, 122, 0, 0, 14, 0, 0, 14, 12, 14],
+    "Glass": [12, 8, 12] * 2 + [32, 28],
     "Taillight": [8, 26, 14, 8, 14, 8],
     "Tire": [50] * 4,
     "Trim": [10, 10, 14, 14, 6, 8]*2 + [18, 12] + [10, 10, 8]*2 + [18] + [18]*4,
@@ -153,12 +153,23 @@ def exterior_winding(vertices, faces):
     return faces[:, ::-1] if s < 0 else faces
 
 
-def face_color(linear_base, material, n):
-    # One diffuse key from sky/front/left and a soft sky fill. Lamps stay legible in shade.
-    l = .54 + .38 * max(0.0, np.dot(n, [.35, .36, .865])) + .09 * max(0.0, n[2])
-    if material in ("Headlight", "Taillight", "BlinkerL", "BlinkerR"):
-        l = max(l, .94)
-    rgb = np.clip(linear_base * l, 0, 1)
+def face_color(linear_base, material, normal, centre):
+    # Bake a warm key, soft blue sky fill and a rear rim light. On the unit the
+    # mesh is still drawn with a single stored colour per face.
+    key = max(0.0, np.dot(normal, [.30, .44, .846]))
+    rim = max(0.0, np.dot(normal, [-.73, -.46, .504]))
+    sky = max(0.0, normal[2])
+    height = min(1.0, max(0.0, centre[2] / 1330))
+    rgb = linear_base * ((.32 + .42 * key + .23 * rim + .10 * sky) * (.83 + .17 * height))
+    if material == "Body":
+        sheen = .060 * sky * sky + .022 * rim
+        rgb += sheen * np.array([.82, .92, 1.0])
+    elif material == "Glass":
+        reflection = (.045 * sky + .032 * rim) * (0.30 + .70 * height)
+        rgb += reflection * np.array([.37, .68, 1.0])
+    elif material in ("Headlight", "Taillight", "BlinkerL", "BlinkerR"):
+        rgb = linear_base * .97
+    rgb = np.clip(rgb, 0, 1)
     srgb = np.where(rgb <= .0031308, 12.92 * rgb, 1.055 * rgb ** (1/2.4) - .055)
     r, g, b = np.round(srgb * 255).astype(int)
     return 0xff000000 | int(r<<16 | g<<8 | b)
@@ -204,7 +215,7 @@ def build(path, output, moving):
                         xyz.append(q)
                     tri.append(lookup[q])
                 triangles.append(tri)
-                colors.append(face_color(base, name, n / magnitude))
+                colors.append(face_color(base, name, n / magnitude, coords.mean(axis=0)))
                 counts[name] += 1
     assert len(triangles) <= 1800 and len(xyz) <= 3000
     with output.open('wb') as sink:

@@ -29,8 +29,6 @@ public final class OrbitActivity extends Activity {
     private static final int EDGE = 0xff384951;
     private static final int SIM = 0xffffb576;
     private static final int LIVE = 0xff73dfcd;
-    private static final float DEFAULT_PITCH = 31f;
-    private static final float DEFAULT_ZOOM = .74f;
 
     private final DriveSource source = new DriveSource();
     private SharedPreferences settings;
@@ -111,8 +109,8 @@ public final class OrbitActivity extends Activity {
         addAction(actions, "기본 시점", new View.OnClickListener() {
             @Override public void onClick(View view) {
                 scene.yaw = 0;
-                scene.pitch = DEFAULT_PITCH;
-                scene.zoom = DEFAULT_ZOOM;
+                scene.pitch = OrbitRenderer.DEFAULT_PITCH;
+                scene.zoom = OrbitRenderer.DEFAULT_ZOOM;
                 scene.cameraChanged();
             }
         });
@@ -124,8 +122,8 @@ public final class OrbitActivity extends Activity {
 
         if (state != null) {
             scene.yaw = state.getFloat("yaw", 0f);
-            scene.pitch = state.getFloat("pitch", DEFAULT_PITCH);
-            scene.zoom = state.getFloat("zoom", DEFAULT_ZOOM);
+            scene.pitch = state.getFloat("pitch", OrbitRenderer.DEFAULT_PITCH);
+            scene.zoom = state.getFloat("zoom", OrbitRenderer.DEFAULT_ZOOM);
             if (state.getBoolean("explored")) hideHint();
         }
     }
@@ -233,7 +231,7 @@ public final class OrbitActivity extends Activity {
         private final ScaleGestureDetector pinch;
         private final int slop;
         private RoadFrame frame;
-        private float yaw, pitch = DEFAULT_PITCH, zoom = DEFAULT_ZOOM;
+        private float yaw, pitch = OrbitRenderer.DEFAULT_PITCH, zoom = OrbitRenderer.DEFAULT_ZOOM;
         private float startX, startY, lastX, lastY;
         private int pointer = MotionEvent.INVALID_POINTER_ID;
         private boolean dragging, hadMultiple, hasSample, cameraDirty;
