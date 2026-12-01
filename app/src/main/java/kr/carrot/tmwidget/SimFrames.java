@@ -138,7 +138,8 @@ public final class SimFrames {
         if (fork) {
             nav.road = "모의 순환로";
             nav.turn = "우측 분기";
-            nav.turnM = nav.junctionM = nav.laneM = distance;
+            nav.turnM = nav.junctionM = distance;
+            nav.laneM = Math.min(distance, 30);
             nav.nearDirection = "시청 방면";
             nav.farDirection = "광화문 방면";
             nav.nextTurn = "좌회전 · 모의 교차로";

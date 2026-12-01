@@ -4,13 +4,14 @@
 
 [최신 버전과 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/latest) · [설치·조작·실차 검증 순서](docs/작업순서.md) · [변경 이력](CHANGELOG.md)
 
-[![2.4.1 미니멀 내비 시뮬레이션 화면 (1024×600)](https://raw.githubusercontent.com/rownlvh8875-coder/CarrotTM-Nemesis/downloads/v2.4.1/tm-road-view-2.4.1-simulation.png)](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.4.1)
+[![2.5.0 미니멀 내비 시뮬레이션 화면 (1024×600)](https://raw.githubusercontent.com/rownlvh8875-coder/CarrotTM-Nemesis/downloads/v2.5.0/tm-road-view-2.5.0-simulation.png)](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.5.0)
 
 ## 화면과 데이터
 
-- 앱 메뉴의 `당근 TM 3D 내비`에서 전체화면이 바로 열립니다. 한 손가락으로 회전하고 두 손가락으로 확대·축소합니다. `기본 시점`을 누르면 차 뒤쪽에서 앞 도로를 보는 기본 구도로 돌아갑니다. 하단 버튼과 도움말은 입력이 없으면 5초 뒤 숨고, 화면을 누르면 다시 나타납니다.
+- 앱 메뉴의 `당근 TM 3D 내비`에서 전체화면이 바로 열립니다. 한 손가락으로 회전하고 두 손가락으로 확대·축소합니다. `기본 시점`에서는 내 차가 화면 아래쪽에 배치되어 전방 도로가 넓게 보입니다. 확대하거나 위에서 보는 각도에서는 화면 중앙 쪽으로 시점을 옮깁니다. 하단 버튼과 도움말은 입력이 없으면 5초 뒤 숨고, 화면을 누르면 다시 나타납니다.
 - 왼쪽 카드에서 다음 회전과 거리를 크게 표시합니다. 회전 거리와 5m 이내로 겹치는 교차로·신호 거리는 한 번만 표시합니다. 첫 회전이 300m 이내면 거리 막대와 다다음 안내가 표시됩니다. 다다음 거리는 첫 회전 이후 기준입니다. 콤마의 관측 경로가 회전 지점까지 이어지면 그 위에 3D 화살표를 표시합니다.
 - 차로 정보가 있으면 한 줄의 차로 그림을 표시합니다. 강조된 칸은 추천 차로이고 점은 관측으로 확인한 내 차로 추정치입니다. 안내 차로 수와 현 도로 차로 수가 맞아야 같은 그림에 점을 표시합니다.
+- 내 차로와 바로 옆 추천 차로의 경계가 확인되면, 그 차로를 도로 위에서 옅은 파란색과 방향 화살표로 표시합니다. 두 차로 이상 떨어진 추천이나 경계가 불확실한 경우에는 카드의 차로 그림으로 안내합니다.
 - 목적지까지의 남은 거리와 예상 시간은 콤마 안내를 사용하며, 호환되는 순정 내비 안내가 비어 있는 항목을 보완합니다. 안내 종료 또는 경로 이탈 시 요약이 사라집니다.
 - 순정 내비에 목적지를 설정하고 CarrotNavi가 안내를 수신하면 `길안내 수신`이 표시됩니다. 안내가 잠깐 끊기면 `수신 지연 · 마지막 안내`를 붙이고 직전 카드와 거리를 흐리게 고정합니다. 3초 안에 새 안내를 받으면 바로 복구하며, 끊김이 이어지면 `안내 신호 없음`을 표시합니다. 콤마가 경로 이탈을 알리면 `경로 이탈`이 즉시 표시됩니다. 목적지 코드 201을 받으면 `목적지 접근`과 수신 가능한 목적지 이름을 표시합니다. 목적지 검색, 경로 계산, 음성은 순정 내비에서 담당합니다.
 - `설정 → 미니멀 테마`를 켜면 회색조 도로에 차 폭 정도의 파란 띠가 표시되고, 상단 상태·속도와 하단 조작 버튼은 회색 패널로 표시됩니다. 안내 카드도 더 작게 표시됩니다. 기본 클래식 테마의 청록색 선과 미니멀 테마의 파란 띠는 모두 **콤마가 관측한 전방 경로**입니다. 순정 내비 안내는 상단 카드에 별도로 표시되며, 안내 위치가 관측 범위에 들어오면 교차로와 신호 표식을 표시할 수 있습니다. 수신되는 내비 데이터에 따라 추천 차로, 교차로 거리와 실제 신호 색이 채워집니다.
@@ -42,7 +43,7 @@ bash build-apk.sh
 export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 export HMGAPI_SDK=/path/to/unpacked-hmgapi-mod-sdk-1.1.0-rc.10
 sh tools/package-mod.sh build/widget.apk /path/to/author.key build/dist
-sh tools/package-nemesis.sh build/dist/tm-road-view-2.4.1.zip build/dist
+sh tools/package-nemesis.sh build/dist/tm-road-view-2.5.0.zip build/dist
 ```
 
 `tools/package-nemesis.sh`에 세 번째 인수로 Overpass JSON 파일을 주면 USB 이미지의 `HMGAPI/maps/`에 포함합니다. 다운로드가 어려운 단말에서는 PC에서 `python3 tools/download-scenery.py 37.5664 126.9781 -o seoul-city-hall.json`으로 공개 예제 구역을 받을 수 있습니다. 다운로드할 때 선택한 구역의 범위가 공개 Overpass 서버로 전송됩니다. 지도 저장 시각과 OSM 원본 기준 시각은 앱에서 볼 수 있습니다.
@@ -89,10 +90,10 @@ python3 live-tests/test-navigation.py
 python3 live-tests/test-live.py
 ```
 
-공개 설치본 검증에는 2.4.1 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.4.0 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.4.1 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.4.1) · [2.4.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.4.0) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
+공개 설치본 검증에는 2.5.0 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.4.1 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.5.0) · [2.4.1 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.4.1) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
 
 ```sh
-sh nemesis-tests/test-install.sh ./tm-road-view-2.4.1-nemesis.zip \
-  ./tm-road-view-2.4.1.zip ./tm-road-view-2.4.0.zip
+sh nemesis-tests/test-install.sh ./tm-road-view-2.5.0-nemesis.zip \
+  ./tm-road-view-2.5.0.zip ./tm-road-view-2.4.1.zip
 ./nemesis-tests/test-nav-probe.sh
 ```

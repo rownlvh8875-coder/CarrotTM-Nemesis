@@ -14,7 +14,7 @@ import android.os.SystemClock;
 /** All geometry shares the observation axes: X forward, Y left, Z up, in metres. */
 public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.Camera {
     static final float MIN_ZOOM = .28f;
-    static final float DEFAULT_PITCH = 33f;
+    static final float DEFAULT_PITCH = 38f;
     static final float DEFAULT_ZOOM = .41f;
     private SceneryRenderer sceneryRenderer;
     private final SceneryRenderer.Credit sceneryCredit=new SceneryRenderer.Credit();
@@ -26,6 +26,11 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private final Path pavementPath = new Path(), trackPath = new Path(), centerPath = new Path();
     private final Path trackEdgePath = new Path();
     private final Path cuePath = new Path();
+    private final Path laneCueBand = new Path(), laneCueArrow = new Path();
+    private final AdjacentLaneCue adjacentLane = new AdjacentLaneCue();
+    private int laneCueDirection, laneCueEnd;
+    private static final float[] ARROW_ALONG = {-2.8f, 1f, 1f, 2.8f, 1f, 1f, -2.8f};
+    private static final float[] ARROW_ACROSS = {-.22f, -.22f, -.72f, 0f, .72f, .22f, .22f};
     private final RectF sensorBox = new RectF();
     private final Paint sensorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final int UNKNOWN_ANGLE = Integer.MIN_VALUE;
@@ -160,7 +165,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         if (viewportChanged) {
             previousW=w; previousH=h;
             width=w; height=h;
-            focal=Math.min(h*1.16f,w*1.08f); cx=w*.5f; cy=h*.61f;
+            focal=Math.min(h*1.16f,w*1.08f); cx=w*.5f;
         }
         if (redrawSky) {
             int[] colors = theme == SceneTheme.DAY ? new int[]{0xffeaf0f3,0xffdde4e8,0xffcdd6db,0xffbcc7ce}
@@ -174,6 +179,10 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
             cosYaw=(float)Math.cos(y); sinYaw=(float)Math.sin(y);
             cosPitch=(float)Math.cos(p); sinPitch=(float)Math.sin(p);
             distance=8.4f/scale;
+            // Close zoom and overhead views pull the pivot back toward screen center.
+            float close = clamp((scale-DEFAULT_ZOOM)/.30f,0,1,0);
+            float overhead = clamp((pitch-DEFAULT_PITCH)/(72f-DEFAULT_PITCH),0,1,0);
+            cy=h*(.74f-.13f*Math.max(close,overhead));
             lastYaw=yaw; lastPitch=pitch; lastZoom=scale;
             roadMaterials();
         }
@@ -409,7 +418,8 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         boolean classic = theme == SceneTheme.CLASSIC;
         int lanes=f.laneProb==null || f.laneX==null || f.laneY==null?0:
                 Math.min(f.laneProb.length,Math.min(f.laneX.length,f.laneY.length));
-        if(carDirty || roadFrame==null || !RoadFrame.sameGeometry(roadFrame,f)) {
+        boolean geometryChanged = carDirty || roadFrame==null || !RoadFrame.sameGeometry(roadFrame,f);
+        if(geometryChanged) {
             path=pavementPath; path.rewind();
             for (int first=0; first<lanes; ) {
                 if(!(f.laneProb[first]>=.5f)) { first++; continue; }
@@ -436,11 +446,20 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
             }
             roadFrame=f;
         }
+        int direction = AdjacentLaneCue.direction(f);
+        int end = direction == 0 ? 0 : Math.min(f.nav.laneM, AdjacentLaneCue.MAX_END_M);
+        if (direction != laneCueDirection || end != laneCueEnd || (direction != 0 && geometryChanged)) {
+            buildLaneCue(f,direction,end);
+        }
         fill(0xffffffff,pavementEdge);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(Math.max(1, height / 340f));
         c.drawPath(pavementPath,paint);
         fill(0xffffffff,pavement); c.drawPath(pavementPath,paint);
+        if (direction != 0 && adjacentLane.count > 0) {
+            fill(theme == SceneTheme.DAY ? 0x643479ad : 0x614a9feb, null);
+            c.drawPath(laneCueBand,paint);
+        }
         if (classic) { fill(0xffffffff,trackEdge); c.drawPath(trackEdgePath,paint); }
         fill(0xffffffff,track); c.drawPath(trackPath,paint);
         if(theme==SceneTheme.MINIMAL && f.speedKph>0 && f.decelLevel>0) deceleration(c,f);
@@ -450,6 +469,33 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
             int alpha=100+Math.round(127*Math.min(1,f.laneProb[i]));
             fill((alpha<<24)|0x00ffffff,lane); c.drawPath(lanePaths[i],paint);
         }
+        if (direction != 0 && adjacentLane.count > 0) {
+            fill(theme == SceneTheme.DAY ? 0xff123d62 : 0xffc6e6ff, null);
+            c.drawPath(laneCueArrow,paint);
+        }
+    }
+
+    private void buildLaneCue(RoadFrame frame, int direction, int end) {
+        laneCueDirection=direction;
+        laneCueEnd=end;
+        laneCueBand.rewind();
+        laneCueArrow.rewind();
+        if (direction == 0 || !adjacentLane.sample(frame,direction,end)) return;
+
+        path=laneCueBand;
+        for (int i=1;i<adjacentLane.count;i++) {
+            quad(AdjacentLaneCue.distance(i-1), adjacentLane.left[i-1], adjacentLane.right[i-1],
+                    AdjacentLaneCue.distance(i), adjacentLane.left[i], adjacentLane.right[i], .015f);
+        }
+        finishBand();
+
+        path=laneCueArrow;
+        for (int i=0;i<ARROW_ALONG.length;i++) {
+            float x=11f+.9f*ARROW_ALONG[i]+direction*.44f*ARROW_ACROSS[i];
+            float offset=.9f*ARROW_ACROSS[i]-direction*.44f*ARROW_ALONG[i];
+            vertex(i,x,adjacentLane.lateralAt(x,offset),.04f);
+        }
+        addPolygon(ARROW_ALONG.length);
     }
 
     /** Read only between nearby, valid model samples; never extend the observed path. */

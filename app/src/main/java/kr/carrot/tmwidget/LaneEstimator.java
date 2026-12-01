@@ -3,6 +3,7 @@ package kr.carrot.tmwidget;
 /** Requires a nearby directional navigation lane group and independent camera observations.
  * RoadFrame lateral coordinates are positive to the left of the vehicle. */
 final class LaneEstimator {
+    static final int MAX_GUIDE_M = 40;
     private static final float[] SECTIONS = {6f, 12f, 20f, 28f};
     private static final long MAX_GAP_MS = 600, HOLD_MS = 350, CONFIRM_MS = 450;
     private long lastSample, lastSeen, since;
@@ -35,7 +36,7 @@ final class LaneEstimator {
     NavInfo update(RoadFrame observation, NavInfo nav, long now, long sample) {
         if (nav == null) nav = NavInfo.EMPTY;
         boolean directionalGroup = (nav.source == NavInfo.COMMA || nav.source == NavInfo.BRIDGE)
-                && nav.laneM > 0 && nav.laneM <= 40 && nav.guideCount > 0 && nav.guideCount <= 6;
+                && nav.laneM > 0 && nav.laneM <= MAX_GUIDE_M && nav.guideCount > 0 && nav.guideCount <= 6;
         if (observation == null || !directionalGroup || sample <= 0 || now < 0) {
             reset();
             return output(nav, 0);
@@ -148,13 +149,17 @@ final class LaneEstimator {
     private static boolean visible(float probability) { return probability >= .65f && probability <= 1f; }
 
     private static float at(float[] xs, float[] ys, float x) {
+        return at(xs, ys, x, Float.POSITIVE_INFINITY);
+    }
+
+    static float at(float[] xs, float[] ys, float x, float maxGap) {
         if (xs == null || ys == null || xs.length < 2 || xs.length != ys.length || !(xs[0] <= x)) {
             return Float.NaN;
         }
         for (int i = 1; i < xs.length; i++) {
             float step = xs[i] - xs[i-1];
             if (!(step > 0f) || Float.isInfinite(step)) return Float.NaN;
-            if (x <= xs[i]) return ys[i-1] + (ys[i] - ys[i-1]) * ((x - xs[i-1]) / step);
+            if (x <= xs[i]) return step <= maxGap ? ys[i-1] + (ys[i] - ys[i-1]) * ((x - xs[i-1]) / step) : Float.NaN;
         }
         return Float.NaN;
     }
