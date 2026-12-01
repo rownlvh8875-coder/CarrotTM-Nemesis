@@ -30,6 +30,10 @@ public final class RoadRenderer implements NavHud.Projection {
     private final Path shape = new Path();
     private final RectF rect = new RectF();
     private final Bitmap background;
+    private RoadFrame previousRoad;
+    private Bitmap repeatedRoad;
+    private Canvas repeatedCanvas;
+    private boolean repeatedRoadValid;
     private final Bitmap carTile;
     private final RectF carBounds;
     private final LinearGradient asphalt;
@@ -38,6 +42,8 @@ public final class RoadRenderer implements NavHud.Projection {
     private final Typeface statusFont;
     private final Resources resources;
     private float[] leftSide = new float[96], rightSide = new float[96], rows = new float[96];
+    private boolean[] retained = new boolean[96];
+    private int[] segmentEnds = new int[96];
     private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final float width;
     private final float height;
@@ -189,6 +195,40 @@ public final class RoadRenderer implements NavHud.Projection {
     }
 
     private void scene(RoadFrame frame, boolean sim, String status) {
+        // Re-using the base is worthwhile for telemetry-only updates or a static
+        // model. Continuously changing paths go directly to the destination.
+        boolean repeated=previousRoad!=null && RoadFrame.sameGeometry(previousRoad,frame);
+        if(repeated) {
+            if(!repeatedRoadValid) {
+                if(repeatedRoad==null) {
+                    repeatedRoad=Bitmap.createBitmap((int)width,(int)height,Bitmap.Config.ARGB_8888);
+                    repeatedCanvas=new Canvas(repeatedRoad);
+                }
+                Canvas target=canvas;
+                canvas=repeatedCanvas;
+                try { ground(frame); } finally { canvas=target; }
+                repeatedRoadValid=true;
+            }
+            paint(Color.WHITE);
+            rect.set(0,0,width,height);
+            canvas.drawBitmap(repeatedRoad,null,rect,brush);
+        } else {
+            repeatedRoadValid=false;
+            ground(frame);
+        }
+        previousRoad=frame;
+        navHud.markers(canvas,frame,this,width,height,unit);
+        if (finite(frame.leadX) && finite(frame.leadY) && frame.leadX > 0 && frame.leadX <= 150) {
+            lead(frame.leadX, frame.leadY);
+        }
+        paint(Color.WHITE);
+        canvas.drawBitmap(carTile, null, carBounds, brush);
+        header(frame);
+        navHud.draw(canvas,width,height,frame,resources,false);
+        footer(sim, status, statusFont);
+    }
+
+    private void ground(RoadFrame frame) {
         paint(Color.WHITE);
         rect.set(0, 0, width, height);
         canvas.drawBitmap(background, null, rect, brush);
@@ -222,15 +262,6 @@ public final class RoadRenderer implements NavHud.Projection {
                 strip(frame.laneX[i], frame.laneY[i], .065f, .6f * unit, false);
             }
         }
-        navHud.markers(canvas,frame,this,width,height,unit);
-        if (finite(frame.leadX) && finite(frame.leadY) && frame.leadX > 0 && frame.leadX <= 150) {
-            lead(frame.leadX, frame.leadY);
-        }
-        paint(Color.WHITE);
-        canvas.drawBitmap(carTile, null, carBounds, brush);
-        header(frame);
-        navHud.draw(canvas,width,height,frame,resources,false);
-        footer(sim, status, statusFont);
     }
 
     private static boolean point(float x, float y) {
@@ -269,14 +300,28 @@ public final class RoadRenderer implements NavHud.Projection {
 
     private int fillRun(int n) {
         if (n < 2) return 0;
-        // The far end can contain many model samples in the same pixel.
-        int kept=1;
-        for (int i=1; i<n; i++) {
-            int last=kept-1;
-            if (i<n-1 && Math.abs(rows[i]-rows[last]) < .90f
-                    && Math.abs(leftSide[i]-leftSide[last]) < .90f
-                    && Math.abs(rightSide[i]-rightSide[last]) < .90f) continue;
-            leftSide[kept]=leftSide[i]; rightSide[kept]=rightSide[i]; rows[kept++]=rows[i];
+        // Simplify both contours together in screen pixels; no world observations are dropped.
+        // Straight ribbons need just their endpoints. Keep the largest bend above the tolerance.
+        java.util.Arrays.fill(retained,0,n,false);
+        retained[0]=true;
+        retained[n-1]=true;
+        int start=0, stack=1, examined=0;
+        segmentEnds[0]=n-1;
+        while(stack>0) {
+            int end=segmentEnds[stack-1];
+            examined+=end-start;
+            if(examined>9*n) {
+                // Jagged input can defeat simplification; draw the remaining original points.
+                java.util.Arrays.fill(retained,start,n,true);
+                break;
+            }
+            int split=farthestPoint(start,end);
+            if(split<0) { start=end; stack--; }
+            else { retained[split]=true;segmentEnds[stack++]=split; }
+        }
+        int kept=0;
+        for(int i=0;i<n;i++) if(retained[i]) {
+            leftSide[kept]=leftSide[i];rightSide[kept]=rightSide[i];rows[kept++]=rows[i];
         }
         shape.rewind();
         shape.moveTo(leftSide[0], rows[0]);
@@ -285,6 +330,32 @@ public final class RoadRenderer implements NavHud.Projection {
         shape.close();
         canvas.drawPath(shape, brush);
         return kept;
+    }
+
+    private int farthestPoint(int start,int end) {
+        if(end-start<2)return -1;
+        float left=leftSide[start], right=rightSide[start], row=rows[start];
+        float dy=rows[end]-row, dl=leftSide[end]-left, dr=rightSide[end]-right;
+        float leftNorm=1/Math.max(.0001f,dy*dy+dl*dl);
+        float rightNorm=1/Math.max(.0001f,dy*dy+dr*dr);
+        float worst=.28f*.28f;
+        int split=-1;
+        for(int i=start+1;i<end;i++) {
+            float off=rows[i]-row;
+            float a=segmentError(leftSide[i]-left,off,dl,dy,leftNorm);
+            float b=segmentError(rightSide[i]-right,off,dr,dy,rightNorm);
+            float error=Math.max(a,b);
+            if(error>worst) { worst=error;split=i; }
+        }
+        return split;
+    }
+
+    private float segmentError(float x,float y,float dx,float dy,float inverseLengthSquared) {
+        float t=(x*dx+y*dy)*inverseLengthSquared;
+        if(t<=0) return x*x+y*y;
+        if(t>=1) { x-=dx; y-=dy; return x*x+y*y; }
+        float cross=x*dy-y*dx;
+        return cross*cross*inverseLengthSquared;
     }
 
     // Follow the two projected edges already used for the filled path. Leave its ends open.
@@ -313,6 +384,7 @@ public final class RoadRenderer implements NavHud.Projection {
             leftSide = new float[required];
             rightSide = new float[required];
             rows = new float[required];
+            retained = new boolean[required]; segmentEnds=new int[required];
         }
     }
 

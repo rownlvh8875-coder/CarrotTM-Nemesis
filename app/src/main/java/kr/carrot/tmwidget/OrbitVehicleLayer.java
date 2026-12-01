@@ -10,6 +10,8 @@ import java.util.Arrays;
 /** Small object-local depth buffer. No hardware GL context is needed on KitKat. */
 final class OrbitVehicleLayer {
     private final int maxW,maxH;
+    private final boolean translateLead;
+    private final RectF shifted=new RectF();
     private final Paint filter=new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Rect source=new Rect();
     private final RectF target=new RectF();
@@ -25,7 +27,10 @@ final class OrbitVehicleLayer {
     private boolean moving;
     private int w,h,stride;
 
-    OrbitVehicleLayer(int maxW,int maxH) { this.maxW=maxW; this.maxH=maxH; }
+    OrbitVehicleLayer(int maxW,int maxH) { this(maxW,maxH,false); }
+    OrbitVehicleLayer(int maxW,int maxH,boolean translateLead) {
+        this.maxW=maxW; this.maxH=maxH; this.translateLead=translateLead;
+    }
     void invalidate() { previousVertices = null; }
 
     void setMotion(boolean active) {
@@ -36,11 +41,41 @@ final class OrbitVehicleLayer {
     }
     void draw(Canvas canvas,OrbitRenderer camera,float[] xyz,int[] indices,int[] colors,
               float originX,float originY,boolean cameraChanged) {
+        if(translateLead && !cameraChanged && previousVertices==xyz && (originX!=previousX || originY!=previousY)
+                && !source.isEmpty() && shiftIfAccurate(camera,originX,originY)) {
+            canvas.drawBitmap(tile,source,shifted,filter);
+            return;
+        }
         if (cameraChanged || previousVertices!=xyz || originX!=previousX || originY!=previousY) {
             previousVertices=xyz; previousX=originX; previousY=originY;
             prepare(camera,xyz,indices,colors,originX,originY);
         }
         if (!source.isEmpty() && tile!=null) canvas.drawBitmap(tile,source,target,filter);
+    }
+
+    // Translate/scale a copy of the neutral lead only while the new observed position
+    // projects its eight bounding-box corners within half a pixel of a full reprojection.
+    // Clipped tiles and appreciably changed viewpoint, shape or perspective rerasterize.
+    private boolean shiftIfAccurate(OrbitRenderer c,float x,float y) {
+        if(target.left<1 || target.top<1 || target.right>c.viewportW()-1 || target.bottom>c.viewportH()-1) return false;
+        float z0=c.cameraDepth(previousX,previousY,.7f), z1=c.cameraDepth(x,y,.7f);
+        if(z0<4 || z1<4) return false;
+        float k=z0/z1;
+        if(k<.94f || k>1.06f) return false;
+        float dx=c.screenX(c.cameraX(x,y),z1)-k*c.screenX(c.cameraX(previousX,previousY),z0);
+        float dy=c.screenY(c.cameraY(x,y,.7f),z1)-k*c.screenY(c.cameraY(previousX,previousY,.7f),z0);
+        for(int corner=0;corner<8;corner++) {
+            float lx=(corner&1)==0?-2.12f:2.12f, ly=(corner&2)==0?-.928f:.928f;
+            float lz=(corner&4)==0?0:1.4f;
+            float ax=previousX+lx,ay=previousY+ly,bx=x+lx,by=y+ly;
+            float a=c.cameraDepth(ax,ay,lz),b=c.cameraDepth(bx,by,lz);
+            if(a<OrbitRenderer.near() || b<OrbitRenderer.near()) return false;
+            float errX=dx+k*c.screenX(c.cameraX(ax,ay),a)-c.screenX(c.cameraX(bx,by),b);
+            float errY=dy+k*c.screenY(c.cameraY(ax,ay,lz),a)-c.screenY(c.cameraY(bx,by,lz),b);
+            if(errX*errX+errY*errY>.25f) return false;
+        }
+        shifted.set(dx+k*target.left,dy+k*target.top,dx+k*target.right,dy+k*target.bottom);
+        return true;
     }
 
     private void prepare(OrbitRenderer view,float[] xyz,int[] faces,int[] colors,float x0,float y0) {

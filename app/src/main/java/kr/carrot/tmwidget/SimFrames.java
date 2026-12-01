@@ -7,6 +7,8 @@ public final class SimFrames {
     private static final float[] DISTANCES = new float[SAMPLES];
     private static final float[][] LANE_DISTANCES = {DISTANCES, DISTANCES, DISTANCES, DISTANCES};
     private static final float[] CONFIDENCE = {.82f, .99f, .99f, .82f};
+    private static RoadFrame previous;
+    private static double lastTime = Double.NaN, lastCurve, lastShift;
 
     static {
         for (int i = 0; i < SAMPLES; i++) DISTANCES[i] = 110f * i / (SAMPLES - 1);
@@ -25,9 +27,11 @@ public final class SimFrames {
         return sine * sine;
     }
 
-    public static RoadFrame at(double seconds) {
+    /** Each returned observation and its geometry remain read-only, even across render threads. */
+    public static synchronized RoadFrame at(double seconds) {
         if (Double.isNaN(seconds) || Double.isInfinite(seconds)) seconds = 0;
         double t = (seconds % 46 + 46) % 46;
+        if (t == lastTime) return previous;
         double braking = Math.min(10, Math.max(0, t - 22));
         double starting = Math.min(8, Math.max(0, t - 36));
         double speed = 10 - braking + 1.25 * starting;
@@ -36,49 +40,84 @@ public final class SimFrames {
                 - .625*starting*starting - 10*Math.max(0, t-44);
         double shift = smooth((t - 10)/4) - smooth((t - 19)/4);
         double curve = -.0027 * pulse(t, 4, 17) + .0016 * pulse(t, 19, 13);
+        int speedKph = (int) Math.round(speed * 3.6);
+        float leadX;
+        if (t < 18) leadX = 36;
+        else if (t < 36) leadX = (float) (8 + 28 * (signalDistance - 14) / 90);
+        else leadX = (float) (8 + 28 * smooth((t-36) / 10));
+        NavInfo nav = navigation(t, shift, signalDistance);
+        boolean samePath = previous != null && curve == lastCurve;
+        boolean sameLanes = samePath && shift == lastShift;
+        lastTime = t;
+        if (sameLanes && previous.leadX == leadX && previous.speedKph == speedKph
+                && previous.nav == nav) return previous;
+
         RoadFrame f = new RoadFrame();
-        f.speedKph = (int) Math.round(speed * 3.6);
+        f.speedKph = speedKph;
         f.limitKph = 50;
         f.pathX = DISTANCES;
-        f.pathY = new float[SAMPLES];
-        f.laneX = LANE_DISTANCES;
-        f.laneY = new float[LANE_DISTANCES.length][SAMPLES];
-        f.laneProb = CONFIDENCE;
-        for (int i = 0; i < SAMPLES; i++) {
-            float x = DISTANCES[i];
-            float y = (float) (curve * x * x);
-            f.pathY[i] = y;
-            for (int lane = 0; lane < f.laneY.length; lane++) {
-                f.laneY[lane][i] = y + (float) (1.5 - lane + shift) * WIDTH;
+        if (samePath) {
+            f.pathY = previous.pathY;
+        } else {
+            f.pathY = new float[SAMPLES];
+            for (int i = 0; i < SAMPLES; i++) {
+                float x = DISTANCES[i];
+                f.pathY[i] = (float) (curve * x * x);
             }
         }
-        if (t < 18) f.leadX = 36;
-        else if (t < 36) f.leadX = (float) (8 + 28 * (signalDistance - 14) / 90);
-        else f.leadX = (float) (8 + 28 * smooth((t-36) / 10));
+        f.laneX = LANE_DISTANCES;
+        f.laneProb = CONFIDENCE;
+        if (sameLanes) {
+            f.laneY = previous.laneY;
+        } else {
+            f.laneY = new float[LANE_DISTANCES.length][SAMPLES];
+            for (int lane = 0; lane < f.laneY.length; lane++) {
+                float offset = (float) (1.5 - lane + shift) * WIDTH;
+                for (int i = 0; i < SAMPLES; i++) f.laneY[lane][i] = f.pathY[i] + offset;
+            }
+        }
+        f.leadX = leadX;
         f.leadY = (float) (curve * f.leadX * f.leadX);
         f.leadSource = RoadFrame.MODEL;
+        f.nav = nav;
+        previous = f;
+        lastCurve = curve;
+        lastShift = shift;
+        return f;
+    }
+
+    private static NavInfo navigation(double t, double shift, double signalDistance) {
+        int egoLane = shift < .28 ? 2 : shift > .72 ? 3 : 0;
+        boolean fork = t < 18;
+        int distance = fork ? (int) Math.round(10 * (18 - t))
+                : signalDistance >= 0 ? (int) Math.round(signalDistance) : -1;
+        int lamp = !fork && distance >= 0 && t >= 26 ? (t < 36 ? NavInfo.RED : NavInfo.GREEN) : 0;
+        if (previous != null) {
+            NavInfo nav = previous.nav;
+            if (nav.egoLane == egoLane && nav.guideCount == (fork ? 3 : 0)
+                    && nav.turnM == distance && nav.lampMask == lamp) return nav;
+        }
 
         NavInfo.Builder nav = new NavInfo.Builder();
         nav.source = NavInfo.SIM;
         nav.roadCount = 3;
-        nav.egoLane = shift < .28 ? 2 : shift > .72 ? 3 : 0;
-        if (t < 18) {
+        nav.egoLane = egoLane;
+        if (fork) {
             nav.road = "모의 순환로";
             nav.turn = "우측 분기";
-            nav.turnM = nav.junctionM = nav.laneM = (int) Math.round(10 * (18-t));
+            nav.turnM = nav.junctionM = nav.laneM = distance;
             nav.guideCount = 3;
             nav.recommendedMask = 1 << 2;
         } else {
             nav.road = "모의 교차로";
-            if (signalDistance >= 0) {
+            if (distance >= 0) {
                 nav.turn = "직진";
-                nav.turnM = nav.junctionM = nav.signalM = (int) Math.round(signalDistance);
+                nav.turnM = nav.junctionM = nav.signalM = distance;
                 nav.signalPresent = true;
-                nav.lampKnown = t >= 26;
-                nav.lampMask = !nav.lampKnown ? 0 : t < 36 ? NavInfo.RED : NavInfo.GREEN;
+                nav.lampKnown = lamp != 0;
+                nav.lampMask = lamp;
             }
         }
-        f.nav = nav.build();
-        return f;
+        return nav.build();
     }
 }

@@ -9,8 +9,6 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -34,8 +32,6 @@ public final class OrbitActivity extends Activity {
     private static final float DEFAULT_PITCH = 28f;
 
     private final DriveSource source = new DriveSource();
-    private final Handler handler = new Handler();
-    private final FramePacer pacer = new FramePacer();
     private SharedPreferences settings;
     private OrbitView scene;
     private TextView mode, connection, speed, limit, hint;
@@ -113,7 +109,7 @@ public final class OrbitActivity extends Activity {
                 scene.yaw = 0;
                 scene.pitch = DEFAULT_PITCH;
                 scene.zoom = 1;
-                scene.postInvalidateOnAnimation();
+                scene.cameraChanged();
             }
         });
         addAction(actions, "설정", new View.OnClickListener() {
@@ -142,7 +138,7 @@ public final class OrbitActivity extends Activity {
         scene.yaw = RoadWidget.yawDegrees(intent.getIntExtra(RoadWidget.EXTRA_VIEW, 0));
         scene.pitch = DEFAULT_PITCH;
         scene.zoom = 1;
-        scene.postInvalidateOnAnimation();
+        scene.cameraChanged();
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
@@ -150,6 +146,12 @@ public final class OrbitActivity extends Activity {
         if (hasFocus) getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                         | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        reportVisibility();
+    }
+
+    private void reportVisibility() {
+        boolean visible = resumed && hasWindowFocus() && scene != null && scene.getWindowVisibility() == View.VISIBLE;
+        RoadWidget.setOrbitVisible(this, visible);
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -173,48 +175,36 @@ public final class OrbitActivity extends Activity {
     }
 
     private void resumeUpdates() {
-        handler.removeCallbacks(sample);
-        scene.pendingSample = false;
-        pacer.reset();
-        if (resumed && scene.getWindowVisibility() == View.VISIBLE) handler.post(sample);
+        reportVisibility();
+        if (resumed && scene.getWindowVisibility() == View.VISIBLE) frames.start();
     }
 
     private void pauseUpdates() {
-        handler.removeCallbacks(sample);
+        reportVisibility();
+        frames.stop();
         scene.renderer.setCameraInMotion(false);
         scene.frame = null;
-        scene.pendingSample = false;
         scene.hasSample = false;
-        source.close();
+        source.closeAfterViewChange(this);
     }
 
-    private final Runnable sample = new Runnable() {
-        @Override public void run() {
-            if (!resumed || scene.getWindowVisibility() != View.VISIBLE) return;
-            long started = SystemClock.uptimeMillis();
+    private final UiFrameLoop frames = new UiFrameLoop() {
+        @Override int sample() {
             source.update(settings);
             RoadFrame next = source.frame();
             updateReadouts(next, source.simulation(), source.status());
-            if (!scene.hasSample || scene.frame != next) {
-                scene.frame = next;
-                scene.hasSample = true;
-                if (scene.getWidth() > 0 && scene.getHeight() > 0) {
-                    scene.sampleStart = started;
-                    scene.pendingSample = true;
-                    scene.postInvalidateOnAnimation();
-                    return;
-                }
+            boolean changed = !scene.hasSample || scene.frame != next || scene.cameraDirty;
+            scene.frame = next;
+            scene.hasSample = true;
+            if (scene.getWidth() <= 0 || scene.getHeight() <= 0) return UiCadence.EMPTY;
+            if (changed) {
+                scene.cameraDirty = false;
+                scene.invalidate();
+                return UiCadence.CHANGED;
             }
-            schedule(started, false);
+            return next == null ? UiCadence.EMPTY : UiCadence.UNCHANGED;
         }
     };
-
-    private void schedule(long started, boolean published) {
-        if (resumed && scene.getWindowVisibility() == View.VISIBLE) {
-            handler.postAtTime(sample, pacer.next(started, SystemClock.uptimeMillis(),
-                    published, scene.frame != null));
-        }
-    }
 
     private void updateReadouts(RoadFrame frame, boolean simulation, String status) {
         int currentMode = simulation ? 2 : frame != null ? 1 : 0;
@@ -255,8 +245,7 @@ public final class OrbitActivity extends Activity {
         private float yaw, pitch = DEFAULT_PITCH, zoom = 1;
         private float startX, startY, lastX, lastY;
         private int pointer = MotionEvent.INVALID_POINTER_ID;
-        private boolean dragging, hadMultiple, pendingSample, hasSample;
-        private long sampleStart;
+        private boolean dragging, hadMultiple, hasSample, cameraDirty;
 
         OrbitView(Context context) {
             super(context);
@@ -270,21 +259,24 @@ public final class OrbitActivity extends Activity {
                     renderer.setCameraInMotion(true);
                     zoom = Math.max(.55f, Math.min(2.2f, zoom * factor));
                     hideHint();
-                    postInvalidateOnAnimation();
+                    cameraChanged();
                     return true;
                 }
             });
             pinch.setQuickScaleEnabled(false);
         }
 
+        void cameraChanged() {
+            cameraDirty = true;
+            frames.wake();
+        }
+
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             if (!resumed) return;
+            long started = System.nanoTime();
             renderer.draw(canvas, getWidth(), getHeight(), frame, yaw, pitch, zoom, getResources());
-            if (pendingSample) {
-                pendingSample = false;
-                schedule(sampleStart, true);
-            }
+            frames.drawn(started);
         }
 
         @Override protected void onWindowVisibilityChanged(int visibility) {
@@ -292,6 +284,11 @@ public final class OrbitActivity extends Activity {
             if (!resumed || scene != this) return;
             if (visibility == View.VISIBLE) resumeUpdates();
             else pauseUpdates();
+        }
+
+        @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            if (scene == this && resumed) reportVisibility();
         }
 
         private void track(MotionEvent event, int index) {
@@ -331,7 +328,7 @@ public final class OrbitActivity extends Activity {
                     lastX = x;
                     lastY = y;
                     hideHint();
-                    postInvalidateOnAnimation();
+                    cameraChanged();
                     return true;
                 case MotionEvent.ACTION_UP:
                     if (!dragging && !hadMultiple) performClick();
@@ -339,7 +336,7 @@ public final class OrbitActivity extends Activity {
                 case MotionEvent.ACTION_CANCEL:
                     pointer = MotionEvent.INVALID_POINTER_ID;
                     renderer.setCameraInMotion(false);
-                    postInvalidateOnAnimation();
+                    cameraChanged();
                     return true;
                 default:
                     return true;

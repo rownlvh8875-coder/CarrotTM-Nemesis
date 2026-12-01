@@ -1,6 +1,10 @@
 package kr.carrot.tmwidget;
 
+import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 
 /** One consumer of the shared bridge status reader and the shared telemetry socket. */
@@ -15,6 +19,8 @@ final class DriveSource {
     private SharedPreferences settings;
     private RoadFrame lastRoad, lastScene;
     private NavInfo lastRich, lastBridge, combined = NavInfo.EMPTY;
+    private NavInfo recordedNav;
+    private long nextHistoryUpdate;
 
     void update(SharedPreferences prefs) {
         settings = prefs;
@@ -65,11 +71,19 @@ final class DriveSource {
             lastRich = rich;
             lastBridge = bridge;
         }
-        if (settings != null && (connected || combined.source != 0)) {
-            NavHistory.observe(settings, combined);
+        // The display may now run several times per telemetry packet. Publish each
+        // navigation change to diagnostics at once, and a heartbeat when unchanged.
+        if (connected || combined.source != 0) {
+            if (settings != null && (recordedNav != combined || now >= nextHistoryUpdate)) {
+                NavHistory.observe(settings, combined);
+                recordedNav = combined;
+                nextHistoryUpdate = now + 250;
+            }
+        } else {
+            recordedNav = null;
         }
         NavInfo nav = lanes.update(raw, combined, now, modelSample);
-        RoadFrame road = motion.update(raw, now);
+        RoadFrame road = motion.update(raw, now, modelSample);
         if (!nav.hasDisplay()) {
             lastRoad = null;
             lastScene = null;
@@ -89,20 +103,48 @@ final class DriveSource {
         return automatic() ? "CarrotNavi 주소 대기" : "콤마 주소 필요";
     }
 
-    void close() {
+    void close() { close(false); }
+
+    void closeAfterViewChange(Context context) {
+        if (client == null && !automatic()) {
+            close(false);
+            return;
+        }
+        PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        close(power != null && power.isScreenOn());
+    }
+
+    private void close(boolean handoff) {
         if (settings != null) NavHistory.flush(settings);
         settings = null;
-        if (automatic()) BridgeAddress.release();
+        final LiveClient previous = client;
+        final boolean bridgeLease = automatic();
+        client = null;
         mode = "";
         host = "";
         port = 0;
         releaseClient();
+        if (previous == null && !bridgeLease) return;
+        if (!handoff) {
+            releaseLeases(previous, bridgeLease);
+            return;
+        }
+        // Android pauses the outgoing view before the incoming view acquires
+        // its subscriptions. Hold the leases briefly, never a display frame.
+        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+            @Override public void run() { releaseLeases(previous, bridgeLease); }
+        }, 750);
+    }
+
+    private static void releaseLeases(LiveClient previous, boolean bridgeLease) {
+        if (previous != null) LivePool.release(previous);
+        if (bridgeLease) BridgeAddress.release();
     }
 
     private void releaseClient() {
         motion.reset();
         lanes.reset();
-        lastRich = lastBridge = null;
+        lastRich = lastBridge = recordedNav = null;
         combined = NavInfo.EMPTY;
         lastRoad = lastScene = null;
         if (client != null) {

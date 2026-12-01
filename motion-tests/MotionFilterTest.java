@@ -28,6 +28,47 @@ public final class MotionFilterTest {
         ok(v > low && v < high, label + " (" + v + ")");
     }
 
+    private static void cadence(int sourceHz, int displayHz) {
+        MotionFilter filter = new MotionFilter();
+        int period = 1000 / sourceHz;
+        RoadFrame raw = null, prev = null;
+        double mean = 0, squares = 0, maxError = 0;
+        int steps = 0, moving = 0;
+        long lastSource = -1;
+        for (int tick = 0; tick <= displayHz * 6; tick++) {
+            long now = Math.round(tick * 1000.0 / displayHz);
+            long sample = now / period * period;
+            if (sample != lastSource) {
+                lastSource = sample;
+                raw = frame(sample * .0005f);
+            }
+            // Simulate a Comma receipt clock with a different origin from the UI clock.
+            RoadFrame f = filter.update(raw, 10000 + now, 200000 + sample);
+            ok(f.pathY[0] <= raw.pathY[0] + .0001f && f.leadX <= raw.leadX + .0001f, "never extrapolate");
+            if (now > 1000 && prev != null) {
+                double step = f.pathY[0] - prev.pathY[0];
+                ok(step >= -.0001f, "monotone road motion");
+                mean += step;
+                squares += step*step;
+                steps++;
+                if (step > .00001f && f.leadY > prev.leadY+.00001f
+                        && f.laneY[0][0] > prev.laneY[0][0]+.00001f) moving++;
+                maxError = Math.max(maxError, now*.0005 - f.pathY[0]);
+            }
+            prev=f;
+        }
+        mean /= steps;
+        double cv = Math.sqrt(Math.max(0, squares/steps-mean*mean))/mean;
+        System.out.printf(java.util.Locale.US,"%d→%d Hz: %d/%d moving ticks; step CV %.3f; max lag %.3f m%n",
+                sourceHz,displayHz,moving,steps,cv,maxError);
+        ok(moving >= steps*.90 && cv < .60 && maxError < .116, "bounded, continuous low-rate interpolation");
+        RoadFrame held = filter.update(raw, 16240, 206000);
+        ok(held == raw && filter.update(raw, 16300, 206000) == held, "input gap settles within 200 ms");
+        RoadFrame returned = frame(raw.pathY[0]+.25f);
+        RoadFrame resumed = filter.update(returned, 16335, 206335);
+        between(resumed.pathY[0],raw.pathY[0],returned.pathY[0],"bounded resume after input pause");
+    }
+
     public static void main(String[] args) {
         MotionFilter filter = new MotionFilter();
         RoadFrame a = frame(0), b = frame(.3f);
@@ -93,10 +134,12 @@ public final class MotionFilterTest {
         ok(filter.update(malformed, 200).pathY == malformed.pathY, "do not bridge invalid geometry");
 
         filter.reset(); filter.update(a, 1000);
-        float oneStep = filter.update(b, 1100).pathY[0];
+        filter.update(b, 1100);
+        float oneStep = filter.update(b, 1140).pathY[0];
         filter.reset(); filter.update(a, 1000);
-        filter.update(b, 1050);
-        float twoSteps = filter.update(b, 1100).pathY[0];
+        filter.update(b, 1100);
+        filter.update(b, 1120);
+        float twoSteps = filter.update(b, 1140).pathY[0];
         ok(Math.abs(oneStep-twoSteps) < .0001f, "time based independent of callback rate");
         filter.reset();
         double sumSquare = 0;
@@ -108,6 +151,27 @@ public final class MotionFilterTest {
         double rms = Math.sqrt(sumSquare / 100);
         ok(rms < .10, "10 Hz alternating 20 cm jitter is reduced");
         System.out.printf(java.util.Locale.US, "10 Hz alternating +/-0.20 m path jitter RMS -> %.3f m%n", rms);
+        // Independent model/lead/metadata messages must never restart another line's clock.
+        filter.reset();
+        RoadFrame entered = frame(0f), laneTarget = frame(.3f);
+        filter.update(entered, 1000, 100000);
+        filter.update(laneTarget, 1200, 100200);
+        RoadFrame restoredLane = null;
+        for (int i=1; i<=7; i++) {
+            RoadFrame curve = frame(.3f);
+            curve.pathY = new float[]{.3f+i*.005f, 1f, 2f, 3f, 4f};
+            curve.speedKph = 37+i;
+            restoredLane = filter.update(curve, 1200+i*33, 100200+i*33);
+            ok(restoredLane.speedKph == curve.speedKph, "per-tick latest speed");
+            if (i>=6) ok(restoredLane.laneY[0] == curve.laneY[0], "changed path cannot extend lane smoothing");
+        }
+        NavInfo.Builder nav = new NavInfo.Builder();
+        nav.source = NavInfo.COMMA; nav.signalPresent=true; nav.lampKnown=true; nav.lampMask=NavInfo.RED;
+        RoadFrame navOnly = new RoadFrame(restoredLane); navOnly.nav=nav.build();
+        ok(filter.update(navOnly, 1440).nav==navOnly.nav, "nav state visible immediately");
+        RoadFrame noSignal = new RoadFrame(navOnly); noSignal.nav=NavInfo.EMPTY;
+        ok(filter.update(noSignal, 1470).nav==NavInfo.EMPTY, "revoked nav cleared immediately");
+        cadence(5, 20); cadence(5, 30); cadence(10, 20); cadence(10, 30);
         System.out.println("MotionFilter regression scenarios passed");
     }
 }

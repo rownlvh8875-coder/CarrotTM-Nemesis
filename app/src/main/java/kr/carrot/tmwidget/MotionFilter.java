@@ -1,66 +1,155 @@
 package kr.carrot.tmwidget;
 
+import java.util.Arrays;
+
 /** Display-only smoothing. The caller supplies null as soon as telemetry expires. */
 final class MotionFilter {
     private static final long MAX_GAP_MS = 650;
-    private static final double RESPONSE_MS = 120.0;
-    private RoadFrame shown;
-    private long previousMs;
+    private static final long MAX_BLEND_MS = 200;
+    private RoadFrame target, shown;
+    private long previousMs, lastModelAt, lastLeadAt;
+    private long leadStart, leadDuration;
+    private final LineTransition pathMotion = new LineTransition();
+    private static final LineTransition[] NO_LANES = new LineTransition[0];
+    private LineTransition[] laneMotion = NO_LANES;
+    private float leadFromX, leadFromY;
 
     void reset() {
-        shown = null;
-        previousMs = 0;
+        target = shown = null;
+        pathMotion.from = null;
+        laneMotion = NO_LANES;
+        previousMs = lastModelAt = lastLeadAt = -1;
+        leadDuration = 0;
     }
 
-    RoadFrame update(RoadFrame current, long elapsedRealtimeMs) {
-        if (current == null || elapsedRealtimeMs < 0) {
+    RoadFrame update(RoadFrame current, long now) {
+        return update(current, now, 0);
+    }
+
+    /** Model receipts may use a different clock; only intervals within that clock are used. */
+    RoadFrame update(RoadFrame current, long now, long modelSample) {
+        if (current == null || now < 0) {
             reset();
             return null;
         }
-        long dt = elapsedRealtimeMs - previousMs;
-        previousMs = elapsedRealtimeMs;
-        if (shown == null || dt <= 0 || dt > MAX_GAP_MS) {
-            shown = current;
+        long tick = now - previousMs;
+        if (shown == null || tick < 0 || tick > MAX_GAP_MS || (tick == 0 && current != target)) {
+            reset();
+            previousMs = lastLeadAt = now;
+            lastModelAt = modelSample > 0 ? modelSample : now;
+            target = shown = current;
             return shown;
         }
-        if (sameDisplay(shown, current)) return shown;
+        if (tick == 0) return shown;
+        previousMs = now;
 
-        float remaining = (float) Math.exp(-dt / RESPONSE_MS);
-        float[] path = smoothLine(shown.pathX, shown.pathY, current.pathX, current.pathY, remaining);
-        float[][] lanes = current.laneY;
-        if (sameLaneMembership(shown, current)) {
-            for (int i = 0; i < current.laneX.length; i++) {
-                if (!(current.laneProb[i] >= .5f)) continue;
-                float[] line = smoothLine(shown.laneX[i], shown.laneY[i],
-                                          current.laneX[i], current.laneY[i], remaining);
-                if (line != current.laneY[i]) {
-                    if (lanes == current.laneY) lanes = lanes.clone();
-                    lanes[i] = line;
+        boolean newTarget = current != target;
+        long observation = modelSample > 0 ? modelSample : now;
+        long interval = duration(observation - lastModelAt);
+        boolean changedLines = false;
+        if (newTarget) {
+            if (!Arrays.equals(target.pathX, current.pathX) || !Arrays.equals(target.pathY, current.pathY)) {
+                pathMotion.retarget(shown.pathX, shown.pathY, current.pathX, current.pathY, now, tick, interval);
+                changedLines = true;
+            }
+            if (!sameLaneMembership(target, current)) {
+                // A disappeared or newly acquired boundary must take effect immediately.
+                laneMotion = NO_LANES;
+                changedLines = true;
+            } else {
+                int count = current.laneY.length;
+                for (int i = 0; i < count; i++) {
+                    if (!(current.laneProb[i] >= .5f) || (Arrays.equals(target.laneX[i], current.laneX[i])
+                            && Arrays.equals(target.laneY[i], current.laneY[i]))) continue;
+                    if (laneMotion.length != count) laneMotion = new LineTransition[count];
+                    if (laneMotion[i] == null) laneMotion[i] = new LineTransition();
+                    laneMotion[i].retarget(shown.laneX[i], shown.laneY[i], current.laneX[i],
+                            current.laneY[i], now, tick, interval);
+                    changedLines = true;
                 }
             }
         }
+        if (changedLines || modelSample > 0) lastModelAt = observation;
 
-        float leadX = current.leadX;
-        float leadY = current.leadY;
-        // No track ID is provided. Ease only close, consecutive measurements from one source.
-        if (current.leadSource != RoadFrame.NONE && current.leadSource == shown.leadSource
-                && visibleLead(shown) && visibleLead(current)
-                && Math.abs(leadX - shown.leadX) <= 2f && Math.abs(leadY - shown.leadY) <= .55f) {
-            leadX = blend(shown.leadX, leadX, remaining, .06f);
-            leadY = blend(shown.leadY, leadY, remaining, .015f);
+        if (newTarget && (target.leadSource != current.leadSource || !same(target.leadX, current.leadX)
+                || !same(target.leadY, current.leadY))) {
+            // No track ID is available. Only blend close observations from the same source.
+            boolean continuous = current.leadSource != RoadFrame.NONE && target.leadSource == current.leadSource
+                    && visibleLead(shown) && visibleLead(current)
+                    && Math.abs(current.leadX-shown.leadX) <= 2f && Math.abs(current.leadY-shown.leadY) <= .55f;
+            leadDuration = continuous ? duration(now-lastLeadAt) : 0;
+            leadStart = now - Math.min(tick, leadDuration/2);
+            leadFromX = shown.leadX;
+            leadFromY = shown.leadY;
+            lastLeadAt = now;
         }
-        if (path == current.pathY && lanes == current.laneY
-                && same(leadX, current.leadX) && same(leadY, current.leadY)) {
+        target = current;
+
+        float[] path = pathMotion.sample(current.pathY, now);
+        float[][] lanes = current.laneY;
+        for (int i = 0; i < laneMotion.length; i++) {
+            if (laneMotion[i] == null || laneMotion[i].from == null) continue;
+            float[] line = laneMotion[i].sample(lanes[i], now);
+            if (line != current.laneY[i]) {
+                if (lanes == current.laneY) lanes = lanes.clone();
+                lanes[i] = line;
+            }
+        }
+        float leadRemaining = remaining(now, leadStart, leadDuration);
+        if (path == current.pathY && lanes == current.laneY && leadRemaining <= 0f) {
+            if (sameDisplay(shown, current)) return shown;
             shown = current;
         } else {
-            RoadFrame out = new RoadFrame(current);
-            out.pathY = path;
-            out.laneY = lanes;
-            out.leadX = leadX;
-            out.leadY = leadY;
-            shown = out;
+            RoadFrame next = new RoadFrame(current);
+            next.pathY = path;
+            next.laneY = lanes;
+            if (leadRemaining > 0f) {
+                next.leadX = mix(leadFromX, current.leadX, leadRemaining);
+                next.leadY = mix(leadFromY, current.leadY, leadRemaining);
+            }
+            shown = next;
         }
         return shown;
+    }
+
+    private static final class LineTransition {
+        float[] from;
+        long start, duration;
+
+        void retarget(float[] oldX, float[] oldY, float[] x, float[] y, long now, long tick, long interval) {
+            from = align(oldX, oldY, x, y);
+            duration = interval;
+            start = now - Math.min(tick, interval/2);
+        }
+
+        float[] sample(float[] y, long now) {
+            if (from == null) return y;
+            float rem = remaining(now, start, duration);
+            if (rem <= 0) {
+                from = null;
+                return y;
+            }
+            return blendLine(from, y, rem);
+        }
+    }
+
+    private static long duration(long interval) {
+        return Math.max(50, Math.min(MAX_BLEND_MS, interval));
+    }
+
+    private static float remaining(long now, long start, long duration) {
+        if (duration <= 0 || now - start >= duration) return 0;
+        return (duration - (now - start)) / (float) duration;
+    }
+
+    private static float mix(float a, float b, float remaining) {
+        return b + (a-b) * remaining;
+    }
+
+    private static float[] blendLine(float[] from, float[] y, float remaining) {
+        float[] result = new float[y.length];
+        for (int i = 0; i < result.length; i++) result[i] = mix(from[i], y[i], remaining);
+        return result;
     }
 
     private static boolean sameLaneMembership(RoadFrame a, RoadFrame b) {
@@ -83,18 +172,18 @@ final class MotionFilter {
         return true;
     }
 
-    private static float[] smoothLine(float[] oldX, float[] oldY, float[] x, float[] y,
-                                      float remaining) {
-        if (oldX == x && oldY == y) return y;
-        if (!validLine(x, y) || !validLine(oldX, oldY)) return y;
+    // Resample the previous shown line once per observation; never interpolate across a gap.
+    private static float[] align(float[] oldX, float[] oldY, float[] x, float[] y) {
+        if (oldX == x && oldY == y) return null;
+        if (!validLine(x, y) || !validLine(oldX, oldY)) return null;
         int last = oldX.length - 1;
         float start = Math.max(oldX[0], x[0]);
         float end = Math.min(oldX[last], x[x.length - 1]);
         float longerSpan = Math.max(oldX[last] - oldX[0], x[x.length - 1] - x[0]);
-        if (end - start < longerSpan * .6f) return y;
+        if (end - start < longerSpan * .6f) return null;
 
         // Sample the old observation at each new longitudinal position, only in overlap.
-        float[] result = y;
+        float[] result = null;
         int segment = 0;
         for (int i = 0; i < x.length; i++) {
             float at = x[i];
@@ -111,25 +200,19 @@ final class MotionFilter {
             }
             // Let a sudden lane switch or turn reach the display in this frame.
             float jump = .65f + .009f * Math.min(120f, Math.max(0f, at));
-            if (Math.abs(previous - y[i]) > jump) return y;
-            float next = blend(previous, y[i], remaining, .015f);
-            if (next != y[i]) {
-                if (result == y) result = y.clone();
-                result[i] = next;
+            if (Math.abs(previous - y[i]) > jump) return null;
+            if (previous != y[i]) {
+                if (result == null) result = y.clone();
+                result[i] = previous;
             }
         }
         return result;
     }
 
-    private static float blend(float previous, float current, float remaining, float tolerance) {
-        float offset = (previous - current) * remaining;
-        return Math.abs(offset) <= tolerance ? current : current + offset;
-    }
-
     private static boolean sameDisplay(RoadFrame a, RoadFrame b) {
         return a == b || (a.speedKph == b.speedKph && a.limitKph == b.limitKph
                 && a.leadSource == b.leadSource && same(a.leadX, b.leadX) && same(a.leadY, b.leadY)
-                && RoadFrame.sameGeometry(a, b));
+                && a.nav.same(b.nav) && RoadFrame.sameGeometry(a, b));
     }
 
     private static boolean visibleLead(RoadFrame f) {

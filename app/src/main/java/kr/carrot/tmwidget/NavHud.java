@@ -2,6 +2,8 @@ package kr.carrot.tmwidget;
 
 import android.content.res.Resources;
 import android.graphics.Canvas;
+import android.graphics.Bitmap;
+import android.graphics.Rect;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
@@ -21,8 +23,18 @@ final class NavHud {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect=new RectF();
     private final Path arrow=new Path();
+    private final Paint panelPaint=new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Canvas panelCanvas=new Canvas();
+    private final Rect panelCrop=new Rect(), panelTarget=new Rect();
+    private Bitmap panel;
+    private float cachedWidth,cachedHeight;
+    private boolean cachedFullscreen;
+    private static final String[] NUMBERS={"1","2","3","4","5","6","7","8","9","10"};
     private final float[] point=new float[2], screen=new float[3];
     private Typeface font;
+    private float activeSize=-1;
+    private final String[] measuredText=new String[64];
+    private final float[] measuredSize=new float[64], measuredWidth=new float[64];
     private NavInfo previous;
     private int action, mask, lamps;
     private String turn="", roadDetail="", turnDistance="", guidance="", laneSummary="", laneDistance="",
@@ -63,38 +75,49 @@ final class NavHud {
 
     private void update(NavInfo n) {
         if(previous==n)return;
+        NavInfo old=previous;
         previous=n;
-        action=turnIcon(safe(n.turn));
-        turn=turnLabel(safe(n.turn),action);
-        roadDetail=n.source==NavInfo.BRIDGE && !turn.isEmpty() && !turn.equals(safe(n.road)) ? safe(n.road) : "";
-        if(turn.isEmpty())turn=safe(n.road);
-        if(turn.isEmpty() && n.turnM>=0)turn="다음 안내";
-        turnDistance=dist(n.turnM);
-        maneuverRow=!turn.isEmpty();
-        int guideCount=n.guideCount;
-        mask=guideCount>0 && guideCount<=30 ? n.recommendedMask & ((1<<guideCount)-1) : 0;
-        guideRow=guideCount>0;
-        guidance=mask!=0?"추천":"안내";
-        laneDistance=dist(n.laneM);
-        laneSummary="";
-        if(guideRow) {
-            StringBuilder s=new StringBuilder();
-            if(mask!=0) for(int i=0;i<guideCount;i++) {
-                if ((mask & 1<<i)!=0) { if(s.length()>0)s.append('·'); s.append(i+1); }
-            }
-            if(s.length()>0)s.append(" / ");
-            laneSummary=s.append(guideCount).append("차로").toString();
+        if(old==null || old.source!=n.source || !old.turn.equals(n.turn) || !old.road.equals(n.road)
+                || (old.turnM>=0)!=(n.turnM>=0)) {
+            action=turnIcon(safe(n.turn));
+            turn=turnLabel(safe(n.turn),action);
+            roadDetail=n.source==NavInfo.BRIDGE && !turn.isEmpty() && !turn.equals(safe(n.road)) ? safe(n.road) : "";
+            if(turn.isEmpty())turn=safe(n.road);
+            if(turn.isEmpty() && n.turnM>=0)turn="다음 안내";
+            maneuverRow=!turn.isEmpty();
         }
-        currentRow=n.roadCount>0 || n.egoLane>0;
-        countText=n.roadCount>0?"현 도로 "+n.roadCount+"차로":"";
-        if(n.egoLane>0 && (n.roadCount<=0 || n.egoLane<=n.roadCount)) {
-            countText="내 차 추정 "+n.egoLane+(n.roadCount>0?" / 총 "+n.roadCount+"차로":"차로");
+        if(old==null || old.turnM!=n.turnM) turnDistance=dist(n.turnM);
+        int guideCount=n.guideCount;
+        if (old==null || old.guideCount!=guideCount || old.recommendedMask!=n.recommendedMask) {
+            mask=guideCount>0 && guideCount<=30 ? n.recommendedMask & ((1<<guideCount)-1) : 0;
+            guideRow=guideCount>0;
+            guidance=mask!=0?"추천":"안내";
+            laneSummary="";
+            if(guideRow) {
+                StringBuilder s=new StringBuilder();
+                if(mask!=0) for(int i=0;i<guideCount;i++) {
+                    if ((mask & 1<<i)!=0) { if(s.length()>0)s.append('·'); s.append(i+1); }
+                }
+                if(s.length()>0)s.append(" / ");
+                laneSummary=s.append(guideCount).append("차로").toString();
+            }
+        }
+        if(old==null || old.laneM!=n.laneM) laneDistance=n.laneM==n.turnM?turnDistance:dist(n.laneM);
+        if(old==null || old.roadCount!=n.roadCount || old.egoLane!=n.egoLane) {
+            currentRow=n.roadCount>0 || n.egoLane>0;
+            countText=n.roadCount>0?"현 도로 "+n.roadCount+"차로":"";
+            if(n.egoLane>0 && (n.roadCount<=0 || n.egoLane<=n.roadCount)) {
+                countText="내 차 추정 "+n.egoLane+(n.roadCount>0?" / 총 "+n.roadCount+"차로":"차로");
+            }
         }
         crossingRow=n.junctionM>=0;
         signalRow=n.signalPresent;
         combinedEvents=crossingRow && signalRow && n.signalM>=0 && Math.abs(n.junctionM-n.signalM)<=2;
-        crossing=dist(n.junctionM);signalDistance=dist(n.signalM);
-        lamps=n.lampKnown?n.lampMask:0;
+        if(old==null || old.junctionM!=n.junctionM) crossing=n.junctionM==n.turnM?turnDistance:dist(n.junctionM);
+        if(old==null || old.signalM!=n.signalM) signalDistance=n.signalM==n.junctionM?crossing:dist(n.signalM);
+        int nextLamps=n.lampKnown?n.lampMask:0;
+        if(old!=null && lamps==nextLamps)return;
+        lamps=nextLamps;
         StringBuilder s=new StringBuilder("신호");
         if ((lamps & NavInfo.RED)!=0) s.append(" 적색");
         if ((lamps & NavInfo.GREEN)!=0) s.append(" 녹색");
@@ -107,10 +130,16 @@ final class NavHud {
     /** Compact layout sits between the existing speed and limit readouts. */
     void draw(Canvas c,float width,float height,RoadFrame f,Resources res,boolean fullscreen) {
         if(f==null || f.nav==null || f.nav==NavInfo.EMPTY)return;
-        NavInfo n=f.nav; update(n);
+        NavInfo n=f.nav;
+        boolean same=previous!=null && previous.same(n);
+        if(same && panel!=null && width==cachedWidth && height==cachedHeight && fullscreen==cachedFullscreen) {
+            c.drawBitmap(panel,panelCrop,panelTarget,panelPaint);
+            return;
+        }
+        if(!same) update(n);
         int rows=(maneuverRow?1:0)+(guideRow?1:0)+(currentRow?1:0)+
                 (crossingRow && !combinedEvents?1:0)+(signalRow?1:0);
-        if(rows==0)return;
+        if(rows==0) { cachedWidth=-1; return; }
         if(font==null)font=UiFont.get(res);
         float u=fullscreen?Math.min(1.70f,Math.min(height/312f,width/385f)):
                 Math.min(width/280f,height/330f);
@@ -126,11 +155,28 @@ final class NavHud {
             left=lo+(hi-lo-desired)/2;right=left+desired;top=6*u;
         }
         if(right-left < 50*u) return;
-        int saved=c.save();
-        c.translate(left,top);c.scale(u,u);
         float w=(right-left)/u;
         float mainH=maneuverRow?21:0, guideH=guideRow?18:0, lineH=15;
         float h=7+mainH+guideH+(roadDetail.length()>0?13:0)+lineH*((currentRow?1:0)+(crossingRow&&!combinedEvents?1:0)+(signalRow?1:0));
+        int ix=(int)Math.floor(left), iy=(int)Math.floor(top);
+        int pw=Math.max(1,(int)Math.ceil(right)-ix), ph=Math.max(1,(int)Math.ceil(top+h*u)-iy);
+        Canvas output=c;
+        if(same) {
+            if(panel==null || panel.getWidth()<pw || panel.getHeight()<ph) {
+                int prevW=panel==null?0:panel.getWidth(),prevH=panel==null?0:panel.getHeight();
+                panel=Bitmap.createBitmap(Math.max(pw,prevW),Math.max(ph,prevH),Bitmap.Config.ARGB_8888);
+                panelCanvas.setBitmap(panel);
+            }
+            panel.eraseColor(0);
+            panelCrop.set(0,0,pw,ph);panelTarget.set(ix,iy,ix+pw,iy+ph);
+            cachedWidth=width;cachedHeight=height;cachedFullscreen=fullscreen;
+            c=panelCanvas;
+        } else {
+            // Keep continuously changing turn distances on the direct paint path.
+            cachedWidth=-1;
+        }
+        int saved=c.save();
+        c.translate(same?left-ix:left,same?top-iy:top);c.scale(u,u);
         box(c,0,0,w,h,5,EDGE);box(c,.65f,.65f,w-.65f,h-.65f,4.6f,PANEL);
         float y=4;
         if(maneuverRow) {
@@ -160,7 +206,7 @@ final class NavHud {
                     boolean chosen=(mask & (1<<i))!=0;
                     float cellX=x+i*cw;
                     box(c,cellX,y+1,cellX+cw-1,y+15,2,chosen?TEAL:CELL);
-                    String num=Integer.toString(i+1);
+                    String num=NUMBERS[i];
                     float size=cw<11?8:9.5f;
                     text(c,num,cellX+(cw-1-textWidth(num,size))/2,y+11.8f,size,chosen?PANEL:TEXT);
                 }
@@ -180,6 +226,7 @@ final class NavHud {
             pair(c,s,signalDistance,21,w-6,y+10.8f);
         }
         c.restoreToCount(saved);
+        if(same)output.drawBitmap(panel,panelCrop,panelTarget,panelPaint);
     }
 
     private void pair(Canvas c,String label,String value,float x,float right,float baseline) {
@@ -284,15 +331,27 @@ final class NavHud {
         paint(color);rect.set(l,t,r,b);c.drawRoundRect(rect,radius,radius,p);
     }
     private void paint(int color) { p.setStyle(Paint.Style.FILL);p.setColor(color); }
-    private float textWidth(String s,float size) { p.setTypeface(font);p.setTextSize(size);return p.measureText(s); }
+    private void type(float size) {
+        if(activeSize<0)p.setTypeface(font);
+        if(activeSize!=size){p.setTextSize(size);activeSize=size;}
+    }
+    private float textWidth(String s,float size) {
+        if(s.isEmpty())return 0;
+        int slot=(s.hashCode()+(int)(size*4))&63;
+        if(size==measuredSize[slot] && s.equals(measuredText[slot]))return measuredWidth[slot];
+        type(size); measuredText[slot]=s; measuredSize[slot]=size;
+        measuredWidth[slot]=p.measureText(s);return measuredWidth[slot];
+    }
     private void text(Canvas c,String s,float x,float y,float size,int col) {
         if(s.isEmpty())return;
-        paint(col);p.setTypeface(font);p.setTextSize(size);c.drawText(s,x,y,p);
+        paint(col);type(size);c.drawText(s,x,y,p);
     }
     private String fit(String s,float size,float available) {
         if(available<=0)return "";
         if(textWidth(s,size)<=available)return s;
-        int n=p.breakText(s,true,Math.max(0,available-textWidth("…",size)),null);
+        float room=Math.max(0,available-textWidth("…",size));
+        type(size);
+        int n=p.breakText(s,true,room,null);
         return n>0?s.substring(0,n)+"…":"";
     }
 }

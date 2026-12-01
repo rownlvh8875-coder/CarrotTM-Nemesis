@@ -17,10 +17,20 @@ public final class OrbitRenderer implements NavHud.Projection {
     private static final float NEAR = .65f;
     private static final float TARGET_Z = .72f;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-    private final Path path = new Path();
+    private Path path = new Path();
+    private final Path pavementPath = new Path(), trackPath = new Path(), centerPath = new Path();
+    private Path[] lanePaths = new Path[4];
+    private final Path[] egoShadows = {new Path(), new Path(), new Path()};
+    private final Path[] leadShadows = {new Path(), new Path(), new Path()};
+    private float shadowX=Float.NaN, shadowY=Float.NaN;
+    private RoadFrame roadFrame;
+    // One edge is emitted forward into the path; the other must be replayed in reverse.
+    private float[] backX=new float[96],backY=new float[96];
+    private int edgeCount;
+    private float endX,endLeft,endRight;
     private final float[] px = new float[40], py = new float[40], pz = new float[40];
     private final OrbitVehicleLayer ego = new OrbitVehicleLayer(352,320);
-    private final OrbitVehicleLayer lead = new OrbitVehicleLayer(192,160);
+    private final OrbitVehicleLayer lead = new OrbitVehicleLayer(192,160,true);
     private final OrbitVehicleLayer.Generic generic = new OrbitVehicleLayer.Generic();
     private float width, height, cx, cy, focal, distance;
     private float cosYaw, sinYaw, cosPitch, sinPitch;
@@ -82,13 +92,18 @@ public final class OrbitRenderer implements NavHud.Projection {
         fill(0xffffffff,sky);
         canvas.drawRect(0,0,w,h,paint);
         if (frame!=null) road(canvas,frame);
+        else if (carDirty) roadFrame=null;
         navHud.markers(canvas,frame,this,width,height,Math.min(width/280f,height/330f));
 
         boolean showLead=frame!=null && finite(frame.leadX) && finite(frame.leadY)
                 && frame.leadX>0 && frame.leadX<=150 && Math.abs(frame.leadY)<=40;
-        if (!showLead && carDirty) lead.invalidate();
-        shadow(canvas,0,0,2.55f,1.03f);
-        if (showLead) shadow(canvas,frame.leadX,frame.leadY,2.19f,.88f);
+        if (!showLead && carDirty) { lead.invalidate(); shadowX=Float.NaN; }
+        shadow(canvas,egoShadows,carDirty,0,0,2.55f,1.03f);
+        if (showLead) {
+            boolean changed=carDirty || shadowX!=frame.leadX || shadowY!=frame.leadY;
+            shadow(canvas,leadShadows,changed,frame.leadX,frame.leadY,2.19f,.88f);
+            shadowX=frame.leadX; shadowY=frame.leadY;
+        }
         // Sort whole objects front-to-back in reverse drawing order; each mesh
         // then uses a per-pixel depth buffer for wheels, glass and body panels.
         boolean leadInFront=showLead && cameraDepth(frame.leadX,frame.leadY,.70f)<cameraDepth(0,0,.70f);
@@ -156,7 +171,10 @@ public final class OrbitRenderer implements NavHud.Projection {
         return finite(x) && finite(y) && x>=0 && x<=155 && Math.abs(y)<=160;
     }
     private void vertex(int i,float x,float y,float z) {
-        px[i]=cameraX(x,y); py[i]=cameraY(x,y,z); pz[i]=cameraDepth(x,y,z);
+        float ahead=cosYaw*x-sinYaw*y, elevation=z-TARGET_Z;
+        px[i]=-sinYaw*x-cosYaw*y;
+        py[i]=sinPitch*ahead+cosPitch*elevation;
+        pz[i]=distance+cosPitch*ahead-sinPitch*elevation;
     }
     // Clip to camera near plane *before* perspective division. Other clipping is
     // left to Canvas; X/Y are bounded by the input's validated metric range.
@@ -179,16 +197,49 @@ public final class OrbitRenderer implements NavHud.Projection {
         if (out>0) path.close();
     }
     private void quad(float x0,float l0,float r0,float x1,float l1,float r1,float z) {
-        vertex(0,x0,l0,z); vertex(1,x1,l1,z); vertex(2,x1,r1,z); vertex(3,x0,r0,z);
-        addPolygon(4);
+        boolean linked=edgeCount>0 && x0==endX && Math.abs(l0-endLeft)<.0001f && Math.abs(r0-endRight)<.0001f;
+        if (!linked) finishBand();
+        vertex(1,x1,l1,z); vertex(2,x1,r1,z);
+        if (!linked || pz[1]<NEAR || pz[2]<NEAR) {
+            vertex(0,x0,l0,z); vertex(3,x0,r0,z);
+            if (pz[0]<NEAR || pz[1]<NEAR || pz[2]<NEAR || pz[3]<NEAR) {
+                finishBand();
+                if (pz[0]>=NEAR || pz[1]>=NEAR || pz[2]>=NEAR || pz[3]>=NEAR) addPolygon(4);
+                return;
+            }
+            path.moveTo(screenX(px[0],pz[0]),screenY(py[0],pz[0]));
+            appendBack(screenX(px[3],pz[3]),screenY(py[3],pz[3]));
+        }
+        path.lineTo(screenX(px[1],pz[1]),screenY(py[1],pz[1]));
+        appendBack(screenX(px[2],pz[2]),screenY(py[2],pz[2]));
+        endX=x1;endLeft=l1;endRight=r1;
     }
-    private void shadow(Canvas canvas,float x,float y,float length,float halfWidth) {
+
+    private void appendBack(float x,float y) {
+        if(edgeCount==backX.length) {
+            backX=java.util.Arrays.copyOf(backX,edgeCount*2);
+            backY=java.util.Arrays.copyOf(backY,edgeCount*2);
+        }
+        backX[edgeCount]=x; backY[edgeCount++]=y;
+    }
+
+    private void finishBand() {
+        if(edgeCount==0)return;
+        for(int i=edgeCount-1;i>=0;i--) path.lineTo(backX[i],backY[i]);
+        path.close();
+        edgeCount=0;
+    }
+
+    private void shadow(Canvas canvas,Path[] layers,boolean changed,float x,float y,float length,float halfWidth) {
         for (int layer=0;layer<3;layer++) {
-            float size=1.16f-.13f*layer;
-            path.rewind();
-            for (int i=0;i<CIRCLE_COS.length;i++)
-                vertex(i,x+length*size*CIRCLE_COS[i],y+halfWidth*size*CIRCLE_SIN[i],.009f);
-            addPolygon(CIRCLE_COS.length);
+            path=layers[layer];
+            if(changed) {
+                float size=1.16f-.13f*layer;
+                path.rewind();
+                for (int i=0;i<CIRCLE_COS.length;i++)
+                    vertex(i,x+length*size*CIRCLE_COS[i],y+halfWidth*size*CIRCLE_SIN[i],.009f);
+                addPolygon(CIRCLE_COS.length);
+            }
             fill(layer==0?0x2005090e:(layer==1?0x3905080c:0x5705080c),null);
             canvas.drawPath(path,paint);
         }
@@ -204,30 +255,78 @@ public final class OrbitRenderer implements NavHud.Projection {
     private void road(Canvas c,RoadFrame f) {
         int lanes=f.laneProb==null || f.laneX==null || f.laneY==null?0:
                 Math.min(f.laneProb.length,Math.min(f.laneX.length,f.laneY.length));
-        path.rewind();
-        for (int i=1;i<lanes;i++) {
-            if(f.laneProb[i-1]>=.5f && f.laneProb[i]>=.5f)
-                joinLanes(f.laneX[i-1],f.laneY[i-1],f.laneX[i],f.laneY[i]);
+        if(carDirty || roadFrame==null || !RoadFrame.sameGeometry(roadFrame,f)) {
+            path=pavementPath; path.rewind();
+            for (int first=0; first<lanes; ) {
+                if(!(f.laneProb[first]>=.5f)) { first++; continue; }
+                int after=first+1;
+                while(after<lanes && f.laneProb[after]>=.5f) after++;
+                if(after-first>1 && !alignedPavement(f,first,after)) {
+                    for(int i=first+1;i<after;i++) {
+                        joinLanes(f.laneX[i-1],f.laneY[i-1],f.laneX[i],f.laneY[i]);
+                        finishBand();
+                    }
+                }
+                first=after;
+            }
+            ribbon(trackPath,f.pathX,f.pathY,.58f,.025f);
+            ribbon(centerPath,f.pathX,f.pathY,.024f,.032f);
+            if(lanePaths.length<lanes) lanePaths=java.util.Arrays.copyOf(lanePaths,lanes);
+            for(int i=0;i<lanes;i++) {
+                if(!(f.laneProb[i]>=.5f)) continue;
+                if(lanePaths[i]==null)lanePaths[i]=new Path();
+                ribbon(lanePaths[i],f.laneX[i],f.laneY[i],.073f,.045f);
+            }
+            roadFrame=f;
         }
-        fill(0xffffffff,pavement); c.drawPath(path,paint);
-        ribbon(c,f.pathX,f.pathY,.58f,.025f,0xffffffff,track);
-        ribbon(c,f.pathX,f.pathY,.024f,.032f,0xffffffff,centerLine);
-        for (int i=0;i<lanes;i++) {
-            if (!(f.laneProb[i]>=.5f)) continue;
+        fill(0xffffffff,pavement); c.drawPath(pavementPath,paint);
+        fill(0xffffffff,track); c.drawPath(trackPath,paint);
+        fill(0xffffffff,centerLine); c.drawPath(centerPath,paint);
+        for(int i=0;i<lanes;i++) {
+            if(!(f.laneProb[i]>=.5f))continue;
             int alpha=100+Math.round(127*Math.min(1,f.laneProb[i]));
-            ribbon(c,f.laneX[i],f.laneY[i],.073f,.045f,(alpha<<24)|0x00ffffff,lane);
+            fill((alpha<<24)|0x00ffffff,lane); c.drawPath(lanePaths[i],paint);
         }
     }
-    private void ribbon(Canvas c,float[] xs,float[] ys,float half,float z,int color,Shader shader) {
-        if (xs==null || ys==null) return;
+
+    private void ribbon(Path target,float[] xs,float[] ys,float half,float z) {
+        path=target;
         path.rewind();
+        if (xs==null || ys==null) return;
         int n=Math.min(xs.length,ys.length);
         for (int i=1;i<n;i++) {
             float x0=xs[i-1],x1=xs[i],y0=ys[i-1],y1=ys[i];
             if (valid(x0,y0) && valid(x1,y1) && x1>x0)
                 quad(x0,y0+half,y0-half,x1,y1+half,y1-half,z);
+            else finishBand();
         }
-        fill(color,shader); c.drawPath(path,paint);
+        finishBand();
+    }
+
+    // Adjacent observed strips on the same sampling grid have exactly the same
+    // union as the exterior contour, provided every intervening lane stays valid.
+    private boolean alignedPavement(RoadFrame f,int first,int after) {
+        float[] xs=f.laneX[first];
+        if(xs==null || xs.length<2) return false;
+        for(int laneIndex=first;laneIndex<after;laneIndex++) {
+            float[] lx=f.laneX[laneIndex],ly=f.laneY[laneIndex];
+            if(lx==null || ly==null || lx.length!=xs.length || ly.length!=xs.length) return false;
+            for(int i=0;i<xs.length;i++) {
+                if(lx[i]!=xs[i] || !finite(ly[i]) || Math.abs(ly[i])>160) return false;
+                if(laneIndex>first) {
+                    float span=f.laneY[laneIndex-1][i]-ly[i];
+                    if(span<1.6f || span>5.8f)return false;
+                }
+            }
+        }
+        float[] l=f.laneY[first],r=f.laneY[after-1];
+        for(int i=1;i<xs.length;i++) {
+            if(xs[i-1]>=0 && xs[i]<=155 && xs[i]>xs[i-1])
+                quad(xs[i-1],l[i-1],r[i-1],xs[i],l[i],r[i],0);
+            else finishBand();
+        }
+        finishBand();
+        return true;
     }
 
     // Paint surface only where two neighbouring confident observations overlap.
@@ -239,7 +338,7 @@ public final class OrbitRenderer implements NavHud.Projection {
             float a0=ax[a],a1=ax[a+1],b0=bx[b],b1=bx[b+1];
             boolean va=valid(a0,ay[a]) && valid(a1,ay[a+1]) && a1>a0;
             boolean vb=valid(b0,by[b]) && valid(b1,by[b+1]) && b1>b0;
-            if(!va || !vb) { if(!va)a++; if(!vb)b++; continue; }
+            if(!va || !vb) { finishBand(); if(!va)a++; if(!vb)b++; continue; }
             float lo=Math.max(a0,b0),hi=Math.min(a1,b1);
             if(hi>lo){
                 float ma=(ay[a+1]-ay[a])/(a1-a0),mb=(by[b+1]-by[b])/(b1-b0);

@@ -40,7 +40,6 @@ public final class MainActivity extends Activity {
     private Preview preview;
     private TextView activeMode;
     private final DriveSource source = new DriveSource();
-    private final FramePacer pacer = new FramePacer();
     private String displayedAddress;
     private boolean displayedSimulation, displayedAutomatic;
     private boolean resumed;
@@ -209,6 +208,7 @@ public final class MainActivity extends Activity {
                 @Override public void onDismiss(DialogInterface d) {
                     handler.removeCallbacks(HistoryDialog.this);
                     if (history == HistoryDialog.this) history = null;
+                    frames.wake();
                 }
             });
             dialog.show();
@@ -323,17 +323,12 @@ public final class MainActivity extends Activity {
     }
 
     private void restartPreview() {
-        handler.removeCallbacks(tick);
-        pacer.reset();
         preview.hasContent = false;
-        preview.pendingDraw = false;
-        if (resumed && preview.getWindowVisibility() == View.VISIBLE) handler.post(tick);
+        if (resumed && preview.getWindowVisibility() == View.VISIBLE) frames.start();
     }
 
-    private final Runnable tick = new Runnable() {
-        @Override public void run() {
-            if (!resumed || preview.getWindowVisibility() != View.VISIBLE) return;
-            long started = SystemClock.uptimeMillis();
+    private final UiFrameLoop frames = new UiFrameLoop() {
+        @Override int sample() {
             source.update(settings);
             boolean simulation = source.simulation();
             boolean automatic = source.automatic();
@@ -349,33 +344,26 @@ public final class MainActivity extends Activity {
                 displayedSimulation = simulation;
                 displayedAutomatic = automatic;
             }
-            if (preview.getWidth() == 0 || preview.getHeight() == 0) {
-                schedule(started, false, false);
-                return;
+            if (history != null && history.dialog.isShowing()) {
+                if (!simulation) source.frame();
+                return UiCadence.EMPTY;
             }
+            if (preview.getWidth() <= 0 || preview.getHeight() <= 0) return UiCadence.EMPTY;
             RoadFrame frame = source.frame();
-            if (!preview.show(frame, simulation, source.status(), started)) {
-                schedule(started, false, frame != null);
-            }
+            if (preview.show(frame, simulation, source.status())) return UiCadence.CHANGED;
+            return frame == null ? UiCadence.EMPTY : UiCadence.UNCHANGED;
         }
     };
-
-    private void schedule(long started, boolean published, boolean hasScene) {
-        if (resumed && preview.getWindowVisibility() == View.VISIBLE) {
-            handler.postAtTime(tick, pacer.next(started, SystemClock.uptimeMillis(), published, hasScene));
-        }
-    }
 
     private final class Preview extends View {
         private RoadFrame frame;
         private String status;
-        private boolean simulation, hasContent, pendingDraw;
+        private boolean simulation, hasContent;
         private int width, height;
-        private long started;
 
         Preview() { super(MainActivity.this); }
 
-        boolean show(RoadFrame next, boolean sim, String message, long sampleStart) {
+        boolean show(RoadFrame next, boolean sim, String message) {
             if (hasContent && next == frame && simulation == sim && message.equals(status)
                     && width == getWidth() && height == getHeight()) return false;
             frame = next;
@@ -384,8 +372,6 @@ public final class MainActivity extends Activity {
             width = getWidth();
             height = getHeight();
             hasContent = true;
-            pendingDraw = true;
-            started = sampleStart;
             invalidate();
             return true;
         }
@@ -393,6 +379,7 @@ public final class MainActivity extends Activity {
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             if (!hasContent || !resumed) return;
+            long started = System.nanoTime();
             int viewWidth = getWidth(), viewHeight = getHeight();
             if (viewWidth > 0 && viewHeight > 0) {
                 float scale = Math.min(1f, Math.min(500f / viewWidth, 430f / viewHeight));
@@ -404,10 +391,7 @@ public final class MainActivity extends Activity {
                         frame, simulation, status);
                 canvas.restoreToCount(save);
             }
-            if (pendingDraw) {
-                pendingDraw = false;
-                schedule(started, viewWidth > 0 && viewHeight > 0, frame != null);
-            }
+            frames.drawn(started);
         }
 
         @Override protected void onWindowVisibilityChanged(int visibility) {
@@ -433,11 +417,10 @@ public final class MainActivity extends Activity {
     }
 
     private void releasePreview() {
-        handler.removeCallbacks(tick);
-        preview.pendingDraw = false;
+        frames.stop();
         preview.hasContent = false;
         preview.frame = null;
-        source.close();
+        source.closeAfterViewChange(this);
         NavHistory.flush(settings);
     }
 

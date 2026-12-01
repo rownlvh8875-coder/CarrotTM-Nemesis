@@ -1,10 +1,10 @@
-# 당근 TM 분할 화면 위젯 1.4.0
+# 당근 TM 분할 화면 위젯 1.4.1
 
 2021년형 더 뉴 싼타페 TM의 순정 내비 옆에서 콤마의 경로·차선·앞차를 볼 수 있는 Android 4.4(API 19)용 HMG-API 패널입니다. 새 설치의 기본 모드는 CarrotNavi 자동 연결입니다. 기존 CarrotNavi 브리지와 함께 설치할 수 있습니다.
 
 ## 순정 내비에서 열기
 
-1. 주차한 상태에서 USB의 `HMGAPI/updates/` 폴더에 `tm-road-view-1.4.0.zip`을 압축 그대로 넣습니다.
+1. 주차한 상태에서 USB의 `HMGAPI/updates/` 폴더에 `tm-road-view-1.4.1.zip`을 압축 그대로 넣습니다.
 2. 기존 HMG-API 앱에서 `Check USB updates`를 열고 `당근 TM`을 설치한 뒤 `Apply changes`를 누릅니다. 첫 설치 때 표시되는 독립 개발자 서명의 UUID는 `7cbae9f1-4623-8812-9750-2b84c14292ac`입니다.
 3. 순정 `설정 → 화면 → 분할 화면`에서 패널을 선택합니다. 여러 모드가 패널을 제공하면 `HMG-API`로 묶일 수 있습니다. 순정 지도를 열고 오른쪽 패널 화살표로 `당근 TM`을 선택합니다.
 4. CarrotNavi가 콤마를 찾으면 위젯이 같은 IP와 기본 포트 `7000`으로 연결합니다. 위젯 본문을 누르고 전체화면의 `설정`을 열면 현재 적용한 IP를 확인할 수 있습니다. 핫스팟에서 주소가 바뀌어도 위젯이 새 주소를 따라갑니다.
@@ -36,9 +36,9 @@
 - 휴대폰 당근 TM과 같은 로컬 WebSocket의 읽기 전용 구독을 사용합니다. `/ws/compact_state`에서 `modelV2`, `radarState`, `carState`, `carrotMan`의 CVS1/CVB1 레코드를 읽습니다. 지원 단말에서는 별도 읽기 전용 구독으로 `carrotNavi`를 시도합니다. 미지원 단말도 기존 주행 데이터를 계속 받을 수 있습니다. 별도 지도 API 키는 필요하지 않습니다.
 - 원근 투영한 예상 경로와 관측 차선, 선행차 거리, 차속과 제한속도를 하나의 이미지로 만듭니다. 내 차 이미지는 기존 당근 TM에 사용한 싼타페 2021 모델을 기반으로 렌더링했습니다.
 - 인접한 두 차선이 모두 검출된 구간에 노면 음영을 그리고, 예상 경로는 청록색으로 구분합니다. 앞차의 거리 표시는 배경을 어둡게 해 작은 패널에서도 읽을 수 있도록 했습니다. 시뮬레이션과 실시간 모드가 같은 장면을 그립니다.
-- 실시간으로 들어오는 차선과 앞차 위치가 조금씩 흔들릴 때 표시 위치를 짧게 보정합니다. 선행차가 사라지거나 감지 출처가 바뀌면 그 순간의 관측값을 사용하며, 차속과 제한속도도 수신값을 바로 사용합니다.
-- 장면이 변할 때 최대 초당 8회를 목표로 갱신합니다. 같은 관측값이 계속 들어오면 이미 표시한 그림을 재사용합니다. 그림을 그리고 위젯 호스트에 전달하는 데 시간이 오래 걸리면 해상도와 갱신 빈도를 낮추고, 여유가 생기면 단계적으로 복구합니다. 위젯용 그림은 최대 360×440픽셀이며 패널 비율을 유지합니다. 설정 화면의 미리보기는 화면에 직접 그립니다.
-- 위젯을 제거하거나 헤드유닛 화면을 끄면 위젯의 갱신과 구독을 멈춥니다. 설정 미리보기와 위젯은 같은 콤마 연결을 공유합니다.
+- 실시간 경로·차선과 같은 출처의 앞차는 두 관측 위치 사이에서 움직입니다. 보간 시간은 수신 간격에 맞추고 200ms 이내로 제한합니다. 앞차가 사라지거나 감지 출처가 바뀌면 즉시 반영합니다. 차속, 제한속도, 추천 차로와 신호 색도 최신 수신 상태를 사용합니다.
+- 전체화면 3D와 설정 미리보기는 디스플레이 타이밍에 맞춰 초당 30회를 목표로 그립니다. 연속해서 프레임을 놓치면 목표를 20회, 15회로 내리고 여유가 돌아오면 복구합니다. 분할 위젯은 순정 내비 옆에서 초당 약 16회를 목표로 동작하고, 그림을 그리고 전달하는 데 드는 비용에 따라 화질과 주기를 조절합니다. 최대 해상도는 360×440픽셀이며 가로세로 비율을 유지합니다. 장면이 멈추면 같은 그림을 반복 전송하지 않습니다. 이 수치는 기기가 감당할 때의 목표입니다.
+- 한 개의 디스플레이에서 전체화면 3D가 위젯을 완전히 덮으면 위젯 그림 전송을 멈추고, 지도로 돌아오면 바로 새로 그립니다. 위젯을 제거하거나 헤드유닛 화면을 끄면 위젯의 갱신과 구독을 멈춥니다. 설정 미리보기와 위젯은 같은 콤마 연결을 공유합니다.
 - 싼타페 순정 펌웨어에서의 실제 메뉴 노출과 콤마 연결은 차량에서 확인합니다.
 
 ## 다시 빌드하기
@@ -56,7 +56,7 @@ export ANDROID_SDK_ROOT=/path/to/android-sdk
 export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 export HMGAPI_SDK=/path/to/hmgapi-mod-sdk
 ./tools/package-panel.sh build/widget.apk /path/to/your/author.key build
-python3 tools/verify-panel.py build/tm-road-view-1.4.0.zip build/widget.apk
+python3 tools/verify-panel.py build/tm-road-view-1.4.1.zip build/widget.apk
 ```
 
 다른 서명 키로 빌드한 패키지는 이미 설치한 배포판과 작성자 식별자가 달라집니다. 개발용 별도 설치에는 고유한 모드 ID와 Android 패키지명이 필요합니다.
@@ -88,8 +88,11 @@ python3 live-tests/test-live.py
 ```sh
 mkdir -p build/pacing-tests
 javac -d build/pacing-tests app/src/main/java/kr/carrot/tmwidget/FramePacer.java \
-  app/src/main/java/kr/carrot/tmwidget/WidgetRasterBudget.java pacing-tests/FramePacerTest.java
+  app/src/main/java/kr/carrot/tmwidget/WidgetRasterBudget.java \
+  app/src/main/java/kr/carrot/tmwidget/UiCadence.java \
+  pacing-tests/FramePacerTest.java pacing-tests/UiCadenceTest.java
 java -cp build/pacing-tests kr.carrot.tmwidget.FramePacerTest
+java -cp build/pacing-tests kr.carrot.tmwidget.UiCadenceTest
 ```
 
 WebSocket 연결, 서비스 선택, 수신 축 방향, 앞차·속도·제한속도 변환, 데이터 만료, 연결 종료와 재시도를 확인합니다.
