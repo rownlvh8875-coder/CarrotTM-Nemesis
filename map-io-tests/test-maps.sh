@@ -14,3 +14,4 @@ src=app/src/main/java/kr/carrot/tmwidget
 cp="$runtime"; for dep in app/libs/*.jar; do cp="$cp:$dep"; done
 "${compiler[@]}" -source 8 -target 8 -Xlint:-options -classpath "$cp" -d "$out" "$src"/{Scenery,SceneryProjector,MapTileIO,SceneryStore,MapHttp}.java map-io-tests/MapIOTest.java
 java -cp "$out:$cp" kr.carrot.tmwidget.MapIOTest "$out" "$@"
+python3 map-io-tests/test-downloader.py

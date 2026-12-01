@@ -4,9 +4,11 @@
 
 [최신 버전과 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/latest) · [설치·조작·실차 검증 순서](docs/작업순서.md) · [변경 이력](CHANGELOG.md)
 
+[![1024×600 내비 시뮬레이션 화면](https://raw.githubusercontent.com/rownlvh8875-coder/CarrotTM-Nemesis/057250cab2f78b99d03267879bc8d2c199d00c1d/v2.0.4/tm-road-view-2.0.4-font.png)](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.0.4)
+
 ## 화면과 데이터
 
-- 앱 메뉴의 `당근 TM 3D 내비`에서 전체화면이 바로 열립니다. 한 손가락으로 회전하고 두 손가락으로 확대·축소합니다. `기본 시점`을 누르면 앞 도로를 보는 기본 구도로 돌아갑니다. 2.0.1은 기본 카메라를 차량 뒤쪽으로 더 멀리 두고, 넓은 화면에서 길안내를 왼쪽에 띄워 앞쪽 도로를 볼 수 있게 했습니다.
+- 앱 메뉴의 `당근 TM 3D 내비`에서 전체화면이 바로 열립니다. 한 손가락으로 회전하고 두 손가락으로 확대·축소합니다. `기본 시점`을 누르면 차 뒤쪽에서 앞 도로를 보는 기본 구도로 돌아갑니다.
 - 왼쪽 카드 위쪽에는 다음 회전 화살표와 회전까지의 거리가 표시됩니다. 콤마의 최신 경로 데이터에 목적지까지의 남은 거리와 예상 시간이 들어 있으면 아래 칸에 표시합니다. 수신된 항목만 표시하며, 안내 종료 또는 경로 이탈 시 요약이 사라집니다.
 - 순정 내비에 목적지를 설정하고 CarrotNavi가 안내를 수신하면 상단에 다음 회전과 거리가 표시됩니다. 안내가 들어오면 `길안내 수신`이 표시되고, 데이터가 만료되면 이전 안내가 지워집니다. 목적지 검색, 경로 계산, 음성은 순정 내비에서 담당합니다.
 - 청록색 선은 **콤마가 관측한 전방 경로**입니다. 순정 내비 안내는 상단 카드에 별도로 표시되며, 안내 위치가 관측 범위에 들어오면 교차로와 신호 표식을 표시할 수 있습니다. 수신되는 내비 데이터에 따라 추천 차로, 교차로 거리와 실제 신호 색이 채워집니다.
@@ -26,21 +28,51 @@ bash build-apk.sh
 export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 export HMGAPI_SDK=/path/to/unpacked-hmgapi-mod-sdk-1.1.0-rc.10
 sh tools/package-mod.sh build/widget.apk /path/to/author.key build/dist
-sh tools/package-nemesis.sh build/dist/tm-road-view-2.0.4.zip build/dist
+sh tools/package-nemesis.sh build/dist/tm-road-view-2.0.5.zip build/dist
 ```
 
 `tools/package-nemesis.sh`에 세 번째 인수로 Overpass JSON 파일을 주면 USB 이미지의 `HMGAPI/maps/`에 포함합니다. 다운로드가 어려운 단말에서는 PC에서 `python3 tools/download-scenery.py 37.5664 126.9781 -o seoul-city-hall.json`으로 공개 예제 구역을 받을 수 있습니다. 다운로드할 때 선택한 구역의 범위가 공개 Overpass 서버로 전송됩니다. 지도 저장 시각과 OSM 원본 기준 시각은 앱에서 볼 수 있습니다.
 
 동일 설치본에 업데이트하려면 이전 Android APK 키와 HMG-API 작성자 키를 함께 사용해야 합니다. 자체 APK 빌드는 `TM_WIDGET_SIGNING_DIR`로 APK 키 디렉터리를 지정할 수 있습니다. [공식 rc.10 SDK](https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0-rc.10)
 
+분할 위젯에서 업데이트할 수 있도록 Android 패키지 `kr.carrot.tmwidget`, 설정 저장소 `widget`, 기본 APK 서명 디렉터리 `tm-split-widget/signing`을 이어서 사용합니다.
+
 ## 검증
 
+차로·모션·풍경 테스트는 JDK로 실행합니다.
+
 ```sh
-./bridge-tests/test-bridge.sh
 ./lane-tests/test-lanes.sh
 ./motion-tests/test-motion.sh
 ./scenery-tests/test-geometry.sh
+cadence_classes=$(mktemp -d)
+javac -d "$cadence_classes" app/src/main/java/kr/carrot/tmwidget/UiCadence.java pacing-tests/UiCadenceTest.java
+java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest
+```
+
+브리지 테스트에는 Android SDK 플랫폼 19가 필요합니다. Maven에 접속할 수 없으면 검사에 사용할 JAR을 미리 받아 `TEST_ANDROID_JSON_JAR`에 `android-json-0.0.20131108.vaadin1.jar`, `MAP_ANDROID_TEST_JAR`에 `android-all-4.4_r1-robolectric-r2.jar`의 절대 경로를 지정합니다. 스크립트가 두 파일의 SHA-256을 확인합니다.
+
+```sh
+./bridge-tests/test-bridge.sh
 ./map-io-tests/test-maps.sh
-sh nemesis-tests/test-install.sh build/dist/tm-road-view-2.0.4-nemesis.zip \
-  build/dist/tm-road-view-2.0.4.zip /path/to/tm-road-view-2.0.3.zip
+```
+
+수신 파싱과 WebSocket 연결 테스트는 Python 3과 `websockets` 13 이상을 사용합니다.
+
+```bash
+src=app/src/main/java/kr/carrot/tmwidget
+javac -cp 'app/libs/*' -d live-tests/classes \
+  "$src"/{NavInfo,Scenery,SceneryProjector,RoadFrame,CompactNavigation,CompactParser,LiveClient}.java \
+  live-tests/*Test.java
+java -cp live-tests/classes kr.carrot.tmwidget.CombinationTest
+java -cp live-tests/classes kr.carrot.tmwidget.FrameIdentityTest
+python3 live-tests/test-navigation.py
+python3 live-tests/test-live.py
+```
+
+공개 설치본 검증에는 2.0.5 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.0.4 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.0.5 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.0.5) · [2.0.4 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.0.4) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
+
+```sh
+sh nemesis-tests/test-install.sh ./tm-road-view-2.0.5-nemesis.zip \
+  ./tm-road-view-2.0.5.zip ./tm-road-view-2.0.4.zip
 ```

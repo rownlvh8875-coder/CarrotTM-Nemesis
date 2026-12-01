@@ -1,6 +1,7 @@
 package kr.carrot.tmwidget;
 
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import java.io.*;
 import java.net.InetAddress;
@@ -20,10 +21,21 @@ final class MapHttp {
     private static OkHttpClient client;
 
     static Response get(Context ctx,String query) throws IOException {
-        Request request = new Request.Builder().url(ENDPOINT.newBuilder().addQueryParameter("data",query).build())
-                .header("Accept","application/json").header("User-Agent","TM-Road-View/1.5.0").build();
-        return client(ctx).newCall(request).execute();
+        String version = null;
+        try {
+            version = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException ignored) {
+            // Keep the product identifier when package metadata is unavailable.
+        }
+        return client(ctx).newCall(request(query, version)).execute();
     }
+
+    static Request request(String query, String version) {
+        String agent = (version == null || version.isEmpty()) ? "TM-Road-View" : "TM-Road-View/" + version;
+        return new Request.Builder().url(ENDPOINT.newBuilder().addQueryParameter("data", query).build())
+                .header("Accept", "application/json").header("User-Agent", agent).build();
+    }
+
     private static synchronized OkHttpClient client(Context ctx) throws IOException {
         if(client!=null) return client;
         OkHttpClient.Builder b = new OkHttpClient.Builder().connectTimeout(7,TimeUnit.SECONDS)

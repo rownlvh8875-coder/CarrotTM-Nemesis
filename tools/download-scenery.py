@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+from xml.etree import ElementTree
 
 ENDPOINT = "https://ovp.dresel.systems/api-as/interpreter"
 MAX_BYTES = 2 * 1024 * 1024
@@ -37,10 +38,20 @@ def query(bounds):
     return template.read_text(encoding="utf-8").replace("{bbox}", bbox)
 
 
+def user_agent():
+    manifest = Path(__file__).resolve().parent.parent / "app/src/main/AndroidManifest.xml"
+    try:
+        root = ElementTree.parse(manifest).getroot()
+    except FileNotFoundError:
+        return "TM-Road-View"
+    version = root.get("{http://schemas.android.com/apk/res/android}versionName")
+    return f"TM-Road-View/{version}" if version else "TM-Road-View"
+
+
 def download(lat, lon, destination):
     bounds = area_bounds(lat, lon)
     request = Request(ENDPOINT + "?" + urlencode({"data": query(bounds)}),
-                      headers={"Accept": "application/json", "User-Agent": "TM-Road-View/1.5.0"})
+                      headers={"Accept": "application/json", "User-Agent": user_agent()})
     with urlopen(request, timeout=35) as response:
         raw = response.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:

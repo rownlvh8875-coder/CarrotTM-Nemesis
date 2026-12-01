@@ -31,6 +31,10 @@ public final class MapIOTest {
     static void ok(boolean condition,String msg) { if(!condition) throw new AssertionError(msg); }
 
     public static void main(String[] args) throws Exception {
+        ok("TM-Road-View/4.1.2".equals(MapHttp.request("[out:json];", "4.1.2").header("User-Agent")),
+                "map request identifies the installed app version");
+        ok("TM-Road-View".equals(MapHttp.request("[out:json];", null).header("User-Agent")),
+                "map request keeps a product identifier when version information is unavailable");
         String building=way(12,"\"building\":\"yes\",\"height\":\"13 m\"");
         String forest=way(26,"\"landuse\":\"forest\"");
         MapTileIO.Tile t=parse(doc(TREE+","+building+","+forest+","+TREE));

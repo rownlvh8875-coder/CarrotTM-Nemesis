@@ -1,22 +1,26 @@
 # 변경 이력
 
-## 2.0.4
+## [2.0.5](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.0.5)
+
+지도 요청의 User-Agent를 앱 또는 소스 버전에 맞춥니다. 2.0.0~2.0.3의 설치 ZIP과 체크섬을 GitHub 릴리스에 보관하고 빌드·검증 순서를 보완했습니다.
+
+## [2.0.4](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.0.4)
 
 길안내, 거리·시간·속도 숫자, 설정 메뉴에 둥근 획의 나눔스퀘어라운드 Bold를 적용했습니다.
 
-## 2.0.3
+## [2.0.3](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.0.3)
 
 길안내 카드, 속도와 거리 숫자, 메뉴에 굵은 나눔명조를 적용했습니다.
 
-## 2.0.2
+## [2.0.2](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.0.2)
 
 다음 회전 화살표와 거리를 키우고 수신된 목적지까지의 거리·예상 시간을 표시합니다. 감지가 끝난 앞차와 표시 범위를 벗어난 지도 객체는 약 0.28초 동안 페이드아웃됩니다.
 
-## 2.0.1
+## [2.0.1](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.0.1)
 
 넓은 기본 시점, 와이드 화면의 왼쪽 길안내, 노면과 도색·유리·주변 건물의 입체감을 개선했습니다.
 
-## 2.0.0
+## [2.0.0](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.0.0)
 
 앱 메뉴에서 바로 열리는 전체화면 내비와 더 크게 표시되는 다음 회전 안내를 추가했습니다. 네메시스의 실행 버튼도 전체화면을 엽니다. 기존 설치의 콤마 설정과 오프라인 지도 저장 위치를 사용합니다.
 
