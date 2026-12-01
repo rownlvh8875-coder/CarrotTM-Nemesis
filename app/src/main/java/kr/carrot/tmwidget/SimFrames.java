@@ -2,6 +2,15 @@ package kr.carrot.tmwidget;
 
 /** Local demo that exercises the same ground geometry as the live renderer. */
 public final class SimFrames {
+    private static final int SAMPLES = 36;
+    private static final float[] DISTANCES = new float[SAMPLES];
+    private static final float[][] LANE_DISTANCES = {DISTANCES, DISTANCES, DISTANCES, DISTANCES};
+    private static final float[] CONFIDENCE = {.82f, .99f, .99f, .82f};
+
+    static {
+        for (int i = 0; i < SAMPLES; i++) DISTANCES[i] = 110f * i / (SAMPLES - 1);
+    }
+
     private SimFrames() {}
 
     private static double pulse(double time, double start, double duration) {
@@ -18,19 +27,14 @@ public final class SimFrames {
         RoadFrame frame = new RoadFrame();
         frame.speedKph = (int) Math.round(54 + 6 * pulse(t, 1, 17) - 15 * approach);
         frame.limitKph = 60;
-        int samples = 36;
-        frame.pathX = new float[samples];
-        frame.pathY = new float[samples];
-        frame.laneX = new float[4][];
-        frame.laneY = new float[4][samples];
-        frame.laneProb = new float[] { .82f, .99f, .99f, .82f };
-        for (int lane = 0; lane < frame.laneX.length; lane++) {
-            frame.laneX[lane] = frame.pathX;
-        }
-        for (int i = 0; i < samples; i++) {
-            float x = 110f * i / (samples - 1);
+        frame.pathX = DISTANCES;
+        frame.pathY = new float[SAMPLES];
+        frame.laneX = LANE_DISTANCES;
+        frame.laneY = new float[LANE_DISTANCES.length][SAMPLES];
+        frame.laneProb = CONFIDENCE;
+        for (int i = 0; i < SAMPLES; i++) {
+            float x = DISTANCES[i];
             float y = (float) (curve * x * x);
-            frame.pathX[i] = x;
             frame.pathY[i] = y;
             for (int lane = 0; lane < frame.laneY.length; lane++) {
                 frame.laneY[lane][i] = y + (1.5f - lane) * 3.55f;

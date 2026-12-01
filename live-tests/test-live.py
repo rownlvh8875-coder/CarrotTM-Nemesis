@@ -18,8 +18,8 @@ def packet(model, kph=None, radar=False, limit=None):
     if radar: frames.append(rec(13,p('10fBB',37.,-1.25,0,0,0,0,0,0,0,0,0,1)))
     return b'CVB1'+p('H',len(frames))+b''.join(p('I',len(f))+f for f in frames)
 
-def model(y):
-    return (p('II',1,1)+xyz(y)+vec('h',[1400])+p('B',2)+xyz([-1750,-1750])+xyz([1750,1750])
+def model(y, frame=1):
+    return (p('II',frame,frame)+xyz(y)+vec('h',[1400])+p('B',2)+xyz([-1750,-1750])+xyz([1750,1750])
         +vec('f',[.9,.9])+p('B',0)+vec('f',[])+p('Bf',1,.85)+vec('H',[3152])+vec('f',[.75])+vec('f',[10]))
 
 async def run():
@@ -39,6 +39,12 @@ async def run():
             await ws.close()
         else:
             await ws.send(packet(model([-200,300]),72))
+            await asyncio.sleep(.12)
+            for frame_id in range(2, 6):
+                await ws.send(packet(model([-200,300], frame_id), 0))
+                await asyncio.sleep(.12)
+            # A distinct speed marks arrival of all the repeated stopped frames before teardown.
+            await ws.send(packet(model([-200,300], 6), 1))
             await ws.wait_closed()
     async with serve(handler,'127.0.0.1',0) as server:
         port=server.sockets[0].getsockname()[1]

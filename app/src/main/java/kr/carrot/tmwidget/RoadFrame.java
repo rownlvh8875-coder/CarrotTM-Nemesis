@@ -1,15 +1,29 @@
 package kr.carrot.tmwidget;
 
-/** A single display observation. X is forward and Y is left, both in metres. */
+import java.util.Arrays;
+
+/** A single display observation. Published live frames and their arrays are read-only.
+ * X is forward and Y is left, both in metres. */
 public final class RoadFrame {
+    private static final float[] EMPTY = new float[0];
+    private static final float[][] NO_LINES = new float[0][];
+    static final int NONE = 0, MODEL = 1, RADAR = 2;
+
     public int speedKph = -1;
     public int limitKph = -1;
 
-    public float[] pathX = new float[0];
-    public float[] pathY = new float[0];
-    public float[][] laneX = new float[0][];
-    public float[][] laneY = new float[0][];
-    public float[] laneProb = new float[0];
+    public float[] pathX = EMPTY;
+    public float[] pathY = EMPTY;
+    public float[][] laneX = NO_LINES;
+    public float[][] laneY = NO_LINES;
+    public float[] laneProb = EMPTY;
     public float leadX = Float.NaN;
     public float leadY = Float.NaN;
+    int leadSource = NONE;
+
+    static boolean sameGeometry(RoadFrame a, RoadFrame b) {
+        return Arrays.equals(a.pathX, b.pathX) && Arrays.equals(a.pathY, b.pathY)
+                && Arrays.equals(a.laneProb, b.laneProb) && Arrays.deepEquals(a.laneX, b.laneX)
+                && Arrays.deepEquals(a.laneY, b.laneY);
+    }
 }

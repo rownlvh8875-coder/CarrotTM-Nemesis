@@ -19,7 +19,23 @@ public final class RoadRenderer {
     private static final Typeface LABEL = Typeface.create("sans-serif", Typeface.NORMAL);
     private static final Typeface EMPHASIS = Typeface.create("sans-serif", Typeface.BOLD);
     private static Bitmap egoSprite;
-    private final Canvas canvas;
+    // The view and widget update on different threads and generally repeat their own sizes.
+    private static final ThreadLocal<RoadRenderer[]> CACHED = new ThreadLocal<RoadRenderer[]>() {
+        @Override protected RoadRenderer[] initialValue() { return new RoadRenderer[2]; }
+    };
+    private static final RoadFrame EMPTY = new RoadFrame();
+    private final Canvas bitmapCanvas = new Canvas();
+    private Canvas canvas = bitmapCanvas;
+    private final Path shape = new Path();
+    private final RectF rect = new RectF();
+    private final Bitmap background;
+    private final Bitmap carTile;
+    private final RectF carBounds;
+    private final LinearGradient asphalt;
+    private final LinearGradient route;
+    private final Typeface statusFont;
+    private final Resources resources;
+    private float[] leftSide = new float[96], rightSide = new float[96], rows = new float[96];
     private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final float width;
     private final float height;
@@ -28,22 +44,98 @@ public final class RoadRenderer {
     private final float egoBase;
     private final float metre;
 
-    private RoadRenderer(Bitmap target) {
-        canvas = new Canvas(target);
-        width = target.getWidth();
-        height = target.getHeight();
+    private RoadRenderer(Resources resources, int w, int h) {
+        width = w;
+        height = h;
+        this.resources = resources;
         unit = Math.min(width / 280f, height / 330f);
         horizon = height * .26f;
         egoBase = height * .87f;
         metre = Math.min(width * .145f, height * .10f);
+        statusFont = UiFont.get(resources);
+
+        background = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        canvas.setBitmap(background);
+        brush.setShader(new LinearGradient(0, 0, 0, h,
+                new int[]{ 0xff101b27, 0xff1c303c, 0xff253540, 0xff192631, 0xff111b25 },
+                new float[]{ 0, .22f, .30f, .68f, 1 }, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, w, h, brush);
+        brush.setShader(new RadialGradient(w * .5f, horizon, Math.max(w,h) * .74f,
+                0x103a939b, 0x45030912, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, w, h, brush);
+
+        asphalt = new LinearGradient(0, horizon, 0, egoBase,
+                new int[]{ 0xff34454e, 0xff33434d, 0xeb293944, 0x00293944 },
+                new float[]{ 0, .48f, .78f, 1 }, Shader.TileMode.CLAMP);
+        route = new LinearGradient(0, horizon, 0, egoBase,
+                new int[]{ 0x418cf2df, 0x9644c5b6, 0xb61aab9f }, null, Shader.TileMode.CLAMP);
+        float carWidth = 2.02f * metre;
+        carBounds = new RectF((float)Math.floor(w*.5f - carWidth*.85f),
+                (float)Math.floor(egoBase - carWidth*1.35f),
+                (float)Math.ceil(w*.5f + carWidth*.85f), (float)Math.ceil(egoBase + carWidth*.22f));
+        carTile = Bitmap.createBitmap(Math.max(1, (int)carBounds.width()),
+                Math.max(1,(int)carBounds.height()), Bitmap.Config.ARGB_8888);
+        canvas.setBitmap(carTile);
+        canvas.save();
+        canvas.translate(-carBounds.left,-carBounds.top);
+        ego(resources);
+        canvas.restore();
+        canvas.setBitmap(null);
     }
 
     public static Bitmap draw(Resources resources, int width, int height, RoadFrame frame,
                               boolean sim, String status) {
-        Bitmap result = Bitmap.createBitmap(Math.max(1, width), Math.max(1, height), Bitmap.Config.ARGB_8888);
-        RoadRenderer view = new RoadRenderer(result);
-        view.scene(resources, frame == null ? new RoadFrame() : frame, sim, status);
+        return draw(resources, width, height, frame, sim, status, false);
+    }
+
+    static Bitmap draw(Resources resources, int width, int height, RoadFrame frame,
+                       boolean sim, String status, boolean compactPixels) {
+        int w = Math.max(1, width), h = Math.max(1, height);
+        RoadRenderer view = geometry(resources, w, h);
+        // Published bitmaps belong to the host and must stay immutable across later draws.
+        Bitmap.Config format = compactPixels ? Bitmap.Config.RGB_565 : Bitmap.Config.ARGB_8888;
+        Bitmap result = Bitmap.createBitmap(w, h, format);
+        view.brush.setDither(compactPixels);
+        view.canvas.setBitmap(result);
+        try {
+            view.scene(frame == null ? EMPTY : frame, sim, status);
+        } finally {
+            view.canvas.setBitmap(null);
+            view.brush.setDither(false);
+        }
         return result;
+    }
+
+    /** Draw into a caller-owned preview buffer without allocating a new frame bitmap. */
+    public static void paintInto(Resources resources, Canvas destination, int w, int h,
+                                 RoadFrame frame, boolean sim, String status) {
+        if (w <= 0 || h <= 0) return;
+        RoadRenderer view = geometry(resources, w, h);
+        view.canvas = destination;
+        try {
+            view.scene(frame == null ? EMPTY : frame, sim, status);
+        } finally {
+            view.canvas = view.bitmapCanvas;
+        }
+    }
+
+    private static RoadRenderer geometry(Resources resources, int w, int h) {
+        RoadRenderer[] slots = CACHED.get();
+        RoadRenderer first = slots[0];
+        if (first != null && first.resources != resources) {
+            // Drop both old configurations/asset managers on a Resources change.
+            slots[0] = null;
+            slots[1] = null;
+            first = null;
+        }
+        if (first != null && first.width == w && first.height == h) return first;
+        RoadRenderer second = slots[1];
+        if (second == null || second.width != w || second.height != h) {
+            second = new RoadRenderer(resources, w, h);
+        }
+        slots[1] = first;
+        slots[0] = second;
+        return second;
     }
 
     private void paint(int color) {
@@ -68,18 +160,33 @@ public final class RoadRenderer {
         return width * .5f - left * metre * depth;
     }
 
-    private void scene(Resources resources, RoadFrame frame, boolean sim, String status) {
+    private void scene(RoadFrame frame, boolean sim, String status) {
         paint(Color.WHITE);
-        brush.setShader(new LinearGradient(0, 0, 0, height,
-            new int[] { 0xff101a25, 0xff172b38, 0xff2a3943, 0xff1b2730, 0xff0d141d },
-            new float[] { 0, .22f, .29f, .67f, 1 }, Shader.TileMode.CLAMP));
-        canvas.drawRect(0, 0, width, height, brush);
-
-        paint(0xff3eabb2);
-        brush.setShader(new LinearGradient(0, horizon, 0, egoBase, 0x3111a2ad, 0xb71ab9b2, Shader.TileMode.CLAMP));
-        strip(frame.pathX, frame.pathY, .56f, .5f * unit);
-        paint(0x9966e0db);
-        strip(frame.pathX, frame.pathY, .028f, .65f * unit);
+        rect.set(0, 0, width, height);
+        canvas.drawBitmap(background, null, rect, brush);
+        int lanes = frame.laneX == null || frame.laneY == null || frame.laneProb == null ? 0 :
+                Math.min(frame.laneProb.length, Math.min(frame.laneX.length, frame.laneY.length));
+        brush.setShader(asphalt);
+        int firstLane = 0;
+        while (firstLane < lanes) {
+            if (!(frame.laneProb[firstLane] >= .5f)) {
+                firstLane++;
+                continue;
+            }
+            int after = firstLane + 1;
+            while (after < lanes && frame.laneProb[after] >= .5f) after++;
+            if (after-firstLane > 1 && !fillAlignedGroup(frame, firstLane, after)) {
+                for (int i=firstLane+1; i<after; i++) {
+                    corridor(frame.laneX[i-1], frame.laneY[i-1], frame.laneX[i], frame.laneY[i]);
+                }
+            }
+            firstLane=after;
+        }
+        paint(Color.WHITE);
+        brush.setShader(route);
+        strip(frame.pathX, frame.pathY, .65f, .65f * unit);
+        paint(0xb995fff1);
+        strip(frame.pathX, frame.pathY, .035f, .6f * unit);
         if (frame.laneX != null && frame.laneY != null && frame.laneProb != null) {
             int count = Math.min(frame.laneProb.length, Math.min(frame.laneX.length, frame.laneY.length));
             for (int i = 0; i < count; i++) {
@@ -92,9 +199,10 @@ public final class RoadRenderer {
         if (finite(frame.leadX) && finite(frame.leadY) && frame.leadX > 0 && frame.leadX <= 150) {
             lead(frame.leadX, frame.leadY);
         }
-        ego(resources);
+        paint(Color.WHITE);
+        canvas.drawBitmap(carTile, null, carBounds, brush);
         header(frame);
-        footer(sim, status, UiFont.get(resources));
+        footer(sim, status, statusFont);
     }
 
     private static boolean point(float x, float y) {
@@ -105,6 +213,7 @@ public final class RoadRenderer {
     private void strip(float[] xs, float[] ys, float halfMetres, float minimumHalfPixels) {
         if (xs == null || ys == null) return;
         int count = Math.min(xs.length, ys.length);
+        reserve(count);
         int first = 0;
         while (first < count) {
             if (!point(xs[first], ys[first])) {
@@ -114,23 +223,116 @@ public final class RoadRenderer {
             int end = first + 1;
             while (end < count && point(xs[end], ys[end]) && xs[end] > xs[end - 1]) end++;
             if (end - first > 1) {
-                Path path = new Path();
+                int n=0;
                 for (int i = first; i < end; i++) {
                     float d = depth(xs[i]);
-                    float left = groundX(ys[i], d) - Math.max(minimumHalfPixels, halfMetres * metre * d);
-                    if (i == first) path.moveTo(left, groundY(d));
-                    else path.lineTo(left, groundY(d));
+                    float center = groundX(ys[i], d);
+                    float half = Math.max(minimumHalfPixels, halfMetres * metre * d);
+                    leftSide[n]=center-half;
+                    rightSide[n]=center+half;
+                    rows[n++]=groundY(d);
                 }
-                for (int i = end - 1; i >= first; i--) {
-                    float d = depth(xs[i]);
-                    float right = groundX(ys[i], d) + Math.max(minimumHalfPixels, halfMetres * metre * d);
-                    path.lineTo(right, groundY(d));
-                }
-                path.close();
-                canvas.drawPath(path, brush);
+                fillRun(n);
             }
             first = end;
         }
+    }
+
+    private void fillRun(int n) {
+        if (n < 2) return;
+        // The far end can contain many model samples in the same pixel.
+        int kept=1;
+        for (int i=1; i<n; i++) {
+            int last=kept-1;
+            if (i<n-1 && Math.abs(rows[i]-rows[last]) < .90f
+                    && Math.abs(leftSide[i]-leftSide[last]) < .90f
+                    && Math.abs(rightSide[i]-rightSide[last]) < .90f) continue;
+            leftSide[kept]=leftSide[i]; rightSide[kept]=rightSide[i]; rows[kept++]=rows[i];
+        }
+        shape.rewind();
+        shape.moveTo(leftSide[0], rows[0]);
+        for (int i=1; i<kept; i++) shape.lineTo(leftSide[i], rows[i]);
+        for (int i=kept-1; i>=0; i--) shape.lineTo(rightSide[i], rows[i]);
+        shape.close();
+        canvas.drawPath(shape, brush);
+    }
+
+    private void reserve(int required) {
+        if (required > rows.length) {
+            leftSide = new float[required];
+            rightSide = new float[required];
+            rows = new float[required];
+        }
+    }
+
+    // The usual compact model sends all four lane polylines on the same X grid.
+    // A single fill avoids seams and overdraw, after checking every intervening span.
+    private boolean fillAlignedGroup(RoadFrame frame,int first,int after) {
+        float[] x=frame.laneX[first];
+        if (x==null || x.length<2) return false;
+        for (int lane=first; lane<after; lane++) {
+            float[] lx=frame.laneX[lane], ly=frame.laneY[lane];
+            if (lx==null || ly==null || lx.length!=x.length || ly.length!=x.length) return false;
+        }
+        reserve(x.length);
+        for (int i=0; i<x.length; i++) {
+            for (int lane=first; lane<after; lane++) {
+                float y=frame.laneY[lane][i];
+                if (frame.laneX[lane][i]!=x[i] || !point(x[i],y) || (i>0 && x[i]<=x[i-1])) return false;
+                if (lane>first) {
+                    float span=frame.laneY[lane-1][i]-y;
+                    if (span<1.6f || span>5.8f) return false;
+                }
+            }
+            saveRow(i,x[i],frame.laneY[first][i],frame.laneY[after-1][i]);
+        }
+        fillRun(x.length);
+        return true;
+    }
+
+    // Align the two observed polylines by forward distance. Gaps, crossings and
+    // implausible separation break the fill; we never infer either outer shoulder.
+    private void corridor(float[] ax, float[] ay, float[] bx, float[] by) {
+        if (ax == null || ay == null || bx == null || by == null) return;
+        int na=Math.min(ax.length, ay.length), nb=Math.min(bx.length, by.length);
+        reserve(na+nb+1);
+        int a=0, b=0, n=0;
+        float lastX=Float.NaN;
+        while (a+1<na && b+1<nb) {
+            boolean goodA=point(ax[a],ay[a]) && point(ax[a+1],ay[a+1]) && ax[a+1]>ax[a];
+            boolean goodB=point(bx[b],by[b]) && point(bx[b+1],by[b+1]) && bx[b+1]>bx[b];
+            if (!goodA || !goodB) {
+                fillRun(n); n=0; lastX=Float.NaN;
+                if (!goodA) a++;
+                if (!goodB) b++;
+                continue;
+            }
+            float aEnd=ax[a+1], bEnd=bx[b+1];
+            float start=Math.max(ax[a],bx[b]), end=Math.min(aEnd,bEnd);
+            if (end>start) {
+                if (start!=lastX) { fillRun(n); n=0; }
+                float ma=(ay[a+1]-ay[a])/(aEnd-ax[a]), mb=(by[b+1]-by[b])/(bEnd-bx[b]);
+                float a0=ay[a]+ma*(start-ax[a]), b0=by[b]+mb*(start-bx[b]);
+                float a1=ay[a]+ma*(end-ax[a]), b1=by[b]+mb*(end-bx[b]);
+                if (a0-b0 >= 1.6f && a0-b0 <= 5.8f && a1-b1 >= 1.6f && a1-b1 <= 5.8f) {
+                    if (n==0) saveRow(n++,start,a0,b0);
+                    saveRow(n++,end,a1,b1);
+                } else {
+                    fillRun(n); n=0;
+                }
+                lastX=end;
+            }
+            if (aEnd<=bEnd) a++;
+            if (bEnd<=aEnd) b++;
+        }
+        fillRun(n);
+    }
+
+    private void saveRow(int row,float x,float a,float b) {
+        float d=depth(x);
+        rows[row]=groundY(d);
+        leftSide[row]=groundX(a,d);
+        rightSide[row]=groundX(b,d);
     }
 
     private void lead(float x, float y) {
@@ -138,28 +340,42 @@ public final class RoadRenderer {
         float center = groundX(y, d);
         if (center < 0 || center > width) return;
         float base = groundY(d);
-        float w = Math.max(9 * unit, 1.82f * metre * d);
-        float h = w * .64f;
-        paint(0x6606090d);
-        canvas.drawOval(new RectF(center - .57f*w, base - .14f*h, center + .57f*w, base + .12f*h), brush);
-        Path body = new Path();
-        body.moveTo(center - .50f*w, base - .10f*h);
-        body.lineTo(center - .48f*w, base - .58f*h);
-        body.lineTo(center - .32f*w, base - .98f*h);
-        body.lineTo(center + .32f*w, base - .98f*h);
-        body.lineTo(center + .48f*w, base - .58f*h);
-        body.lineTo(center + .50f*w, base - .10f*h);
+        float w = Math.max(14 * unit, 1.87f * metre * d);
+        float h = w * .72f;
+        paint(0x95050e14);
+        rect.set(center-.58f*w,base-.15f*h,center+.58f*w,base+.12f*h);
+        canvas.drawOval(rect,brush);
+        Path body=shape;
+        body.rewind();
+        body.moveTo(center-.50f*w,base-.10f*h);
+        body.lineTo(center-.48f*w,base-.57f*h);
+        body.lineTo(center-.32f*w,base-.94f*h);
+        body.quadTo(center,base-1.05f*h,center+.32f*w,base-.94f*h);
+        body.lineTo(center+.48f*w,base-.57f*h);
+        body.lineTo(center+.50f*w,base-.10f*h);
         body.close();
-        paint(0xffc0cbd0);
-        canvas.drawPath(body, brush);
-        paint(0xff293c49);
-        canvas.drawRoundRect(new RectF(center-.32f*w, base-.83f*h, center+.32f*w, base-.53f*h),
-            .05f*w, .05f*w, brush);
-        paint(0xffe68478);
-        canvas.drawRect(center-.46f*w,base-.39f*h,center-.23f*w,base-.30f*h,brush);
-        canvas.drawRect(center+.23f*w,base-.39f*h,center+.46f*w,base-.30f*h,brush);
-        text(Integer.toString(Math.round(x)) + " m", center, base-h-4*unit,
-            12*unit, 0xfff2d29d, EMPHASIS, Paint.Align.CENTER);
+        paint(0xffd4dcdf);
+        canvas.drawPath(body,brush);
+        paint(0xff354e5e);
+        rect.set(center-.32f*w,base-.82f*h,center+.32f*w,base-.54f*h);
+        canvas.drawRoundRect(rect,.06f*w,.06f*w,brush);
+        paint(0xff526672);
+        canvas.drawRect(center-.43f*w,base-.24f*h,center+.43f*w,base-.13f*h,brush);
+        paint(0xffea7869);
+        canvas.drawRect(center-.46f*w,base-.44f*h,center-.24f*w,base-.33f*h,brush);
+        canvas.drawRect(center+.24f*w,base-.44f*h,center+.46f*w,base-.33f*h,brush);
+
+        String range=Math.round(x)+" m";
+        float typeSize=12*unit;
+        brush.setTypeface(EMPHASIS);
+        brush.setTextSize(typeSize);
+        float halfWidth=brush.measureText(range)*.5f+5*unit;
+        float tagX=Math.max(halfWidth+unit,Math.min(width-halfWidth-unit,center));
+        float tagBottom=base-h-3*unit;
+        paint(0xee182730);
+        rect.set(tagX-halfWidth,tagBottom-16*unit,tagX+halfWidth,tagBottom);
+        canvas.drawRoundRect(rect,4*unit,4*unit,brush);
+        text(range,tagX,tagBottom-3.5f*unit,typeSize,0xfff6d799,EMPHASIS,Paint.Align.CENTER);
     }
 
     private static synchronized Bitmap sprite(Resources resources) {

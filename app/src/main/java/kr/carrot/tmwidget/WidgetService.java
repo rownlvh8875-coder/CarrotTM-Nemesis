@@ -26,7 +26,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 public final class WidgetService extends Service {
-    private static final long FRAME_INTERVAL_MS = 500;
     private static final long TARGET_CHECK_MS = 30000;
     // An ARGB frame stays below 624 KiB, including on high-density phone hosts.
     private static final int MAX_WIDTH = 360;
@@ -37,9 +36,12 @@ public final class WidgetService extends Service {
     private AppWidgetManager manager;
     private PendingIntent openSettings;
     private volatile boolean destroyed;
+    private volatile boolean screenOn;
 
     // Only the worker thread accesses the client, widget sizes and last-frame state.
     private final DriveSource source = new DriveSource();
+    private final FramePacer pacer = new FramePacer();
+    private final WidgetRasterBudget raster = new WidgetRasterBudget();
     private Map<Integer, ArrayList<Integer>> targets =
             new LinkedHashMap<Integer, ArrayList<Integer>>();
     private long nextTargetCheck;
@@ -48,6 +50,7 @@ public final class WidgetService extends Service {
 
     private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
+            screenOn = Intent.ACTION_SCREEN_ON.equals(intent.getAction());
             requestUpdate();
         }
     };
@@ -62,8 +65,9 @@ public final class WidgetService extends Service {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (destroyed) return;
-            PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
-            if (!power.isScreenOn()) {
+            long started = SystemClock.uptimeMillis();
+            boolean published = false;
+            if (!screenOn) {
                 releaseSource();
                 return;
             }
@@ -78,13 +82,18 @@ public final class WidgetService extends Service {
                     stopSelf();
                     return;
                 }
-                render();
+                published = render();
             } catch (RuntimeException e) {
                 // The launcher may recreate a host or remove a widget during an update.
                 Log.w("RoadWidget", "Widget frame was not delivered", e);
                 lastStatus = null;
             }
-            if (!destroyed) worker.postDelayed(this, FRAME_INTERVAL_MS);
+            if (!destroyed) {
+                long finished = SystemClock.uptimeMillis();
+                if (published && lastFrame != null) raster.sample(finished - started);
+                long next = pacer.next(started, finished, published, lastFrame != null && lastStatus != null);
+                worker.postAtTime(this, next);
+            }
         }
     };
 
@@ -103,6 +112,8 @@ public final class WidgetService extends Service {
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_ON);
         filter.addAction(Intent.ACTION_SCREEN_OFF);
         registerReceiver(screenReceiver, filter);
+        PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
+        screenOn = power.isScreenOn();
     }
 
     private void requestUpdate() {
@@ -134,6 +145,7 @@ public final class WidgetService extends Service {
 
     private void releaseSource() {
         source.close();
+        pacer.reset();
         lastFrame = null;
         lastStatus = null;
     }
@@ -169,20 +181,21 @@ public final class WidgetService extends Service {
         targets = updated;
     }
 
-    private void render() {
+    private boolean render() {
         SharedPreferences prefs = getSharedPreferences("widget", MODE_PRIVATE);
         source.update(prefs);
         boolean sim = source.simulation();
         RoadFrame frame = source.frame();
         String status = source.status();
         if (!sim && lastStatus != null && lastStatus.equals(status) && lastFrame == frame) {
-            return;
+            return false;
         }
         for (Map.Entry<Integer, ArrayList<Integer>> entry : targets.entrySet()) {
-            if (destroyed) return;
+            if (destroyed) return false;
             int size = entry.getKey();
-            Bitmap bitmap = RoadRenderer.draw(getResources(), size >>> 16, size & 0xffff,
-                    frame, sim, status);
+            int width = size >>> 16, height = size & 0xffff;
+            Bitmap bitmap = RoadRenderer.draw(getResources(), raster.width(width, height),
+                    raster.height(width, height), frame, sim, status, raster.compact());
             RemoteViews views = new RemoteViews(getPackageName(), R.layout.road_widget);
             views.setImageViewBitmap(R.id.road_image, bitmap);
             views.setViewVisibility(R.id.loading, View.GONE);
@@ -193,5 +206,6 @@ public final class WidgetService extends Service {
         }
         lastFrame = frame;
         lastStatus = status;
+        return true;
     }
 }

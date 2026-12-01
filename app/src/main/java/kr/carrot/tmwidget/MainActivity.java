@@ -3,11 +3,12 @@ package kr.carrot.tmwidget;
 import android.app.Activity;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
-import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.view.Gravity;
@@ -15,7 +16,6 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -31,12 +31,13 @@ public final class MainActivity extends Activity {
     private final Handler handler = new Handler();
     private SharedPreferences settings;
     private EditText hostInput, portInput;
-    private ImageView preview;
+    private Preview preview;
     private TextView activeMode;
     private final DriveSource source = new DriveSource();
-    private String displayedMode;
-    private String lastEmptyStatus;
-    private int drawnWidth, drawnHeight;
+    private final FramePacer pacer = new FramePacer();
+    private String displayedAddress;
+    private boolean displayedSimulation, displayedAutomatic;
+    private boolean resumed;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -50,8 +51,7 @@ public final class MainActivity extends Activity {
         root.setFocusableInTouchMode(true);
         setContentView(root);
 
-        preview = new ImageView(this);
-        preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        preview = new Preview();
         preview.setContentDescription("분할 화면 미리보기");
         root.addView(preview, wide ? new LinearLayout.LayoutParams(0, -1, 1.0f)
                 : new LinearLayout.LayoutParams(-1, 0, 0.48f));
@@ -166,55 +166,123 @@ public final class MainActivity extends Activity {
     }
 
     private void applyMode() {
-        handler.removeCallbacks(tick);
-        lastEmptyStatus = null;
-        handler.post(tick);
+        restartPreview();
         RoadWidget.refresh(this);
+    }
+
+    private void restartPreview() {
+        handler.removeCallbacks(tick);
+        pacer.reset();
+        preview.hasContent = false;
+        preview.pendingDraw = false;
+        if (resumed && preview.getWindowVisibility() == View.VISIBLE) handler.post(tick);
     }
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
+            if (!resumed || preview.getWindowVisibility() != View.VISIBLE) return;
+            long started = SystemClock.uptimeMillis();
             source.update(settings);
             boolean simulation = source.simulation();
-            String label;
-            if (simulation) label = "시뮬레이션 모드";
-            else if (source.automatic()) label = source.address().isEmpty() ? "자동 연결 · 콤마 IP 대기" : "자동 연결 · " + source.address();
-            else label = "수동 연결 · " + source.address();
-            if (!label.equals(displayedMode)) {
+            boolean automatic = source.automatic();
+            String address = source.address();
+            if (simulation != displayedSimulation || automatic != displayedAutomatic
+                    || !address.equals(displayedAddress)) {
+                String label;
+                if (simulation) label = "시뮬레이션 모드";
+                else if (automatic) label = address.isEmpty() ? "자동 연결 · 콤마 IP 대기" : "자동 연결 · " + address;
+                else label = "수동 연결 · " + address;
                 activeMode.setText(label);
-                displayedMode = label;
+                displayedAddress = address;
+                displayedSimulation = simulation;
+                displayedAutomatic = automatic;
             }
-            int viewWidth = preview.getWidth(), viewHeight = preview.getHeight();
-            if (viewWidth > 0 && viewHeight > 0) {
-                float scale = Math.min(1f, Math.min(500f / viewWidth, 430f / viewHeight));
-                int width = Math.max(1, Math.round(viewWidth * scale));
-                int height = Math.max(1, Math.round(viewHeight * scale));
-                RoadFrame frame = source.frame();
-                String status = source.status();
-                if (frame != null || !status.equals(lastEmptyStatus) || width != drawnWidth || height != drawnHeight) {
-                    Bitmap image = RoadRenderer.draw(getResources(), width, height, frame, simulation, status);
-                    preview.setImageBitmap(image);
-                    drawnWidth = width;
-                    drawnHeight = height;
-                }
-                lastEmptyStatus = frame == null ? status : null;
+            if (preview.getWidth() == 0 || preview.getHeight() == 0) {
+                schedule(started, false, false);
+                return;
             }
-            handler.postDelayed(this, 500);
+            RoadFrame frame = source.frame();
+            if (!preview.show(frame, simulation, source.status(), started)) {
+                schedule(started, false, frame != null);
+            }
         }
     };
 
+    private void schedule(long started, boolean published, boolean hasScene) {
+        if (resumed && preview.getWindowVisibility() == View.VISIBLE) {
+            handler.postAtTime(tick, pacer.next(started, SystemClock.uptimeMillis(), published, hasScene));
+        }
+    }
+
+    private final class Preview extends View {
+        private RoadFrame frame;
+        private String status;
+        private boolean simulation, hasContent, pendingDraw;
+        private int width, height;
+        private long started;
+
+        Preview() { super(MainActivity.this); }
+
+        boolean show(RoadFrame next, boolean sim, String message, long sampleStart) {
+            if (hasContent && next == frame && simulation == sim && message.equals(status)
+                    && width == getWidth() && height == getHeight()) return false;
+            frame = next;
+            simulation = sim;
+            status = message;
+            width = getWidth();
+            height = getHeight();
+            hasContent = true;
+            pendingDraw = true;
+            started = sampleStart;
+            invalidate();
+            return true;
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (!hasContent || !resumed) return;
+            int viewWidth = getWidth(), viewHeight = getHeight();
+            if (viewWidth > 0 && viewHeight > 0) {
+                float scale = Math.min(1f, Math.min(500f / viewWidth, 430f / viewHeight));
+                int logicalWidth = Math.max(1, Math.round(viewWidth * scale));
+                int logicalHeight = Math.max(1, Math.round(viewHeight * scale));
+                int save = canvas.save();
+                canvas.scale((float) viewWidth / logicalWidth, (float) viewHeight / logicalHeight);
+                RoadRenderer.paintInto(getResources(), canvas, logicalWidth, logicalHeight,
+                        frame, simulation, status);
+                canvas.restoreToCount(save);
+            }
+            if (pendingDraw) {
+                pendingDraw = false;
+                schedule(started, viewWidth > 0 && viewHeight > 0, frame != null);
+            }
+        }
+
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (!resumed || preview != this) return;
+            if (visibility == View.VISIBLE) restartPreview();
+            else releasePreview();
+        }
+    }
+
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
         applyMode();
     }
 
     @Override protected void onPause() {
+        resumed = false;
         releasePreview();
         super.onPause();
     }
 
     private void releasePreview() {
         handler.removeCallbacks(tick);
+        preview.pendingDraw = false;
+        preview.hasContent = false;
+        preview.frame = null;
         source.close();
     }
 

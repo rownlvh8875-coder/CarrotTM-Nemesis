@@ -5,7 +5,7 @@ public final class LiveTest {
         long until=System.currentTimeMillis()+7000;
         while (System.currentTimeMillis()<until) {
             RoadFrame f=c.snapshot();
-            if (f!=null && (phase==0 ? f.speedKph==54 : phase==1 ? f.pathY[0] == -1.5f : f.speedKph==72)) return f;
+            if (f!=null && (phase==0 ? f.speedKph==54 : phase==1 ? f.pathY[0] == -1.5f : f.speedKph==(phase==2 ? 72 : phase==3 ? 0 : 1))) return f;
             Thread.sleep(25);
         }
         throw new AssertionError("Missing phase "+phase+", connection "+c.status());
@@ -28,6 +28,11 @@ public final class LiveTest {
             ok(Math.abs(b.leadX-30)<.01 && b.leadY==-0.75f);
             RoadFrame d=waitFrame(c,2);
             ok(d.limitKph==-1 && d.speedKph==72);
+            RoadFrame stopped=waitFrame(c,3);
+            Thread.sleep(320);
+            ok(c.snapshot()==stopped);
+            RoadFrame moving=waitFrame(c,4);
+            ok(moving!=stopped && stopped.speedKph==0);
             c.close();
             ok(c.snapshot()==null);
             ok("연결 종료".equals(c.status()));

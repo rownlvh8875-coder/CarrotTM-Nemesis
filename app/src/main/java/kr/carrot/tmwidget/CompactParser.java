@@ -11,37 +11,52 @@ final class CompactParser {
     private static final int MAX_POINTS = 512;
     private static final float RADAR_TO_CAMERA = 1.52f;
     private long modelTime = -1, speedTime = -1, limitTime = -1, radarTime = -1;
+    private static final RoadFrame EMPTY = new RoadFrame();
     private RoadFrame model;
+    private RoadFrame published;
+    private boolean checkGeometry;
     private int speed = -1, roadLimit = -1;
     private float radarX = Float.NaN, radarY = Float.NaN;
 
     synchronized void clear() {
-        model = null;
+        model = published = null;
         modelTime = speedTime = limitTime = radarTime = -1;
     }
 
     synchronized boolean hasRoad(long now) {
-        return model != null && fresh(modelTime, now, 1250);
+        if (!fresh(modelTime, now, 1250)) model = published = null;
+        return model != null;
     }
 
     synchronized RoadFrame snapshot(long now) {
         if (!hasRoad(now)) return null;
+        int currentSpeed = fresh(speedTime, now, 2000) ? speed : -1;
+        int currentLimit = fresh(limitTime, now, 5000) ? roadLimit : -1;
+        boolean radarFresh = fresh(radarTime, now, 1000);
+        float x = radarFresh ? radarX : model.leadX;
+        float y = radarFresh ? radarY : model.leadY;
+        int source = Float.isNaN(x) ? RoadFrame.NONE : (radarFresh ? RoadFrame.RADAR : RoadFrame.MODEL);
+
+        boolean same = published != null && published.speedKph == currentSpeed
+                && published.limitKph == currentLimit && published.leadSource == source
+                && (source == RoadFrame.NONE || (published.leadX == x && published.leadY == y))
+                && (!checkGeometry || RoadFrame.sameGeometry(published, model));
+        checkGeometry = false;
+        if (same) return published;
+
         RoadFrame out = new RoadFrame();
         out.pathX = model.pathX;
         out.pathY = model.pathY;
         out.laneX = model.laneX;
         out.laneY = model.laneY;
         out.laneProb = model.laneProb;
-        out.speedKph = fresh(speedTime, now, 2000) ? speed : -1;
-        out.limitKph = fresh(limitTime, now, 5000) ? roadLimit : -1;
-        if (fresh(radarTime, now, 1000)) {
-            out.leadX = radarX;
-            out.leadY = radarY;
-        } else {
-            out.leadX = model.leadX;
-            out.leadY = model.leadY;
-        }
-        return out;
+        out.speedKph = currentSpeed;
+        out.limitKph = currentLimit;
+        out.leadSource = source;
+        out.leadX = x;
+        out.leadY = y;
+        published = out;
+        return published;
     }
 
     private static boolean fresh(long time, long now, long maxAge) {
@@ -96,9 +111,11 @@ final class CompactParser {
                 return true;
             }
             case 9: {
-                RoadFrame next = readModel(in);
+                RoadFrame next = readModel(in, hasRoad(now) ? model : EMPTY);
                 model = hasGeometry(next) ? next : null;
+                if (model == null) published = null;
                 modelTime = now;
+                checkGeometry = true;
                 return true;
             }
             case 13: { // First radar lead contains ten floats, then fcw and status.
@@ -117,10 +134,10 @@ final class CompactParser {
         }
     }
 
-    private static RoadFrame readModel(ByteBuffer in) {
+    private static RoadFrame readModel(ByteBuffer in, RoadFrame previous) {
         skip(in, 8); // frameId and frameIdExtra
         RoadFrame next = new RoadFrame();
-        float[][] path = line(in);
+        float[][] path = line(in, previous.pathX, previous.pathY);
         next.pathX = path[0];
         next.pathY = path[1];
         if (in.hasRemaining()) skipList(in, 2); // velocity.x
@@ -130,18 +147,15 @@ final class CompactParser {
             next.laneX = new float[count][];
             next.laneY = new float[count][];
             for (int i = 0; i < count; i++) {
-                float[][] lane = line(in);
+                float[] oldX = i < previous.laneX.length ? previous.laneX[i] : null;
+                float[] oldY = i < previous.laneY.length ? previous.laneY[i] : null;
+                float[][] lane = line(in, oldX, oldY);
                 next.laneX[i] = lane[0];
                 next.laneY[i] = lane[1];
             }
         }
         if (in.hasRemaining()) {
-            int count = checkedListSize(in, 4);
-            next.laneProb = new float[count];
-            for (int i = 0; i < count; i++) {
-                float value = in.getFloat();
-                next.laneProb[i] = value >= 0 && value <= 1 ? value : 0;
-            }
+            next.laneProb = readValues(in, Axis.CONFIDENCE, previous.laneProb);
         }
         if (in.hasRemaining()) {
             int edges = in.get() & 255;
@@ -179,17 +193,33 @@ final class CompactParser {
         return x.length >= 2 && x[x.length - 1] > 0 && x[x.length - 1] > x[0];
     }
 
-    private static float[][] line(ByteBuffer in) {
-        int nx = checkedListSize(in, 2);
-        float[] x = new float[nx];
-        for (int i = 0; i < nx; i++) x[i] = unsignedShort(in) / 100f - RADAR_TO_CAMERA;
-        int ny = checkedListSize(in, 2);
-        float[] y = new float[ny];
-        // modelV2 is camera coordinates (+right). RoadFrame uses +left.
-        for (int i = 0; i < ny; i++) y[i] = -in.getShort() / 1000f;
+    private enum Axis { FORWARD, LEFT, CONFIDENCE }
+
+    private static float[][] line(ByteBuffer in, float[] oldX, float[] oldY) {
+        float[] x = readValues(in, Axis.FORWARD, oldX);
+        float[] y = readValues(in, Axis.LEFT, oldY);
         skipList(in, 2); // z
-        if (nx != ny) return new float[][] { new float[0], new float[0] };
+        if (x.length != y.length) return new float[][] { EMPTY.pathX, EMPTY.pathY };
         return new float[][] { x, y };
+    }
+
+    /** Decode directly against the previous immutable samples. An unchanged vector is shared. */
+    private static float[] readValues(ByteBuffer in, Axis axis, float[] previous) {
+        int count = checkedListSize(in, axis == Axis.CONFIDENCE ? 4 : 2);
+        float[] values = previous != null && previous.length == count ? previous : new float[count];
+        for (int i = 0; i < count; i++) {
+            float value;
+            if (axis == Axis.FORWARD) value = unsignedShort(in) / 100f - RADAR_TO_CAMERA;
+            else if (axis == Axis.LEFT) value = -in.getShort() / 1000f; // Native model Y is right-positive.
+            else {
+                value = in.getFloat();
+                if (!(value >= 0 && value <= 1)) value = 0;
+            }
+            if (values[i] == value) continue;
+            if (values == previous) values = previous.clone();
+            values[i] = value;
+        }
+        return values;
     }
 
     private static boolean validSpeed(float metresPerSecond) {

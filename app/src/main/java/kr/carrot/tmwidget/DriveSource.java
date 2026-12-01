@@ -1,6 +1,7 @@
 package kr.carrot.tmwidget;
 
 import android.content.SharedPreferences;
+import android.os.SystemClock;
 
 /** One consumer of the shared bridge status reader and the shared telemetry socket. */
 final class DriveSource {
@@ -8,6 +9,7 @@ final class DriveSource {
     private String host = "";
     private int port;
     private LiveClient client;
+    private final MotionFilter motion = new MotionFilter();
 
     void update(SharedPreferences prefs) {
         String selected = prefs.getString("mode", "auto");
@@ -35,7 +37,7 @@ final class DriveSource {
 
     RoadFrame frame() {
         if (simulation()) return SimFrames.at(SimClock.seconds());
-        return client == null ? null : client.snapshot();
+        return motion.update(client == null ? null : client.snapshot(), SystemClock.elapsedRealtime());
     }
 
     String status() {
@@ -53,6 +55,7 @@ final class DriveSource {
     }
 
     private void releaseClient() {
+        motion.reset();
         if (client != null) {
             LivePool.release(client);
             client = null;
