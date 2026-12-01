@@ -1,0 +1,8 @@
+TM Road UI Regular is a renamed subset of Nanum Gothic Regular.
+Modified for the Korean and Latin characters used by this dashboard.
+Distributed under the SIL Open Font License 1.1 (ui-font-OFL.txt).
+Copyright (c) 2010, NHN Corporation. Original font design by Sandoll Communications Inc.
+Source revision: https://github.com/google/fonts/tree/16680f8688ffcd467d2eb2146a9ce0343404581d/ofl/nanumgothic
+Original file Git blob: 2aa2b20905b4136808a0126d8e36e5c0f576715c
+Original file SHA-256: 76f45ef4a6bcff344c837c95a7dcc26e017e38b5846d5ae0cdcb5b86be2e2d31
+Original OFL SHA-256: eeacf16032901d0ed0456876ec77b8f0fda6b3fecec7d972f8543eb602e6c30f

@@ -1,0 +1,40 @@
+package kr.carrot.tmwidget;
+
+public final class LiveTest {
+    private static RoadFrame waitFrame(LiveClient c, int phase) throws Exception {
+        long until=System.currentTimeMillis()+7000;
+        while (System.currentTimeMillis()<until) {
+            RoadFrame f=c.snapshot();
+            if (f!=null && (phase==0 ? f.speedKph==54 : phase==1 ? f.pathY[0] == -1.5f : f.speedKph==72)) return f;
+            Thread.sleep(25);
+        }
+        throw new AssertionError("Missing phase "+phase+", connection "+c.status());
+    }
+    private static void ok(boolean value) {if(!value) throw new AssertionError();}
+    public static void main(String[] args) throws Exception {
+        LiveClient c=new LiveClient("127.0.0.1",Integer.parseInt(args[0]));
+        try {
+            c.start();
+            RoadFrame a=waitFrame(c,0);
+            ok(a.speedKph==54 && a.limitKph==80);
+            ok(Math.abs(a.pathX[0])<0.01 && a.pathY[0]==1f && a.pathY[1]==-1f);
+            ok(a.laneX.length==2 && a.laneProb[0]>.89 && a.laneY[0][0]==1.75f);
+            ok(a.leadX==37f && a.leadY==-1.25f);
+            Thread.sleep(1450);
+            ok(c.snapshot()==null);
+            ok("경로 수신 대기".equals(c.status()));
+            RoadFrame b=waitFrame(c,1);
+            ok(b.speedKph==-1 && b.limitKph==80);
+            ok(Math.abs(b.leadX-30)<.01 && b.leadY==-0.75f);
+            RoadFrame d=waitFrame(c,2);
+            ok(d.limitKph==-1 && d.speedKph==72);
+            c.close();
+            ok(c.snapshot()==null);
+            ok("연결 종료".equals(c.status()));
+            System.out.println("PASS real WebSocket handshake, batched and single compact frames, received road/lane/lead geometry, staleness and reconnection");
+        } finally {
+            c.close();
+        }
+        System.exit(0);
+    }
+}

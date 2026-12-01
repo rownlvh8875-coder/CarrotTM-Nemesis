@@ -1,0 +1,16 @@
+{
+  "id": "tm-road-view",
+  "name": "당근 TM",
+  "version": "1.0.0",
+  "hmgapi": ">=1.0.0",
+  "description": "순정 분할화면에 콤마 주행 정보와 시뮬레이션을 표시하는 위젯",
+  "live": true,
+  "apps": [
+    { "apk": "app/TmRoadView.apk", "package": "kr.carrot.tmwidget" }
+  ],
+  "provides": {
+    "panel": [
+      { "title": "당근 TM", "widget": "kr.carrot.tmwidget/.RoadWidget" }
+    ]
+  }
+}

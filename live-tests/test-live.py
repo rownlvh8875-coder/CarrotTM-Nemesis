@@ -1,0 +1,53 @@
+import asyncio
+import pathlib
+import struct
+import sys
+from urllib.parse import parse_qs, urlsplit
+
+from websockets.asyncio.server import serve
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+p = lambda fmt, *v: struct.pack('<'+fmt, *v)
+def vec(fmt, v): return p('H',len(v))+p(fmt*len(v),*v)
+def xyz(y): return vec('H',[152,1152])+vec('h',y)+vec('h',[0,0])
+def rec(service, data): return b'CVS1'+p('BBH',service,0,1)+data
+def packet(model, kph=None, radar=False, limit=None):
+    frames=[rec(9,model)]
+    if kph is not None: frames.append(rec(1,p('fff',kph/3.6,0,kph/3.6)))
+    if limit is not None: frames.append(rec(5,p('ii',1,limit)))
+    if radar: frames.append(rec(13,p('10fBB',37.,-1.25,0,0,0,0,0,0,0,0,0,1)))
+    return b'CVB1'+p('H',len(frames))+b''.join(p('I',len(f))+f for f in frames)
+
+def model(y):
+    return (p('II',1,1)+xyz(y)+vec('h',[1400])+p('B',2)+xyz([-1750,-1750])+xyz([1750,1750])
+        +vec('f',[.9,.9])+p('B',0)+vec('f',[])+p('Bf',1,.85)+vec('H',[3152])+vec('f',[.75])+vec('f',[10]))
+
+async def run():
+    session=0
+    async def handler(ws):
+        nonlocal session
+        addr=urlsplit(ws.request.path)
+        assert addr.path=='/ws/compact_state'
+        assert set(parse_qs(addr.query)['services'][0].split(','))=={'modelV2','carState','radarState','carrotMan'}
+        session+=1
+        await ws.send('{"hello":"compact-state"}')
+        if session==1:
+            await ws.send(packet(model([-1000,1000]),54,True,80))
+            await asyncio.sleep(2.4)
+            await ws.send(rec(9,model([1500,1000])))
+            await asyncio.sleep(.4)
+            await ws.close()
+        else:
+            await ws.send(packet(model([-200,300]),72))
+            await ws.wait_closed()
+    async with serve(handler,'127.0.0.1',0) as server:
+        port=server.sockets[0].getsockname()[1]
+        cp=str(ROOT/'live-tests/classes')+':'+str(ROOT/'app/libs/*')
+        proc=await asyncio.create_subprocess_exec('java','-cp',cp,'kr.carrot.tmwidget.LiveTest',str(port),cwd=ROOT)
+        try: rc=await asyncio.wait_for(proc.wait(),17)
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.wait()
+            raise
+        if rc!=0 or session!=2: raise SystemExit(f'client={rc}, sessions={session}')
+asyncio.run(run())

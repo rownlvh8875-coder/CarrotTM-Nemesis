@@ -1,0 +1,226 @@
+package kr.carrot.tmwidget;
+
+import java.nio.Buffer;
+import java.nio.BufferUnderflowException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+
+/** Read-only subset of CarrotVisionCompact's CVS1 records and CVB1 batches. */
+final class CompactParser {
+    private static final int MAX_MESSAGE = 512 * 1024;
+    private static final int MAX_POINTS = 512;
+    private static final float RADAR_TO_CAMERA = 1.52f;
+    private long modelTime = -1, speedTime = -1, limitTime = -1, radarTime = -1;
+    private RoadFrame model;
+    private int speed = -1, roadLimit = -1;
+    private float radarX = Float.NaN, radarY = Float.NaN;
+
+    synchronized void clear() {
+        model = null;
+        modelTime = speedTime = limitTime = radarTime = -1;
+    }
+
+    synchronized boolean hasRoad(long now) {
+        return model != null && fresh(modelTime, now, 1250);
+    }
+
+    synchronized RoadFrame snapshot(long now) {
+        if (!hasRoad(now)) return null;
+        RoadFrame out = new RoadFrame();
+        out.pathX = model.pathX;
+        out.pathY = model.pathY;
+        out.laneX = model.laneX;
+        out.laneY = model.laneY;
+        out.laneProb = model.laneProb;
+        out.speedKph = fresh(speedTime, now, 2000) ? speed : -1;
+        out.limitKph = fresh(limitTime, now, 5000) ? roadLimit : -1;
+        if (fresh(radarTime, now, 1000)) {
+            out.leadX = radarX;
+            out.leadY = radarY;
+        } else {
+            out.leadX = model.leadX;
+            out.leadY = model.leadY;
+        }
+        return out;
+    }
+
+    private static boolean fresh(long time, long now, long maxAge) {
+        return time >= 0 && now >= time && now - time < maxAge;
+    }
+
+    synchronized boolean accept(byte[] bytes, long now) {
+        if (bytes.length < 6 || bytes.length > MAX_MESSAGE) return false;
+        ByteBuffer packet = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        try {
+            if (hasMagic(packet, 'S')) return readRecord(packet, now);
+            if (!hasMagic(packet, 'B')) return false;
+            ((Buffer) packet).position(4);
+            int count = unsignedShort(packet);
+            if (count > 256) return false;
+            boolean recognised = false;
+            for (int i = 0; i < count; i++) {
+                int length = packet.getInt();
+                if (length < 8 || length > packet.remaining()) return false;
+                ByteBuffer record = packet.slice().order(ByteOrder.LITTLE_ENDIAN);
+                ((Buffer) record).limit(length);
+                recognised |= readRecord(record, now);
+                skip(packet, length);
+            }
+            return recognised && !packet.hasRemaining();
+        } catch (BufferUnderflowException malformed) {
+            return false;
+        }
+    }
+
+    private boolean readRecord(ByteBuffer in, long now) {
+        if (in.remaining() < 8 || !hasMagic(in, 'S')) return false;
+        int service = in.get(4) & 255;
+        ((Buffer) in).position(8);
+        switch (service) {
+            case 1: { // carState: vEgo, aEgo, vEgoCluster, ...
+                float current = in.getFloat();
+                if (in.remaining() >= 8) {
+                    in.getFloat();
+                    float cluster = in.getFloat();
+                    if (validSpeed(cluster) && cluster > 0.05f) current = cluster;
+                }
+                speed = validSpeed(current) ? Math.round(current * 3.6f) : -1;
+                speedTime = now;
+                return true;
+            }
+            case 5: { // carrotMan: activeCarrot, nRoadLimitSpeed, ...
+                in.getInt();
+                int limit = in.getInt();
+                roadLimit = limit > 0 && limit < 200 ? limit : -1;
+                limitTime = now;
+                return true;
+            }
+            case 9: {
+                RoadFrame next = readModel(in);
+                model = hasGeometry(next) ? next : null;
+                modelTime = now;
+                return true;
+            }
+            case 13: { // First radar lead contains ten floats, then fcw and status.
+                float x = in.getFloat();
+                float y = in.getFloat();
+                skip(in, 8 * 4 + 1);
+                boolean present = in.get() != 0;
+                boolean valid = present && validLead(x, y);
+                radarX = valid ? x : Float.NaN;
+                radarY = valid ? y : Float.NaN;
+                radarTime = now;
+                return true;
+            }
+            default:
+                return false;
+        }
+    }
+
+    private static RoadFrame readModel(ByteBuffer in) {
+        skip(in, 8); // frameId and frameIdExtra
+        RoadFrame next = new RoadFrame();
+        float[][] path = line(in);
+        next.pathX = path[0];
+        next.pathY = path[1];
+        if (in.hasRemaining()) skipList(in, 2); // velocity.x
+        if (in.hasRemaining()) {
+            int count = in.get() & 255;
+            if (count > 16) throw new BufferUnderflowException();
+            next.laneX = new float[count][];
+            next.laneY = new float[count][];
+            for (int i = 0; i < count; i++) {
+                float[][] lane = line(in);
+                next.laneX[i] = lane[0];
+                next.laneY[i] = lane[1];
+            }
+        }
+        if (in.hasRemaining()) {
+            int count = checkedListSize(in, 4);
+            next.laneProb = new float[count];
+            for (int i = 0; i < count; i++) {
+                float value = in.getFloat();
+                next.laneProb[i] = value >= 0 && value <= 1 ? value : 0;
+            }
+        }
+        if (in.hasRemaining()) {
+            int edges = in.get() & 255;
+            for (int i = 0; i < edges; i++) {
+                skipList(in, 2); skipList(in, 2); skipList(in, 2);
+            }
+        }
+        if (in.hasRemaining()) skipList(in, 4); // roadEdgeStds
+        if (in.hasRemaining() && (in.get() & 255) > 0) {
+            // leadsV3[0] is the in-path model hypothesis. Never invent a lead.
+            float probability = in.getFloat();
+            int countX = checkedListSize(in, 2);
+            float x = countX == 0 ? Float.NaN : unsignedShort(in) / 100f - RADAR_TO_CAMERA;
+            if (countX > 0) skip(in, (countX - 1) * 2);
+            int countY = checkedListSize(in, 4);
+            float y = countY == 0 ? Float.NaN : -in.getFloat();
+            if (probability >= 0.5f && probability <= 1 && validLead(x, y)) {
+                next.leadX = x;
+                next.leadY = y;
+            }
+        }
+        return next;
+    }
+
+    private static boolean hasGeometry(RoadFrame frame) {
+        if (usableLine(frame.pathX)) return true;
+        int count = Math.min(frame.laneX.length, frame.laneProb.length);
+        for (int i = 0; i < count; i++) {
+            if (frame.laneProb[i] >= 0.5f && usableLine(frame.laneX[i])) return true;
+        }
+        return false;
+    }
+
+    private static boolean usableLine(float[] x) {
+        return x.length >= 2 && x[x.length - 1] > 0 && x[x.length - 1] > x[0];
+    }
+
+    private static float[][] line(ByteBuffer in) {
+        int nx = checkedListSize(in, 2);
+        float[] x = new float[nx];
+        for (int i = 0; i < nx; i++) x[i] = unsignedShort(in) / 100f - RADAR_TO_CAMERA;
+        int ny = checkedListSize(in, 2);
+        float[] y = new float[ny];
+        // modelV2 is camera coordinates (+right). RoadFrame uses +left.
+        for (int i = 0; i < ny; i++) y[i] = -in.getShort() / 1000f;
+        skipList(in, 2); // z
+        if (nx != ny) return new float[][] { new float[0], new float[0] };
+        return new float[][] { x, y };
+    }
+
+    private static boolean validSpeed(float metresPerSecond) {
+        return metresPerSecond >= 0 && metresPerSecond < 100;
+    }
+
+    private static boolean validLead(float x, float y) {
+        return x > 0 && x <= 200 && Math.abs(y) <= 35;
+    }
+
+    private static boolean hasMagic(ByteBuffer in, char kind) {
+        return in.limit() >= 4 && in.get(0) == 'C' && in.get(1) == 'V'
+                && in.get(2) == kind && in.get(3) == '1';
+    }
+
+    private static int unsignedShort(ByteBuffer in) {
+        return in.getShort() & 65535;
+    }
+
+    private static int checkedListSize(ByteBuffer in, int width) {
+        int size = unsignedShort(in);
+        if (size > MAX_POINTS || size * width > in.remaining()) throw new BufferUnderflowException();
+        return size;
+    }
+
+    private static void skipList(ByteBuffer in, int width) {
+        skip(in, checkedListSize(in, width) * width);
+    }
+
+    private static void skip(ByteBuffer in, int bytes) {
+        if (bytes < 0 || bytes > in.remaining()) throw new BufferUnderflowException();
+        ((Buffer) in).position(in.position() + bytes);
+    }
+}
