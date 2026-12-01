@@ -48,9 +48,20 @@ sh tools/package-nemesis.sh build/dist/tm-road-view-2.6.0.zip build/dist
 
 `tools/package-nemesis.sh`에 세 번째 인수로 Overpass JSON 파일을 주면 USB 이미지의 `HMGAPI/maps/`에 포함합니다. 다운로드가 어려운 단말에서는 PC에서 `python3 tools/download-scenery.py 37.5664 126.9781 -o seoul-city-hall.json`으로 공개 예제 구역을 받을 수 있습니다. 다운로드할 때 선택한 구역의 범위가 공개 Overpass 서버로 전송됩니다. 지도 저장 시각과 OSM 원본 기준 시각은 앱에서 볼 수 있습니다.
 
-동일 설치본에 업데이트하려면 이전 Android APK 키와 HMG-API 작성자 키를 함께 사용해야 합니다. 자체 APK 빌드는 `TM_WIDGET_SIGNING_DIR`로 APK 키 디렉터리를 지정할 수 있습니다. [공식 rc.10 SDK](https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0-rc.10)
+동일 설치본에 업데이트하려면 이전 Android APK 키와 HMG-API 작성자 키를 함께 사용해야 합니다. [공식 rc.10 SDK](https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0-rc.10)
 
 분할 위젯에서 업데이트할 수 있도록 Android 패키지 `kr.carrot.tmwidget`, 설정 저장소 `widget`, 기본 APK 서명 디렉터리 `tm-split-widget/signing`을 이어서 사용합니다.
+
+### 릴리스 서명 키 위치
+
+`build-apk.sh`는 `TM_WIDGET_SIGNING_DIR`를 먼저 사용합니다. 변수가 비어 있으면 `${XDG_STATE_HOME:-$HOME/.local/state}/tm-split-widget/signing`을 찾습니다.
+
+| 용도 | 2.6.0을 배포한 Codex 작업 환경의 경로 |
+| --- | --- |
+| APK 서명 디렉터리 (`TM_WIDGET_SIGNING_DIR`) | `/workspace/scratch/tm-widget-signing` |
+| HMG-API 작성자 키 (`package-mod.sh`의 두 번째 인수) | `/workspace/scratch/tm-road-signing/author.key` |
+
+공식 릴리스를 빌드하기 전에 APK 서명 폴더의 `widget.p12`, `password`와 HMG-API 작성자 키가 있는지 확인합니다. APK 키가 없는 경로에서 빌드하면 새 키가 생성되고, 그 키로 서명한 APK는 기존 공식 설치본을 업데이트할 수 없습니다. 새 작업 환경에서 공식 릴리스를 만들려면 기존 키가 등록된 환경을 사용합니다. 키와 암호는 로컬 서명 디렉터리에 보관합니다. 설치 테스트에 사용할 서명된 ZIP은 GitHub에서 받을 수 있습니다. [공식 릴리스](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/latest)
 
 ## 검증
 
