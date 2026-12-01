@@ -48,11 +48,12 @@ PALETTE = {  # linear base colours, as in make-vehicle-glb.py
     "Rim": (0.54, 0.57, 0.61),
     "Headlight": (0.88, 0.92, 0.99),
     "Blinker": (0.72, 0.22, 0.042),
+    "Well": (0.012, 0.013, 0.015),
 }
 # Share of the triangle budget; small parts keep a floor so lamps survive.
 SHARE = {"Body": .50, "Glass": .10, "Trim": .11, "Tire": .11, "Rim": .07,
-         "Taillight": .05, "Headlight": .04, "Blinker": .02}
-FLOOR = {"Taillight": 24, "Headlight": 20, "Blinker": 6}
+         "Taillight": .05, "Headlight": .04, "Blinker": .02, "Well": .03}
+FLOOR = {"Taillight": 24, "Headlight": 20, "Blinker": 6, "Well": 40}
 
 KEYWORDS = [  # first match wins
     ("Glass", r"glass|window|windshield|windscreen|wind_?shield"),
@@ -148,7 +149,7 @@ def visible_faces(mesh, rays_per_face=40, min_up=-0.15):
     theta = np.pi * (1 + 5 ** .5) * k
     dirs = np.stack([np.cos(theta) * np.sin(phi), np.sin(theta) * np.sin(phi), np.cos(phi)], 1)
     dirs = dirs[dirs[:, 2] > min_up]
-    eps = 1e-3 * LENGTH
+    eps = 2e-4 * LENGTH  # ~1 mm: glass sits a few mm off the body shell
     keep = np.zeros(len(tri), bool)
     intersector = trimesh.ray.ray_pyembree.RayMeshIntersector(mesh)
     for d in dirs:
@@ -184,33 +185,79 @@ def decimate(vertices, faces, target):
     return vtk_to_numpy(out.GetPoints().GetData()).astype(float), tri
 
 
+def components(vertices, faces):
+    mesh = trimesh.Trimesh(vertices, faces, process=False)
+    mesh.merge_vertices()
+    labels = trimesh.graph.connected_component_labels(mesh.face_adjacency, node_count=len(mesh.faces))
+    for label in np.unique(labels):
+        sub = mesh.faces[labels == label]
+        used, local = np.unique(sub, return_inverse=True)
+        yield np.asarray(mesh.vertices)[used], local.reshape(-1, 3)
+
+
 def simplify(vertices, faces, target):
-    """Quadric decimation, then drop the smallest loose parts if still over budget."""
+    """Decimate each loose part on its own so thin panels (glass, lamps, arches)
+    are not merged or torn by neighbours; parts get budget by visible area."""
     if len(faces) <= target:
         return vertices, faces
-    v, f = decimate(vertices, faces, target)
-    if len(f) <= target:
-        return v, f
-    parts = trimesh.Trimesh(v, f, process=False).split(only_watertight=False)
-    parts = sorted(parts, key=lambda m: -m.area)
-    kept, count = [], 0
-    for m in parts:
-        if count + len(m.faces) > target:
+    parts = list(components(vertices, faces))
+    areas = np.array([trimesh.Trimesh(v, f, process=False).area for v, f in parts])
+    order = np.argsort(-areas)
+    total = areas.sum() or 1.0
+    out_v, out_f, used = [], [], 0
+    base = 0
+    for rank, i in enumerate(order):
+        v, f = parts[i]
+        left = target - used
+        if left < 2:
+            break
+        share = int(round(target * areas[i] / total))
+        limit = min(len(f), left, max(2 if rank < target // 2 else 0, share))
+        if limit < 2:
             continue
-        kept.append(m); count += len(m.faces)
-    if not kept:
-        return v[:0], f[:0]
-    m = trimesh.util.concatenate(kept)
-    return np.asarray(m.vertices, float), np.asarray(m.faces)
+        if limit < len(f):
+            v, f = decimate(v, f, limit)
+            if len(f) > limit or len(f) == 0:
+                continue
+        out_v.append(v); out_f.append(f + base); base += len(v); used += len(f)
+    if not out_f:
+        return vertices[:0], faces[:0]
+    return np.vstack(out_v), np.vstack(out_f)
 
 
-def outward(vertices, faces, centre):
-    tri = vertices[faces]
-    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
-    flip = np.einsum("ij,ij->i", n, tri.mean(1) - centre) < 0
+def outward(vertices, faces, centre=None):
+    """Keep the source winding, but flip a closed or bulky loose part whose faces
+    mostly point inward (negative signed volume about its own centre)."""
     faces = faces.copy()
-    faces[flip] = faces[flip][:, ::-1]
+    for idx in part_faces(faces):
+        sub = faces[idx]
+        edges = np.sort(np.concatenate([sub[:, [0, 1]], sub[:, [1, 2]], sub[:, [2, 0]]]), axis=1)
+        _, counts = np.unique(edges, axis=0, return_counts=True)
+        tri = vertices[sub]
+        extent = np.ptp(tri.reshape(-1, 3), axis=0)
+        if (counts != 2).any() and extent.min() < .2 * extent.max():
+            continue  # open, flat part (strip, panel): trust the source winding
+        n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+        c = tri.reshape(-1, 3).mean(0)
+        if np.einsum("ij,ij->", n, tri.mean(1) - c) < 0:
+            faces[idx] = faces[idx][:, ::-1]
     return faces
+
+
+def part_faces(faces):
+    parent = np.arange(faces.max() + 1)
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for a, b, c in faces:
+        ra, rb, rc = root(a), root(b), root(c)
+        parent[rb] = ra; parent[rc] = ra
+    labels = np.array([root(a) for a in faces[:, 0]])
+    for label in np.unique(labels):
+        yield np.where(labels == label)[0]
 
 
 def face_color(group, normal, centre_z):
@@ -230,6 +277,34 @@ def face_color(group, normal, centre_z):
     srgb = np.where(rgb <= .0031308, 12.92 * rgb, 1.055 * rgb ** (1 / 2.4) - .055)
     r, g, b = np.round(srgb * 255).astype(int)
     return 0xff000000 | int(r << 16 | g << 8 | b)
+
+
+def wheel_wells(v, f, groups, segments=10):
+    """Dark inner discs behind each tyre so the arch opening does not show the road
+    through the car. Wheel centres come from the tyre faces in each quadrant."""
+    tyre = np.unique(f[groups == "Tire"])
+    if len(tyre) == 0:
+        return np.zeros((0, 3)), np.zeros((0, 3), int)
+    p = v[tyre]
+    out_v, out_f = [], []
+    for sx in (1, -1):
+        for sy in (1, -1):
+            q = p[(np.sign(p[:, 0]) == sx) & (np.sign(p[:, 1]) == sy)]
+            if len(q) < 8:
+                continue
+            centre = (q.max(0) + q.min(0)) / 2
+            radius = (q[:, 2].max() - q[:, 2].min()) / 2 * 1.22
+            inner = np.abs(q[:, 1]).min() - 0.02
+            base = len(out_v)
+            out_v.append([centre[0], sy * inner, centre[2]])
+            for k in range(segments + 1):
+                a = np.pi * k / segments  # upper half: the arch
+                out_v.append([centre[0] + radius * np.cos(a), sy * inner,
+                              max(0.05, centre[2] + radius * np.sin(a))])
+            for k in range(segments):
+                tri = [base, base + 1 + k, base + 2 + k]
+                out_f.append(tri if sy > 0 else tri[::-1])  # face outward (+y on the left)
+    return np.array(out_v, float), np.array(out_f, int)
 
 
 def write_tm3(path, vertices, faces, colors):
@@ -253,6 +328,7 @@ def main():
     ap.add_argument("--up", default="+y", choices=AXES, help="source up axis")
     ap.add_argument("--map", help="JSON object {material regex: group}")
     ap.add_argument("--list-materials", action="store_true")
+    ap.add_argument("--wheel-wells", action="store_true", help="add dark discs inside open wheel arches")
     ap.add_argument("--report", help="write a JSON summary here")
     args = ap.parse_args()
 
@@ -285,8 +361,12 @@ def main():
     v = v * (LENGTH / span[0])
     v -= [(v[:, 0].max() + v[:, 0].min()) / 2, (v[:, 1].max() + v[:, 1].min()) / 2, v[:, 2].min()]
 
+    if args.wheel_wells:
+        wv, wf = wheel_wells(v, f, groups)
+        f = np.vstack([f, wf + len(v)]); v = np.vstack([v, wv]); groups = np.append(groups, ["Well"] * len(wf))
     whole = trimesh.Trimesh(v, f, process=False)
     keep = visible_faces(whole)
+    keep[groups == "Well"] = True  # seen only through the arch gap around the tyre
     budget = args.budget or (700 if args.motion else 1700)
     budget = min(budget, FACE_LIMIT)
 

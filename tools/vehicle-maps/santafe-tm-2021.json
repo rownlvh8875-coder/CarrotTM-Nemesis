@@ -1,0 +1,11 @@
+{
+  "^paint(_dark)?\\|": "Body",
+  "^glass_edge\\|": "Trim",
+  "^glass\\|": "Glass",
+  "^headlamp\\|": "Glass",
+  "^light\\|": "Headlight",
+  "^(red|red_bright|reflector)\\|": "Taillight",
+  "^(rubber|tread)\\|": "Tire",
+  "^(wheel|chrome)\\|": "Rim",
+  "^(wheel_dark|black|cladding|grille|plate|panel_gap|brake)\\|": "Trim"
+}

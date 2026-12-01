@@ -96,6 +96,15 @@ python3 tools/preview-vehicle-mesh.py app/src/main/assets/santafe.tm3 preview.pn
 - 앞뒤나 위쪽이 다르면 `--forward`·`--up`, 분류가 틀리면 `--map`으로 지정합니다.
 - 외부 모델은 GitHub 공개 저장소에 재배포할 수 있는 라이선스인지 확인합니다.
 
+현재 `santafe.tm3`·`santafe-motion.tm3`는 `tools/vehicle-src/SantaFe_TM_2021_v1.glb`(출처와 제약은 같은 폴더의 README)에서 아래 명령으로 만들었습니다. 같은 입력이면 같은 파일이 나옵니다.
+
+```sh
+python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb app/src/main/assets/santafe.tm3 \
+  --forward +z --up +y --map tools/vehicle-maps/santafe-tm-2021.json --wheel-wells
+python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb app/src/main/assets/santafe-motion.tm3 \
+  --forward +z --up +y --map tools/vehicle-maps/santafe-tm-2021.json --wheel-wells --motion
+```
+
 ## 검증
 
 차로·모션·풍경 테스트는 JDK로 실행합니다.

@@ -1,0 +1,20 @@
+SANTA FE TM 2021 — original procedural exterior visualization, V1
+
+Files
+- SantaFe_TM_2021_app.glb: recommended lightweight asset; 14,430 triangles, 36 meshes, 18 PBR materials; 342,204 bytes.
+- SantaFe_TM_2021_v1.glb: detailed, named-part editing version; 22,296 triangles, 97 meshes; 507,452 bytes.
+- SantaFe_TM_2021_v1.obj / .mtl: editable interchange pair, Y-up; load together in the same directory.
+- SantaFe_TM_2021_preview.png: render of the exported app GLB, 8 views.
+- app_validation.json, validation.json: export/re-import validation.
+- build_model.py, lowpoly/build_model.py, pack_app.py, render_app.py: procedural sources.
+
+GLB coordinate system: right-handed, +Y up, +Z nose, +X vehicle left; meters. Tire center height 0.3696 m. Four named wheel parent nodes, whose local X axes are axle rotation axes. Nominal wheelbase 2.765 m, total length 4.785 m. Model width 2.265 m includes approximated mirrors, height ~1.707 m includes approximated rails; not manufacturer's exact geometry. Tinted glass is opaque; no interior, no rigged steering/animation, no photogrammetry. Grille/lighting and trim approximate. 18-inch nominal tire assumed; exact personal vehicle color and options not verified.
+
+Official reference dimensions: Hyundai 2021 Santa Fe, https://www.hyundai.com/kr/ko/brand/brandstory/model/santafe-history/2021-santafe
+Reference photos (not embedded or redistributed): https://www.motor1.com/news/448517/2021-hyundai-santa-fe-updated/ ; https://paultan.org/2020/06/03/2021-hyundai-santa-fe-facelift-revealed-suv-sports-bold-front-end-redesigned-cabin-new-platform/
+
+No purchased mesh or photo texture included. Independently generated approximate visual asset, not official or endorsed by Hyundai. Any applicable third-party design/trademark rights need separate assessment before public distribution.
+
+Blender: File > Import > glTF 2.0 (.glb), select the detailed GLB, then File > Save As (.blend). Blender not installed in generation environment; native .blend not generated. Target app rendering/axis/material conventions not tested. No GitHub push/PR performed.
+
+Reproduce with Python, numpy, scipy, trimesh; VTK and Pillow for rendering. Run build_model.py, lowpoly/build_model.py, then pack_app.py, then render_app.py from their respective paths. Source scripts have no network dependency.

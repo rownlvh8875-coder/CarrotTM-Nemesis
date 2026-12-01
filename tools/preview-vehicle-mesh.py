@@ -44,7 +44,7 @@ def draw(ax,xyz,f,c,yaw,pitch,title):
     vis=(n@view)>0
     light=np.clip(.35+.65*(n@np.array([-.4,.3,.85])/np.linalg.norm([-.4,.3,.85])),0.2,1)
     d=( P[:,0]*cp-P[:,2]*sp )[f].mean(1)
-    order=np.argsort(-d); order=order[vis[order]]
+    order=np.argsort(-d)  # no culling: the app's rasterizer draws both sides
     polys=np.stack([sx[f],sy[f]],-1)[order]
     ax.add_collection(PolyCollection(polys,facecolors=np.clip(c[order]*light[order,None],0,1),edgecolors='k',linewidths=.08))
     ax.set_xlim(-3,3);ax.set_ylim(-1.5,2.6);ax.set_aspect('equal');ax.axis('off');ax.set_title(title,fontsize=8)
