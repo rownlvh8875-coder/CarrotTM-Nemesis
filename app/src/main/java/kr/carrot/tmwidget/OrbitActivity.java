@@ -257,7 +257,7 @@ public final class OrbitActivity extends Activity {
                     float factor = detector.getScaleFactor();
                     if (!(factor > 0) || Float.isInfinite(factor)) return false;
                     renderer.setCameraInMotion(true);
-                    zoom = Math.max(.55f, Math.min(2.2f, zoom * factor));
+                    zoom = Math.max(OrbitRenderer.MIN_ZOOM, Math.min(2.2f, zoom * factor));
                     hideHint();
                     cameraChanged();
                     return true;

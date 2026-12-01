@@ -10,7 +10,7 @@ public final class CombinationTest {
         local.source = NavInfo.BRIDGE;
         local.turn = "우회전";
         local.turnM = 120;
-        local.position = true;
+        local.setPose(35.2, 127.3, 95, 40);
         local.road = "중앙로";
         NavInfo bridge = local.build();
         NavInfo.Builder receiver = new NavInfo.Builder();
@@ -20,6 +20,8 @@ public final class CombinationTest {
         NavInfo merged = NavInfo.combine(receiver.build(), bridge);
         check(merged.turnM == 120 && merged.road.equals("중앙로") && merged.position,
                 "stock fallback should supply a complete maneuver and valid position");
+        check(merged.positionSource == NavInfo.BRIDGE && merged.latitude == 35.2 && merged.longitude == 127.3
+                && merged.headingDeg == 95, "fallback retains whole bridge measurement and its source");
         check(merged.signalPresent && !merged.lampKnown && merged.lampMask == 0, "signal color unknown");
         receiver.turn = "좌회전";
         receiver.turnM = -1;
@@ -29,6 +31,28 @@ public final class CombinationTest {
         receiver.suppressManeuver = true;
         merged = NavInfo.combine(receiver.build(), bridge);
         check(merged.turn.isEmpty() && merged.turnM == -1 && merged.position, "explicit guidance cancellation");
+        receiver.setPose(37.56, 126.97, 0, 40);
+        merged = NavInfo.combine(receiver.build(), bridge);
+        check(merged.positionSource == NavInfo.COMMA && merged.latitude == 37.56 && merged.longitude == 126.97
+                && Float.isNaN(merged.headingDeg), "no heading borrowed from a conflicting bridge pose");
+        receiver.setPose(35.20002, 127.30001, 0, 40);
+        merged=NavInfo.combine(receiver.build(), bridge);
+        check(merged.positionSource==NavInfo.BRIDGE && merged.latitude==bridge.latitude
+                && merged.longitude==bridge.longitude && merged.headingDeg==95, "entire consistent nearby bridge fix used");
+        receiver.setPose(35.20002, 127.30001, 0, 0);
+        merged=NavInfo.combine(receiver.build(), bridge);
+        check(merged.positionSource==NavInfo.COMMA && Float.isNaN(merged.headingDeg), "stationary rich fix prevails");
+        NavInfo.Course course=new NavInfo.Course();
+        check(Float.isNaN(course.resolve(receiver.build(),0,100,1500).headingDeg), "parked startup has no direction");
+        receiver.setPose(35.2, 127.3, 89, 42);
+        course.resolve(receiver.build(),42,1000,1500);
+        receiver.setPose(35.2, 127.3, 0, 0);
+        for (int t=2; t<=9; t++) check(course.resolve(receiver.build(),0,t*1000L,1500).headingDeg==89,
+                "brief stop with continuing fresh fixes, no clock renewal");
+        check(Float.isNaN(course.resolve(receiver.build(),0,10000,1500).headingDeg), "longer stop clears direction");
+        receiver.setPose(Double.NaN, 126.97, 90, 40);
+        check(NavInfo.combine(receiver.build(), bridge).positionSource == NavInfo.BRIDGE,
+                "one missing rich coordinate selects complete fallback");
         check(NavInfo.combine(NavInfo.EMPTY, bridge) == bridge, "unavailable optional source");
         check(NavInfo.combine(NavInfo.EMPTY, NavInfo.EMPTY) == NavInfo.EMPTY, "both sources expired");
         System.out.println("PASS navigation merge, unavailable transport, cancellation and uncertain lights");

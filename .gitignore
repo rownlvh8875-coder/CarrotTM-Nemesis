@@ -1,0 +1,11 @@
+/build/
+/release/
+/live-tests/classes/
+__pycache__/
+*.class
+*.apk
+*.key
+*.jks
+*.p12
+.env
+password

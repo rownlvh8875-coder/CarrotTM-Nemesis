@@ -1,10 +1,22 @@
-# 당근 TM 분할 화면 위젯 1.4.1
+# 당근 TM 네메시스
+
+2021년형 더 뉴 싼타페 TM용 HMG-API 분할 위젯입니다. 순정 내비 옆에서 콤마의 경로·차선·앞차를 표시하며, 패널을 누르면 회전 가능한 전체화면 3D가 열립니다.
+
+| 설치 경로 | 받을 파일 |
+|---|---|
+| 네메시스 USB로 설치 | [네메시스 USB 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/download/v1.5.0/tm-road-view-1.5.0-nemesis.zip) |
+| HMG-API에서 USB 업데이트 | [서명된 HMG-API ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/download/v1.5.0/tm-road-view-1.5.0.zip) |
+| PC에서 지도 준비 | [오프라인 지도 도구와 서울시청 예제](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/download/v1.5.0/tm-road-view-1.5.0-offline-maps.zip) |
+
+[설치·실차 확인·개발 작업순서](docs/작업순서.md) · [변경 이력](CHANGELOG.md) · [릴리스와 주행 영상](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
+
+## 당근 TM 분할 화면 위젯 1.5.0
 
 2021년형 더 뉴 싼타페 TM의 순정 내비 옆에서 콤마의 경로·차선·앞차를 볼 수 있는 Android 4.4(API 19)용 HMG-API 패널입니다. 새 설치의 기본 모드는 CarrotNavi 자동 연결입니다. 기존 CarrotNavi 브리지와 함께 설치할 수 있습니다.
 
 ## 순정 내비에서 열기
 
-1. 주차한 상태에서 USB의 `HMGAPI/updates/` 폴더에 `tm-road-view-1.4.1.zip`을 압축 그대로 넣습니다.
+1. 주차한 상태에서 USB의 `HMGAPI/updates/` 폴더에 `tm-road-view-1.5.0.zip`을 압축 그대로 넣습니다.
 2. 기존 HMG-API 앱에서 `Check USB updates`를 열고 `당근 TM`을 설치한 뒤 `Apply changes`를 누릅니다. 첫 설치 때 표시되는 독립 개발자 서명의 UUID는 `7cbae9f1-4623-8812-9750-2b84c14292ac`입니다.
 3. 순정 `설정 → 화면 → 분할 화면`에서 패널을 선택합니다. 여러 모드가 패널을 제공하면 `HMG-API`로 묶일 수 있습니다. 순정 지도를 열고 오른쪽 패널 화살표로 `당근 TM`을 선택합니다.
 4. CarrotNavi가 콤마를 찾으면 위젯이 같은 IP와 기본 포트 `7000`으로 연결합니다. 위젯 본문을 누르고 전체화면의 `설정`을 열면 현재 적용한 IP를 확인할 수 있습니다. 핫스팟에서 주소가 바뀌어도 위젯이 새 주소를 따라갑니다.
@@ -14,6 +26,25 @@
 
 `LIVE`는 선택한 모드를 뜻합니다. 연결 및 데이터 수신 상태는 하단 오른쪽 문구로 확인할 수 있습니다. 경로 수신이 끊기면 이전 경로·차선·차속·앞차를 지웁니다. 콤마가 경로는 보내지만 일부 항목은 보내지 않을 때는 확인된 항목만 표시합니다. 서로 독립된 내비 정보가 계속 유효하면 그 안내는 화면에 남습니다.
 
+## 주변 건물·나무·숲
+
+**시뮬레이션**에서 `주변 풍경 표시`를 켜고 `3D 주행 화면`을 열면 건물과 나무 사이로 주행하는 예시를 볼 수 있습니다. 신호 대기 중에는 풍경도 멈춥니다. 이 스위치는 분할 위젯, 전체화면, 설정 미리보기에 함께 적용되며 앱을 다시 열 때도 설정이 유지됩니다.
+
+**실차에서는** 정차한 뒤 CarrotNavi 자동 연결을 선택하고 `오프라인 풍경 지도 → 현재 위치 주변 저장`을 누릅니다. 콤마 또는 순정 내비에서 최신 좌표를 받으면 현재 위치가 자동으로 반영됩니다. 출발 전에 다른 위치를 준비할 때는 `좌표 직접 입력`을 사용할 수 있습니다. 저장 버튼을 눌렀을 때만 선택한 구역의 범위를 공개 Overpass 서버에 보냅니다. 데이터는 OpenStreetMap이며 API 키 없이 받을 수 있습니다.
+
+- 한 번에 중심 좌표 기준 동서·남북 약 600m 구역을 저장합니다. 저장한 구역은 인터넷이 끊겨도 읽을 수 있습니다. 최근 저장 구역을 최대 5곳까지 보관합니다. 다시 받으면 그 시점에 서버가 제공하는 지도 자료로 갱신됩니다. 설정에서 최근 저장 시각과 OSM 자료 기준 시각을 각각 확인할 수 있습니다. 구역 밖에서는 다음 구역의 지도가 필요합니다.
+- 최신 차량 위치와 진행 방향이 모두 있고 지도 범위 안에 들어오면 풍경을 차량 기준 좌표에 맞춰 그립니다. 새로운 방향을 알기 어려운 정차 상태에서는 직전에 확인된 방위를 짧게 유지하며, 오래 정차하거나 수신이 끊기면 풍경을 숨깁니다. 위치만 있어도 현재 구역을 미리 받을 수 있습니다. 진행 방위가 없는 동안에는 설정에 `진행 방향 대기`가 표시됩니다.
+- 건물은 지도 외곽선, 개별 나무는 지도에 등록된 점, 숲은 녹지 윤곽으로 표시합니다. 높이와 외벽·수관은 단순화한 모형입니다. 작은 분할화면에서는 풍경을 낮은 해상도로 미리 그려 재사용합니다. Android 4.4 분할 시뮬레이션의 풍경은 초당 최대 4회, 차선·앞차·안내는 기존 표시 주기로 갱신합니다. 실제 풍경의 위치 갱신 간격은 차량에서 위치·방위를 보내는 주기에 따릅니다. 시뮬레이션 풍경은 예시 도로용이며, 실차 화면에는 해당 구역의 지도만 사용합니다.
+- Android에서 지도 다운로드가 어려우면 PC에서 Python 3으로 아래 명령을 실행합니다. 예시 좌표는 서울시청입니다. PC 도구 ZIP은 먼저 풀고 같은 폴더에서 실행하세요. 소스 프로젝트에서는 스크립트 경로가 `tools/download-scenery.py`입니다.
+
+```sh
+python3 download-scenery.py 37.5664 126.9781 -o seoul-city-hall.json
+```
+
+파일을 USB의 `HMGAPI/maps/`에 복사하고 위젯 설정의 `오프라인 풍경 지도 → USB 지도 폴더`에서 파일명을 누릅니다. Android 파일 선택기가 설치된 기기는 `지도 JSON 불러오기`에서도 가져올 수 있습니다. 지원 형식은 도형 좌표를 포함하는 Overpass JSON입니다.
+
+지도 데이터 © OpenStreetMap contributors. [저작권과 ODbL 라이선스](https://www.openstreetmap.org/copyright)
+
 ## 순정 내비 안내와 수신 기록
 
 - 분할 위젯과 전체화면에 다음 회전·분기, 거리, 추천 차로를 표시합니다. 번호는 진행 방향의 왼쪽부터 셉니다. 추천 칸은 내비가 안내하는 구간의 차로입니다. 현재 차로의 추정치는 1~6차로 안내 구간에서 표시할 수 있습니다. 40m 이내의 내비 안내와 콤마의 차선·양쪽 도로 경계가 450ms 이상, 네 번 이상 일치해야 합니다. 넓은 도로에서는 가까운 쪽의 도로 경계와 구분선까지 확인해야 번호가 나타납니다. 차선 변경 등으로 근거가 약해지면 번호를 숨깁니다.
@@ -21,14 +52,14 @@
 - 신호 정보가 위치뿐이면 중립색을 사용합니다. 색이나 방향 화살표는 유효한 켜짐 정보가 신선할 때 표시합니다. 단속카메라 안내와 콤마의 정지 계획은 신호 색으로 변환하지 않습니다. 순정 내비에서 화면으로 받은 신호가 만료되면 이전 색도 사라집니다.
 - 자동 모드에서는 CarrotNavi 브리지의 최신 `lastPacket`에서 순정 GPS 수신 여부, 도로명, 다음 회전 안내와 거리를 보완합니다. 이 브리지의 환산 도로 폭은 차로 수의 근거로 사용하지 않습니다.
 - 차량 테스트는 주차 상태에서 `자동 연결 사용`을 선택하고 순정 내비에 목적지를 설정한 뒤 시작합니다. 안내가 있는 분기점과 신호 교차로를 지난 후 주차해서 위젯 본문 → `설정` → `내비 수신 기록`을 엽니다. 현재 화면의 수신 항목과 최근 다섯 번의 연결 기록을 비교할 수 있습니다. 15분 이상 수신 공백이 있으면 다음 연결부터 새 기록입니다. 실시간 모드에서 위젯 또는 앱이 수신하는 동안 항목별 수신 여부와 시각을 저장합니다. 실제 주소·좌표·신호 값과 시뮬레이션 데이터는 기록에서 제외합니다.
-- 지도상의 전체 교차로, 건물과 보도는 이번 버전의 입력 범위에 포함되지 않습니다. 실차에서 채워지는 항목은 헤드유닛과 콤마 소프트웨어, 길안내 상태와 도로 구간에 따라 달라집니다.
+- 실차에서 채워지는 차로·교차로·신호 안내 항목은 헤드유닛과 콤마 소프트웨어, 길안내 상태와 도로 구간에 따라 달라집니다.
 
 ## 3D 시점 조작
 
 - 순정 지도 옆에서 위젯 오른쪽의 시점 버튼을 누르면 기본 후방 → 왼쪽 사선 → 정면 → 오른쪽 사선 순서로 바뀝니다. 선택한 시점은 위젯별로 저장합니다.
 - 위젯 본문을 누르면 선택한 방향에서 전체화면 3D가 열립니다. 한 손가락으로 좌우로 밀면 싼타페 주위를 360° 돌 수 있고, 위아래로 밀면 내려다보는 각도가 달라집니다. 두 손가락을 벌리거나 모으면 확대·축소됩니다.
 - `기본 시점`은 각도와 배율을 처음 상태로 돌리고, `뒤로`는 이전 화면으로 돌아갑니다. 분할 패널은 Android 위젯 호스트의 탭을 사용하며, 연속적인 드래그와 멀티터치는 전체화면이 직접 처리합니다.
-- 손가락을 움직이는 동안에는 싼타페의 가벼운 모델(삼각형 691개)을 사용하고, 손을 떼면 같은 위치에서 정밀 모델(1,584개)로 복원합니다. 카메라를 돌려도 관측한 차선·앞차는 같은 도로 좌표에 놓입니다. 앞차 도형은 감지한 위치를 나타냅니다. 뒤쪽 시점에서도 주변 환경의 표시 범위는 콤마가 보낸 전방 관측 영역입니다.
+- 손가락을 움직이는 동안에는 싼타페의 가벼운 모델(삼각형 691개)을 사용하고, 손을 떼면 같은 위치에서 정밀 모델(1,584개)로 복원합니다. 카메라를 돌려도 관측한 차선·앞차는 같은 도로 좌표에 놓입니다. 앞차 도형은 감지한 위치를 나타냅니다. 뒤쪽 시점에서 차선·앞차의 표시 범위는 콤마가 보낸 관측 영역입니다. 저장한 지도에 있는 주변 풍경은 뒤쪽으로 돌렸을 때도 해당 방향에 표시됩니다.
 
 ## 데이터와 화면
 
@@ -56,7 +87,7 @@ export ANDROID_SDK_ROOT=/path/to/android-sdk
 export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 export HMGAPI_SDK=/path/to/hmgapi-mod-sdk
 ./tools/package-panel.sh build/widget.apk /path/to/your/author.key build
-python3 tools/verify-panel.py build/tm-road-view-1.4.1.zip build/widget.apk
+python3 tools/verify-panel.py build/tm-road-view-1.5.0.zip build/widget.apk
 ```
 
 다른 서명 키로 빌드한 패키지는 이미 설치한 배포판과 작성자 식별자가 달라집니다. 개발용 별도 설치에는 고유한 모드 ID와 Android 패키지명이 필요합니다.
@@ -70,6 +101,8 @@ mkdir -p live-tests/classes
 javac -cp 'app/libs/*' -d live-tests/classes \
   app/src/main/java/kr/carrot/tmwidget/NavInfo.java \
   app/src/main/java/kr/carrot/tmwidget/CompactNavigation.java \
+  app/src/main/java/kr/carrot/tmwidget/Scenery.java \
+  app/src/main/java/kr/carrot/tmwidget/SceneryProjector.java \
   app/src/main/java/kr/carrot/tmwidget/RoadFrame.java \
   app/src/main/java/kr/carrot/tmwidget/CompactParser.java \
   app/src/main/java/kr/carrot/tmwidget/LiveClient.java \
@@ -94,6 +127,8 @@ javac -d build/pacing-tests app/src/main/java/kr/carrot/tmwidget/FramePacer.java
 java -cp build/pacing-tests kr.carrot.tmwidget.FramePacerTest
 java -cp build/pacing-tests kr.carrot.tmwidget.UiCadenceTest
 ```
+
+주변 도형의 좌표계, 가림 영역, 정차·재진입은 `./scenery-tests/test-geometry.sh`에서 검증합니다. 지도 파일 수신, 부분 응답 거부, 저장 실패 시 복구와 재시작 검사는 `./map-io-tests/test-maps.sh`로 실행합니다. 선택적으로 마지막 인수에 위 PC 도구로 저장한 서울시청 예제 JSON을 지정할 수 있습니다.
 
 WebSocket 연결, 서비스 선택, 수신 축 방향, 앞차·속도·제한속도 변환, 데이터 만료, 연결 종료와 재시도를 확인합니다.
 

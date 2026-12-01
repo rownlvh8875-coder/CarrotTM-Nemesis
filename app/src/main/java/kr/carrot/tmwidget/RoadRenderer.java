@@ -14,7 +14,10 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 
 /** Projects the supplied observations onto a perspective view for a bitmap AppWidget. */
-public final class RoadRenderer implements NavHud.Projection {
+public final class RoadRenderer implements NavHud.Projection, SceneryRenderer.Camera {
+    private SceneryRenderer sceneryRenderer;
+    private PanelBackdrop mapBackdrop;
+    private final SceneryRenderer.Credit credit=new SceneryRenderer.Credit();
     private final NavHud navHud = new NavHud();
     private static final Typeface READOUT = Typeface.create("sans-serif-condensed", Typeface.BOLD);
     private static final Typeface LABEL = Typeface.create("sans-serif", Typeface.NORMAL);
@@ -31,6 +34,7 @@ public final class RoadRenderer implements NavHud.Projection {
     private final RectF rect = new RectF();
     private final Bitmap background;
     private RoadFrame previousRoad;
+    private Scenery previousScenery;
     private Bitmap repeatedRoad;
     private Canvas repeatedCanvas;
     private boolean repeatedRoadValid;
@@ -140,6 +144,7 @@ public final class RoadRenderer implements NavHud.Projection {
         try {
             view.header(frame == null ? EMPTY : frame);
             view.navHud.draw(destination,w,h,frame,resources,false);
+            if(!sim && frame!=null)view.credit.draw(destination,w,h,frame.scenery,false);
             view.footer(sim, status, view.statusFont);
         } finally {
             view.canvas = previous;
@@ -188,6 +193,17 @@ public final class RoadRenderer implements NavHud.Projection {
         return width * .5f - left * metre * depth;
     }
 
+    @Override public void sceneryVertex(float x,float y,float z,float[] out,int i) {
+        float d=x+7.5f, scale=7.5f*metre;
+        out[i]=width*.5f*d-y*scale;
+        out[i+1]=horizon*d+(egoBase-horizon)*7.5f-z*scale;
+        out[i+2]=d;
+    }
+    @Override public float sceneryEyeX(){return -7.5f;}
+    @Override public float sceneryEyeY(){return 0;}
+    @Override public float sceneryEyeZ(){return (egoBase-horizon)/metre;}
+    @Override public float sceneryFocal(){return metre*7.5f;}
+
     @Override public boolean projectEvent(float forward,float left,float[] screen) {
         float d=depth(forward);
         screen[0]=groundX(left,d);screen[1]=groundY(d);screen[2]=metre*d;
@@ -197,7 +213,7 @@ public final class RoadRenderer implements NavHud.Projection {
     private void scene(RoadFrame frame, boolean sim, String status) {
         // Re-using the base is worthwhile for telemetry-only updates or a static
         // model. Continuously changing paths go directly to the destination.
-        boolean repeated=previousRoad!=null && RoadFrame.sameGeometry(previousRoad,frame);
+        boolean repeated=previousRoad!=null && previousScenery==frame.scenery && RoadFrame.sameGeometry(previousRoad,frame);
         if(repeated) {
             if(!repeatedRoadValid) {
                 if(repeatedRoad==null) {
@@ -217,6 +233,7 @@ public final class RoadRenderer implements NavHud.Projection {
             ground(frame);
         }
         previousRoad=frame;
+        previousScenery=frame.scenery;
         navHud.markers(canvas,frame,this,width,height,unit);
         if (finite(frame.leadX) && finite(frame.leadY) && frame.leadX > 0 && frame.leadX <= 150) {
             lead(frame.leadX, frame.leadY);
@@ -225,13 +242,24 @@ public final class RoadRenderer implements NavHud.Projection {
         canvas.drawBitmap(carTile, null, carBounds, brush);
         header(frame);
         navHud.draw(canvas,width,height,frame,resources,false);
+        if(!sim)credit.draw(canvas,width,height,frame.scenery,false);
         footer(sim, status, statusFont);
     }
 
     private void ground(RoadFrame frame) {
         paint(Color.WHITE);
         rect.set(0, 0, width, height);
-        canvas.drawBitmap(background, null, rect, brush);
+        boolean mapped=frame.scenery!=null && frame.scenery.items.length!=0;
+        if(mapped && width*height<=250000) {
+            if(mapBackdrop==null)mapBackdrop=new PanelBackdrop();
+            canvas.drawBitmap(mapBackdrop.image(frame.scenery),null,rect,brush);
+        } else {
+            canvas.drawBitmap(background, null, rect, brush);
+            if(mapped) {
+                if(sceneryRenderer==null)sceneryRenderer=new SceneryRenderer();
+                sceneryRenderer.draw(canvas,frame.scenery,this,(int)width,(int)height,false);
+            }
+        }
         int lanes = frame.laneX == null || frame.laneY == null || frame.laneProb == null ? 0 :
                 Math.min(frame.laneProb.length, Math.min(frame.laneX.length, frame.laneY.length));
         brush.setShader(asphalt);
@@ -261,6 +289,33 @@ public final class RoadRenderer implements NavHud.Projection {
                 paint(Color.argb((int) (85 + 140 * Math.min(1, probability)), 214, 230, 232));
                 strip(frame.laneX[i], frame.laneY[i], .065f, .6f * unit, false);
             }
+        }
+    }
+
+    /** Reuse the opaque backdrop between map observations, independently of changing road geometry. */
+    private final class PanelBackdrop {
+        private final int w=(int)width,h=(int)height;
+        private final int tileW=Math.max(1,(w*2+2)/3),tileH=Math.max(1,(h*2+2)/3);
+        private final Bitmap sky=Bitmap.createScaledBitmap(background,tileW,tileH,true);
+        private final Bitmap tile=Bitmap.createBitmap(tileW,tileH,Bitmap.Config.ARGB_8888);
+        private final Bitmap full=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+        private final Canvas smallCanvas=new Canvas(tile), fullCanvas=new Canvas(full);
+        private final Paint blit=new Paint(Paint.FILTER_BITMAP_FLAG);
+        private final RectF bounds=new RectF(0,0,w,h);
+        private final SceneryRenderer details=new SceneryRenderer(true);
+        private Scenery previous;
+
+        Bitmap image(Scenery scene) {
+            if(scene!=previous) {
+                smallCanvas.drawBitmap(sky,0,0,null);
+                int saved=smallCanvas.save();
+                smallCanvas.scale((float)tileW/w,(float)tileH/h);
+                details.draw(smallCanvas,scene,RoadRenderer.this,w,h,false);
+                smallCanvas.restoreToCount(saved);
+                fullCanvas.drawBitmap(tile,null,bounds,blit);
+                previous=scene;
+            }
+            return full;
         }
     }
 

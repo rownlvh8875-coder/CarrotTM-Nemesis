@@ -19,6 +19,8 @@ public final class BridgeAddress {
     private static final long MAX_AGE_MS = 30000; // Same threshold as GRT's own panel.
     // The bridge writes about every 2 s. Never use a frozen turn for the 30 s peer timeout.
     private static final long NAV_AGE_MS = 6000;
+    // Two-second file cadence plus the writer's one-second timestamp precision.
+    private static final long POSE_AGE_MS = 4000;
     private static final int MAX_BYTES = 65536;
 
     private static ReaderThread reader;
@@ -78,12 +80,14 @@ public final class BridgeAddress {
         final String address;
         final long packetTime;
         final NavInfo navigation;
+        final float speedKph;
 
-        Status(long timestamp, String address, long packetTime, NavInfo navigation) {
+        Status(long timestamp, String address, long packetTime, NavInfo navigation, float speedKph) {
             this.timestamp = timestamp;
             this.address = address;
             this.packetTime = packetTime;
             this.navigation = navigation;
+            this.speedKph = speedKph;
         }
     }
 
@@ -111,7 +115,7 @@ public final class BridgeAddress {
             if (time <= 0) return null;
             Object tx = object.opt("commaTxEnabled");
             Object alive = object.opt("commaAlive");
-            if (Boolean.FALSE.equals(tx)) return new Status(time, "", 0, NavInfo.EMPTY);
+            if (Boolean.FALSE.equals(tx)) return new Status(time, "", 0, NavInfo.EMPTY, Float.NaN);
             Object ip = object.opt("discoveredCarrotIp");
             String address = "";
             if (!Boolean.FALSE.equals(alive)) {
@@ -121,11 +125,12 @@ public final class BridgeAddress {
             JSONObject packet = object.optJSONObject("lastPacket");
             long seconds = packet == null ? -1 : integer(packet, "epochTime");
             if (!Boolean.TRUE.equals(tx) || seconds <= 0 || seconds > time / 1000L) {
-                return new Status(time, address, 0, NavInfo.EMPTY);
+                return new Status(time, address, 0, NavInfo.EMPTY, Float.NaN);
             }
             long packetTime = seconds * 1000L;
-            NavInfo nav = time - packetTime < NAV_AGE_MS ? readNavigation(packet) : NavInfo.EMPTY;
-            return new Status(time, address, packetTime, nav);
+            float speedKph = (float) coordinate(packet.opt("nPosSpeed"));
+            NavInfo nav = time - packetTime < NAV_AGE_MS ? readNavigation(packet, speedKph) : NavInfo.EMPTY;
+            return new Status(time, address, packetTime, nav, speedKph);
         } catch (IOException | JSONException | SecurityException unavailable) {
             return null;
         }
@@ -136,12 +141,13 @@ public final class BridgeAddress {
         return value instanceof Integer || value instanceof Long ? ((Number) value).longValue() : -1;
     }
 
-    private static NavInfo readNavigation(JSONObject packet) {
+    private static NavInfo readNavigation(JSONObject packet, float speedKph) {
         NavInfo.Builder result = new NavInfo.Builder();
         result.source = NavInfo.BRIDGE;
         double lat = coordinate(packet.opt("vpPosPointLat"));
         double lon = coordinate(packet.opt("vpPosPointLon"));
-        result.position = lat != 0 && lon != 0 && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+        float heading = (float) coordinate(packet.opt("nPosAngle"));
+        result.setPose(lat, lon, heading, speedKph);
         String location = text(packet.opt("szTBTMainText"));
         String road = text(packet.opt("szPosRoadName"));
         // GRT sometimes fills the current-road field with the target intersection's name.
@@ -219,7 +225,8 @@ public final class BridgeAddress {
         private long expiresAt;
         private String address = "";
         private long packetTime;
-        private long navExpiresAt;
+        private long navExpiresAt, poseExpiresAt, headingExpiresAt;
+        private final NavInfo.Course course = new NavInfo.Course();
         private NavInfo navigation = NavInfo.EMPTY;
 
         synchronized void update(Status primary, Status fallback, long wall, long elapsed) {
@@ -228,7 +235,8 @@ public final class BridgeAddress {
                 timestamp = 0;
                 address = "";
                 packetTime = 0;
-                navExpiresAt = 0;
+                navExpiresAt = poseExpiresAt = 0;
+                course.reset();
                 navigation = NavInfo.EMPTY;
             }
             accept(primary, wall, elapsed);
@@ -245,16 +253,31 @@ public final class BridgeAddress {
                         (!navigation.turn.isEmpty() && status.navigation.turn.isEmpty())) {
                     navigation = status.navigation;
                 }
+                if (!status.navigation.position) {
+                    navigation = navigation.withoutPose();
+                    course.reset();
+                }
                 return;
             }
             timestamp = status.timestamp;
             address = status.address;
             expiresAt = elapsed + MAX_AGE_MS - (wall - timestamp);
+            if (status.packetTime != 0 && status.packetTime < packetTime) return;
             long expiry = elapsed + NAV_AGE_MS - (wall - status.packetTime);
             // Updating the outer status or adjusting the clock cannot extend a frozen packet's life.
-            navExpiresAt = packetTime == status.packetTime ? Math.min(navExpiresAt, expiry) : expiry;
+            boolean repeated = packetTime == status.packetTime;
+            navExpiresAt = repeated ? Math.min(navExpiresAt, expiry) : expiry;
+            long poseExpiry = elapsed + POSE_AGE_MS - (wall - status.packetTime);
+            poseExpiresAt = repeated ? Math.min(poseExpiresAt, poseExpiry) : poseExpiry;
             packetTime = status.packetTime;
-            navigation = status.navigation;
+            if (elapsed >= poseExpiresAt) {
+                course.reset();
+                navigation = status.navigation.withoutPose();
+            } else {
+                navigation = course.resolve(status.navigation, status.speedKph, status.packetTime, POSE_AGE_MS);
+                long headingExpiry = elapsed + (course.headingUntil - wall);
+                headingExpiresAt = repeated ? Math.min(headingExpiresAt, headingExpiry) : headingExpiry;
+            }
         }
 
         synchronized String host(long wall, long elapsed) {
@@ -265,6 +288,12 @@ public final class BridgeAddress {
         synchronized NavInfo navigation(long wall, long elapsed) {
             if (timestamp > wall || packetTime > wall || wall - packetTime >= NAV_AGE_MS || elapsed >= navExpiresAt) {
                 navigation = NavInfo.EMPTY;
+                course.reset();
+            } else if (wall - packetTime >= POSE_AGE_MS || elapsed >= poseExpiresAt) {
+                navigation = navigation.withoutPose();
+                course.reset();
+            } else if (wall > course.headingUntil || elapsed > headingExpiresAt) {
+                navigation = navigation.withoutHeading();
             }
             return navigation;
         }

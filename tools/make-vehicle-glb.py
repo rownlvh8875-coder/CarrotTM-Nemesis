@@ -191,7 +191,7 @@ for side in (1, -1):
          (4.191, .55, .73)],
     ]:
         rows = [[cabin_side(z, f, side, .009) for f in span(lo, hi, 4)]
-                for z in sorted(set(span(outline[0][0], outline[-1][0], 14)) | {s[0] for s in outline}) 
+                for z in sorted(set(span(outline[0][0], outline[-1][0], 14)) | {s[0] for s in outline})
                 for lo, hi in [sample(outline, z)]]
         surface('Glass', rows, smooth=True, reverse=(side > 0))
         tube('Rim', [r[0] for r in rows], .008, sides=5)
@@ -283,7 +283,7 @@ def rear_z(x):
 
 
 def tail_patch(material, rows, offset=0):
-    surface(material, [[(x, y, rear_z(x) + offset) for x in span(-w, w, 32)] 
+    surface(material, [[(x, y, rear_z(x) + offset) for x in span(-w, w, 32)]
                        for y, w in rows])
 
 

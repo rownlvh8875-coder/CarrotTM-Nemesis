@@ -7,6 +7,11 @@ final class NavInfo {
     static final NavInfo EMPTY = new NavInfo(new Builder());
 
     final int source;
+    // One WGS84 fix. Course in degrees clockwise from true north; unavailable values are NaN.
+    final int positionSource;
+    final double latitude, longitude;
+    final float headingDeg;
+    private final boolean stationary;
     final boolean position, suppressManeuver;
     final String road, turn;
     final int turnM, junctionM, laneM, signalM;
@@ -17,7 +22,12 @@ final class NavInfo {
 
     private NavInfo(Builder b) {
         source = b.source;
-        position = b.position;
+        position = b.position && usableFix(b.latitude, b.longitude);
+        positionSource = position ? (b.positionSource == 0 ? b.source : b.positionSource) : 0;
+        stationary = position && b.stationary;
+        latitude = position ? b.latitude : Double.NaN;
+        longitude = position ? b.longitude : Double.NaN;
+        headingDeg = position && b.headingDeg >= 0 && b.headingDeg < 360 ? b.headingDeg : Float.NaN;
         suppressManeuver = b.suppressManeuver;
         road = clean(b.road);
         turn = clean(b.turn);
@@ -35,6 +45,27 @@ final class NavInfo {
         lampMask = lampKnown ? active : 0;
     }
 
+    static boolean usableFix(double lat, double lon) {
+        // Both live writers use numeric zero when an individual coordinate is unavailable.
+        return lat != 0 && lon != 0 && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+    }
+
+    private static boolean moving(float speedKph) { return speedKph >= 4 && speedKph <= 300; }
+
+    NavInfo withoutPose() {
+        if (!position) return this;
+        Builder b = new Builder(this);
+        b.position = false;
+        return b.build();
+    }
+
+    NavInfo withoutHeading() {
+        if (Float.isNaN(headingDeg)) return this;
+        Builder b = new Builder(this);
+        b.headingDeg = Float.NaN;
+        return b.build();
+    }
+
     private static int distance(int metres) { return metres >= 0 && metres <= 100000 ? metres : -1; }
     private static int count(int value) { return value > 0 && value <= 16 ? value : 0; }
     private static String clean(String text) {
@@ -50,6 +81,8 @@ final class NavInfo {
 
     boolean same(NavInfo other) {
         return this == other || (other != null && source == other.source && position == other.position
+                && stationary == other.stationary && positionSource == other.positionSource && Double.compare(latitude, other.latitude) == 0
+                && Double.compare(longitude, other.longitude) == 0 && Float.compare(headingDeg, other.headingDeg) == 0
                 && suppressManeuver == other.suppressManeuver && road.equals(other.road) && turn.equals(other.turn) && turnM == other.turnM
                 && junctionM == other.junctionM && laneM == other.laneM && signalM == other.signalM
                 && guideCount == other.guideCount && recommendedMask == other.recommendedMask
@@ -62,9 +95,13 @@ final class NavInfo {
         if (bridge.source == 0) return rich;
         boolean useTurn = !rich.suppressManeuver && rich.turn.isEmpty() && !bridge.turn.isEmpty();
         boolean useRoad = rich.road.isEmpty() && !bridge.road.isEmpty();
-        if (!useTurn && !useRoad && (rich.position || !bridge.position)) return rich;
+        boolean useBridgeFix = bridge.position && (!rich.position
+                || (!rich.stationary && Float.isNaN(rich.headingDeg) && !Float.isNaN(bridge.headingDeg)
+                    && distanceMetres(rich.latitude, rich.longitude, bridge.latitude, bridge.longitude) <= 8));
+        if (!useTurn && !useRoad && !useBridgeFix) return rich;
         NavInfo.Builder result = new NavInfo.Builder(rich);
-        result.position |= bridge.position;
+        // Select the entire fix from one provider; a bearing observed elsewhere is unusable here.
+        if (useBridgeFix) result.copyPose(bridge);
         if (useRoad) result.road = bridge.road;
         if (useTurn) {
             result.turn = bridge.turn;
@@ -76,13 +113,17 @@ final class NavInfo {
     static final class Builder {
         int source, guideCount, recommendedMask, roadCount, egoLane, lampMask;
         boolean position, signalPresent, lampKnown, suppressManeuver;
+        int positionSource;
+        private boolean stationary;
+        double latitude = Double.NaN, longitude = Double.NaN;
+        float headingDeg = Float.NaN;
         String road = "", turn = "";
         int turnM = -1, junctionM = -1, laneM = -1, signalM = -1;
 
         Builder() {}
         Builder(NavInfo nav) {
             source = nav.source;
-            position = nav.position;
+            copyPose(nav);
             suppressManeuver = nav.suppressManeuver;
             road = nav.road;
             turn = nav.turn;
@@ -98,6 +139,158 @@ final class NavInfo {
             lampKnown = nav.lampKnown;
             lampMask = nav.lampMask;
         }
+        void copyPose(NavInfo nav) {
+            position = nav.position;
+            positionSource = nav.positionSource;
+            stationary = nav.stationary;
+            latitude = nav.latitude;
+            longitude = nav.longitude;
+            headingDeg = nav.headingDeg;
+        }
+
+        void setPose(double lat, double lon, float course, float speedKph) {
+            position = usableFix(lat, lon);
+            positionSource = source;
+            stationary = speedKph >= 0 && speedKph < 4;
+            latitude = lat;
+            longitude = lon;
+            // Neither compact carrotNavi nor GRT lastPacket carries a bearing-valid bit;
+            // both can encode a missing bearing as zero. Geographic north needs motion evidence.
+            headingDeg = position && moving(speedKph) && course > 0 && course < 360 ? course : Float.NaN;
+        }
+
         NavInfo build() { return new NavInfo(this); }
+    }
+
+    private static double eastMetres(double lat, double lon, double otherLat, double otherLon) {
+        double delta = otherLon - lon;
+        delta -= 360 * Math.rint(delta / 360);
+        return delta * 111320 * Math.cos(Math.toRadians((lat + otherLat) * .5));
+    }
+
+    private static double distanceMetres(double lat, double lon, double otherLat, double otherLon) {
+        return Math.hypot(eastMetres(lat, lon, otherLat, otherLon), (otherLat-lat)*111320);
+    }
+
+    /** Session-local movement evidence. Never persisted, shared across providers or extrapolated. */
+    static final class Course {
+        private long lastAt = -1, anchorAt = -1, courseAt;
+        long headingUntil;
+        private double anchorLat, anchorLon, measuredLat, measuredLon;
+        private float measured = Float.NaN;
+        private float bridgeReport = Float.NaN, opposingTrack = Float.NaN;
+        private long opposingAt;
+        private boolean bridgeConflict;
+
+        void reset() {
+            lastAt = anchorAt = -1;
+            headingUntil = -1;
+            measured = Float.NaN;
+            bridgeReport = opposingTrack = Float.NaN;
+            bridgeConflict = false;
+            anchorLat = anchorLon = measuredLat = measuredLon = Double.NaN;
+        }
+
+        NavInfo resolve(NavInfo fix, float speedKph, long at, long maxGap) {
+            headingUntil = -1;
+            if (!fix.position || !(speedKph >= 0 && speedKph <= 300)) {
+                reset();
+                return fix;
+            }
+            if (at < lastAt || at-lastAt > maxGap) reset();
+            long previous = lastAt;
+            lastAt = at;
+            if (!moving(speedKph)) {
+                anchorAt = -1;
+                opposingTrack = Float.NaN;
+                if (Float.isNaN(measured)) return fix;
+                // A brief stop at the lights should keep the last known orientation. Never renew
+                // its clock from stopped fixes or apply it after more than four metres of drift.
+                if (at-courseAt > 8000 || distanceMetres(measuredLat, measuredLon, fix.latitude, fix.longitude) > 4) {
+                    measured = Float.NaN;
+                    return fix;
+                }
+                headingUntil = courseAt + 8000;
+                return withHeading(fix, measured);
+            }
+            float inferred = Float.NaN;
+            if (anchorAt < 0 || at-anchorAt > 5000) {
+                anchor(fix, at);
+            } else if (at > previous && at > anchorAt) {
+                double seconds = (at - anchorAt) / 1000.0;
+                double east = eastMetres(anchorLat, anchorLon, fix.latitude, fix.longitude);
+                double north = (fix.latitude - anchorLat) * 111320;
+                double distance = Math.hypot(east, north);
+                double expected = speedKph / 3.6 * seconds;
+                if (distance > expected * 2 + 6) {
+                    measured = Float.NaN;
+                    opposingTrack = Float.NaN;
+                    anchor(fix, at);
+                } else if (seconds >= .4 && distance >= Math.max(12, expected * .35)) {
+                    inferred = (float)((Math.toDegrees(Math.atan2(east, north)) + 360) % 360);
+                    if (inferred >= 360) inferred = 0;
+                    anchor(fix, at);
+                }
+            }
+            if (fix.positionSource == BRIDGE && conflictsWithBridge(fix.headingDeg, inferred, at)) {
+                measured = Float.NaN;
+                return fix.withoutHeading();
+            }
+            if (!Float.isNaN(fix.headingDeg)) {
+                remember(fix, at, fix.headingDeg);
+                headingUntil = at + maxGap;
+                return fix;
+            }
+            if (!Float.isNaN(inferred)) remember(fix, at, inferred);
+            if (Float.isNaN(measured) || at-courseAt >= maxGap) return fix;
+            headingUntil = courseAt + maxGap;
+            return withHeading(fix, measured);
+        }
+
+        // GRT can republish the last nonzero compass value when fresh fixes lack bearing.
+        // Two distinct, agreeing movement segments must contradict that unchanged value.
+        // Reversing can look identical, so hide orientation while they disagree.
+        private boolean conflictsWithBridge(float report, float track, long at) {
+            if (Float.isNaN(report) || report != bridgeReport) {
+                bridgeReport = report;
+                opposingTrack = Float.NaN;
+                bridgeConflict = false;
+            }
+            if (Float.isNaN(report) || Float.isNaN(track)) return bridgeConflict;
+            float difference = angleBetween(report, track);
+            if (difference >= 60) {
+                if (at-opposingAt <= 6000 && angleBetween(opposingTrack, track) <= 25) bridgeConflict = true;
+                opposingTrack = track;
+                opposingAt = at;
+            } else {
+                opposingTrack = Float.NaN;
+                if (difference <= 30) bridgeConflict = false;
+            }
+            return bridgeConflict;
+        }
+
+        private static float angleBetween(float a, float b) {
+            float d = Math.abs(a-b);
+            return Math.min(d, 360-d);
+        }
+
+        private void remember(NavInfo fix, long at, float heading) {
+            courseAt = at;
+            measured = heading;
+            measuredLat = fix.latitude;
+            measuredLon = fix.longitude;
+        }
+
+        private static NavInfo withHeading(NavInfo fix, float heading) {
+            Builder b = new Builder(fix);
+            b.headingDeg = heading;
+            return b.build();
+        }
+
+        private void anchor(NavInfo fix, long at) {
+            anchorLat = fix.latitude;
+            anchorLon = fix.longitude;
+            anchorAt = at;
+        }
     }
 }

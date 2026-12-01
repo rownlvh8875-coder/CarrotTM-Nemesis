@@ -1,0 +1,11 @@
+[out:json][timeout:20];
+(
+  node["natural"="tree"]({bbox});
+  way["building"]({bbox});
+  relation["type"="multipolygon"]["building"]({bbox});
+  way["natural"="wood"]({bbox});
+  relation["type"="multipolygon"]["natural"="wood"]({bbox});
+  way["landuse"="forest"]({bbox});
+  relation["type"="multipolygon"]["landuse"="forest"]({bbox});
+);
+out geom;

@@ -20,6 +20,7 @@ public final class RoadFrame {
     public float[][] edgeX = NO_LINES, edgeY = NO_LINES;
     public float[] edgeStd = EMPTY;
     NavInfo nav = NavInfo.EMPTY;
+    Scenery scenery = Scenery.EMPTY;
 
     public float leadX = Float.NaN;
     public float leadY = Float.NaN;
@@ -42,6 +43,7 @@ public final class RoadFrame {
         leadY = original.leadY;
         leadSource = original.leadSource;
         nav = original.nav;
+        scenery = original.scenery;
     }
 
     static boolean sameGeometry(RoadFrame a, RoadFrame b) {

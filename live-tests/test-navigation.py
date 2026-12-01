@@ -31,5 +31,10 @@ with tempfile.TemporaryDirectory() as folder:
         newSession=nav(1,5700,session='new'),delayed=nav(2,5800,session='new'),
         offHeartbeat=nav(5,3900,off_route=True),
         partial=nav(2,250,session='restart',lane_distance=0,turn_distance=-1,signal_distance=0),invalidLane=nav(1,0,session='restart',lane=(1,5)),rebootReplay=nav(10,9300,session='new'),edges=model(10),newEdges=model(11))
+    for name, gen, ms, lat, lon, hdg, speed in [
+            ('poseZero',3,800,37.60,127.10,0,40), ('poseNorth',4,1800,37.60015,127.10,0,48),
+            ('poseParked',5,2000,37.60015,127.10,45,0), ('poseMissing',6,2600,0,127.10,125,30),
+            ('poseEast',7,3200,37.61,127.11,90,30), ('poseJump',8,3600,37.68,127.90,0,30)]:
+        fixtures[name] = nav(gen, ms, session='restart', latitude=lat, longitude=lon, heading=hdg, speed=speed)
     for name, data in fixtures.items(): (Path(folder)/name).write_bytes(data)
     subprocess.run(['java','-cp',str(root/'classes'),'kr.carrot.tmwidget.NavParserTest',folder],check=True)

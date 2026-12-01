@@ -16,11 +16,18 @@ final class DriveSource {
     private final MotionFilter motion = new MotionFilter();
 
     private final LaneEstimator lanes = new LaneEstimator();
+    private final SceneryProjector projector = new SceneryProjector();
+    private SimScenery demo;
+    private final boolean compactPanel;
     private SharedPreferences settings;
     private RoadFrame lastRoad, lastScene;
     private NavInfo lastRich, lastBridge, combined = NavInfo.EMPTY;
     private NavInfo recordedNav;
     private long nextHistoryUpdate;
+
+    DriveSource() { this(false); }
+
+    DriveSource(boolean compactPanel) { this.compactPanel = compactPanel; }
 
     void update(SharedPreferences prefs) {
         settings = prefs;
@@ -51,7 +58,17 @@ final class DriveSource {
     String address() { return host; }
 
     RoadFrame frame() {
-        if (simulation()) return SimFrames.at(SimClock.seconds());
+        boolean sceneryOn = settings != null && settings.getBoolean("scenery_enabled", true);
+        if (simulation()) {
+            double seconds = SimClock.seconds();
+            RoadFrame road = SimFrames.at(seconds);
+            if (!sceneryOn) return compose(road, road.nav, Scenery.EMPTY);
+            if (demo == null) demo = new SimScenery();
+            // Cache the simulated streetscape between ticks on legacy RemoteViews hosts.
+            // Road, guidance, lead and ego still use the current simulation time.
+            double sceneryTime = compactPanel ? Math.floor(seconds * 4) * .25 : seconds;
+            return compose(road, road.nav, demo.at(sceneryTime));
+        }
         long now = SystemClock.elapsedRealtime();
         NavInfo rich = NavInfo.EMPTY;
         RoadFrame raw = null;
@@ -66,11 +83,7 @@ final class DriveSource {
             }
         }
         NavInfo bridge = automatic() ? BridgeAddress.navigation() : NavInfo.EMPTY;
-        if (rich != lastRich || bridge != lastBridge) {
-            combined = NavInfo.combine(rich, bridge);
-            lastRich = rich;
-            lastBridge = bridge;
-        }
+        merge(rich, bridge);
         // The display may now run several times per telemetry packet. Publish each
         // navigation change to diagnostics at once, and a heartbeat when unchanged.
         if (connected || combined.source != 0) {
@@ -84,15 +97,41 @@ final class DriveSource {
         }
         NavInfo nav = lanes.update(raw, combined, now, modelSample);
         RoadFrame road = motion.update(raw, now, modelSample);
-        if (!nav.hasDisplay()) {
-            lastRoad = null;
-            lastScene = null;
+        Scenery.Area area = sceneryOn && combined.position && !Float.isNaN(combined.headingDeg)
+                ? SceneryStore.areaAt(combined.latitude, combined.longitude) : null;
+        Scenery scenery = projector.project(area, combined.latitude, combined.longitude, combined.headingDeg);
+        return compose(road, nav, scenery);
+    }
+
+    /** Read the pose at button-press time, including the original providers' expiry checks. */
+    NavInfo navigationFix() {
+        if (simulation()) return NavInfo.EMPTY;
+        NavInfo rich = client != null ? client.navigation() : NavInfo.EMPTY;
+        NavInfo bridge = automatic() ? BridgeAddress.navigation() : NavInfo.EMPTY;
+        return merge(rich, bridge);
+    }
+
+    private NavInfo merge(NavInfo rich, NavInfo bridge) {
+        if (rich != lastRich || bridge != lastBridge) {
+            combined = NavInfo.combine(rich, bridge);
+            lastRich = rich;
+            lastBridge = bridge;
+        }
+        return combined;
+    }
+
+    private RoadFrame compose(RoadFrame road, NavInfo nav, Scenery scenery) {
+        if (scenery == Scenery.EMPTY && ((road != null && road.nav == nav)
+                || (!nav.hasDisplay() && !nav.position))) {
+            lastRoad = lastScene = null;
             return road;
         }
-        if (lastScene != null && lastRoad == road && lastScene.nav.same(nav)) return lastScene;
+        if (lastScene != null && lastRoad == road && lastScene.scenery == scenery
+                && lastScene.nav.same(nav)) return lastScene;
         lastRoad = road;
         lastScene = road == null ? new RoadFrame() : new RoadFrame(road);
         lastScene.nav = nav;
+        lastScene.scenery = scenery;
         return lastScene;
     }
 

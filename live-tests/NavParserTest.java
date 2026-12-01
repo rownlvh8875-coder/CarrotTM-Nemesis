@@ -18,6 +18,8 @@ public final class NavParserTest {
         check(accept("first",start), "decode");
         NavInfo rich = parser.navigation(start);
         check(rich.source==NavInfo.COMMA && rich.position && rich.road.equals("시범로"), "vehicle");
+        check(rich.positionSource==NavInfo.COMMA && rich.latitude==37.57 && rich.longitude==126.98 && rich.headingDeg==180f,
+                "fresh compact pose");
         check(rich.turn.equals("좌회전") && rich.turnM==100 && rich.junctionM==90, "guidance");
         check(rich.guideCount==3 && rich.recommendedMask==6 && rich.laneM==82 && rich.egoLane==0, "recommended");
         check(rich.signalPresent && rich.lampKnown && rich.lampMask==(NavInfo.RED|NavInfo.LEFT), "lamps");
@@ -71,6 +73,21 @@ public final class NavParserTest {
         check(partial.guideCount==3 && partial.laneM==-1 && partial.recommendedMask==6
                 && partial.signalPresent && partial.signalM==-1 && partial.lampKnown && partial.turnM==-1
                 && partial.turn.equals("좌회전"), "distance-independent current lane, maneuver and lamp");
+        check(accept("poseZero",start+10800), "missing course");
+        check(parser.navigation(start+10800).position && Float.isNaN(parser.navigation(start+10800).headingDeg),
+                "zero default never becomes north");
+        check(accept("poseNorth",start+11800) && parser.navigation(start+11800).headingDeg==0f,
+                "true north verified by displacement");
+        check(accept("poseParked",start+12000) && parser.navigation(start+12000).position
+                && parser.navigation(start+12000).headingDeg==0, "brief stationary red light keeps verified orientation");
+        check(accept("poseMissing",start+12600) && !parser.navigation(start+12600).position
+                && Double.isNaN(parser.navigation(start+12600).longitude), "partial default coordinates clear whole pose");
+        check(accept("poseEast",start+13200) && parser.navigation(start+13200).headingDeg==90f, "reported east");
+        check(accept("poseJump",start+13600) && Float.isNaN(parser.navigation(start+13600).headingDeg),
+                "implausible leap cannot create course");
+        NavInfo expired=parser.navigation(start+15100);
+        check(!expired.position && Double.isNaN(expired.latitude) && Double.isNaN(expired.longitude)
+                && Float.isNaN(expired.headingDeg), "expiry removes entire pose");
         check(parser.accept(Files.readAllBytes(folder.resolve("edges")),start+11000), "edges");
         RoadFrame f=parser.snapshot(start+11000);
         check(f.edgeX.length==2 && f.edgeY[0][1]==4f && f.edgeStd[1]==.25f, "edge decoding, positive-left");

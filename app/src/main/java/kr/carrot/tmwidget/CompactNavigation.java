@@ -5,7 +5,7 @@ import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 
-/** The v1 service-21 subset in CarrotVisionCompact. No coordinates are retained. */
+/** The v1 service-21 subset in CarrotVisionCompact. Position and course are held only in memory for live display. */
 final class CompactNavigation {
     private static final Charset UTF8 = Charset.forName("UTF-8");
     private static final int[] LAMPS = {NavInfo.RED, NavInfo.LEFT, NavInfo.GREEN, NavInfo.RIGHT, NavInfo.UTURN};
@@ -13,7 +13,8 @@ final class CompactNavigation {
 
     private String session;
     private long generation = -1, publishNanos = -1, clockOffset;
-    private NavInfo observation = NavInfo.EMPTY;
+    private NavInfo observation = NavInfo.EMPTY, lastRaw = NavInfo.EMPTY;
+    private final NavInfo.Course course = new NavInfo.Course();
     private long lastChange = -1, lastHeartbeat = -1;
     private boolean connected, suppressManeuver, allowClockReset;
     private final String[] retiredSessions = new String[4];
@@ -30,13 +31,17 @@ final class CompactNavigation {
     void suspended() {
         connected = false;
         allowClockReset = true;
-        observation = NavInfo.EMPTY;
+        observation = lastRaw = NavInfo.EMPTY;
+        course.reset();
         lastChange = lastHeartbeat = -1;
     }
 
     NavInfo get(long now) {
         if (!connected || !fresh(lastHeartbeat, now)) return NavInfo.EMPTY;
-        if (fresh(lastChange, now)) return observation;
+        if (fresh(lastChange, now)) {
+            if (now > course.headingUntil) observation = observation.withoutHeading();
+            return observation;
+        }
         return suppressManeuver ? CONNECTED_OFF_ROUTE : CONNECTED_ONLY;
     }
 
@@ -63,10 +68,12 @@ final class CompactNavigation {
         NavInfo.Builder b = new NavInfo.Builder();
         boolean vehicle = flag(in);
         double lat = in.getDouble(), lon = in.getDouble();
-        skip(in, 8); // heading, speed
+        float heading = in.getFloat(), speedKph = in.getFloat();
         String road = text(in, 1024);
-        b.position = vehicle && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && (lat != 0 || lon != 0);
-        if (vehicle) b.road = road;
+        if (vehicle) {
+            b.setPose(lat, lon, heading, speedKph);
+            b.road = road;
+        }
 
         guidance(in, b);
         guidance(in, null); // never show the following instruction as the current one
@@ -116,11 +123,12 @@ final class CompactNavigation {
                 retiredSessions[retireSlot] = session;
                 retireSlot = (retireSlot + 1) % retiredSessions.length;
             }
+            course.reset();
             clockOffset = offset;
         } else clockOffset = Math.min(clockOffset, offset);
         long receivedAt = now - (offset - clockOffset);
         boolean newState = !sameSession || gen > generation
-                || (gen == 0 && connected && observation != NavInfo.EMPTY && !next.same(observation));
+                || (gen == 0 && connected && lastRaw != NavInfo.EMPTY && !next.same(lastRaw));
         session = id;
         allowClockReset = false;
         generation = sameSession && !online ? Math.max(generation, gen) : gen;
@@ -129,8 +137,12 @@ final class CompactNavigation {
         lastHeartbeat = receivedAt;
         if (!online) {
             lastChange = -1;
-            observation = NavInfo.EMPTY;
+            observation = lastRaw = NavInfo.EMPTY;
+            course.reset();
         } else if (newState) {
+            lastRaw = next;
+            if (fresh(receivedAt, now)) next = course.resolve(next, speedKph, receivedAt, FRESH_MS);
+            else course.reset();
             suppressManeuver = next.suppressManeuver;
             lastChange = receivedAt;
             if (!next.same(observation)) observation = next;

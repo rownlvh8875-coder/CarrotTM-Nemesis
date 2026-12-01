@@ -1,0 +1,29 @@
+# 변경 이력
+
+## [1.5.0](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
+
+OpenStreetMap 기반 건물·가로수·숲, USB 지도 가져오기, 풍경 표시 전환, 전체화면 축소 범위 확장, 네메시스 USB 패키지를 추가했습니다.
+
+## [1.4.1](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.4.1)
+
+전체화면과 분할 위젯의 프레임 주기와 그림 전송을 개선했습니다. 움직임이 없는 장면에서는 같은 위젯 그림의 전송을 줄였습니다.
+
+## [1.4.0](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.4.0)
+
+분기·교차로·신호와 추천 차로를 표시하고, 데이터가 일치하는 안내 구간에서 내 차로를 추정합니다. 순정 내비 수신 기록과 교차로 시뮬레이션을 추가했습니다.
+
+## [1.3.0](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.3.0)
+
+분할 위젯 시점 전환과 회전·확대가 가능한 전체화면 3D를 추가했습니다.
+
+## [1.2.0](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.2.0)
+
+콤마의 경로·차선과 앞차 위치를 보간하고, 위젯 갱신 주기를 표시 부하에 맞게 조절합니다.
+
+## [1.1.0](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.1.0)
+
+GRT CarrotNavi가 발견한 콤마 IP를 자동으로 사용합니다. 주소가 바뀌면 새 연결을 적용하고 수동 연결과 시뮬레이션도 선택할 수 있습니다.
+
+## [1.0.0](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.0.0)
+
+Android 4.4 기반 HMG-API 분할 위젯 첫 배포. 2021년형 싼타페 TM 그래픽, 콤마 경로·차선·앞차와 시뮬레이션을 표시합니다.

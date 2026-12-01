@@ -46,7 +46,7 @@ public final class WidgetService extends Service {
     private volatile boolean screenOn;
 
     // Only the worker thread accesses the client, widget sizes and last-frame state.
-    private final DriveSource source = new DriveSource();
+    private final DriveSource source = new DriveSource(Build.VERSION.SDK_INT < 24);
     private final FramePacer pacer = new FramePacer();
     private final WidgetRasterBudget raster = new WidgetRasterBudget(Build.VERSION.SDK_INT < 24);
     private boolean partialUpdates = Build.VERSION.SDK_INT >= 24;

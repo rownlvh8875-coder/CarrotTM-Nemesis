@@ -6,5 +6,5 @@ trap 'rm -rf "$out"' EXIT
 src=app/src/main/java/kr/carrot/tmwidget
 if command -v javac >/dev/null; then set -- javac
 else set -- java -m jdk.compiler/com.sun.tools.javac.Main; fi
-"$@" -source 8 -target 8 -Xlint:-options -d "$out" "$src/NavInfo.java" "$src/RoadFrame.java" "$src/MotionFilter.java" motion-tests/MotionFilterTest.java
+"$@" -source 8 -target 8 -Xlint:-options -d "$out" "$src/NavInfo.java" "$src/Scenery.java" "$src/SceneryProjector.java" "$src/RoadFrame.java" "$src/MotionFilter.java" motion-tests/MotionFilterTest.java
 java -cp "$out" kr.carrot.tmwidget.MotionFilterTest

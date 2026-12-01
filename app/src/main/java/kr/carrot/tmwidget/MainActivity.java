@@ -44,6 +44,7 @@ public final class MainActivity extends Activity {
     private boolean displayedSimulation, displayedAutomatic;
     private boolean resumed;
     private HistoryDialog history;
+    private ScenerySettings scenery;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -88,6 +89,8 @@ public final class MainActivity extends Activity {
         diagnostics.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { openHistory(false, 0); }
         });
+        scenery = new ScenerySettings(this, source, settings);
+        scenery.addControls(form);
         form.addView(label("CarrotNavi에서 콤마 IP를 자동으로 읽습니다.", 14, MUTED));
         Button automatic = button("자동 연결 사용");
         form.addView(automatic);
@@ -144,10 +147,12 @@ public final class MainActivity extends Activity {
         if (state != null && state.getBoolean("historyOpen")) {
             openHistory(state.getBoolean("historyPast"), state.getInt("historyIndex"));
         }
+        if (state != null) scenery.restore(state);
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        scenery.save(out);
         if (history != null) {
             out.putBoolean("historyOpen", true);
             out.putBoolean("historyPast", history.past);
@@ -317,7 +322,7 @@ public final class MainActivity extends Activity {
         return true;
     }
 
-    private void applyMode() {
+    void applyMode() {
         restartPreview();
         RoadWidget.refresh(this);
     }
@@ -344,7 +349,7 @@ public final class MainActivity extends Activity {
                 displayedSimulation = simulation;
                 displayedAutomatic = automatic;
             }
-            if (history != null && history.dialog.isShowing()) {
+            if ((history != null && history.dialog.isShowing()) || scenery.isOpen()) {
                 if (!simulation) source.frame();
                 return UiCadence.EMPTY;
             }
@@ -407,11 +412,13 @@ public final class MainActivity extends Activity {
         resumed = true;
         applyMode();
         if (history != null) history.run();
+        scenery.resume();
     }
 
     @Override protected void onPause() {
         resumed = false;
         if (history != null) handler.removeCallbacks(history);
+        scenery.pause();
         releasePreview();
         super.onPause();
     }
@@ -426,12 +433,18 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (history != null) history.dialog.dismiss();
+        scenery.destroy();
         super.onDestroy();
     }
 
-    private int dp(int n) { return Math.round(getResources().getDisplayMetrics().density * n); }
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (scenery != null) scenery.result(request, result, data);
+    }
 
-    private TextView label(String text, int size, int color) {
+    int dp(int n) { return Math.round(getResources().getDisplayMetrics().density * n); }
+
+    TextView label(String text, int size, int color) {
         TextView view = new TextView(this);
         view.setTypeface(UiFont.get(getResources()));
         view.setText(text);
@@ -440,7 +453,7 @@ public final class MainActivity extends Activity {
         return view;
     }
 
-    private Button button(String text) {
+    Button button(String text) {
         Button b = new Button(this);
         b.setTypeface(UiFont.get(getResources()));
         b.setText(text);

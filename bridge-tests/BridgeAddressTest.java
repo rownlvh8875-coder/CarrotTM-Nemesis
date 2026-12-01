@@ -78,6 +78,34 @@ public class BridgeAddressTest {
         check(readNav(12400, 13300) == NavInfo.EMPTY, "transmission disabled clears");
         write(primary, report(14050, 14000, true, true, turn.replace("280", "0")));
         check(readNav(14100, 14900).turnM == -1, "unknown maneuver distance never becomes zero metres");
+        write(primary, report(16050, 16000, true, false, turn + "," + gps + ",\"nPosAngle\":90,\"nPosSpeed\":42"));
+        data=readNav(16100, 17200);
+        check(data.positionSource==NavInfo.BRIDGE && data.latitude==37.5 && data.longitude==127.1
+                && data.headingDeg==90, "fresh bridge pose when Comma is offline");
+        write(primary, report(18100, 18000, true, false, turn + "," + gps + ",\"nPosAngle\":0,\"nPosSpeed\":42"));
+        data=readNav(18200, 19300);
+        check(data.position && data.headingDeg==90, "an ambiguous zero cannot replace a recent measured bearing with north");
+        write(primary, report(20100, 20000, true, false, turn + "," + gps.replace("37.5","37.50020")
+                + ",\"nPosAngle\":0,\"nPosSpeed\":42"));
+        data=readNav(20200, 21300);
+        check(data.headingDeg==0, "moving north confirmed from GPS");
+        write(primary, report(22200, 22000, true, false, turn + "," + gps + ",\"nPosAngle\":185,\"nPosSpeed\":0"));
+        data=readNav(22300, 23400);
+        check(data.position && Float.isNaN(data.headingDeg), "parked coordinates available without orientation");
+        data=readNav(26100, 27200);
+        check(!data.position && Double.isNaN(data.latitude) && Double.isNaN(data.longitude)
+                && Float.isNaN(data.headingDeg) && data.turnM==280, "freshness of pose independent of turn");
+        // GRT can copy its last nonzero heading into new packets even after fresh GPS fixes turn north.
+        String[] latitudes={"37.50","37.50016","37.50032","37.50032","37.50032"};
+        for(int i=0;i<latitudes.length;i++) {
+            int at=28000+i*2000;
+            String position=gps.replace("37.5",latitudes[i]);
+            if(i==4) position=position.replace("127.1","127.10025"); // movement aligns with east again
+            write(primary,report(at+100,at,true,false,position+",\"nPosAngle\":90,\"nPosSpeed\":42"));
+            data=readNav(at+200,at+1300);
+            check(data.position && (i<2 || i==4 ? data.headingDeg==90 : Float.isNaN(data.headingDeg)),
+                    "unchanged bridge course: two contradictory segments suppress, aligned segment recovers, step "+i);
+        }
     }
 
     private void run() throws IOException {
@@ -122,7 +150,7 @@ public class BridgeAddressTest {
         poll(next, 40000, "");
         write(primary, record(next, car, true, true) + "garbage");
         poll(next, 40100, "");
-        write(primary, record(next, car, true, true).replace("\"targets\"", "\"extra\":\"" + 
+        write(primary, record(next, car, true, true).replace("\"targets\"", "\"extra\":\"" +
                 new String(new char[70000]).replace('\0', 'a') + "\", \"targets\""));
         poll(next, 40200, "");
         write(primary, record(next, car, true, true));

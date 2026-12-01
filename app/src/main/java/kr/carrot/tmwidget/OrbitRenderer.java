@@ -10,7 +10,10 @@ import android.graphics.Path;
 import android.graphics.Shader;
 
 /** All geometry shares the observation axes: X forward, Y left, Z up, in metres. */
-public final class OrbitRenderer implements NavHud.Projection {
+public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.Camera {
+    static final float MIN_ZOOM = .28f;
+    private SceneryRenderer sceneryRenderer;
+    private final SceneryRenderer.Credit sceneryCredit=new SceneryRenderer.Credit();
     private final NavHud navHud = new NavHud();
     private boolean widgetPanel;
     void setWidgetPanel(boolean enabled) { widgetPanel=enabled; }
@@ -65,7 +68,7 @@ public final class OrbitRenderer implements NavHud.Projection {
         if (w<=0 || h<=0) return;
         float yaw=finite(yawDegrees)?yawDegrees%360:0;
         float pitch=clamp(pitchDegrees,10,82,28);
-        float scale=clamp(zoom,.55f,2.2f,1);
+        float scale=clamp(zoom,MIN_ZOOM,2.2f,1);
         carDirty = w!=previousW || h!=previousH || yaw!=lastYaw || pitch!=lastPitch || scale!=lastZoom;
         if (w!=previousW || h!=previousH) {
             previousW=w; previousH=h;
@@ -91,6 +94,10 @@ public final class OrbitRenderer implements NavHud.Projection {
         }
         fill(0xffffffff,sky);
         canvas.drawRect(0,0,w,h,paint);
+        Scenery scenery=frame==null?Scenery.EMPTY:frame.scenery;
+        if(sceneryRenderer==null && scenery!=null && scenery!=Scenery.EMPTY && scenery.items.length!=0)
+            sceneryRenderer=new SceneryRenderer();
+        if(sceneryRenderer!=null)sceneryRenderer.draw(canvas,scenery,this,w,h,carDirty);
         if (frame!=null) road(canvas,frame);
         else if (carDirty) roadFrame=null;
         navHud.markers(canvas,frame,this,width,height,Math.min(width/280f,height/330f));
@@ -114,7 +121,10 @@ public final class OrbitRenderer implements NavHud.Projection {
         int[] colors=detail==null?generic.colors:detail.colors;
         ego.draw(canvas,this,xyz,indices,colors,0,0,carDirty);
         if (leadInFront) drawLead(canvas,frame);
-        if(!widgetPanel) navHud.draw(canvas,width,height,frame,resources,true);
+        if(!widgetPanel) {
+            navHud.draw(canvas,width,height,frame,resources,true);
+            sceneryCredit.draw(canvas,width,height,scenery,true);
+        }
     }
 
     // The model starts at the ego origin. Soften that observed boundary on the
@@ -142,6 +152,18 @@ public final class OrbitRenderer implements NavHud.Projection {
     private void drawLead(Canvas c,RoadFrame f) {
         lead.draw(c,this,generic.xyz,generic.indices,generic.colors,f.leadX,f.leadY,carDirty);
     }
+
+    @Override public void sceneryVertex(float x,float y,float z,float[] out,int i) {
+        float ahead=cosYaw*x-sinYaw*y, elevated=z-TARGET_Z;
+        float d=distance+cosPitch*ahead-sinPitch*elevated;
+        out[i]=cx*d+focal*(-sinYaw*x-cosYaw*y);
+        out[i+1]=cy*d-focal*(sinPitch*ahead+cosPitch*elevated);
+        out[i+2]=d;
+    }
+    @Override public float sceneryEyeX(){return -distance*cosPitch*cosYaw;}
+    @Override public float sceneryEyeY(){return distance*cosPitch*sinYaw;}
+    @Override public float sceneryEyeZ(){return TARGET_Z+distance*sinPitch;}
+    @Override public float sceneryFocal(){return focal;}
 
     @Override public boolean projectEvent(float forward,float left,float[] screen) {
         float z=cameraDepth(forward,left,0);
