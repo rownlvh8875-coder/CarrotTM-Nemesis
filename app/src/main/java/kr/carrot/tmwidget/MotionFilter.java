@@ -53,17 +53,11 @@ final class MotionFilter {
                 && same(leadX, current.leadX) && same(leadY, current.leadY)) {
             shown = current;
         } else {
-            RoadFrame out = new RoadFrame();
-            out.pathX = current.pathX;
+            RoadFrame out = new RoadFrame(current);
             out.pathY = path;
-            out.laneX = current.laneX;
             out.laneY = lanes;
-            out.laneProb = current.laneProb;
             out.leadX = leadX;
             out.leadY = leadY;
-            out.leadSource = current.leadSource;
-            out.speedKph = current.speedKph;
-            out.limitKph = current.limitKph;
             shown = out;
         }
         return shown;

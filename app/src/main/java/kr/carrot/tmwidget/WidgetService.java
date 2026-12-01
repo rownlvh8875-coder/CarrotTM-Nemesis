@@ -235,7 +235,10 @@ public final class WidgetService extends Service {
 
     private Bitmap renderPreset(int preset, int w, int h, RoadFrame frame, boolean sim, String status) {
         if (preset == 0) return RoadRenderer.draw(getResources(), w, h, frame, sim, status, raster.compact());
-        if (orbit == null) orbit = new OrbitRenderer();
+        if (orbit == null) {
+            orbit = new OrbitRenderer();
+            orbit.setWidgetPanel(true); // The shared panel HUD draws here above the orbit scene.
+        }
         Bitmap.Config format = raster.compact() ? Bitmap.Config.RGB_565 : Bitmap.Config.ARGB_8888;
         Bitmap image = Bitmap.createBitmap(w, h, format);
         Canvas canvas = new Canvas(image);

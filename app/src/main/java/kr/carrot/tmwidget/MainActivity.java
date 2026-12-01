@@ -1,6 +1,8 @@
 package kr.carrot.tmwidget;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
@@ -20,6 +22,9 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /** An ordinary launcher activity, also opened by tapping the panel. */
@@ -39,6 +44,7 @@ public final class MainActivity extends Activity {
     private String displayedAddress;
     private boolean displayedSimulation, displayedAutomatic;
     private boolean resumed;
+    private HistoryDialog history;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -77,6 +83,11 @@ public final class MainActivity extends Activity {
                 startActivity(new Intent(MainActivity.this, OrbitActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
             }
+        });
+        Button diagnostics = button("내비 수신 기록");
+        form.addView(diagnostics);
+        diagnostics.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { openHistory(false, 0); }
         });
         form.addView(label("CarrotNavi에서 콤마 IP를 자동으로 읽습니다.", 14, MUTED));
         Button automatic = button("자동 연결 사용");
@@ -131,6 +142,138 @@ public final class MainActivity extends Activity {
         connect.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { connect(); }
         });
+        if (state != null && state.getBoolean("historyOpen")) {
+            openHistory(state.getBoolean("historyPast"), state.getInt("historyIndex"));
+        }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        if (history != null) {
+            out.putBoolean("historyOpen", true);
+            out.putBoolean("historyPast", history.past);
+            out.putInt("historyIndex", history.index);
+        }
+    }
+
+    private void openHistory(boolean past, int index) {
+        if (history != null) return;
+        history = new HistoryDialog(past, index);
+        history.show();
+    }
+
+    private final class HistoryDialog implements Runnable {
+        private final SimpleDateFormat time = new SimpleDateFormat("MM.dd HH:mm:ss", Locale.KOREA);
+        private final LinearLayout content = new LinearLayout(MainActivity.this);
+        private final TextView summary = label("", 15, ACCENT);
+        private final TextView fields = label("", 15, INK);
+        private final Button current = button("현재 실차 수신"), records = button("최근 연결 기록");
+        private final Button newer = button("더 최근 기록"), older = button("더 이전 기록");
+        private final LinearLayout pager = new LinearLayout(MainActivity.this);
+        private final ScrollView scroll = new ScrollView(MainActivity.this);
+        private AlertDialog dialog;
+        private boolean past;
+        private int index;
+
+        HistoryDialog(boolean past, int index) { this.past = past; this.index = index; }
+
+        void show() {
+            LinearLayout root = new LinearLayout(MainActivity.this);
+            root.setOrientation(LinearLayout.VERTICAL);
+            root.setPadding(dp(12), dp(8), dp(12), 0);
+            root.setBackgroundColor(SURFACE);
+            LinearLayout tabs = new LinearLayout(MainActivity.this);
+            root.addView(tabs);
+            addTab(tabs, current, false);
+            addTab(tabs, records, true);
+            root.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
+            content.setOrientation(LinearLayout.VERTICAL);
+            content.setPadding(dp(4), dp(10), dp(4), dp(12));
+            scroll.addView(content);
+            content.addView(summary);
+            fields.setPadding(0, dp(8), 0, dp(4));
+            fields.setLineSpacing(dp(2), 1);
+            content.addView(fields);
+            content.addView(pager);
+            pager.addView(newer);
+            pager.addView(older);
+            newer.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { select(index - 1); }
+            });
+            older.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { select(index + 1); }
+            });
+            dialog = new AlertDialog.Builder(MainActivity.this).setView(root)
+                    .setPositiveButton("닫기", null).create();
+            dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+                @Override public void onDismiss(DialogInterface d) {
+                    handler.removeCallbacks(HistoryDialog.this);
+                    if (history == HistoryDialog.this) history = null;
+                }
+            });
+            dialog.show();
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).setTypeface(UiFont.get(getResources()));
+            run();
+        }
+
+        void addTab(LinearLayout row, Button tab, final boolean historyPage) {
+            row.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
+            tab.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    past = historyPage;
+                    select(0);
+                }
+            });
+        }
+
+        void select(int next) {
+            index = Math.max(0, next);
+            scroll.scrollTo(0, 0);
+            run();
+        }
+
+        private void updateText(TextView view, CharSequence next) {
+            if (!android.text.TextUtils.equals(view.getText(), next)) view.setText(next);
+        }
+
+        @Override public void run() {
+            handler.removeCallbacks(this);
+            if (history != this || !dialog.isShowing()) return;
+            NavHistory.Snapshot data = NavHistory.snapshot(settings, SystemClock.elapsedRealtime());
+            current.setEnabled(past);
+            records.setEnabled(!past);
+            pager.setVisibility(past && data.sessions.length > 1 ? View.VISIBLE : View.GONE);
+            String heading;
+            StringBuilder rows = new StringBuilder();
+            if (!past) {
+                boolean sim = "sim".equals(settings.getString("mode", "auto"));
+                heading = sim ? "시뮬레이션 중 · 실차 기록 제외" : data.live ? "현재 실차 연결" : "실차 연결 대기";
+                if (data.live) appendFields(rows, data.currentMask, null);
+                else rows.append("실차 연결 후 항목별 수신 여부를 표시합니다.");
+            } else if (data.sessions.length == 0) {
+                heading = "저장된 실차 연결 기록이 없습니다.";
+            } else {
+                index = Math.min(index, data.sessions.length - 1);
+                NavHistory.Session session = data.sessions[index];
+                heading = time.format(new Date(session.start)) + " – " + time.format(new Date(session.end));
+                rows.append("마지막 확인 시각\n");
+                appendFields(rows, 0, session.seen);
+                newer.setEnabled(index > 0);
+                older.setEnabled(index + 1 < data.sessions.length);
+            }
+            updateText(summary, heading);
+            updateText(fields, rows.toString());
+            if (resumed) handler.postDelayed(this, 1000);
+        }
+
+        private void appendFields(StringBuilder rows, int mask, long[] seen) {
+            for (int i = 0; i < NavHistory.LABELS.length; i++) {
+                if (i != 0) rows.append('\n');
+                boolean received = seen == null ? (mask & (1 << i)) != 0 : seen[i] > 0;
+                rows.append(NavHistory.LABELS[i]).append("   ").append(received ? "수신" : "미수신");
+                if (received && seen != null) rows.append(" · ").append(time.format(new Date(seen[i])));
+            }
+        }
     }
 
     private void connect() {
@@ -279,10 +422,12 @@ public final class MainActivity extends Activity {
         super.onResume();
         resumed = true;
         applyMode();
+        if (history != null) history.run();
     }
 
     @Override protected void onPause() {
         resumed = false;
+        if (history != null) handler.removeCallbacks(history);
         releasePreview();
         super.onPause();
     }
@@ -293,6 +438,12 @@ public final class MainActivity extends Activity {
         preview.hasContent = false;
         preview.frame = null;
         source.close();
+        NavHistory.flush(settings);
+    }
+
+    @Override protected void onDestroy() {
+        if (history != null) history.dialog.dismiss();
+        super.onDestroy();
     }
 
     private int dp(int n) { return Math.round(getResources().getDisplayMetrics().density * n); }

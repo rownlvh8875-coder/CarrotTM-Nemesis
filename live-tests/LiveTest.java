@@ -20,7 +20,15 @@ public final class LiveTest {
             ok(Math.abs(a.pathX[0])<0.01 && a.pathY[0]==1f && a.pathY[1]==-1f);
             ok(a.laneX.length==2 && a.laneProb[0]>.89 && a.laneY[0][0]==1.75f);
             ok(a.leadX==37f && a.leadY==-1.25f);
-            Thread.sleep(1450);
+            ok(c.connected() && c.modelSample()>0);
+            boolean supported = "1".equals(args[1]);
+            if (supported) {
+                long until=System.currentTimeMillis()+800;
+                while (c.navigation().source==0 && System.currentTimeMillis()<until) Thread.sleep(10);
+                ok(c.navigation().lampMask==(NavInfo.RED|NavInfo.LEFT));
+            } else ok(c.navigation()==NavInfo.EMPTY);
+            Thread.sleep(1550);
+            ok(c.navigation()==NavInfo.EMPTY);
             ok(c.snapshot()==null);
             ok("경로 수신 대기".equals(c.status()));
             RoadFrame b=waitFrame(c,1);
@@ -34,9 +42,9 @@ public final class LiveTest {
             RoadFrame moving=waitFrame(c,4);
             ok(moving!=stopped && stopped.speedKph==0);
             c.close();
-            ok(c.snapshot()==null);
+            ok(c.snapshot()==null && !c.connected() && c.navigation()==NavInfo.EMPTY);
             ok("연결 종료".equals(c.status()));
-            System.out.println("PASS real WebSocket handshake, batched and single compact frames, received road/lane/lead geometry, staleness and reconnection");
+            System.out.println("PASS real WebSocket handshake, batched and single compact frames, received road/lane/lead geometry, staleness, reconnection, optional carrotNavi supported="+supported+"");
         } finally {
             c.close();
         }

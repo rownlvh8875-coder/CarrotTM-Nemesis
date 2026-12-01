@@ -12,15 +12,25 @@ final class CompactParser {
     private static final float RADAR_TO_CAMERA = 1.52f;
     private long modelTime = -1, speedTime = -1, limitTime = -1, radarTime = -1;
     private static final RoadFrame EMPTY = new RoadFrame();
+    private final CompactNavigation navigation = new CompactNavigation();
     private RoadFrame model;
     private RoadFrame published;
     private boolean checkGeometry;
     private int speed = -1, roadLimit = -1;
+    private long modelFrameId = -1, observedModelAt = -1;
     private float radarX = Float.NaN, radarY = Float.NaN;
 
     synchronized void clear() {
         model = published = null;
         modelTime = speedTime = limitTime = radarTime = -1;
+        modelFrameId = observedModelAt = -1;
+        navigation.suspended();
+    }
+
+    synchronized NavInfo navigation(long now) { return navigation.get(now); }
+    synchronized void suspendNavigation() { navigation.suspended(); }
+    synchronized long modelSample(long now) {
+        return hasRoad(now) && fresh(observedModelAt, now, 1250) ? observedModelAt : 0;
     }
 
     synchronized boolean hasRoad(long now) {
@@ -50,6 +60,9 @@ final class CompactParser {
         out.laneX = model.laneX;
         out.laneY = model.laneY;
         out.laneProb = model.laneProb;
+        out.edgeX = model.edgeX;
+        out.edgeY = model.edgeY;
+        out.edgeStd = model.edgeStd;
         out.speedKph = currentSpeed;
         out.limitKph = currentLimit;
         out.leadSource = source;
@@ -64,21 +77,38 @@ final class CompactParser {
     }
 
     synchronized boolean accept(byte[] bytes, long now) {
+        return accept(bytes, now, false);
+    }
+
+    synchronized boolean acceptNavigation(byte[] bytes, long now) {
+        return accept(bytes, now, true);
+    }
+
+    private boolean accept(byte[] bytes, long now, boolean navigationOnly) {
         if (bytes.length < 6 || bytes.length > MAX_MESSAGE) return false;
         ByteBuffer packet = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         try {
-            if (hasMagic(packet, 'S')) return readRecord(packet, now);
+            if (hasMagic(packet, 'S')) return readRecord(packet, now, navigationOnly);
             if (!hasMagic(packet, 'B')) return false;
             ((Buffer) packet).position(4);
             int count = unsignedShort(packet);
             if (count > 256) return false;
+            // Validate the complete envelope before applying any observations.
+            int records = packet.position();
+            for (int i = 0; i < count; i++) {
+                int length = packet.getInt();
+                if (length < 8 || length > packet.remaining()) return false;
+                skip(packet, length);
+            }
+            if (packet.hasRemaining()) return false;
+            ((Buffer)packet).position(records);
             boolean recognised = false;
             for (int i = 0; i < count; i++) {
                 int length = packet.getInt();
                 if (length < 8 || length > packet.remaining()) return false;
                 ByteBuffer record = packet.slice().order(ByteOrder.LITTLE_ENDIAN);
                 ((Buffer) record).limit(length);
-                recognised |= readRecord(record, now);
+                recognised |= readRecord(record, now, navigationOnly);
                 skip(packet, length);
             }
             return recognised && !packet.hasRemaining();
@@ -87,10 +117,12 @@ final class CompactParser {
         }
     }
 
-    private boolean readRecord(ByteBuffer in, long now) {
+    private boolean readRecord(ByteBuffer in, long now, boolean navigationOnly) {
         if (in.remaining() < 8 || !hasMagic(in, 'S')) return false;
         int service = in.get(4) & 255;
         ((Buffer) in).position(8);
+        if (service == 21) return navigation.read(in, now);
+        if (navigationOnly) return false;
         switch (service) {
             case 1: { // carState: vEgo, aEgo, vEgoCluster, ...
                 float current = in.getFloat();
@@ -111,9 +143,17 @@ final class CompactParser {
                 return true;
             }
             case 9: {
+                if (in.remaining() < 8) throw new BufferUnderflowException();
+                long frameId = in.getInt(in.position()) & 0xffffffffL;
                 RoadFrame next = readModel(in, hasRoad(now) ? model : EMPTY);
                 model = hasGeometry(next) ? next : null;
-                if (model == null) published = null;
+                if (model == null) {
+                    published = null;
+                    observedModelAt = -1;
+                } else if (frameId != modelFrameId) {
+                    observedModelAt = now;
+                }
+                modelFrameId = frameId;
                 modelTime = now;
                 checkGeometry = true;
                 return true;
@@ -159,11 +199,18 @@ final class CompactParser {
         }
         if (in.hasRemaining()) {
             int edges = in.get() & 255;
+            if (edges > 16) throw new BufferUnderflowException();
+            next.edgeX = new float[edges][];
+            next.edgeY = new float[edges][];
             for (int i = 0; i < edges; i++) {
-                skipList(in, 2); skipList(in, 2); skipList(in, 2);
+                float[] oldX = i < previous.edgeX.length ? previous.edgeX[i] : null;
+                float[] oldY = i < previous.edgeY.length ? previous.edgeY[i] : null;
+                float[][] edge = line(in, oldX, oldY);
+                next.edgeX[i] = edge[0];
+                next.edgeY[i] = edge[1];
             }
         }
-        if (in.hasRemaining()) skipList(in, 4); // roadEdgeStds
+        if (in.hasRemaining()) next.edgeStd = readValues(in, Axis.EDGE_STD, previous.edgeStd);
         if (in.hasRemaining() && (in.get() & 255) > 0) {
             // leadsV3[0] is the in-path model hypothesis. Never invent a lead.
             float probability = in.getFloat();
@@ -193,7 +240,7 @@ final class CompactParser {
         return x.length >= 2 && x[x.length - 1] > 0 && x[x.length - 1] > x[0];
     }
 
-    private enum Axis { FORWARD, LEFT, CONFIDENCE }
+    private enum Axis { FORWARD, LEFT, CONFIDENCE, EDGE_STD }
 
     private static float[][] line(ByteBuffer in, float[] oldX, float[] oldY) {
         float[] x = readValues(in, Axis.FORWARD, oldX);
@@ -205,7 +252,7 @@ final class CompactParser {
 
     /** Decode directly against the previous immutable samples. An unchanged vector is shared. */
     private static float[] readValues(ByteBuffer in, Axis axis, float[] previous) {
-        int count = checkedListSize(in, axis == Axis.CONFIDENCE ? 4 : 2);
+        int count = checkedListSize(in, axis == Axis.FORWARD || axis == Axis.LEFT ? 2 : 4);
         float[] values = previous != null && previous.length == count ? previous : new float[count];
         for (int i = 0; i < count; i++) {
             float value;
@@ -213,7 +260,9 @@ final class CompactParser {
             else if (axis == Axis.LEFT) value = -in.getShort() / 1000f; // Native model Y is right-positive.
             else {
                 value = in.getFloat();
-                if (!(value >= 0 && value <= 1)) value = 0;
+                if (axis == Axis.EDGE_STD) {
+                    if (!(value >= 0)) value = Float.POSITIVE_INFINITY;
+                } else if (!(value >= 0 && value <= 1)) value = 0;
             }
             if (values[i] == value) continue;
             if (values == previous) values = previous.clone();

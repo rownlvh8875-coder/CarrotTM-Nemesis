@@ -10,7 +10,10 @@ import android.graphics.Path;
 import android.graphics.Shader;
 
 /** All geometry shares the observation axes: X forward, Y left, Z up, in metres. */
-public final class OrbitRenderer {
+public final class OrbitRenderer implements NavHud.Projection {
+    private final NavHud navHud = new NavHud();
+    private boolean widgetPanel;
+    void setWidgetPanel(boolean enabled) { widgetPanel=enabled; }
     private static final float NEAR = .65f;
     private static final float TARGET_Z = .72f;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -79,6 +82,7 @@ public final class OrbitRenderer {
         fill(0xffffffff,sky);
         canvas.drawRect(0,0,w,h,paint);
         if (frame!=null) road(canvas,frame);
+        navHud.markers(canvas,frame,this,width,height,Math.min(width/280f,height/330f));
 
         boolean showLead=frame!=null && finite(frame.leadX) && finite(frame.leadY)
                 && frame.leadX>0 && frame.leadX<=150 && Math.abs(frame.leadY)<=40;
@@ -95,6 +99,7 @@ public final class OrbitRenderer {
         int[] colors=detail==null?generic.colors:detail.colors;
         ego.draw(canvas,this,xyz,indices,colors,0,0,carDirty);
         if (leadInFront) drawLead(canvas,frame);
+        if(!widgetPanel) navHud.draw(canvas,width,height,frame,resources,true);
     }
 
     // The model starts at the ego origin. Soften that observed boundary on the
@@ -123,6 +128,14 @@ public final class OrbitRenderer {
         lead.draw(c,this,generic.xyz,generic.indices,generic.colors,f.leadX,f.leadY,carDirty);
     }
 
+    @Override public boolean projectEvent(float forward,float left,float[] screen) {
+        float z=cameraDepth(forward,left,0);
+        if(z<NEAR) return false;
+        screen[0]=screenX(cameraX(forward,left),z);
+        screen[1]=screenY(cameraY(forward,left,0),z);
+        screen[2]=focal/z;
+        return true;
+    }
     float viewportW() { return width; }
     float viewportH() { return height; }
     static float near() { return NEAR; }

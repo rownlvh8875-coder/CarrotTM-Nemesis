@@ -5,6 +5,7 @@ import sys
 from urllib.parse import parse_qs, urlsplit
 
 from websockets.asyncio.server import serve
+from nav_fixture import nav_record
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 p = lambda fmt, *v: struct.pack('<'+fmt, *v)
@@ -22,13 +23,23 @@ def model(y, frame=1):
     return (p('II',frame,frame)+xyz(y)+vec('h',[1400])+p('B',2)+xyz([-1750,-1750])+xyz([1750,1750])
         +vec('f',[.9,.9])+p('B',0)+vec('f',[])+p('Bf',1,.85)+vec('H',[3152])+vec('f',[.75])+vec('f',[10]))
 
-async def run():
+async def run(nav_supported):
     session=0
+    nav_sessions=0
     async def handler(ws):
-        nonlocal session
+        nonlocal session, nav_sessions
         addr=urlsplit(ws.request.path)
         assert addr.path=='/ws/compact_state'
-        assert set(parse_qs(addr.query)['services'][0].split(','))=={'modelV2','carState','radarState','carrotMan'}
+        services=set(parse_qs(addr.query)['services'][0].split(','))
+        if services=={'carrotNavi'}:
+            nav_sessions+=1
+            if nav_supported:
+                await ws.send(nav_record())
+                await ws.wait_closed()
+            else:
+                await ws.close(code=1008,reason='unknown optional service')
+            return
+        assert services=={'modelV2','carState','radarState','carrotMan'}
         session+=1
         await ws.send('{"hello":"compact-state"}')
         if session==1:
@@ -49,11 +60,13 @@ async def run():
     async with serve(handler,'127.0.0.1',0) as server:
         port=server.sockets[0].getsockname()[1]
         cp=str(ROOT/'live-tests/classes')+':'+str(ROOT/'app/libs/*')
-        proc=await asyncio.create_subprocess_exec('java','-cp',cp,'kr.carrot.tmwidget.LiveTest',str(port),cwd=ROOT)
+        proc=await asyncio.create_subprocess_exec('java','-cp',cp,'kr.carrot.tmwidget.LiveTest',str(port),str(int(nav_supported)),cwd=ROOT)
         try: rc=await asyncio.wait_for(proc.wait(),17)
         except asyncio.TimeoutError:
             proc.kill()
             await proc.wait()
             raise
-        if rc!=0 or session!=2: raise SystemExit(f'client={rc}, sessions={session}')
-asyncio.run(run())
+        if rc!=0 or session!=2 or nav_sessions<1:
+            raise SystemExit(f'client={rc}, sessions={session}, optional nav sessions={nav_sessions}')
+asyncio.run(run(True))
+asyncio.run(run(False))

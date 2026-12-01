@@ -25,8 +25,12 @@ public final class LiveClient {
             .build();
     private final CompactParser parser = new CompactParser();
     private final Request request;
+    private final Request navRequest;
     private ScheduledExecutorService worker;
-    private WebSocket socket;
+    private WebSocket socket, navSocket;
+    private boolean primaryOpen;
+    private int navFailures;
+    private long nextNavAttempt, lastNavPacket;
     private long nextAttempt;
     private long lastPacket;
     private int failures;
@@ -45,6 +49,8 @@ public final class LiveClient {
             }
         }
         request = built;
+        navRequest = built == null ? null : new Request.Builder().url(built.url().newBuilder()
+                .setQueryParameter("services", "carrotNavi").build()).build();
         if (request == null) state = "콤마 주소 확인";
     }
 
@@ -57,8 +63,8 @@ public final class LiveClient {
                 return thread;
             }
         });
-        nextAttempt = 0;
-        failures = 0;
+        nextAttempt = nextNavAttempt = 0;
+        failures = navFailures = 0;
         state = "콤마 연결 중";
         worker.scheduleWithFixedDelay(new Runnable() {
             @Override public void run() { tick(); }
@@ -68,6 +74,8 @@ public final class LiveClient {
     public synchronized void close() {
         if (worker != null) worker.shutdownNow();
         worker = null;
+        primaryOpen = false;
+        stopNavigation();
         WebSocket old = socket;
         socket = null;
         if (old != null) old.cancel();
@@ -78,6 +86,12 @@ public final class LiveClient {
     public synchronized RoadFrame snapshot() {
         return parser.snapshot(now());
     }
+
+    public synchronized NavInfo navigation() { return parser.navigation(now()); }
+
+    public synchronized long modelSample() { return parser.modelSample(now()); }
+
+    public synchronized boolean connected() { return primaryOpen && CONNECTED.equals(state); }
 
     public synchronized String status() {
         return CONNECTED.equals(state) && !parser.hasRoad(now()) ? "경로 수신 대기" : state;
@@ -92,6 +106,7 @@ public final class LiveClient {
         long time = now();
         if (socket != null) {
             if (time - lastPacket >= NO_DATA_TIMEOUT_MS) disconnect(socket);
+            else if (primaryOpen) pollNavigation(time);
             return;
         }
         if (time < nextAttempt) return;
@@ -103,6 +118,8 @@ public final class LiveClient {
     private synchronized void disconnect(WebSocket source) {
         if (socket != source) return;
         socket = null;
+        primaryOpen = false;
+        stopNavigation();
         source.cancel();
         parser.clear();
         state = "연결 대기 · 재시도";
@@ -110,10 +127,56 @@ public final class LiveClient {
         failures = Math.min(4, failures + 1);
     }
 
+    // Optional service support varies between Comma builds. A rejection or timeout here
+    // never restarts the established road-data socket.
+    private void pollNavigation(long time) {
+        if (navSocket != null) {
+            if (time - lastNavPacket > 15000) navigationFailed(navSocket);
+        } else if (time >= nextNavAttempt) {
+            lastNavPacket = time;
+            navSocket = HTTP.newWebSocket(navRequest, new NavListener());
+        }
+    }
+
+    private void stopNavigation() {
+        WebSocket old = navSocket;
+        navSocket = null;
+        if (old != null) old.cancel();
+        parser.suspendNavigation();
+    }
+
+    private synchronized void navigationFailed(WebSocket source) {
+        if (source != navSocket) return;
+        stopNavigation();
+        nextNavAttempt = now() + (30000L << Math.min(3, navFailures));
+        navFailures = Math.min(3, navFailures + 1);
+    }
+
+    private final class NavListener extends WebSocketListener {
+        @Override public void onMessage(WebSocket source, ByteString message) {
+            synchronized (LiveClient.this) {
+                if (source != navSocket || message.size() > MAX_MESSAGE) return;
+                long at = now();
+                if (parser.acceptNavigation(message.toByteArray(), at)) {
+                    lastNavPacket = at;
+                    navFailures = 0;
+                }
+            }
+        }
+
+        @Override public void onClosing(WebSocket source, int code, String reason) { navigationFailed(source); }
+        @Override public void onClosed(WebSocket source, int code, String reason) { navigationFailed(source); }
+        @Override public void onFailure(WebSocket source, Throwable cause, Response response) { navigationFailed(source); }
+    }
+
     private final class Listener extends WebSocketListener {
         @Override public void onOpen(WebSocket connected, Response response) {
             synchronized (LiveClient.this) {
-                if (socket == connected) state = "주행 데이터 대기";
+                if (socket == connected) {
+                    primaryOpen = true;
+                    state = "주행 데이터 대기";
+                    pollNavigation(now());
+                }
             }
         }
 

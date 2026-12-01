@@ -1,18 +1,27 @@
-# 당근 TM 분할 화면 위젯 1.3.0
+# 당근 TM 분할 화면 위젯 1.4.0
 
 2021년형 더 뉴 싼타페 TM의 순정 내비 옆에서 콤마의 경로·차선·앞차를 볼 수 있는 Android 4.4(API 19)용 HMG-API 패널입니다. 새 설치의 기본 모드는 CarrotNavi 자동 연결입니다. 기존 CarrotNavi 브리지와 함께 설치할 수 있습니다.
 
 ## 순정 내비에서 열기
 
-1. 주차한 상태에서 USB의 `HMGAPI/updates/` 폴더에 `tm-road-view-1.3.0.zip`을 압축 그대로 넣습니다.
+1. 주차한 상태에서 USB의 `HMGAPI/updates/` 폴더에 `tm-road-view-1.4.0.zip`을 압축 그대로 넣습니다.
 2. 기존 HMG-API 앱에서 `Check USB updates`를 열고 `당근 TM`을 설치한 뒤 `Apply changes`를 누릅니다. 첫 설치 때 표시되는 독립 개발자 서명의 UUID는 `7cbae9f1-4623-8812-9750-2b84c14292ac`입니다.
 3. 순정 `설정 → 화면 → 분할 화면`에서 패널을 선택합니다. 여러 모드가 패널을 제공하면 `HMG-API`로 묶일 수 있습니다. 순정 지도를 열고 오른쪽 패널 화살표로 `당근 TM`을 선택합니다.
 4. CarrotNavi가 콤마를 찾으면 위젯이 같은 IP와 기본 포트 `7000`으로 연결합니다. 위젯 본문을 누르고 전체화면의 `설정`을 열면 현재 적용한 IP를 확인할 수 있습니다. 핫스팟에서 주소가 바뀌어도 위젯이 새 주소를 따라갑니다.
-5. 실차 없이 보려면 설정에서 `시뮬레이션 보기`를 누른 뒤 `3D 주행 화면`을 엽니다. 직선, 좌우 커브와 앞차 접근이 약 46초 주기로 재생됩니다. 실시간으로 돌아갈 때는 `자동 연결 사용`을 누릅니다.
+5. 실차 없이 보려면 설정에서 `시뮬레이션 보기`를 누른 뒤 `3D 주행 화면`을 엽니다. 약 46초 동안 우측 분기, 추천 차로로 이동, 교차로 적색 정차와 녹색 출발이 차례로 재생됩니다. 실시간으로 돌아갈 때는 `자동 연결 사용`을 누릅니다.
 
 **1.0에서 업데이트할 때** 기존 실시간 모드는 자동 연결을 사용합니다. 저장해 둔 수동 IP와 포트는 보존하고, 명시적으로 선택했던 시뮬레이션도 유지합니다. 새 환경에서 `CarrotNavi 주소 대기`가 계속되면 먼저 CarrotNavi의 콤마 연결 상태를 확인하세요. 필요한 경우 설정에서 `직접 연결할 주소`에 IP를 적고 `직접 연결`을 선택할 수 있습니다. 자동·수동 연결 모두 포트 입력값을 사용합니다.
 
-`LIVE`는 선택한 모드를 뜻합니다. 연결 및 데이터 수신 상태는 하단 오른쪽 문구로 확인할 수 있습니다. 경로 수신이 끊기면 이전 경로·차선·차속·앞차를 지웁니다. 콤마가 경로는 보내지만 일부 항목은 보내지 않을 때는 확인된 항목만 표시합니다. 현재 차로 번호 또는 도로 전체의 차로 수는 표시하지 않습니다.
+`LIVE`는 선택한 모드를 뜻합니다. 연결 및 데이터 수신 상태는 하단 오른쪽 문구로 확인할 수 있습니다. 경로 수신이 끊기면 이전 경로·차선·차속·앞차를 지웁니다. 콤마가 경로는 보내지만 일부 항목은 보내지 않을 때는 확인된 항목만 표시합니다. 서로 독립된 내비 정보가 계속 유효하면 그 안내는 화면에 남습니다.
+
+## 순정 내비 안내와 수신 기록
+
+- 분할 위젯과 전체화면에 다음 회전·분기, 거리, 추천 차로를 표시합니다. 번호는 진행 방향의 왼쪽부터 셉니다. 추천 칸은 내비가 안내하는 구간의 차로입니다. 현재 차로의 추정치는 1~6차로 안내 구간에서 표시할 수 있습니다. 40m 이내의 내비 안내와 콤마의 차선·양쪽 도로 경계가 450ms 이상, 네 번 이상 일치해야 합니다. 넓은 도로에서는 가까운 쪽의 도로 경계와 구분선까지 확인해야 번호가 나타납니다. 차선 변경 등으로 근거가 약해지면 번호를 숨깁니다.
+- 교차로·신호 거리의 숫자는 내비에서 받습니다. 앞쪽 예상 경로의 길이가 해당 거리까지 충분하면 도로 위에도 안내 표식을 그립니다. 표식은 접근할 지점을 나타내며 신호기 기둥의 실제 설치 좌표를 뜻하지 않습니다.
+- 신호 정보가 위치뿐이면 중립색을 사용합니다. 색이나 방향 화살표는 유효한 켜짐 정보가 신선할 때 표시합니다. 단속카메라 안내와 콤마의 정지 계획은 신호 색으로 변환하지 않습니다. 순정 내비에서 화면으로 받은 신호가 만료되면 이전 색도 사라집니다.
+- 자동 모드에서는 CarrotNavi 브리지의 최신 `lastPacket`에서 순정 GPS 수신 여부, 도로명, 다음 회전 안내와 거리를 보완합니다. 이 브리지의 환산 도로 폭은 차로 수의 근거로 사용하지 않습니다.
+- 차량 테스트는 주차 상태에서 `자동 연결 사용`을 선택하고 순정 내비에 목적지를 설정한 뒤 시작합니다. 안내가 있는 분기점과 신호 교차로를 지난 후 주차해서 위젯 본문 → `설정` → `내비 수신 기록`을 엽니다. 현재 화면의 수신 항목과 최근 다섯 번의 연결 기록을 비교할 수 있습니다. 15분 이상 수신 공백이 있으면 다음 연결부터 새 기록입니다. 실시간 모드에서 위젯 또는 앱이 수신하는 동안 항목별 수신 여부와 시각을 저장합니다. 실제 주소·좌표·신호 값과 시뮬레이션 데이터는 기록에서 제외합니다.
+- 지도상의 전체 교차로, 건물과 보도는 이번 버전의 입력 범위에 포함되지 않습니다. 실차에서 채워지는 항목은 헤드유닛과 콤마 소프트웨어, 길안내 상태와 도로 구간에 따라 달라집니다.
 
 ## 3D 시점 조작
 
@@ -24,8 +33,8 @@
 ## 데이터와 화면
 
 - GRT CarrotNavi 1.3.6과 1.3.7의 분할 위젯용 공유 상태에서 `discoveredCarrotIp`를 읽습니다. 자동 모드에서 약 2초마다 확인하며, 최근 상태에 콤마 연결 및 송신이 켜진 경우에만 IP를 사용합니다. 공유 상태를 읽을 수 없거나 만료되면 주소를 기다립니다.
-- 휴대폰 당근 TM과 같은 로컬 WebSocket의 읽기 전용 구독을 사용합니다. `/ws/compact_state`에서 `modelV2`, `radarState`, `carState`, `carrotMan`의 CVS1/CVB1 레코드를 읽습니다. 지도 API 키나 외부 지도 서버는 필요하지 않습니다.
-- 원근 투영한 예상 경로와 관측 차선, 선행차 거리, 차속과 제한속도를 하나의 이미지로 만듭니다. 내 차 이미지는 기존 당근 TM에 사용한 싼타페 2021 모델을 기반으로 렌더링했습니다. 총 차로 수, 주변 건물·사람·신호등을 추정해서 추가하지 않습니다.
+- 휴대폰 당근 TM과 같은 로컬 WebSocket의 읽기 전용 구독을 사용합니다. `/ws/compact_state`에서 `modelV2`, `radarState`, `carState`, `carrotMan`의 CVS1/CVB1 레코드를 읽습니다. 지원 단말에서는 별도 읽기 전용 구독으로 `carrotNavi`를 시도합니다. 미지원 단말도 기존 주행 데이터를 계속 받을 수 있습니다. 별도 지도 API 키는 필요하지 않습니다.
+- 원근 투영한 예상 경로와 관측 차선, 선행차 거리, 차속과 제한속도를 하나의 이미지로 만듭니다. 내 차 이미지는 기존 당근 TM에 사용한 싼타페 2021 모델을 기반으로 렌더링했습니다.
 - 인접한 두 차선이 모두 검출된 구간에 노면 음영을 그리고, 예상 경로는 청록색으로 구분합니다. 앞차의 거리 표시는 배경을 어둡게 해 작은 패널에서도 읽을 수 있도록 했습니다. 시뮬레이션과 실시간 모드가 같은 장면을 그립니다.
 - 실시간으로 들어오는 차선과 앞차 위치가 조금씩 흔들릴 때 표시 위치를 짧게 보정합니다. 선행차가 사라지거나 감지 출처가 바뀌면 그 순간의 관측값을 사용하며, 차속과 제한속도도 수신값을 바로 사용합니다.
 - 장면이 변할 때 최대 초당 8회를 목표로 갱신합니다. 같은 관측값이 계속 들어오면 이미 표시한 그림을 재사용합니다. 그림을 그리고 위젯 호스트에 전달하는 데 시간이 오래 걸리면 해상도와 갱신 빈도를 낮추고, 여유가 생기면 단계적으로 복구합니다. 위젯용 그림은 최대 360×440픽셀이며 패널 비율을 유지합니다. 설정 화면의 미리보기는 화면에 직접 그립니다.
@@ -47,7 +56,7 @@ export ANDROID_SDK_ROOT=/path/to/android-sdk
 export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 export HMGAPI_SDK=/path/to/hmgapi-mod-sdk
 ./tools/package-panel.sh build/widget.apk /path/to/your/author.key build
-python3 tools/verify-panel.py build/tm-road-view-1.3.0.zip build/widget.apk
+python3 tools/verify-panel.py build/tm-road-view-1.4.0.zip build/widget.apk
 ```
 
 다른 서명 키로 빌드한 패키지는 이미 설치한 배포판과 작성자 식별자가 달라집니다. 개발용 별도 설치에는 고유한 모드 ID와 Android 패키지명이 필요합니다.
@@ -59,12 +68,17 @@ JDK 및 Python 3의 `websockets`(14 이상)이 필요합니다.
 ```sh
 mkdir -p live-tests/classes
 javac -cp 'app/libs/*' -d live-tests/classes \
+  app/src/main/java/kr/carrot/tmwidget/NavInfo.java \
+  app/src/main/java/kr/carrot/tmwidget/CompactNavigation.java \
   app/src/main/java/kr/carrot/tmwidget/RoadFrame.java \
   app/src/main/java/kr/carrot/tmwidget/CompactParser.java \
   app/src/main/java/kr/carrot/tmwidget/LiveClient.java \
-  live-tests/LiveTest.java live-tests/FrameIdentityTest.java
+  live-tests/LiveTest.java live-tests/FrameIdentityTest.java live-tests/NavParserTest.java live-tests/CombinationTest.java
 java -cp live-tests/classes kr.carrot.tmwidget.FrameIdentityTest
+java -cp live-tests/classes kr.carrot.tmwidget.CombinationTest
+python3 live-tests/test-navigation.py
 python3 live-tests/test-live.py
+./lane-tests/test-lanes.sh
 ```
 
 자동 주소 읽기는 `./bridge-tests/test-bridge.sh`로 따로 확인합니다. GRT와 같은 형식의 임시 상태 파일에서 IP 변경, 연결 해제, 파일 재기록, 시간 만료를 재현합니다.

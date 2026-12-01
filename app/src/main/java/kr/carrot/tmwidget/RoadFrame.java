@@ -17,13 +17,37 @@ public final class RoadFrame {
     public float[][] laneX = NO_LINES;
     public float[][] laneY = NO_LINES;
     public float[] laneProb = EMPTY;
+    public float[][] edgeX = NO_LINES, edgeY = NO_LINES;
+    public float[] edgeStd = EMPTY;
+    NavInfo nav = NavInfo.EMPTY;
+
     public float leadX = Float.NaN;
     public float leadY = Float.NaN;
     int leadSource = NONE;
 
+    public RoadFrame() {}
+
+    RoadFrame(RoadFrame original) {
+        speedKph = original.speedKph;
+        limitKph = original.limitKph;
+        pathX = original.pathX;
+        pathY = original.pathY;
+        laneX = original.laneX;
+        laneY = original.laneY;
+        laneProb = original.laneProb;
+        edgeX = original.edgeX;
+        edgeY = original.edgeY;
+        edgeStd = original.edgeStd;
+        leadX = original.leadX;
+        leadY = original.leadY;
+        leadSource = original.leadSource;
+        nav = original.nav;
+    }
+
     static boolean sameGeometry(RoadFrame a, RoadFrame b) {
         return Arrays.equals(a.pathX, b.pathX) && Arrays.equals(a.pathY, b.pathY)
                 && Arrays.equals(a.laneProb, b.laneProb) && Arrays.deepEquals(a.laneX, b.laneX)
-                && Arrays.deepEquals(a.laneY, b.laneY);
+                && Arrays.deepEquals(a.laneY, b.laneY) && Arrays.equals(a.edgeStd, b.edgeStd)
+                && Arrays.deepEquals(a.edgeX, b.edgeX) && Arrays.deepEquals(a.edgeY, b.edgeY);
     }
 }

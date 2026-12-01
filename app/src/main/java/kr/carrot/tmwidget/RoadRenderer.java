@@ -14,7 +14,8 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 
 /** Projects the supplied observations onto a perspective view for a bitmap AppWidget. */
-public final class RoadRenderer {
+public final class RoadRenderer implements NavHud.Projection {
+    private final NavHud navHud = new NavHud();
     private static final Typeface READOUT = Typeface.create("sans-serif-condensed", Typeface.BOLD);
     private static final Typeface LABEL = Typeface.create("sans-serif", Typeface.NORMAL);
     private static final Typeface EMPHASIS = Typeface.create("sans-serif", Typeface.BOLD);
@@ -132,6 +133,7 @@ public final class RoadRenderer {
         view.canvas = destination;
         try {
             view.header(frame == null ? EMPTY : frame);
+            view.navHud.draw(destination,w,h,frame,resources,false);
             view.footer(sim, status, view.statusFont);
         } finally {
             view.canvas = previous;
@@ -180,6 +182,12 @@ public final class RoadRenderer {
         return width * .5f - left * metre * depth;
     }
 
+    @Override public boolean projectEvent(float forward,float left,float[] screen) {
+        float d=depth(forward);
+        screen[0]=groundX(left,d);screen[1]=groundY(d);screen[2]=metre*d;
+        return true;
+    }
+
     private void scene(RoadFrame frame, boolean sim, String status) {
         paint(Color.WHITE);
         rect.set(0, 0, width, height);
@@ -214,12 +222,14 @@ public final class RoadRenderer {
                 strip(frame.laneX[i], frame.laneY[i], .065f, .6f * unit, false);
             }
         }
+        navHud.markers(canvas,frame,this,width,height,unit);
         if (finite(frame.leadX) && finite(frame.leadY) && frame.leadX > 0 && frame.leadX <= 150) {
             lead(frame.leadX, frame.leadY);
         }
         paint(Color.WHITE);
         canvas.drawBitmap(carTile, null, carBounds, brush);
         header(frame);
+        navHud.draw(canvas,width,height,frame,resources,false);
         footer(sim, status, statusFont);
     }
 

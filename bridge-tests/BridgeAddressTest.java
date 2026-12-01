@@ -31,6 +31,55 @@ public class BridgeAddressTest {
         if (!host.equals(expected)) throw new AssertionError("expected [" + expected + "] got [" + host + "]");
     }
 
+    private String report(long offset, long packetOffset, boolean tx, boolean alive, String fields) {
+        return "{\"timestampMs\":" + (START + offset) + ",\"discoveredCarrotIp\":\"192.168.1.2\""
+                + ",\"commaTxEnabled\":" + tx + ",\"commaAlive\":" + alive
+                + ",\"lastPacket\":{\"epochTime\":" + ((START + packetOffset) / 1000) + "," + fields + "}}";
+    }
+
+    private NavInfo readNav(long offset, long elapsed) {
+        cache.update(BridgeAddress.read(primary), BridgeAddress.read(fallback), START + offset, elapsed);
+        return cache.navigation(START + offset, elapsed);
+    }
+
+    private static void check(boolean value, String label) {
+        if (!value) throw new AssertionError(label);
+    }
+
+    private void runNavigation() throws IOException {
+        Files.deleteIfExists(fallback.toPath());
+        String turn = "\"nTBTTurnType\":13,\"nTBTDist\":280,\"szTBTMainText\":\"시청앞\"";
+        String gps = "\"vpPosPointLat\":37.5,\"vpPosPointLon\":127.1,\"szPosRoadName\":\"시청로\"";
+        // No comma connection is needed to read the OEM's local status.
+        write(primary, report(100, 0, true, false, turn + "," + gps));
+        NavInfo data = readNav(200, 1000);
+        check(data.source == NavInfo.BRIDGE && data.position && "시청로".equals(data.road), "GPS and road");
+        check(data.turn.contains("우회전") && data.turn.contains("시청앞") && data.turnM == 280, "current TBT");
+        check(data.junctionM == -1, "a TBT is not a mapped junction");
+        write(primary, report(2200, 2000, true, false, gps + ",\"nTBTTurnType\":-1,\"nTBTDist\":280"));
+        data = readNav(2300, 3200);
+        check(data.position && data.turn.isEmpty() && data.turnM == -1, "route cancelled, GPS remains current");
+        String fake = "\"vpPosPointLat\":0,\"vpPosPointLon\":0,\"szPosRoadName\":\"old\","
+                + "\"nTBTTurnType\":999,\"nTBTDist\":120,\"nTBTNextRoadWidth\":9,\"nSdiType\":3";
+        write(primary, report(3200, 3000, true, true, fake));
+        check(readNav(3300, 4200) == NavInfo.EMPTY, "invalid GPS and unknown turn; camera/width ignored");
+        write(primary, report(4400, 4000, true, true, turn));
+        check(readNav(4500, 5000).turnM == 280, "TBT alone is valid");
+        // Even if the status is updated, a frozen lastPacket must expire on both clock bases.
+        write(primary, report(5500, 4000, true, true, turn));
+        check(readNav(5600, 11000) == NavInfo.EMPTY, "monotonic packet expiry");
+        write(primary, report(10500, 4000, true, true, turn));
+        check(readNav(10500, 11200) == NavInfo.EMPTY, "wall packet expiry");
+        write(primary, report(11300, 12000, true, true, turn));
+        check(readNav(11300, 12100) == NavInfo.EMPTY, "future packet");
+        write(fallback, report(12050, 12000, true, true, turn));
+        check(readNav(12100, 13000).turnM == 280, "legacy location with newer timestamp");
+        write(primary, report(12300, 12000, false, true, turn));
+        check(readNav(12400, 13300) == NavInfo.EMPTY, "transmission disabled clears");
+        write(primary, report(14050, 14000, true, true, turn.replace("280", "0")));
+        check(readNav(14100, 14900).turnM == -1, "unknown maneuver distance never becomes zero metres");
+    }
+
     private void run() throws IOException {
         String emulator = "10.0.2.2", car = "192.168.43.189";
         poll(0, 0, "");
@@ -89,11 +138,12 @@ public class BridgeAddressTest {
         BridgeAddressTest tests = new BridgeAddressTest(dir);
         try {
             tests.run();
+            new BridgeAddressTest(dir).runNavigation();
         } finally {
             Files.deleteIfExists(tests.primary.toPath());
             Files.deleteIfExists(tests.fallback.toPath());
             Files.deleteIfExists(dir.toPath());
         }
-        System.out.println("PASS Android JSON bridge status, file fallback, revocation, clocks and IPv4");
+        System.out.println("PASS Android JSON bridge address, stock navigation, freshness and revocation");
     }
 }

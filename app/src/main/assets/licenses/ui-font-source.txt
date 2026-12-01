@@ -1,5 +1,4 @@
-TM Road UI Regular is a renamed subset of Nanum Gothic Regular.
-Modified for the Korean and Latin characters used by this dashboard.
+Nanum Gothic Regular is bundled unmodified to render Korean road and intersection names.
 Distributed under the SIL Open Font License 1.1 (ui-font-OFL.txt).
 Copyright (c) 2010, NHN Corporation. Original font design by Sandoll Communications Inc.
 Source revision: https://github.com/google/fonts/tree/16680f8688ffcd467d2eb2146a9ce0343404581d/ofl/nanumgothic
