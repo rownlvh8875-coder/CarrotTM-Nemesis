@@ -211,6 +211,7 @@ final class MotionFilter {
 
     private static boolean sameDisplay(RoadFrame a, RoadFrame b) {
         return a == b || (a.speedKph == b.speedKph && a.limitKph == b.limitKph
+                && a.decelLevel == b.decelLevel && a.leadClosing == b.leadClosing
                 && a.leadSource == b.leadSource && same(a.leadX, b.leadX) && same(a.leadY, b.leadY)
                 && a.nav.same(b.nav) && RoadFrame.sameGeometry(a, b));
     }

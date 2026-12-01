@@ -11,6 +11,8 @@ abstract class UiFrameLoop implements Choreographer.FrameCallback {
 
     abstract int sample();
 
+    void measured(int targetFps, long activeGapNanos) {}
+
     void start() {
         stop();
         cadence.reset();
@@ -53,7 +55,9 @@ abstract class UiFrameLoop implements Choreographer.FrameCallback {
     void drawn(long drawStarted) {
         if (running && pendingDraw) {
             pendingDraw = false;
+            int target = cadence.targetFps();
             cadence.rendered(sampleCost + System.nanoTime() - drawStarted, activeGap);
+            measured(target, activeGap);
         }
     }
 }

@@ -29,12 +29,24 @@ PY
 fi
 # Keep the official install and removal hooks. Supply the app's own launcher.
 mkdir -p "$work/sdk/bin" "$work/sdk/nemesis/bin"
-cp "$sdk/bin/mknemesismod.sh" "$sdk/bin/nemesis-version.py" "$sdk/bin/nemesis-meta.py" "$work/sdk/bin/"
+cp "$sdk/bin/nemesis-version.py" "$sdk/bin/nemesis-meta.py" "$work/sdk/bin/"
+# rc.10's template otherwise sets a fixed >=1.0 prerequisite for every mod.
+requirement=$(unzip -p "$1" mod.json | python3 -c 'import json,sys; print(json.load(sys.stdin)["hmgapi"])')
+case "$requirement" in
+    '>='*) minimum=${requirement#'>='} ;;
+    *) echo "Expected one HMG-API minimum version, got $requirement" >&2; exit 1 ;;
+esac
+floor=$(python3 "$sdk/bin/nemesis-version.py" "$minimum")
+sed "s/'hmgapi@>=1\.0'/'hmgapi@>=$floor'/" "$sdk/bin/mknemesismod.sh" > "$work/sdk/bin/mknemesismod.sh"
 cp -R "$sdk/nemesis/mod" "$work/sdk/nemesis/"
 cp "$here/../packaging/nemesis-open.sh" "$work/sdk/nemesis/bin/open.sh"
 sh "$work/sdk/bin/mknemesismod.sh" "$1" "$2"
+version=$(unzip -p "$1" mod.json | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')
+if ! unzip -p "$2/tm-road-view-$version-nemesis-package.zip" NEMESIS.data | grep -Fxq "depends=\"hmgapi@>=$floor\""; then
+    echo "NEMESIS does not declare the HMG-API prerequisite from this mod" >&2
+    exit 1
+fi
 if [ "$#" -eq 3 ]; then
-    version=$(unzip -p "$1" mod.json | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')
     archive="$2/tm-road-view-$version-nemesis.zip"
     python3 - "$archive" "$3" <<'PY'
 import sys

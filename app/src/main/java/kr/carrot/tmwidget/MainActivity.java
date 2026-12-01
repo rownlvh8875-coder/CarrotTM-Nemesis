@@ -106,6 +106,8 @@ public final class MainActivity extends Activity {
             }
         });
         form.addView(minimalTheme);
+        addDisplayOption(form, "자동 낮·밤 테마", OrbitActivity.DAYLIGHT_SETTING);
+        addDisplayOption(form, "조향각·제동압·P단 시점 표시", VehicleReadings.DISPLAY_SETTING);
         scenery = new ScenerySettings(this, source, settings);
         scenery.addControls(form);
         form.addView(label("CarrotNavi에서 콤마 IP를 자동으로 읽습니다.", 14, MUTED));
@@ -166,6 +168,22 @@ public final class MainActivity extends Activity {
             openHistory(state.getBoolean("historyPast"), state.getInt("historyIndex"));
         }
         if (state != null) scenery.restore(state);
+    }
+
+    private void addDisplayOption(LinearLayout form, String title, final String key) {
+        CheckBox choice = new CheckBox(this);
+        choice.setText(title);
+        choice.setTextSize(14);
+        choice.setTextColor(INK);
+        choice.setTypeface(UiFont.get(getResources()));
+        choice.setMinHeight(dp(44));
+        choice.setChecked(settings.getBoolean(key, false));
+        choice.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton button, boolean checked) {
+                settings.edit().putBoolean(key, checked).apply();
+            }
+        });
+        form.addView(choice);
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -271,7 +289,7 @@ public final class MainActivity extends Activity {
             if (!past) {
                 boolean sim = "sim".equals(settings.getString("mode", "auto"));
                 heading = sim ? "시뮬레이션 중 · 실차 기록 제외" : data.live ? "현재 실차 연결" : "실차 연결 대기";
-                if (data.live) appendFields(rows, data.currentMask, null);
+                if (data.live) appendReport(rows, data, data.sessions[0]);
                 else rows.append("실차 연결 후 항목별 수신 여부를 표시합니다.");
             } else if (data.sessions.length == 0) {
                 heading = "저장된 실차 연결 기록이 없습니다.";
@@ -279,8 +297,7 @@ public final class MainActivity extends Activity {
                 index = Math.min(index, data.sessions.length - 1);
                 NavHistory.Session session = data.sessions[index];
                 heading = time.format(new Date(session.start)) + " – " + time.format(new Date(session.end));
-                rows.append("마지막 확인 시각\n");
-                appendFields(rows, 0, session.seen);
+                appendReport(rows, data, session);
                 newer.setEnabled(index > 0);
                 older.setEnabled(index + 1 < data.sessions.length);
             }
@@ -289,14 +306,56 @@ public final class MainActivity extends Activity {
             if (resumed) handler.postDelayed(this, 1000);
         }
 
-        private void appendFields(StringBuilder rows, int mask, long[] seen) {
+        private void appendReport(StringBuilder rows, NavHistory.Snapshot data, NavHistory.Session session) {
+            appendSource(rows, "콤마 내비", NavHistory.COMMA, data, session);
+            appendSource(rows, "GRT 순정 내비", NavHistory.GRT, data, session);
+            if (session.frames30 > 0 || session.frames20 > 0 || session.frames15 > 0) {
+                rows.append("\n전체 화면 그리기 목표별 횟수\n30 FPS ").append(session.frames30)
+                        .append("회 · 20 FPS ").append(session.frames20).append("회 · 15 FPS ")
+                        .append(session.frames15).append("회\n");
+                if (session.gaps > 0) {
+                    long meanMs = Math.round((double) session.totalGapUs / session.gaps / 1000);
+                    rows.append("연속 갱신 간격   평균 ").append(meanMs).append(" ms · ")
+                            .append(session.gaps).append("구간\n");
+                }
+            }
+            rows.append(past ? "\n항목별 마지막 확인" : "\n현재 수신 항목");
             for (int i = 0; i < NavHistory.LABELS.length; i++) {
-                if (i != 0) rows.append('\n');
-                boolean received = seen == null ? (mask & (1 << i)) != 0 : seen[i] > 0;
-                rows.append(NavHistory.LABELS[i]).append("   ").append(received ? "수신" : "미수신");
-                if (received && seen != null) rows.append(" · ").append(time.format(new Date(seen[i])));
+                boolean comma = past ? session.fieldSeen(NavHistory.COMMA, i) > 0 : data.fieldPresent(NavHistory.COMMA, i);
+                boolean grt = past ? session.fieldSeen(NavHistory.GRT, i) > 0 : data.fieldPresent(NavHistory.GRT, i);
+                boolean merged = past ? session.fieldSeen(NavHistory.MERGED, i) > 0 : data.fieldPresent(NavHistory.MERGED, i);
+                rows.append('\n').append(NavHistory.LABELS[i]).append("   ");
+                if (!comma && !grt && !merged) {
+                    rows.append(past && !session.tracksSources && i >= NavHistory.LEGACY_FIELDS ? "이전 버전 기록 없음" : "미수신");
+                    continue;
+                }
+                rows.append("수신");
+                if (comma) appendFieldSource(rows, "콤마", session.fieldSeen(NavHistory.COMMA, i));
+                if (grt) appendFieldSource(rows, "GRT", session.fieldSeen(NavHistory.GRT, i));
+                if (past && !comma && !grt) rows.append(" · ").append(time.format(new Date(session.fieldSeen(NavHistory.MERGED, i))));
+                if (!past && !merged) rows.append(" · 통합 안내에서 제외");
             }
         }
+
+        private void appendSource(StringBuilder rows, String title, int source,
+                                  NavHistory.Snapshot data, NavHistory.Session session) {
+            rows.append(title).append("   ");
+            long last = session.sourceSeen(source);
+            if (!past) rows.append(data.sourcePresent(source) ? "수신" : "미수신");
+            if (last > 0) {
+                if (!past) rows.append(" · ");
+                rows.append("마지막 확인 ").append(time.format(new Date(last)));
+            } else if (past) {
+                rows.append("기록 없음");
+            }
+            rows.append('\n');
+        }
+
+        private void appendFieldSource(StringBuilder rows, String label, long when) {
+            rows.append(" · ").append(label);
+            if (past) rows.append(' ').append(time.format(new Date(when)));
+        }
+
     }
 
     private void connect() {

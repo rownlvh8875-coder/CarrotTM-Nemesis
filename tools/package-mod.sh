@@ -14,15 +14,18 @@ apk_signer=${tools_dir:+$tools_dir/}apksigner
 asset_tool=${tools_dir:+$tools_dir/}aapt
 "$apk_signer" verify --min-sdk-version 19 --max-sdk-version 19 "$1"
 "$asset_tool" dump badging "$1" > "$work/badging"
+version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$here/../packaging/mod.json")
 if ! grep -q "^package: name='kr.carrot.tmwidget'" "$work/badging" ||
+        ! grep "^package: " "$work/badging" | grep -Fq "versionName='$version'" ||
          ! grep -qx "sdkVersion:'19'" "$work/badging" ||
         ! grep -q "^launchable-activity: name='kr.carrot.tmwidget.OrbitActivity'" "$work/badging"; then
-    echo "Expected Android API 19 and the kr.carrot.tmwidget launcher." >&2
+    echo "Expected Android API 19, version $version and the kr.carrot.tmwidget launcher." >&2
     exit 1
 fi
 mkdir -p -- "$work/mod/app" "$3"
 output=$(CDPATH= cd -- "$3" && pwd)
 install -m 644 -- "$here/../packaging/mod.json" "$work/mod/mod.json"
+install -m 644 -- "$here/../packaging/settings.json" "$work/mod/settings.json"
 install -m 644 -- "$1" "$work/mod/app/TmRoadView.apk"
 OUT="$work/out" sh "$sdk/bin/mkmodpkg.sh" "$work/mod" "$2"
 for archive in "$work"/out/packages/*.zip; do

@@ -101,6 +101,50 @@ public final class NavParserTest {
         check(accept("routeDistanceOnly",start+15800)
                 && parser.navigation(start+15800).remainingM == 12400
                 && parser.navigation(start+15800).remainingSec < 0, "zero is an unavailable time");
+        check(accept("detailed",start+16000), "detailed active route");
+        NavInfo detailed = parser.navigation(start+16000);
+        check(detailed.turnPoint && detailed.turnLatitude==37.572 && detailed.turnLongitude==126.983
+                && detailed.routePointCount==3, "latitude/longitude target, received route vertex count");
+        check(detailed.nextTurn.equals("우회전") && detailed.nextTurnM==406,
+                "following maneuver distance is reported after current turn, not from ego");
+        check(detailed.roadLimitKph==80 && detailed.sdiPresent && detailed.sdiType==1 && detailed.sdiM==250
+                && detailed.sdiLimitKph==50, "road limit and primary SDI retain separate units");
+        String[] cases={"routeMismatch","offDetail","inactiveDetail","invalidDetail","duplicates","standardDeltas"};
+        for(int i=0;i<cases.length;i++) {
+            String name=cases[i];
+            long at=start+16100+i*100;
+            check(accept(name,at), name);
+            NavInfo nav=parser.navigation(at);
+            if(name.equals("standardDeltas")) {
+                check(nav.routePointCount==3, "deltas are relative to FIRST point rather than previous");
+            } else {
+                check(!nav.turnPoint && Double.isNaN(nav.turnLatitude) && nav.routePointCount==0, name+" clears target/geometry");
+                if(!name.equals("duplicates")) check(nav.nextTurn.isEmpty(), name+" no following direction");
+            }
+            if(name.equals("offDetail")) check(!nav.sdiPresent && nav.sdiM<0 && nav.roadLimitKph==80, "off-route alert hidden, current road independent");
+            if(name.equals("routeMismatch")) {
+                NavInfo.Builder local=new NavInfo.Builder();
+                local.source=NavInfo.BRIDGE;
+                local.turn=nav.turn;
+                local.turnM=nav.turnM;
+                local.nextTurn="유턴";
+                local.remainingM=1500;
+                NavInfo merged=NavInfo.combine(nav,local.build());
+                check(merged.nextTurn.isEmpty() && merged.remainingM<0 && merged.turn.equals(nav.turn),
+                        "bridge cannot override contradictory compact route flags");
+            }
+            if(name.equals("invalidDetail")) check(!nav.sdiPresent && nav.roadLimitKph<0, "invalid speed fields rejected");
+            if(name.equals("duplicates")) check(nav.sdiPresent && nav.sdiType==20 && nav.sdiM==70 && nav.sdiLimitKph<0 && nav.roadLimitKph<0,
+                    "secondary SDI complete, no values mixed across alerts");
+        }
+        check(accept("publishedExample",start+16700), "upstream route service example");
+        NavInfo example = parser.navigation(start+16700);
+        check(example.turn.equals("우측 분기") && example.turnM==131 && example.nextTurn.equals("오른쪽 연결로")
+                && example.nextTurnM==3339 && example.turnM+example.nextTurnM==3470 && example.sdiType==1
+                && example.sdiLimitKph==60 && example.sdiM==420, "upstream SDI and nextTBT 104 distance origin");
+        NavInfo oldDetails=parser.navigation(start+18200);
+        check(!oldDetails.turnPoint && oldDetails.routePointCount==0 && oldDetails.nextTurn.isEmpty()
+                && !oldDetails.sdiPresent && oldDetails.sdiType<0 && oldDetails.roadLimitKph<0,"all compact details expire");
         check(parser.accept(Files.readAllBytes(folder.resolve("edges")),start+11000), "edges");
         RoadFrame f=parser.snapshot(start+11000);
         check(f.edgeX.length==2 && f.edgeY[0][1]==4f && f.edgeStd[1]==.25f, "edge decoding, positive-left");

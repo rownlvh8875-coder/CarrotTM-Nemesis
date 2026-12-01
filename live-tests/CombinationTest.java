@@ -55,6 +55,25 @@ public final class CombinationTest {
                 "one missing rich coordinate selects complete fallback");
         check(NavInfo.combine(NavInfo.EMPTY, bridge) == bridge, "unavailable optional source");
         check(NavInfo.combine(NavInfo.EMPTY, NavInfo.EMPTY) == NavInfo.EMPTY, "both sources expired");
+        receiver=new NavInfo.Builder();
+        receiver.source=NavInfo.COMMA;
+        receiver.turn="우회전";
+        receiver.turnM=119;
+        receiver.turnLatitude=35.202;
+        receiver.turnLongitude=127.302;
+        receiver.nextTurn="직진";
+        receiver.routePointCount=12;
+        local.nearDirection="시청 방면";
+        local.nextTurn="유턴";
+        local.nextTurnM=80;
+        merged=NavInfo.combine(receiver.build(), local.build());
+        check(merged.turnPoint && merged.turnLatitude==35.202 && merged.routePointCount==12
+                && merged.nextTurn.equals("직진") && merged.nextTurnM<0 && merged.nearDirection.equals("시청 방면"),
+                "matching current guidance must not graft a contradictory bridge follow-up or its distance");
+        receiver.turn="";
+        merged=NavInfo.combine(receiver.build(), local.build());
+        check(merged.turn.isEmpty() && merged.turnPoint && merged.nextTurn.equals("직진") && merged.nearDirection.isEmpty(),
+                "do not attach an unverified bridge maneuver to observed compact geometry");
         System.out.println("PASS navigation merge, unavailable transport, cancellation and uncertain lights");
     }
 }

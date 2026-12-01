@@ -77,7 +77,33 @@ public final class MapIOTest {
         } catch(IOException expected) {}
         ok(SceneryStore.areaAt(37.57,126.98).features.length==3 && SceneryStore.read(cache).newestMs==100,
                 "failed write leaves memory and disk intact");
+        long week = 7L * 24 * 60 * 60 * 1000;
+        ok(SceneryStore.due(cache, week+99).length==0, "fresh region not transmitted");
+        SceneryStore.Entry[] due = SceneryStore.due(cache, week+100);
+        ok(due.length==1 && due[0].tile==t, "only an existing week-old area selected");
+        ok("37.5670000,126.9760000,37.5730000,126.9840000".equals(due[0].bounds().query()),
+                "send original rectangle, including imported bounds");
+        byte[] unchanged = java.nio.file.Files.readAllBytes(cache.toPath());
+        SceneryStore.RefreshGuard permitted = () -> {};
+        try {
+            SceneryStore.refresh(cache,due[0],outer,week+100,() -> { throw new InterruptedIOException("unparked"); });
+            throw new AssertionError("lost home connection during commit");
+        } catch (InterruptedIOException expected) {}
+        for (String base : new String[]{"", "2020-01-01T00:00:00Z"}) {
+            try {
+                SceneryStore.refresh(cache,due[0],new MapTileIO.Tile(outer.area,base),week+100,permitted);
+                throw new AssertionError("replaced known newer OSM data");
+            } catch (IOException expected) {}
+        }
+        ok(Arrays.equals(unchanged, java.nio.file.Files.readAllBytes(cache.toPath()))
+                && SceneryStore.areaAt(37.57,126.98)==t.area, "interrupted or stale data keeps disk and RAM");
+        ok(SceneryStore.refresh(cache,due[0],outer,week+100,permitted), "staged area committed");
+        ok(SceneryStore.read(cache).newestMs==week+100 && SceneryStore.due(cache,week+101).length==0,
+                "fresh region suppressed on next parking event");
+        SceneryStore.Entry stale = SceneryStore.due(cache,2*week+100)[0];
         SceneryStore.save(cache,outer,102);
+        ok(!SceneryStore.refresh(cache,stale,t,week+101,permitted), "concurrent manual replace wins");
+        SceneryStore.Entry evicted = SceneryStore.due(cache,week+102)[0];
         ok(SceneryStore.read(cache).areas==1 && SceneryStore.areaAt(37.57,126.98).features.length==1,"replace same zone");
         for(int i=1;i<=5;i++) {
             String shifted=plain.replace("37.57,", (37.57+i*.01)+",");
@@ -85,6 +111,7 @@ public final class MapIOTest {
         }
         loaded=SceneryStore.read(cache);
         ok(loaded.areas==5 && !loaded.covers(37.57,126.98) && loaded.covers(37.62,126.98),"bounded five newest");
+        ok(!SceneryStore.refresh(cache,evicted,t,2*week,permitted), "evicted area never resurrected");
         if(args.length>1) {
             MapTileIO.Tile real;
             try(InputStream file=new FileInputStream(args[1])) { real=MapTileIO.read(file,null); }

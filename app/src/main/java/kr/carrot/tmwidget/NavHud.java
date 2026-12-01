@@ -38,6 +38,7 @@ final class NavHud {
     private final String[] measuredText=new String[64];
     private final float[] measuredSize=new float[64], measuredWidth=new float[64];
     private NavInfo previous;
+    private int lastShownDistance = -2;
     private int action, mask, lamps;
     private String turn="", roadDetail="", turnDistance="", directionNames="", following="", followingNamed="", followingDistance="",
             guidance="", laneSummary="", laneDistance="",
@@ -105,7 +106,6 @@ final class NavHud {
             if(turn.isEmpty() && n.turnM>=0)turn="다음 안내";
             maneuverRow=!turn.isEmpty();
         }
-        if(old==null || old.turnM!=n.turnM) turnDistance=dist(n.turnM);
         if(old==null || !old.nearDirection.equals(n.nearDirection) || !old.farDirection.equals(n.farDirection)) {
             directionNames = n.nearDirection.isEmpty() ? n.farDirection : n.nearDirection;
             if(!n.nearDirection.isEmpty() && !n.farDirection.isEmpty() && !n.nearDirection.equals(n.farDirection)) {
@@ -134,7 +134,7 @@ final class NavHud {
                 laneSummary=s.append(guideCount).append("차로").toString();
             }
         }
-        if(old==null || old.laneM!=n.laneM) laneDistance=n.laneM==n.turnM?turnDistance:dist(n.laneM);
+        if(old==null || old.laneM!=n.laneM) laneDistance=dist(n.laneM);
         if(old==null || old.roadCount!=n.roadCount || old.egoLane!=n.egoLane) {
             currentRow=n.roadCount>0 || n.egoLane>0;
             countText=n.roadCount>0?"현 도로 "+n.roadCount+"차로":"";
@@ -145,7 +145,7 @@ final class NavHud {
         crossingRow=n.junctionM>=0;
         signalRow=n.signalPresent;
         combinedEvents=crossingRow && signalRow && n.signalM>=0 && Math.abs(n.junctionM-n.signalM)<=2;
-        if(old==null || old.junctionM!=n.junctionM) crossing=n.junctionM==n.turnM?turnDistance:dist(n.junctionM);
+        if(old==null || old.junctionM!=n.junctionM) crossing=dist(n.junctionM);
         if(old==null || old.signalM!=n.signalM) signalDistance=n.signalM==n.junctionM?crossing:dist(n.signalM);
         if (old == null || old.remainingM != n.remainingM) remainingDistance = dist(n.remainingM);
         if (old == null || old.remainingSec != n.remainingSec) remainingTime = duration(n.remainingSec);
@@ -165,19 +165,25 @@ final class NavHud {
     void draw(Canvas c,float width,float height,RoadFrame f,Resources res) {
         if(f==null || f.nav==null || f.nav==NavInfo.EMPTY)return;
         NavInfo n=f.nav;
-        boolean same=previous!=null && previous.same(n);
+        int shown = f.displayTurnM >= 0 ? f.displayTurnM : n.turnM;
+        boolean sameNavigation=previous!=null && previous.same(n);
+        boolean same=sameNavigation && lastShownDistance == shown;
         if(same && panel!=null && width==cachedWidth && height==cachedHeight) {
             c.drawBitmap(panel,panelCrop,panelTarget,panelPaint);
             return;
         }
-        if(!same) update(n);
+        if(!sameNavigation) update(n);
+        if(lastShownDistance != shown) {
+            turnDistance=dist(shown);
+            lastShownDistance=shown;
+        }
         int rows=(maneuverRow?1:0)+(guideRow?1:0)+(currentRow?1:0)+
                 (crossingRow && !combinedEvents?1:0)+(signalRow?1:0);
         if(rows==0 && !n.hasRouteSummary()) { cachedWidth=-1; return; }
         if(font==null)font=UiFont.get(res);
         float u = Math.min(1.70f, Math.min(height / 312f, width / 385f));
         if (u <= 0) return;
-        boolean compact = theme == SceneTheme.MINIMAL;
+        boolean compact = theme != SceneTheme.CLASSIC;
         boolean landscape = width >= 640 && width >= 1.45f * height;
         float card = landscape ? Math.min(width * (compact ? .29f : .34f), (compact ? 174 : 204) * u)
                 : Math.min((compact ? 224 : 276) * u, Math.max(0, width - 2 * Math.min(142 * u, width * .25f)));
@@ -239,8 +245,8 @@ final class NavHud {
             if (distanceBar(n)) {
                 float barY = y + mainH - 8, l = 9, r = w - 9;
                 box(c,l,barY,r,barY+2,1,CELL);
-                if (n.turnM > 0) {
-                    float end = l + (r - l) * n.turnM / DISTANCE_BAR_RANGE_M;
+                if (shown > 0) {
+                    float end = l + (r - l) * shown / DISTANCE_BAR_RANGE_M;
                     box(c,l,barY,end,barY+2,1,TEAL);
                 }
             }
@@ -353,7 +359,8 @@ final class NavHud {
             marker(c,f,n.signalM,camera,width,height,unit,true,n.lampKnown?n.lampMask:0);
     }
     private boolean turnMarker(Canvas c,RoadFrame f,int metres,Projection camera,float w,float h,float u,int type) {
-        if(metres<0 || metres>150 || !along(f,metres) || !camera.projectEvent(point[0],point[1],screen))return false;
+        if(!TurnAnchor.locate(f.nav,f.pathX,f.pathY,point) && (metres<0 || metres>150 || !along(f,metres)))return false;
+        if(!camera.projectEvent(point[0],point[1],screen))return false;
         float x=screen[0], y=screen[1];
         float r=Math.max(6.4f*u,Math.min(11*u,7*u+screen[2]*.12f));
         if(x<r || x>w-r || y<0 || y>=h)return false;
@@ -455,7 +462,24 @@ final class NavHud {
         paint(color);rect.set(l,t,r,b);c.drawRoundRect(rect,radius,radius,p);
     }
     private void paint(int color) {
-        if (theme == SceneTheme.MINIMAL) {
+        if (theme == SceneTheme.DAY) {
+            switch (color) {
+                case TEXT: color = 0xff182631; break;
+                case MUTED: color = 0xff41515e; break;
+                case TEAL: color = 0xff145987; break;
+                case PANEL: color = 0xfaf6f8fa; break;
+                case EDGE: color = 0xffa6afb7; break;
+                case CELL: color = 0xffd6dfe6; break;
+                case MANEUVER: color = 0xffe5edf4; break;
+                case ACCENT_TILE: color = 0xff145987; break;
+                case ARROW_INK: color = 0xffffffff; break;
+                case SUMMARY: color = 0xffe5edf4; break;
+                case MARKER_STEM: color = 0xff374e62; break;
+                case RED: color = 0xffb72632; break;
+                case GREEN: color = 0xff1b7653; break;
+                default: break;
+            }
+        } else if (theme == SceneTheme.MINIMAL) {
             switch (color) {
                 case MUTED: color = 0xffc7c7c7; break;
                 case TEAL: color = 0xffa0cbff; break;

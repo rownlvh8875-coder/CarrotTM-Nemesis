@@ -16,6 +16,8 @@ final class UiCadence {
 
     boolean due(long vsync) { return vsync + TOLERANCE >= deadline; }
 
+    int targetFps() { return level == 0 ? 30 : level == 1 ? 20 : 15; }
+
     /** Returns the delay in milliseconds before requesting another vsync. */
     int sampled(long vsync, int result) {
         if (result == CHANGED) stillSince = -1;

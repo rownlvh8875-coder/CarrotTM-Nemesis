@@ -12,9 +12,13 @@ final class NavInfo {
     final double latitude, longitude;
     final float headingDeg;
     private final boolean stationary;
+    private final boolean routeConflict;
     final boolean position, suppressManeuver;
     final String road, turn;
     final String nearDirection, farDirection, nextTurn;
+    final boolean turnPoint, sdiPresent;
+    final double turnLatitude, turnLongitude;
+    final int routePointCount, roadLimitKph, sdiType, sdiM, sdiLimitKph;
     final int turnM, junctionM, laneM, signalM;
     final int nextTurnM;
     final int remainingM, remainingSec;
@@ -32,13 +36,23 @@ final class NavInfo {
         longitude = position ? b.longitude : Double.NaN;
         headingDeg = position && b.headingDeg >= 0 && b.headingDeg < 360 ? b.headingDeg : Float.NaN;
         suppressManeuver = b.suppressManeuver;
+        routeConflict = b.routeConflict;
         road = clean(b.road);
         turn = clean(b.turn);
         turnM = distance(b.turnM);
         nearDirection = !suppressManeuver && !turn.isEmpty() ? clean(b.nearDirection) : "";
         farDirection = !suppressManeuver && !turn.isEmpty() ? clean(b.farDirection) : "";
-        nextTurn = !suppressManeuver && !turn.isEmpty() ? clean(b.nextTurn) : "";
+        nextTurn = !suppressManeuver ? clean(b.nextTurn) : "";
         nextTurnM = nextTurn.isEmpty() ? -1 : distance(b.nextTurnM);
+        turnPoint = !suppressManeuver && usableFix(b.turnLatitude, b.turnLongitude);
+        turnLatitude = turnPoint ? b.turnLatitude : Double.NaN;
+        turnLongitude = turnPoint ? b.turnLongitude : Double.NaN;
+        routePointCount = !suppressManeuver && b.routePointCount >= 2 && b.routePointCount <= 255 ? b.routePointCount : 0;
+        roadLimitKph = speedLimit(b.roadLimitKph);
+        sdiM = b.sdiPresent && b.sdiM > 0 ? distance(b.sdiM) : -1;
+        sdiLimitKph = b.sdiPresent ? speedLimit(b.sdiLimitKph) : -1;
+        sdiPresent = sdiM >= 0 || sdiLimitKph >= 0;
+        sdiType = sdiPresent ? b.sdiType : -1;
         junctionM = distance(b.junctionM);
         remainingM = !suppressManeuver && b.remainingM > 0 && b.remainingM <= 2_000_000 ? b.remainingM : -1;
         remainingSec = !suppressManeuver && b.remainingSec > 0 && b.remainingSec <= 172_800 ? b.remainingSec : -1;
@@ -76,6 +90,7 @@ final class NavInfo {
     }
 
     private static int distance(int metres) { return metres >= 0 && metres <= 100000 ? metres : -1; }
+    static int speedLimit(int kph) { return kph > 0 && kph < 200 ? kph : -1; }
     private static int count(int value) { return value > 0 && value <= 16 ? value : 0; }
     private static String clean(String text) {
         if (text == null || text.isEmpty()) return "";
@@ -87,16 +102,21 @@ final class NavInfo {
 
     boolean hasDisplay() {
         return !road.isEmpty() || !turn.isEmpty() || junctionM >= 0 || signalPresent
-                || guideCount != 0 || roadCount != 0 || hasRouteSummary();
+                || guideCount != 0 || roadCount != 0 || hasRouteSummary() || !nextTurn.isEmpty()
+                || turnPoint || routePointCount != 0 || roadLimitKph > 0 || sdiPresent;
     }
 
     boolean same(NavInfo other) {
         return this == other || (other != null && source == other.source && position == other.position
                 && stationary == other.stationary && positionSource == other.positionSource && Double.compare(latitude, other.latitude) == 0
                 && Double.compare(longitude, other.longitude) == 0 && Float.compare(headingDeg, other.headingDeg) == 0
-                && suppressManeuver == other.suppressManeuver && road.equals(other.road) && turn.equals(other.turn) && turnM == other.turnM
+                && suppressManeuver == other.suppressManeuver && routeConflict == other.routeConflict
+                && road.equals(other.road) && turn.equals(other.turn) && turnM == other.turnM
                 && nearDirection.equals(other.nearDirection) && farDirection.equals(other.farDirection)
                 && nextTurn.equals(other.nextTurn) && nextTurnM == other.nextTurnM
+                && Double.compare(turnLatitude, other.turnLatitude) == 0 && Double.compare(turnLongitude, other.turnLongitude) == 0
+                && routePointCount == other.routePointCount && roadLimitKph == other.roadLimitKph
+                && sdiType == other.sdiType && sdiM == other.sdiM && sdiLimitKph == other.sdiLimitKph
                 && remainingM == other.remainingM && remainingSec == other.remainingSec
                 && junctionM == other.junctionM && laneM == other.laneM && signalM == other.signalM
                 && guideCount == other.guideCount && recommendedMask == other.recommendedMask
@@ -107,14 +127,16 @@ final class NavInfo {
     static NavInfo combine(NavInfo rich, NavInfo bridge) {
         if (rich.source == 0) return bridge;
         if (bridge.source == 0) return rich;
-        boolean useTurn = !rich.suppressManeuver && rich.turn.isEmpty() && !bridge.turn.isEmpty();
-        boolean matchingTurn = !rich.suppressManeuver && !rich.turn.isEmpty() && !bridge.turn.isEmpty()
+        boolean richManeuverMissing = rich.turn.isEmpty() && !rich.turnPoint && rich.nextTurn.isEmpty();
+        boolean mayMergeRoute = !rich.suppressManeuver && !rich.routeConflict;
+        boolean useTurn = mayMergeRoute && richManeuverMissing && !bridge.turn.isEmpty();
+        boolean matchingTurn = mayMergeRoute && !rich.turn.isEmpty() && !bridge.turn.isEmpty()
                 && rich.turnM >= 0 && bridge.turnM >= 0 && Math.abs(rich.turnM - bridge.turnM) <= 40
                 && maneuverLabel(rich.turn).equals(maneuverLabel(bridge.turn));
         boolean useDetails = (useTurn || matchingTurn)
                 && (!bridge.nearDirection.isEmpty() || !bridge.farDirection.isEmpty() || !bridge.nextTurn.isEmpty());
-        boolean useTotals = !rich.suppressManeuver && bridge.hasRouteSummary()
-                && (matchingTurn || rich.turn.isEmpty())
+        boolean useTotals = mayMergeRoute && bridge.hasRouteSummary()
+                && (matchingTurn || richManeuverMissing)
                 && (rich.remainingM < 0 || rich.remainingSec < 0);
         boolean useRoad = rich.road.isEmpty() && !bridge.road.isEmpty();
         boolean useBridgeFix = bridge.position && (!rich.position
@@ -132,8 +154,10 @@ final class NavInfo {
         if (useDetails) {
             result.nearDirection = bridge.nearDirection;
             result.farDirection = bridge.farDirection;
-            result.nextTurn = bridge.nextTurn;
-            result.nextTurnM = bridge.nextTurnM;
+            if (rich.nextTurn.isEmpty()) {
+                result.nextTurn = bridge.nextTurn;
+                result.nextTurnM = bridge.nextTurnM;
+            }
         }
         if (useTotals) {
             if (result.remainingM < 0) result.remainingM = bridge.remainingM;
@@ -149,7 +173,7 @@ final class NavInfo {
 
     static final class Builder {
         int source, guideCount, recommendedMask, roadCount, egoLane, lampMask;
-        boolean position, signalPresent, lampKnown, suppressManeuver;
+        boolean position, signalPresent, lampKnown, suppressManeuver, routeConflict;
         int positionSource;
         private boolean stationary;
         double latitude = Double.NaN, longitude = Double.NaN;
@@ -158,6 +182,9 @@ final class NavInfo {
         String nearDirection = "", farDirection = "", nextTurn = "";
         int turnM = -1, junctionM = -1, laneM = -1, signalM = -1;
         int nextTurnM = -1;
+        double turnLatitude = Double.NaN, turnLongitude = Double.NaN;
+        int routePointCount, roadLimitKph = -1, sdiType = -1, sdiM = -1, sdiLimitKph = -1;
+        boolean sdiPresent;
         int remainingM = -1, remainingSec = -1;
 
         Builder() {}
@@ -165,6 +192,7 @@ final class NavInfo {
             source = nav.source;
             copyPose(nav);
             suppressManeuver = nav.suppressManeuver;
+            routeConflict = nav.routeConflict;
             road = nav.road;
             turn = nav.turn;
             turnM = nav.turnM;
@@ -172,6 +200,14 @@ final class NavInfo {
             farDirection = nav.farDirection;
             nextTurn = nav.nextTurn;
             nextTurnM = nav.nextTurnM;
+            turnLatitude = nav.turnLatitude;
+            turnLongitude = nav.turnLongitude;
+            routePointCount = nav.routePointCount;
+            roadLimitKph = nav.roadLimitKph;
+            sdiPresent = nav.sdiPresent;
+            sdiType = nav.sdiType;
+            sdiM = nav.sdiM;
+            sdiLimitKph = nav.sdiLimitKph;
             junctionM = nav.junctionM;
             remainingM = nav.remainingM;
             remainingSec = nav.remainingSec;

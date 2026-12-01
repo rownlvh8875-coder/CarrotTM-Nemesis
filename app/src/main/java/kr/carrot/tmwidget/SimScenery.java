@@ -58,8 +58,7 @@ final class SimScenery {
     }
 
     static double distance(double t) {
-        double braking=Math.min(10,Math.max(0,t-22)), starting=Math.min(8,Math.max(0,t-36));
-        return 10*Math.min(t,22)+10*braking-.5*braking*braking+.625*starting*starting+10*Math.max(0,t-44);
+        return SimFrames.distanceAt(t);
     }
 
     private static double smooth(double u) {
@@ -77,7 +76,15 @@ final class SimScenery {
         double s=(station%LAP+LAP)%LAP;
         double t;
         if(s<=220) t=s/10;
-        else if(s<=270) t=32-Math.sqrt(2*(270-s));
+        else if(s<=270) {
+            // Invert the braking speed integral once when constructing the fixed demo map.
+            double lo=22,hi=32;
+            for(int i=0;i<18;i++) {
+                double mid=(lo+hi)*.5;
+                if(distance(mid)<s) lo=mid; else hi=mid;
+            }
+            t=(lo+hi)*.5;
+        }
         else if(s<=310) t=36+Math.sqrt((s-270)/.625);
         else t=44+(s-310)/10;
         return 2*curveAt(t);

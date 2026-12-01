@@ -22,7 +22,9 @@ final class DriveSource {
     private RoadFrame lastRoad, lastScene;
     private NavInfo lastRich, lastBridge, combined = NavInfo.EMPTY;
     private NavInfo recordedNav;
+    private NavInfo recordedRich, recordedBridge;
     private long nextHistoryUpdate;
+    private final TurnCountdown countdown = new TurnCountdown();
 
     void update(SharedPreferences prefs) {
         settings = prefs;
@@ -30,6 +32,7 @@ final class DriveSource {
         // A 1.0 live configuration keeps its manual settings for the direct-connect button.
         if (!"manual".equals(selected) && !"sim".equals(selected)) selected = "auto";
         if (!mode.equals(selected)) {
+            countdown.reset();
             releaseClient();
             host = "";
             port = 0;
@@ -60,9 +63,9 @@ final class DriveSource {
         if (simulation()) {
             double seconds = SimClock.seconds();
             RoadFrame road = SimFrames.at(seconds);
-            if (!sceneryOn) return compose(road, road.nav, Scenery.EMPTY);
+            if (!sceneryOn) return compose(road, road.nav, Scenery.EMPTY, -1);
             if (demo == null) demo = new SimScenery();
-            return compose(road, road.nav, demo.at(seconds));
+            return compose(road, road.nav, demo.at(seconds), -1);
         }
         long now = SystemClock.elapsedRealtime();
         NavInfo rich = NavInfo.EMPTY;
@@ -82,20 +85,26 @@ final class DriveSource {
         // The display may now run several times per telemetry packet. Publish each
         // navigation change to diagnostics at once, and a heartbeat when unchanged.
         if (connected || combined.source != 0) {
-            if (settings != null && (recordedNav != combined || now >= nextHistoryUpdate)) {
-                NavHistory.observe(settings, combined);
+            if (settings != null && (recordedNav != combined || recordedRich != rich || recordedBridge != bridge
+                    || now >= nextHistoryUpdate)) {
+                NavHistory.observe(settings, combined, rich, bridge);
                 recordedNav = combined;
+                recordedRich = rich;
+                recordedBridge = bridge;
                 nextHistoryUpdate = now + 250;
             }
         } else {
-            recordedNav = null;
+            recordedNav = recordedRich = recordedBridge = null;
         }
         NavInfo nav = lanes.update(raw, combined, now, modelSample);
         RoadFrame road = motion.update(raw, now, modelSample);
         Scenery.Area area = sceneryOn && combined.position && !Float.isNaN(combined.headingDeg)
                 ? SceneryStore.areaAt(combined.latitude, combined.longitude) : null;
         Scenery scenery = projector.project(area, combined.latitude, combined.longitude, combined.headingDeg);
-        return compose(road, nav, scenery);
+        NavInfo timing = rich.turn.isEmpty() ? bridge : rich;
+        int displayed = countdown.sample(!nav.suppressManeuver && nav.turnM == timing.turnM && nav.turn.equals(timing.turn)
+                ? timing : NavInfo.EMPTY, road == null ? -1 : road.speedKph, now);
+        return compose(road, nav, scenery, displayed == nav.turnM ? -1 : displayed);
     }
 
     /** Read the pose at button-press time, including the original providers' expiry checks. */
@@ -115,18 +124,19 @@ final class DriveSource {
         return combined;
     }
 
-    private RoadFrame compose(RoadFrame road, NavInfo nav, Scenery scenery) {
-        if (scenery == Scenery.EMPTY && ((road != null && road.nav == nav)
+    private RoadFrame compose(RoadFrame road, NavInfo nav, Scenery scenery, int displayedTurn) {
+        if (displayedTurn < 0 && scenery == Scenery.EMPTY && ((road != null && road.nav == nav)
                 || (!nav.hasDisplay() && !nav.position))) {
             lastRoad = lastScene = null;
             return road;
         }
-        if (lastScene != null && lastRoad == road && lastScene.scenery == scenery
+        if (lastScene != null && lastRoad == road && lastScene.scenery == scenery && lastScene.displayTurnM == displayedTurn
                 && lastScene.nav.same(nav)) return lastScene;
         lastRoad = road;
         lastScene = road == null ? new RoadFrame() : new RoadFrame(road);
         lastScene.nav = nav;
         lastScene.scenery = scenery;
+        lastScene.displayTurnM = displayedTurn;
         return lastScene;
     }
 
@@ -151,6 +161,7 @@ final class DriveSource {
     private void close(boolean handoff) {
         if (settings != null) NavHistory.flush(settings);
         settings = null;
+        countdown.reset();
         final LiveClient previous = client;
         final boolean bridgeLease = usesBridge();
         client = null;

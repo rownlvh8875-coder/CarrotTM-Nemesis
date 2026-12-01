@@ -20,12 +20,21 @@ def verify(package, original_apk):
     meta = "META-HMGAPI/"
     with zipfile.ZipFile(package) as archive:
         payload = {apk_name, "mod.json"}
+        mod = json.loads(archive.read("mod.json"))
+        source = Path(__file__).resolve().parent.parent / "packaging"
+        current = json.loads((source / "mod.json").read_text(encoding="utf-8"))
+        if any("when" in binding for binding in mod.get("input", [])):
+            payload.add("settings.json")
+        if mod["version"] == current["version"]:
+            check(mod == current, "Mod does not match this release's declarations")
+            settings = json.loads(archive.read("settings.json"))
+            check(settings == json.loads((source / "settings.json").read_text(encoding="utf-8")),
+                  "Settings do not match this release's controls")
         names = archive.namelist()
         expected = payload | {meta + "manifest.json", meta + "signature"}
         check(len(names) == len(expected) and set(names) == expected, "Unexpected package contents")
         manifest_bytes = archive.read(meta + "manifest.json")
         manifest = json.loads(manifest_bytes)
-        mod = json.loads(archive.read("mod.json"))
         check(mod["id"] == manifest["id"] == "tm-road-view", "Incorrect mod identifier")
         check(mod["version"] == manifest["version"] and manifest["format"] == 1, "Incorrect version")
         check(mod["apps"] == [{"apk": apk_name, "package": "kr.carrot.tmwidget"}], "Incorrect app")

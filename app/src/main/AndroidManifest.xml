@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="kr.carrot.tmwidget"
-    android:versionCode="17"
-    android:versionName="2.2.1">
+    android:versionCode="18"
+    android:versionName="2.3.0">
     <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="19" />
     <uses-permission android:name="android.permission.INTERNET" />
 
@@ -20,5 +20,14 @@
             </intent-filter>
         </activity>
         <activity android:name=".MainActivity" android:exported="false" />
+        <activity-alias android:name=".WheelShortcut" android:targetActivity=".OrbitActivity"
+            android:exported="true" />
+        <receiver android:name=".SceneryParkEvent" android:exported="true"
+            android:permission="android.permission.DEVICE_POWER">
+            <intent-filter>
+                <action android:name="hmgapi.intent.action.CAR_EVENT" />
+            </intent-filter>
+        </receiver>
+        <service android:name=".SceneryRefreshService" android:exported="false" />
     </application>
 </manifest>

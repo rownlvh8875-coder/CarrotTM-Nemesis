@@ -15,25 +15,33 @@ import java.util.concurrent.TimeUnit;
 import javax.net.ssl.*;
 import okhttp3.*;
 
-/** HTTPS client solely for explicit downloads from one fixed regional Overpass instance. */
+/** HTTPS client for requests to the fixed regional Overpass instance. */
 final class MapHttp {
     private static final HttpUrl ENDPOINT = HttpUrl.parse("https://ovp.dresel.systems/api-as/interpreter");
-    private static OkHttpClient client;
+    private static OkHttpClient client, homeClient;
 
-    static Response get(Context ctx,String query) throws IOException {
+    static Call call(Context ctx,String query,boolean homeOnly) throws IOException {
         String version = null;
         try {
             version = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName;
         } catch (PackageManager.NameNotFoundException ignored) {
             // Keep the product identifier when package metadata is unavailable.
         }
-        return client(ctx).newCall(request(query, version)).execute();
+        return (homeOnly ? homeClient(ctx) : client(ctx)).newCall(request(query, version));
     }
 
     static Request request(String query, String version) {
         String agent = (version == null || version.isEmpty()) ? "TM-Road-View" : "TM-Road-View/" + version;
         return new Request.Builder().url(ENDPOINT.newBuilder().addQueryParameter("data", query).build())
                 .header("Accept", "application/json").header("User-Agent", agent).build();
+    }
+
+    // Never reuse a manual download's socket after HMG changes the default network.
+    private static synchronized OkHttpClient homeClient(Context ctx) throws IOException {
+        if (homeClient == null) {
+            homeClient = client(ctx).newBuilder().connectionPool(new ConnectionPool(0,1,TimeUnit.SECONDS)).build();
+        }
+        return homeClient;
     }
 
     private static synchronized OkHttpClient client(Context ctx) throws IOException {

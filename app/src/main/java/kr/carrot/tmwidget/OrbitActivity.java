@@ -8,6 +8,7 @@ import android.graphics.Canvas;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -25,13 +26,21 @@ import android.widget.TextView;
 /** Full-screen navigation display. Touch changes the local camera. */
 public final class OrbitActivity extends Activity {
     private static final long CONTROLS_IDLE_MS = 5000;
+    static final String DAYLIGHT_SETTING = "automatic_daylight";
+    private static final int TUNE_UP = vendorKey("KEYCODE_TUNE_UP");
+    private static final int TUNE_DOWN = vendorKey("KEYCODE_TUNE_DOWN");
+    private static final int TUNE_ENTER = vendorKey("KEYCODE_TUNE_ENTER");
     private final DriveSource source = new DriveSource();
+    private final VehicleReadings vehicle = new VehicleReadings();
     private SharedPreferences settings;
-    private SceneTheme theme;
+    private SceneTheme theme, baseTheme;
+    private long nextDaylightCheck;
+    private boolean automaticDaylight, vehicleDisplay, started, parkingView;
+    private float normalYaw, normalPitch, normalZoom;
     private FrameLayout root;
     private OrbitView scene;
     private LinearLayout sourceBox, bottom, actions;
-    private TextView mode, connection, guidance, speed, speedUnit, limit, hint;
+    private TextView mode, connection, guidance, speed, speedUnit, limit, limitSign, alert, hint;
     private View speedRow, metrics;
     private AccessibilityManager accessibility;
     private final Runnable hideControls = new Runnable() {
@@ -42,6 +51,8 @@ public final class OrbitActivity extends Activity {
     private boolean resumed, previousSimulation, guidanceActive;
     private String displayedStatus, displayedGuidance;
     private int displayedMode = -1, displayedSpeed = -2, displayedLimit = -2;
+    private int displayedAlert = -2, displayedAlertM = -2, displayedAlertLimit = -2;
+    private boolean displayedVerifiedLimit;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -88,6 +99,25 @@ public final class OrbitActivity extends Activity {
         readouts.addView(row);
         limit = text(13);
         readouts.addView(limit);
+        limitSign = text(19);
+        limitSign.setGravity(Gravity.CENTER);
+        limitSign.setTextColor(0xff161616);
+        limitSign.setSingleLine(true);
+        GradientDrawable sign = new GradientDrawable();
+        sign.setShape(GradientDrawable.OVAL);
+        sign.setColor(0xfffafafa);
+        sign.setStroke(dp(4),0xffcf363b);
+        limitSign.setBackground(sign);
+        LinearLayout.LayoutParams signLayout = new LinearLayout.LayoutParams(dp(46),dp(46));
+        signLayout.gravity = Gravity.RIGHT;
+        signLayout.topMargin = dp(4);
+        readouts.addView(limitSign, signLayout);
+        limitSign.setVisibility(View.GONE);
+        alert = text(13);
+        alert.setPadding(0,dp(4),0,0);
+        alert.setGravity(Gravity.RIGHT);
+        readouts.addView(alert);
+        alert.setVisibility(View.GONE);
         top.addView(readouts);
         metrics.setVisibility(View.GONE);
 
@@ -147,10 +177,32 @@ public final class OrbitActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        applyTheme(SceneTheme.fromSetting(settings.getBoolean(SceneTheme.MINIMAL_SETTING, false)));
+        baseTheme = SceneTheme.fromSetting(settings.getBoolean(SceneTheme.MINIMAL_SETTING, false));
+        automaticDaylight = settings.getBoolean(DAYLIGHT_SETTING, false);
+        vehicleDisplay = settings.getBoolean(VehicleReadings.DISPLAY_SETTING, false);
+        nextDaylightCheck = 0;
+        if (!automaticDaylight || theme != SceneTheme.DAY) applyTheme(baseTheme);
         resumed = true;
         showControls();
         resumeUpdates();
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        started = true;
+    }
+
+    @Override protected void onStop() {
+        started = false;
+        super.onStop();
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (started && hasWindowFocus() && intent.getComponent() != null
+                && (getPackageName()+".WheelShortcut").equals(intent.getComponent().getClassName())) {
+            finish();
+        }
     }
 
     private void applyTheme(SceneTheme next) {
@@ -168,6 +220,7 @@ public final class OrbitActivity extends Activity {
         speed.setTextColor(colors.text);
         speedUnit.setTextColor(colors.muted);
         limit.setTextColor(colors.secondaryStatus);
+        alert.setTextColor(colors.secondaryStatus);
         hint.setTextColor(colors.muted);
         for (int i = 0; i < actions.getChildCount(); i++) {
             Button button = (Button) actions.getChildAt(i);
@@ -187,6 +240,7 @@ public final class OrbitActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        vehicle.stop();
         bottom.removeCallbacks(hideControls);
         pauseUpdates();
         super.onPause();
@@ -210,9 +264,14 @@ public final class OrbitActivity extends Activity {
             source.update(settings);
             RoadFrame next = source.frame();
             boolean simulation = source.simulation();
+            long now = SystemClock.elapsedRealtime();
+            if (!simulation) vehicle.sample(now);
+            VehicleReadings.Values readings = simulation ? VehicleReadings.EMPTY : vehicle.snapshot(now);
+            applyDaylight(next, simulation, now);
+            updateVehicleView(readings, simulation);
             if (scene.hasSample && previousSimulation != simulation) scene.renderer.resetTransitions();
             previousSimulation = simulation;
-            updateReadouts(next, simulation, source.status());
+            updateReadouts(next, simulation, source.status(), readings);
             boolean changed = !scene.hasSample || scene.frame != next || scene.cameraDirty
                     || scene.renderer.animating();
             scene.frame = next;
@@ -225,9 +284,47 @@ public final class OrbitActivity extends Activity {
             }
             return next == null ? UiCadence.EMPTY : UiCadence.UNCHANGED;
         }
+
+        @Override void measured(int targetFps, long activeGapNanos) {
+            NavHistory.recordFrame(settings, targetFps, activeGapNanos);
+        }
     };
 
-    private void updateReadouts(RoadFrame frame, boolean simulation, String status) {
+    private void applyDaylight(RoadFrame frame, boolean simulation, long now) {
+        if (simulation || !automaticDaylight) {
+            if (theme != baseTheme) { applyTheme(baseTheme); scene.cameraDirty = true; }
+            return;
+        }
+        if (frame == null || !frame.nav.position || now < nextDaylightCheck) return;
+        nextDaylightCheck = now + 60_000;
+        SceneTheme dayOrNight = Daylight.isDay(System.currentTimeMillis(),frame.nav.latitude,frame.nav.longitude)
+                ? SceneTheme.DAY : baseTheme;
+        if (theme != dayOrNight) { applyTheme(dayOrNight); scene.cameraDirty = true; }
+    }
+
+    private void updateVehicleView(VehicleReadings.Values readings, boolean simulation) {
+        float steer = vehicleDisplay ? readings.steering : Float.NaN;
+        float brake = vehicleDisplay ? readings.brake : Float.NaN;
+        if (scene.renderer.setVehicleVisuals(steer,brake)) scene.cameraDirty = true;
+        if (vehicleDisplay && readings.park == 1 && !parkingView) {
+            normalYaw = scene.yaw;
+            normalPitch = scene.pitch;
+            normalZoom = scene.zoom;
+            scene.yaw = 0f;
+            scene.pitch = 72f;
+            scene.zoom = OrbitRenderer.DEFAULT_ZOOM;
+            parkingView = true;
+            scene.cameraDirty = true;
+        } else if (parkingView && (!vehicleDisplay || simulation || readings.park == 0)) {
+            scene.yaw = normalYaw;
+            scene.pitch = normalPitch;
+            scene.zoom = normalZoom;
+            parkingView = false;
+            scene.cameraDirty = true;
+        }
+    }
+
+    private void updateReadouts(RoadFrame frame, boolean simulation, String status, VehicleReadings.Values readings) {
         int currentMode = simulation ? 2 : frame != null ? 1 : 0;
         if (currentMode != displayedMode) {
             mode.setText(simulation ? "시뮬레이션" : "실시간 3D");
@@ -250,19 +347,46 @@ public final class OrbitActivity extends Activity {
             displayedGuidance = guide;
         }
         int actual = frame == null ? -1 : frame.speedKph;
-        int maximum = frame == null ? -1 : frame.limitKph;
-        if (actual == displayedSpeed && maximum == displayedLimit) return;
+        if (actual < 0) actual = readings.speedKph;
+        boolean verifiedLimit = nav.roadLimitKph > 0;
+        int maximum = verifiedLimit ? nav.roadLimitKph : frame == null ? -1 : frame.limitKph;
         if (actual != displayedSpeed) {
             speedRow.setVisibility(actual >= 0 ? View.VISIBLE : View.GONE);
             if (actual >= 0) speed.setText(String.valueOf(actual));
             displayedSpeed = actual;
         }
-        if (maximum != displayedLimit) {
-            limit.setVisibility(maximum > 0 ? View.VISIBLE : View.GONE);
-            if (maximum > 0) limit.setText("제한 " + maximum + " km/h");
+        if (maximum != displayedLimit || verifiedLimit != displayedVerifiedLimit) {
+            limit.setVisibility(maximum > 0 && !verifiedLimit ? View.VISIBLE : View.GONE);
+            limitSign.setVisibility(verifiedLimit ? View.VISIBLE : View.GONE);
+            if (verifiedLimit) {
+                limitSign.setTextSize(maximum >= 100 ? 16 : 19);
+                limitSign.setText(String.valueOf(maximum));
+                limitSign.setContentDescription("제한속도 " + maximum + " km/h");
+            } else if (maximum > 0) limit.setText("제한 " + maximum + " km/h");
             displayedLimit = maximum;
+            displayedVerifiedLimit = verifiedLimit;
         }
-        metrics.setVisibility(actual >= 0 || maximum > 0 ? View.VISIBLE : View.GONE);
+        int type = nav.sdiPresent ? nav.sdiType : -1;
+        if (type != displayedAlert || nav.sdiM != displayedAlertM || nav.sdiLimitKph != displayedAlertLimit) {
+            boolean shown = nav.sdiPresent && nav.sdiM > 0 && nav.sdiM <= 1000;
+            alert.setVisibility(shown ? View.VISIBLE : View.GONE);
+            if (shown) alert.setText(roadAlert(type) + " " + nav.sdiM + " m"
+                    + (nav.sdiLimitKph > 0 ? " · " + nav.sdiLimitKph + " km/h" : ""));
+            displayedAlert = type;
+            displayedAlertM = nav.sdiM;
+            displayedAlertLimit = nav.sdiLimitKph;
+        }
+        metrics.setVisibility(actual >= 0 || maximum > 0 || alert.getVisibility() == View.VISIBLE ? View.VISIBLE : View.GONE);
+    }
+
+    private static String roadAlert(int type) {
+        switch (type) {
+            case 22: return "과속방지턱";
+            case 4: return "구간단속";
+            case 20: return "어린이 보호구역";
+            case 0: case 1: case 7: case 8: case 75: case 76: return "단속 안내";
+            default: return "도로 알림";
+        }
     }
 
     private void hideHint() {
@@ -295,6 +419,18 @@ public final class OrbitActivity extends Activity {
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int key = event.getKeyCode();
+        if ((key == TUNE_UP || key == TUNE_DOWN) && key >= 0) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                scene.zoom = Math.max(OrbitRenderer.MIN_ZOOM, Math.min(2.2f, scene.zoom * (key == TUNE_UP ? 1.08f : 1f/1.08f)));
+                scene.cameraChanged();
+            }
+            return true;
+        }
+        if (key == TUNE_ENTER && key >= 0 && event.getAction() == KeyEvent.ACTION_UP
+                && event.getEventTime() - event.getDownTime() >= 800 && !event.isCanceled()) {
+            actions.getChildAt(1).performClick();
+            return true;
+        }
         if (event.getAction() == KeyEvent.ACTION_DOWN && (key == KeyEvent.KEYCODE_TAB
                 || key == KeyEvent.KEYCODE_ENTER || (key >= KeyEvent.KEYCODE_DPAD_UP && key <= KeyEvent.KEYCODE_DPAD_CENTER))) {
             boolean hidden = bottom.getVisibility() != View.VISIBLE;
@@ -305,6 +441,11 @@ public final class OrbitActivity extends Activity {
             }
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    private static int vendorKey(String name) {
+        try { return KeyEvent.class.getField(name).getInt(null); }
+        catch (Exception unavailable) { return -1; }
     }
 
     private final class OrbitView extends View {

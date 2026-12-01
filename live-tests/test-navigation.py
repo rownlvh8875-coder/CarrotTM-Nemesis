@@ -41,5 +41,24 @@ with tempfile.TemporaryDirectory() as folder:
         routeInactive=nav(11,5600,session='restart',active=False),
         routeTimeOnly=nav(12,5700,session='restart',remaining_m=-1,remaining_sec=12345),
         routeDistanceOnly=nav(13,5800,session='restart',remaining_m=12_400,remaining_sec=0))
+    details=dict(turn_point=(True, 37.572, 126.983), following=(True, 406, 13, ''),
+                 polyline=[(37.57, 126.98), (.001, .002), (.002, .003)])
+    cases=[
+        ('detailed', {}),
+        ('routeMismatch', dict(route_status=False)),
+        ('offDetail', dict(off_route=True)),
+        ('inactiveDetail', dict(active=False)),
+        ('invalidDetail', dict(turn_point=(True, float('nan'), 126.), following=(True, 50, 42, ''),
+                               road_limit=(True, 999), primary_sdi=(True,-1,120,50),
+                               polyline=[(37.,126.), (float('nan'), 0.)])),
+        ('duplicates', dict(turn_point=(False,37.,126.), road_limit=(False,80),
+                            primary_sdi=(False,1,999,100), secondary_sdi=(True,20,70,0),
+                            polyline=[(37.,126.), (0.,0.)])),
+        ('standardDeltas', dict(polyline=[(89.,127.), (.75,0.), (.8,0.)])),
+        ('publishedExample', dict(turn_code=117, turn_distance=131, main='', following=(True,3339,104,''),
+                                  primary_sdi=(True,1,420,60))),
+    ]
+    for i,(name,overrides) in enumerate(cases):
+        fixtures[name]=nav(20+i,6000+100*i,session='restart',**dict(details, **overrides))
     for name, data in fixtures.items(): (Path(folder)/name).write_bytes(data)
     subprocess.run(['java','-cp',str(root/'classes'),'kr.carrot.tmwidget.NavParserTest',folder],check=True)

@@ -5,6 +5,7 @@ import android.util.Log;
 import java.io.*;
 import java.util.ArrayList;
 import java.util.List;
+import okhttp3.Call;
 import okhttp3.Response;
 
 /** Locked disk writes publish a new immutable catalogue after rename. The render path reads RAM. */
@@ -12,10 +13,15 @@ final class SceneryStore {
     private static final int LIMIT = 5, MAGIC = 0x544d5301;
     private static final String NAME = "scenery-v1.bin";
     private static final Object DISK = new Object();
-    private static final class Entry {
+    interface RefreshGuard { void check() throws IOException; }
+    static final class Entry {
         final long saved;
         final MapTileIO.Tile tile;
         Entry(long saved, MapTileIO.Tile tile) { this.saved=saved; this.tile=tile; }
+        MapTileIO.Box bounds() {
+            Scenery.Area a=tile.area;
+            return new MapTileIO.Box(a.south,a.west,a.north,a.east);
+        }
     }
 
     static final class Status {
@@ -26,8 +32,10 @@ final class SceneryStore {
         private final Entry[] entries;
         private Status(boolean ready, Entry[] entries) {
             this.ready=ready; this.entries=entries; areas=entries.length;
-            newestMs=areas==0?0:entries[0].saved;
-            newestOsmBase=areas==0?"":entries[0].tile.osmBase;
+            Entry newest = null;
+            for (Entry e : entries) if (newest == null || e.saved > newest.saved) newest = e;
+            newestMs = newest == null ? 0 : newest.saved;
+            newestOsmBase = newest == null ? "" : newest.tile.osmBase;
         }
         boolean covers(double lat,double lon) { return find(lat,lon)!=null; }
         Scenery.Area find(double lat,double lon) {
@@ -72,6 +80,10 @@ final class SceneryStore {
 
     static void download(Context ctx,double lat,double lon) throws IOException {
         MapTileIO.Box box=MapTileIO.Box.around(lat,lon);
+        save(file(ctx),fetch(request(ctx,box,false),box),System.currentTimeMillis());
+    }
+
+    static Call request(Context ctx, MapTileIO.Box box, boolean homeOnly) throws IOException {
         String template;
         try(InputStream in=ctx.getAssets().open("scenery.overpass")) {
             ByteArrayOutputStream bytes=new ByteArrayOutputStream();
@@ -79,12 +91,23 @@ final class SceneryStore {
             while((n=in.read(buffer))!=-1) bytes.write(buffer,0,n);
             template=bytes.toString("UTF-8");
         }
-        try(Response response=MapHttp.get(ctx,template.replace("{bbox}",box.query()))) {
+        return MapHttp.call(ctx,template.replace("{bbox}",box.query()),homeOnly);
+    }
+
+    static final class ServerUnavailable extends IOException {
+        ServerUnavailable(String message) { super(message); }
+        ServerUnavailable(IOException cause) { super(cause.getMessage(),cause); }
+    }
+
+    static MapTileIO.Tile fetch(Call call, MapTileIO.Box box) throws IOException {
+        Response received;
+        try { received=call.execute(); } catch (IOException e) { throw new ServerUnavailable(e); }
+        try(Response response=received) {
             if(!response.isSuccessful() || response.body()==null) {
-                throw new IOException("지도 서버 응답 " + response.code());
+                throw new ServerUnavailable("지도 서버 응답 " + response.code());
             }
             if(response.body().contentLength()>MapTileIO.MAX_BYTES) throw new IOException("지도 응답이 너무 큽니다.");
-            save(file(ctx),MapTileIO.read(response.body().byteStream(),box),System.currentTimeMillis());
+            return MapTileIO.read(response.body().byteStream(),box);
         }
     }
 
@@ -97,18 +120,61 @@ final class SceneryStore {
                 if(next.size()<LIMIT && !sameZone(tile.area,e.tile.area)) next.add(e);
             }
             Entry[] entries=next.toArray(new Entry[next.size()]);
-            File tmp=File.createTempFile("scenery-", ".tmp",file.getParentFile());
-            try {
-                try(FileOutputStream stream=new FileOutputStream(tmp);
-                    DataOutputStream d=new DataOutputStream(new BufferedOutputStream(stream))) {
-                    d.writeInt(MAGIC); d.writeInt(entries.length);
-                    for(Entry e:entries) write(d,e);
-                    d.flush(); stream.getFD().sync();
-                }
-                if(!tmp.renameTo(file)) throw new IOException("저장 구역 파일을 교체하지 못했습니다.");
-                catalog=new Status(true,entries);
-            } finally { if(tmp.exists()) tmp.delete(); }
+            writeCatalog(file,entries,null);
         }
+    }
+
+    static Entry[] due(Context context, long now) throws IOException {
+        return due(file(context),now);
+    }
+
+    static Entry[] due(File file,long now) throws IOException {
+        synchronized (DISK) {
+            ensureLoaded(file);
+            List<Entry> due = new ArrayList<Entry>();
+            for (int i = catalog.entries.length-1; i >= 0; i--) {
+                Entry entry = catalog.entries[i];
+                if (now >= entry.saved && now - entry.saved >= 7L*24*60*60*1000) due.add(entry);
+            }
+            return due.toArray(new Entry[due.size()]);
+        }
+    }
+
+    static boolean refresh(Context ctx, Entry previous, MapTileIO.Tile tile, RefreshGuard guard) throws IOException {
+        return refresh(file(ctx),previous,tile,System.currentTimeMillis(),guard);
+    }
+
+    /** Commit only while the original entry is still present. A manual save/eviction wins. */
+    static boolean refresh(File file, Entry previous, MapTileIO.Tile tile, long now, RefreshGuard guard) throws IOException {
+        synchronized (DISK) {
+            for (int i=0; i<catalog.entries.length; i++) {
+                if (catalog.entries[i] != previous) continue;
+                boolean olderSource = previous.tile.osmBase.length() >= 19 && (tile.osmBase.length() < 19
+                        || previous.tile.osmBase.substring(0,19).compareTo(tile.osmBase.substring(0,19)) > 0);
+                if (olderSource) throw new IOException("기존 지도보다 오래된 자료입니다.");
+                Entry[] entries = catalog.entries.clone();
+                // Keep overlapping regions and manual-eviction priority in their existing order.
+                entries[i] = new Entry(now,tile);
+                writeCatalog(file,entries,guard);
+                return true;
+            }
+            return false;
+        }
+    }
+
+    private static void writeCatalog(File file, Entry[] entries, RefreshGuard guard) throws IOException {
+        File tmp=File.createTempFile("scenery-", ".tmp",file.getParentFile());
+        try {
+            try(FileOutputStream stream=new FileOutputStream(tmp);
+                DataOutputStream d=new DataOutputStream(new BufferedOutputStream(stream))) {
+                d.writeInt(MAGIC); d.writeInt(entries.length);
+                for(Entry e:entries) write(d,e);
+                d.flush(); stream.getFD().sync();
+            }
+            if (guard != null) guard.check();
+            if(!tmp.renameTo(file)) throw new IOException("저장 구역 파일을 교체하지 못했습니다.");
+            catalog=new Status(true,entries);
+        } finally { if(tmp.exists()) tmp.delete(); }
     }
     private static boolean sameZone(Scenery.Area a,Scenery.Area b) {
         double lat=Math.min(a.north,b.north)-Math.max(a.south,b.south);

@@ -27,6 +27,16 @@ public final class SimFrames {
         return sine * sine;
     }
 
+    // Acceleration decreases linearly to -2 m/s², then eases back to zero.
+    // This speed integral preserves the original 50 m approach and the stop at 32 s.
+    static double distanceAt(double t) {
+        double b = Math.min(10, Math.max(0,t-22));
+        double remaining = 10-b;
+        double brakeTravel = b<=5 ? 10*b-b*b*b/15 : 50-remaining*remaining*remaining/15;
+        double start = Math.min(8, Math.max(0,t-36));
+        return 10*Math.min(t,22)+brakeTravel+.625*start*start+10*Math.max(0,t-44);
+    }
+
     /** Each returned observation and its geometry remain read-only, even across render threads. */
     public static synchronized RoadFrame at(double seconds) {
         if (Double.isNaN(seconds) || Double.isInfinite(seconds)) seconds = 0;
@@ -34,10 +44,11 @@ public final class SimFrames {
         if (t == lastTime) return previous;
         double braking = Math.min(10, Math.max(0, t - 22));
         double starting = Math.min(8, Math.max(0, t - 36));
-        double speed = 10 - braking + 1.25 * starting;
+        double remaining = 10-braking;
+        double speed = (braking<=5 ? 10-.2*braking*braking : .2*remaining*remaining) + 1.25*starting;
+        int decel = RoadFrame.decelerationBand((float)(-.4*Math.min(braking,remaining)));
         // Integral of the speed profile. The ego stops behind a lead car, 14 m from the signal.
-        double signalDistance = 14 + 10*Math.max(0, 22-t) + .5*(10-braking)*(10-braking)
-                - .625*starting*starting - 10*Math.max(0, t-44);
+        double signalDistance = 284-distanceAt(t);
         double shift = smooth((t - 10)/4) - smooth((t - 19)/4);
         double curve = -.0027 * pulse(t, 4, 17) + .0016 * pulse(t, 19, 13);
         int speedKph = (int) Math.round(speed * 3.6);
@@ -50,11 +61,17 @@ public final class SimFrames {
         boolean samePath = previous != null && curve == lastCurve;
         boolean sameLanes = samePath && shift == lastShift;
         lastTime = t;
+        // From 18–32 s the range derivative is -28/90 times ego speed.
+        boolean closing = t>=18 && t<32 && 28*speed/90>=2;
+        int leadSource = Float.isNaN(leadX) ? RoadFrame.NONE : t>=18 && t<32 ? RoadFrame.RADAR : RoadFrame.MODEL;
         if (sameLanes && Float.compare(previous.leadX, leadX) == 0 && previous.speedKph == speedKph
+                && previous.decelLevel == decel && previous.leadClosing == closing && previous.leadSource == leadSource
                 && previous.nav == nav) return previous;
 
         RoadFrame f = new RoadFrame();
         f.speedKph = speedKph;
+        f.decelLevel = decel;
+        f.leadClosing = closing;
         f.limitKph = 50;
         f.pathX = DISTANCES;
         if (samePath) {
@@ -80,7 +97,7 @@ public final class SimFrames {
         // The demo briefly loses its lead observation to show the exit transition.
         f.leadX = leadX;
         f.leadY = (float) (curve * f.leadX * f.leadX);
-        f.leadSource = Float.isNaN(f.leadX) ? RoadFrame.NONE : RoadFrame.MODEL;
+        f.leadSource = leadSource;
         f.nav = nav;
         previous = f;
         lastCurve = curve;
@@ -96,10 +113,12 @@ public final class SimFrames {
         int lamp = !fork && distance >= 0 && t >= 26 ? (t < 36 ? NavInfo.RED : NavInfo.GREEN) : 0;
         int remainingM = 12400 - 10 * (int) t;
         int remainingSec = 1120 - (int) t;
+        int bumpM = t<7 ? Math.max(1,(int)Math.round(10*(7-t))) : -1;
         if (previous != null) {
             NavInfo nav = previous.nav;
             if (nav.egoLane == egoLane && nav.guideCount == (fork ? 3 : 0)
-                    && nav.turnM == distance && nav.lampMask == lamp && nav.remainingM == remainingM) return nav;
+                    && nav.turnM == distance && nav.lampMask == lamp && nav.remainingM == remainingM
+                    && nav.sdiM == bumpM) return nav;
         }
 
         NavInfo.Builder nav = new NavInfo.Builder();
@@ -107,6 +126,12 @@ public final class SimFrames {
         nav.remainingM = remainingM;
         nav.remainingSec = remainingSec;
         nav.roadCount = 3;
+        nav.roadLimitKph = 50;
+        if(bumpM>0) {
+            nav.sdiPresent = true;
+            nav.sdiType = 22; // Hyundai/CarrotNavi speed-bump code.
+            nav.sdiM = bumpM;
+        }
         nav.egoLane = egoLane;
         if (fork) {
             nav.road = "모의 순환로";

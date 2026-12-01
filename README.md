@@ -4,7 +4,7 @@
 
 [최신 버전과 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/latest) · [설치·조작·실차 검증 순서](docs/작업순서.md) · [변경 이력](CHANGELOG.md)
 
-[![2.2.1 미니멀 내비 시뮬레이션 화면 (1024×600)](https://raw.githubusercontent.com/rownlvh8875-coder/CarrotTM-Nemesis/downloads/v2.2.1/tm-road-view-2.2.1-simulation.png)](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.2.1)
+[![2.3.0 미니멀 내비 시뮬레이션 화면 (1024×600)](https://raw.githubusercontent.com/rownlvh8875-coder/CarrotTM-Nemesis/downloads/v2.3.0/tm-road-view-2.3.0-simulation.png)](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.3.0)
 
 ## 화면과 데이터
 
@@ -19,6 +19,16 @@
 - 감지가 끝난 앞차와 지도 표시 범위를 벗어난 개별 건물·나무·숲은 마지막 확인 위치에서 약 0.28초 동안 페이드아웃됩니다. 다시 감지되면 최신 위치로 표시됩니다.
 - `설정 → 시뮬레이션 보기`에서는 콤마 연결 없이도 약 46초 동안 곡선, 우측 분기, 추천 차로, 교차로 신호, 정차와 출발을 확인할 수 있습니다.
 
+## HMG-API와 2.3.0 화면 설정
+
+- HMG-API **1.1.0-rc.10 이상**이 필요합니다. 핸들 ★를 길게 누르면 앱을 열고, 당근 TM 전체화면에서 한 번 더 누르면 이전 화면으로 돌아갑니다. 내비 버튼을 길게 눌러도 앱을 열 수 있습니다. 짧게 누르면 순정 동작을 합니다. 두 길게 누르기는 HMG-API의 모드 설정에서 끌 수 있습니다.
+- TUNE 노브 입력을 차량이 당근 TM 전체화면에 전달하면 돌려서 확대·축소하고, 길게 눌러 기본 시점으로 돌아갈 수 있습니다. 키 전달과 화면 복귀는 차량 펌웨어에 따라 확인합니다.
+- `설정 → 자동 낮·밤 테마`를 켜면 실차 위치와 시각에서 일출·일몰을 계산합니다. 낮에는 밝은 테마, 밤에는 설정한 클래식 또는 미니멀을 사용합니다. `조향각·제동압·P단 시점 표시`를 켜면 HMG의 읽기 값을 표시하고 P단에서 위에서 내려다보는 시점으로 전환합니다. 콤마 차속이 없으면 현재 HMG 차속을 사용할 수 있습니다.
+- 미니멀에서 콤마의 측정 가속도로 감속 쉐브론을 표시합니다. 레이더의 상대속도로 앞차 접근 표시를 그립니다. 두 데이터가 만료되면 표시가 사라집니다. 읽어온 차량 수치에는 조향각과 제동압 원값이 포함됩니다.
+- `오프라인 풍경 지도 → 주차 후 홈 Wi-Fi에서 자동 갱신`은 기본값이 꺼짐입니다. 켜면 HMG가 주차 상태와 홈 Wi-Fi 연결을 확인한 뒤 7일 지난 저장 구역을 갱신합니다. 현재 차량 위치를 서버에 요청하지 않으며, 출차·연결 종료 시 이전 저장본을 사용할 수 있습니다.
+- 순정 내비는 GRT 브리지와 콤마의 `carrotNavi`로 계속 받습니다. 회전 좌표는 유효한 위치·진행 방향과 관측 경로가 일치할 때 마커에 추가로 반영합니다. 도로 제한속도의 원형 표지는 콤마 안내에서 유효 표시를 받은 값에 사용합니다.
+- 공식 rc.10 TMFL 맵에서 순정 내비 호출 프로세스를 특정할 정보는 확인되지 않았습니다. `내비 수신 기록`에서 GRT·콤마별 수신 항목과 마지막 확인 시각을 확인할 수 있습니다. [rc.10 모드 API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0-rc.10/docs/mod-reference.md) · [TMFL 맵](https://github.com/Open-HMG/HMG-API/blob/v1.1.0-rc.10/maps/hyundai/hmc/kor/260902/car.json)
+
 ## 빌드와 모드 패키징
 
 Linux 또는 WSL에서 JDK 17, Python 3, OpenSSL, zip/unzip, Android SDK 플랫폼 19와 빌드 도구 35.0.0이 필요합니다. APK에 들어가는 OkHttp와 Okio, 글꼴의 출처와 라이선스는 `app/src/main/assets/licenses/`에 있습니다.
@@ -30,7 +40,7 @@ bash build-apk.sh
 export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 export HMGAPI_SDK=/path/to/unpacked-hmgapi-mod-sdk-1.1.0-rc.10
 sh tools/package-mod.sh build/widget.apk /path/to/author.key build/dist
-sh tools/package-nemesis.sh build/dist/tm-road-view-2.2.1.zip build/dist
+sh tools/package-nemesis.sh build/dist/tm-road-view-2.3.0.zip build/dist
 ```
 
 `tools/package-nemesis.sh`에 세 번째 인수로 Overpass JSON 파일을 주면 USB 이미지의 `HMGAPI/maps/`에 포함합니다. 다운로드가 어려운 단말에서는 PC에서 `python3 tools/download-scenery.py 37.5664 126.9781 -o seoul-city-hall.json`으로 공개 예제 구역을 받을 수 있습니다. 다운로드할 때 선택한 구역의 범위가 공개 Overpass 서버로 전송됩니다. 지도 저장 시각과 OSM 원본 기준 시각은 앱에서 볼 수 있습니다.
@@ -47,6 +57,9 @@ sh tools/package-nemesis.sh build/dist/tm-road-view-2.2.1.zip build/dist
 ./lane-tests/test-lanes.sh
 ./motion-tests/test-motion.sh
 ./scenery-tests/test-geometry.sh
+./scenery-tests/test-daylight.sh
+./motion-tests/test-turn-countdown.sh
+./motion-tests/test-cues.sh
 cadence_classes=$(mktemp -d)
 javac -d "$cadence_classes" app/src/main/java/kr/carrot/tmwidget/UiCadence.java pacing-tests/UiCadenceTest.java
 java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest
@@ -56,6 +69,7 @@ java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest
 
 ```sh
 ./bridge-tests/test-bridge.sh
+./bridge-tests/test-nav-history.sh
 ./map-io-tests/test-maps.sh
 ```
 
@@ -72,9 +86,9 @@ python3 live-tests/test-navigation.py
 python3 live-tests/test-live.py
 ```
 
-공개 설치본 검증에는 2.2.1 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.2.0 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.2.1 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.2.1) · [2.2.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.2.0) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
+공개 설치본 검증에는 2.3.0 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.2.1 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.3.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.3.0) · [2.2.1 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.2.1) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
 
 ```sh
-sh nemesis-tests/test-install.sh ./tm-road-view-2.2.1-nemesis.zip \
-  ./tm-road-view-2.2.1.zip ./tm-road-view-2.2.0.zip
+sh nemesis-tests/test-install.sh ./tm-road-view-2.3.0-nemesis.zip \
+  ./tm-road-view-2.3.0.zip ./tm-road-view-2.2.1.zip
 ```

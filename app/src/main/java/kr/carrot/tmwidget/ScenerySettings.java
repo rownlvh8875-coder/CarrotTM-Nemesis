@@ -41,7 +41,7 @@ final class ScenerySettings implements Runnable {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final SimpleDateFormat date = new SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.KOREA);
     private AlertDialog dialog, usbChooser;
-    private TextView count, location, feedback;
+    private TextView count, location, feedback, autoStatus;
     private EditText lat, lon;
     private LinearLayout manual;
     private Button current, saveManual, pick, usb;
@@ -162,6 +162,25 @@ final class ScenerySettings implements Runnable {
             @Override public void onClick(View v) { listUsb(); }
         });
         box.addView(usb);
+        CheckBox auto = new CheckBox(activity);
+        auto.setTypeface(UiFont.get(activity.getResources()));
+        auto.setTextColor(INK);
+        auto.setTextSize(15);
+        auto.setMinHeight(activity.dp(44));
+        auto.setText("주차 후 홈 Wi-Fi에서 자동 갱신");
+        auto.setChecked(prefs.getBoolean(SceneryRefreshService.OPT_IN,false));
+        box.addView(auto);
+        box.addView(activity.label("HMG-API에 등록한 홈 Wi-Fi에서 저장한 지 7일이 지난 구역의 범위를 지도 서버로 전송합니다.", 13, MUTED));
+        autoStatus = activity.label("", 13, MUTED);
+        box.addView(autoStatus);
+        auto.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton button, boolean checked) {
+                prefs.edit().putBoolean(SceneryRefreshService.OPT_IN,checked).apply();
+                if (checked) SceneryRefreshService.startIfEnabled(activity);
+                else SceneryRefreshService.stop(activity);
+                run();
+            }
+        });
         if (saved != null && saved.getBoolean("scenery.manual")) {
             manual.setVisibility(View.VISIBLE);
             lat.setText(saved.getString("scenery.lat", ""));
@@ -311,6 +330,9 @@ final class ScenerySettings implements Runnable {
         } else if (sim) set(location, "시뮬레이션 중 · 실차 위치 대기");
         else set(location, lastLocation.isEmpty() ? "현재 위치 수신 대기"
                 : "현재 위치 수신 대기 · 마지막 확인 " + lastLocation);
+        boolean auto = prefs.getBoolean(SceneryRefreshService.OPT_IN, false);
+        autoStatus.setVisibility(auto ? View.VISIBLE : View.GONE);
+        if (auto) set(autoStatus, SceneryRefreshService.status(prefs));
         boolean free = !SceneryFiles.busy() && !scanning;
         current.setEnabled(free && fix.position);
         saveManual.setEnabled(free);

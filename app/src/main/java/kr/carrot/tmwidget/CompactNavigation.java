@@ -75,12 +75,12 @@ final class CompactNavigation {
             b.road = road;
         }
 
-        guidance(in, b);
-        guidance(in, null); // never show the following instruction as the current one
+        guidance(in, b, true);
+        guidance(in, b, false);
         boolean currentLane = lane(in, b, true, true);
         int ahead = in.get() & 255;
         for (int i = 0; i < ahead; i++) lane(in, b, !currentLane, false);
-        skipSpeed(in);
+        speed(in, b);
         b.signalPresent = flag(in);
         int signalDistance = in.getInt();
         b.signalM = distance(signalDistance);
@@ -102,13 +102,17 @@ final class CompactNavigation {
         boolean routeIndicated = flag(in);
         int remainingM = in.getInt(), remainingSec = in.getInt();
         skip(in, 8); // moved and total distance
-        int points = in.get() & 255;
-        if (points > 0) skip(in, 16 + (points - 1) * 8); // absolute f64 pair, then f32 delta pairs
+        int points = routePoints(in);
         boolean guidance = flag(in), offRoute = flag(in);
         boolean routePresent = flag(in);
+        b.routeConflict = routeIndicated != routePresent;
         if (guidance && !offRoute && routeIndicated && routePresent) {
             b.remainingM = remainingM;
             b.remainingSec = remainingSec;
+            b.routePointCount = points;
+        } else {
+            b.turnLatitude = b.turnLongitude = Double.NaN;
+            b.nextTurn = "";
         }
         if (in.hasRemaining()) return false;
         b.suppressManeuver = online && (!guidance || offRoute);
@@ -116,7 +120,10 @@ final class CompactNavigation {
             b.turn = ""; b.turnM = b.laneM = b.junctionM = -1;
             b.guideCount = b.recommendedMask = 0;
         }
-        if (offRoute) b.signalPresent = false;
+        if (offRoute) {
+            b.signalPresent = false;
+            b.sdiPresent = false;
+        }
         b.source = online ? NavInfo.COMMA : 0;
         NavInfo next = online ? b.build() : NavInfo.EMPTY;
 
@@ -156,26 +163,65 @@ final class CompactNavigation {
         return true;
     }
 
-    private static void guidance(ByteBuffer in, NavInfo.Builder b) {
+    private static void guidance(ByteBuffer in, NavInfo.Builder b, boolean current) {
         boolean present = flag(in);
         int metres = in.getInt();
         in.getInt(); // estimated time
         int type = in.getInt();
         text(in, 1024); // next road; never substitute it for the current road
         String label = text(in, 2048);
-        flag(in); skip(in, 16); // point-valid and point
-        if (b == null || !present) return;
+        boolean pointValid = flag(in);
+        double latitude = in.getDouble(), longitude = in.getDouble();
+        if (!present) return;
+        if (current && pointValid && NavInfo.usableFix(latitude, longitude)) {
+            b.turnLatitude = latitude;
+            b.turnLongitude = longitude;
+        }
         switch (type) {
             case 11: label = "직진"; break;
             case 12: label = "좌회전"; break;
             case 13: label = "우회전"; break;
             case 14: label = "유턴"; break;
+            // Additional direction codes from CarrotPilot's nav_type_mapping / tmap_catalog.
+            case 16: label = "급좌회전"; break;
+            case 19: label = "급우회전"; break;
+            case 1000: label = "완만한 좌회전"; break;
+            case 1001: label = "완만한 우회전"; break;
+            case 7: case 17: case 44: case 75: case 76: case 118: case 1002:
+                label = "좌측 분기"; break;
+            case 6: case 43: case 73: case 74: case 117: case 123: case 124: case 1003:
+                label = "우측 분기"; break;
+            case 102: case 105: case 112: case 115: case 1006:
+                label = "왼쪽 연결로"; break;
+            case 101: case 104: case 111: case 114: case 1007:
+                label = "오른쪽 연결로"; break;
+            case 201: label = "목적지 도착"; break;
             default: break; // Use only explicit guidance text for other codes.
         }
-        if (!label.trim().isEmpty()) {
+        if (label.trim().isEmpty()) return;
+        if (current) {
             b.turn = label;
             b.turnM = distance(metres);
+        } else {
+            // CarrotPilot.test_carrot_navi_serv adds this distance to the current turn's
+            // distance for ego-relative placement. Here the HUD labels the original interval.
+            b.nextTurn = label;
+            b.nextTurnM = distance(metres);
         }
+    }
+
+    private static int routePoints(ByteBuffer in) {
+        int count = in.get() & 255;
+        if (count == 0) return 0;
+        double latitude = in.getDouble(), longitude = in.getDouble();
+        boolean valid = NavInfo.usableFix(latitude, longitude), distinct = false;
+        for (int i=1; i<count; i++) {
+            // CarrotVisionCompact.readCoordList uses offsets in degrees from the FIRST point.
+            double lat = latitude + in.getFloat(), lon = longitude + in.getFloat();
+            valid &= NavInfo.usableFix(lat, lon);
+            distinct |= lat != latitude || lon != longitude;
+        }
+        return valid && distinct ? count : 0;
     }
 
     /** The mask is a recommendation in left-to-right order; it never locates the ego vehicle. */
@@ -204,10 +250,33 @@ final class CompactNavigation {
 
     private static int distance(int metres) { return metres > 0 && metres <= 100000 ? metres : -1; }
 
-    private static void skipSpeed(ByteBuffer in) {
-        flag(in); skip(in, 2); // road limit
-        for (int i = 0; i < 2; i++) { flag(in); skip(in, 24); } // primary/secondary SDI
+    private static void speed(ByteBuffer in, NavInfo.Builder b) {
+        boolean limitValid = flag(in);
+        int roadLimit = in.getShort();
+        if (limitValid) b.roadLimitKph = NavInfo.speedLimit(roadLimit);
+        for (int i=0; i<2; i++) {
+            boolean present = flag(in);
+            int type = in.getInt(), metres = distance(in.getInt()), limit = NavInfo.speedLimit(in.getShort());
+            skip(in, 14); // section type, block type, block speed and block distance
+            // Select one complete report, with primary priority. A generic safety alert
+            // may be a school zone or speed bump; no camera or sign type is inferred.
+            if (!b.sdiPresent && present && knownSdi(type) && (metres > 0 || limit > 0)) {
+                b.sdiPresent = true;
+                b.sdiType = type;
+                b.sdiM = metres;
+                b.sdiLimitKph = limit;
+            }
+        }
         flag(in); flag(in); skip(in, 22); flag(in); flag(in); // section controls and metrics
+    }
+
+    private static boolean knownSdi(int type) {
+        // CarrotBridgeMain.describeSdiType and CarrotPilot's published tmap_catalog.
+        switch (type) {
+            case 0: case 1: case 2: case 3: case 4: case 7: case 8: case 9:
+            case 15: case 20: case 21: case 22: case 66: case 75: case 76: case 100: case 101: return true;
+            default: return false;
+        }
     }
 
     private static boolean flag(ByteBuffer buffer) {

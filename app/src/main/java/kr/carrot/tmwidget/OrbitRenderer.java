@@ -7,6 +7,7 @@ import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.os.SystemClock;
 
@@ -24,6 +25,12 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private Path path = new Path();
     private final Path pavementPath = new Path(), trackPath = new Path(), centerPath = new Path();
     private final Path trackEdgePath = new Path();
+    private final Path cuePath = new Path();
+    private final RectF sensorBox = new RectF();
+    private final Paint sensorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final int UNKNOWN_ANGLE = Integer.MIN_VALUE;
+    private int steeringAngle=UNKNOWN_ANGLE, pressureTenths=-1;
+    private String angleLabel="", pressureLabel="";
     private Path[] lanePaths = new Path[4];
     private final Path[] egoShadows = {new Path(), new Path(), new Path()};
     private final Path[] leadShadows = {new Path(), new Path(), new Path()};
@@ -39,7 +46,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private final OrbitVehicleLayer ego = new OrbitVehicleLayer(352,320);
     private final OrbitVehicleLayer lead = new OrbitVehicleLayer(192,160,true);
     private final OrbitVehicleLayer.Generic generic = new OrbitVehicleLayer.Generic();
-    private final int[] minimalLeadColors = new int[generic.colors.length];
+    private final int[] themedLeadColors = new int[generic.colors.length];
     private float width, height, cx, cy, focal, distance;
     private float cosYaw, sinYaw, cosPitch, sinPitch;
     private float lastYaw=Float.NaN, lastPitch=Float.NaN, lastZoom=Float.NaN;
@@ -57,8 +64,6 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private int previousW, previousH;
 
     public OrbitRenderer() {
-        for (int i = 0; i < minimalLeadColors.length; i++)
-            minimalLeadColors[i] = SceneTheme.MINIMAL.leadColor(generic.colors[i]);
         updatePalette();
     }
 
@@ -71,6 +76,14 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     }
 
     private void updatePalette() {
+        for (int i=0; i<themedLeadColors.length; i++) themedLeadColors[i]=theme.leadColor(generic.colors[i]);
+        if (theme == SceneTheme.DAY) {
+            pavement = groundGradient(0x00848e94,0xff858f96);
+            pavementEdge = groundGradient(0x00566068,0xb759686f);
+            track = groundGradient(0x001671ad,0xea1975b6);
+            lane = groundGradient(0x00ffffff,0xffffffff);
+            return;
+        }
         boolean minimal = theme == SceneTheme.MINIMAL;
         pavement = minimal ? groundGradient(0x003c3c3c, 0xff3c3c3c) : groundGradient(0x00323640, 0xff343b46);
         pavementEdge = minimal ? groundGradient(0x005c5c5c, 0x995c5c5c) : groundGradient(0x00495660, 0x99495660);
@@ -89,8 +102,27 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
 
     void resetTransitions() {
         leadX = leadY = Float.NaN;
+        setVehicleVisuals(Float.NaN, Float.NaN);
         leadLostAt = -1;
         if (sceneryRenderer != null) sceneryRenderer.reset();
+    }
+
+    /** HMG reports steering in degrees (left negative) and cylinder pressure in raw units. */
+    boolean setVehicleVisuals(float steeringDegrees,float brakePressure) {
+        int angle=steeringDegrees>=-720 && steeringDegrees<=720 ? Math.round(steeringDegrees) : UNKNOWN_ANGLE;
+        int pressure=finite(brakePressure) && brakePressure>=0 ? Math.round(Math.min(1000,brakePressure)*10) : -1;
+        if(angle==steeringAngle && pressure==pressureTenths)return false;
+        if(angle!=steeringAngle) {
+            steeringAngle=angle;
+            angleLabel=angle==UNKNOWN_ANGLE ? "" : "조향각 "+angle+"°";
+        }
+        if(pressure!=pressureTenths) {
+            pressureTenths=pressure;
+            if(pressure<0)pressureLabel="";
+            else if(pressure>=10000)pressureLabel="제동압 1000+";
+            else pressureLabel="제동압 "+(pressure/10)+(pressure%10==0 ? "" : "."+(pressure%10));
+        }
+        return true;
     }
 
     private int updateLead(RoadFrame frame, long now) {
@@ -131,7 +163,8 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
             focal=Math.min(h*1.16f,w*1.08f); cx=w*.5f; cy=h*.61f;
         }
         if (redrawSky) {
-            int[] colors = theme == SceneTheme.MINIMAL ? new int[]{0xff3b3b3b,0xff2e2e2e,0xff222222,0xff191919}
+            int[] colors = theme == SceneTheme.DAY ? new int[]{0xffeaf0f3,0xffdde4e8,0xffcdd6db,0xffbcc7ce}
+                    : theme == SceneTheme.MINIMAL ? new int[]{0xff3b3b3b,0xff2e2e2e,0xff222222,0xff191919}
                     : new int[]{0xff2b4050,0xff202f3a,0xff17242d,0xff101920};
             sky=new LinearGradient(0,0,0,h,colors,
                     new float[]{0,.34f,.73f,1},Shader.TileMode.CLAMP);
@@ -169,6 +202,8 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
             shadow(canvas, leadShadows, changed, leadX, leadY, 2.19f, .88f, leadAlpha);
             shadowX = leadX;
             shadowY = leadY;
+            if(frame!=null && frame.leadSource==RoadFrame.RADAR && frame.leadClosing)
+                closingMarker(canvas);
         }
         // Sort whole objects front-to-back in reverse drawing order; each mesh
         // then uses a per-pixel depth buffer for wheels, glass and body panels.
@@ -181,7 +216,41 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         ego.draw(canvas,this,xyz,indices,colors,0,0,carDirty,255);
         if (leadInFront) drawLead(canvas, leadAlpha);
         navHud.draw(canvas,width,height,frame,resources);
+        vehicleReadout(canvas,resources);
         sceneryCredit.draw(canvas,width,height,sceneryRenderer != null && sceneryRenderer.hasOsm(), resources, theme);
+    }
+
+    private void vehicleReadout(Canvas canvas,Resources resources) {
+        if(angleLabel.isEmpty() && pressureLabel.isEmpty())return;
+        float u=Math.min(1.6f,Math.min(width/410f,height/320f)),row=17*u;
+        int rows=angleLabel.isEmpty() || pressureLabel.isEmpty()?1:2;
+        sensorPaint.setTypeface(UiFont.get(resources));
+        sensorPaint.setTextSize(11.5f*u);
+        float textWidth=Math.max(sensorPaint.measureText(angleLabel),sensorPaint.measureText(pressureLabel));
+        float right=width-10*u,top=height*.40f,left=right-textWidth-28*u;
+        sensorBox.set(left,top,right,top+row*rows+6*u);
+        sensorPaint.setStyle(Paint.Style.FILL);sensorPaint.setColor(theme.overlay.panel);
+        canvas.drawRoundRect(sensorBox,4*u,4*u,sensorPaint);
+        float x=left+10*u,y=top+3*u+row*.5f;
+        if(!angleLabel.isEmpty()) {
+            int saved=canvas.save();
+            canvas.rotate(steeringAngle,x,y);
+            sensorPaint.setColor(theme.overlay.muted);sensorPaint.setStyle(Paint.Style.STROKE);
+            sensorPaint.setStrokeWidth(1.2f*u);
+            canvas.drawCircle(x,y,5*u,sensorPaint);
+            canvas.drawLine(x-4*u,y-u,x+4*u,y-u,sensorPaint);
+            canvas.drawLine(x,y-u,x,y+4.5f*u,sensorPaint);
+            canvas.restoreToCount(saved);
+            sensorPaint.setStyle(Paint.Style.FILL);sensorPaint.setColor(theme.overlay.text);
+            canvas.drawText(angleLabel,x+10*u,y+4*u,sensorPaint);
+            y+=row;
+        }
+        if(!pressureLabel.isEmpty()) {
+            sensorPaint.setColor(pressureTenths>0?theme.overlay.secondaryStatus:theme.overlay.muted);
+            canvas.drawCircle(x,y,2.6f*u,sensorPaint);
+            sensorPaint.setColor(theme.overlay.text);
+            canvas.drawText(pressureLabel,x+10*u,y+4*u,sensorPaint);
+        }
     }
 
     // The model starts at the ego origin. Soften that observed boundary on the
@@ -210,7 +279,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     }
 
     private void drawLead(Canvas c, int alpha) {
-        int[] colors = theme == SceneTheme.MINIMAL ? minimalLeadColors : generic.colors;
+        int[] colors = theme == SceneTheme.CLASSIC ? generic.colors : themedLeadColors;
         lead.draw(c,this,generic.xyz,generic.indices,colors,leadX,leadY,carDirty,alpha);
     }
 
@@ -374,12 +443,58 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         fill(0xffffffff,pavement); c.drawPath(pavementPath,paint);
         if (classic) { fill(0xffffffff,trackEdge); c.drawPath(trackEdgePath,paint); }
         fill(0xffffffff,track); c.drawPath(trackPath,paint);
+        if(theme==SceneTheme.MINIMAL && f.speedKph>0 && f.decelLevel>0) deceleration(c,f);
         if (classic) { fill(0xffffffff,centerLine); c.drawPath(centerPath,paint); }
         for(int i=0;i<lanes;i++) {
             if(!(f.laneProb[i]>=.5f))continue;
             int alpha=100+Math.round(127*Math.min(1,f.laneProb[i]));
             fill((alpha<<24)|0x00ffffff,lane); c.drawPath(lanePaths[i],paint);
         }
+    }
+
+    /** Read only between nearby, valid model samples; never extend the observed path. */
+    private static float pathYAt(RoadFrame frame,float at) {
+        float[] xs=frame.pathX, ys=frame.pathY;
+        if(xs==null || ys==null || xs.length!=ys.length)return Float.NaN;
+        for(int i=1;i<xs.length;i++) {
+            float from=xs[i-1],to=xs[i];
+            if(from<=at && at<=to && to>from && to-from<=12
+                    && valid(from,ys[i-1]) && valid(to,ys[i]))
+                return ys[i-1]+(ys[i]-ys[i-1])*(at-from)/(to-from);
+        }
+        return Float.NaN;
+    }
+
+    private void deceleration(Canvas canvas,RoadFrame f) {
+        path=cuePath;path.rewind();
+        int count=f.decelLevel==1?1:3;
+        for(int i=0;i<count;i++) {
+            float tip=4.8f+2.2f*i, wing=tip+.56f, thickness=.19f;
+            float y0=pathYAt(f,tip),y1=pathYAt(f,wing),y2=pathYAt(f,wing+thickness);
+            if(!finite(y0) || !finite(y1) || !finite(y2))continue;
+            vertex(0,tip,y0,.046f);vertex(1,wing,y1+.58f,.046f);
+            vertex(2,wing+thickness,y2+.58f,.046f);
+            vertex(3,tip+thickness,y0+(y1-y0)*thickness/.56f,.046f);
+            vertex(4,wing+thickness,y2-.58f,.046f);vertex(5,wing,y1-.58f,.046f);
+            addPolygon(6);
+        }
+        fill(count==1?0x9ad7edff:0xb9e0f2ff,null);
+        canvas.drawPath(cuePath,paint);
+    }
+
+    /** Two stationary ground brackets identify a closing radar-backed lead. */
+    private void closingMarker(Canvas canvas) {
+        path=cuePath;path.rewind();
+        for(int side=-1;side<=1;side+=2) {
+            float outer=leadY+side*1.24f, inner=leadY+side*1.09f, end=leadY+side*.75f;
+            float rear=leadX-2.28f;
+            vertex(0,rear,outer,.04f);vertex(1,rear+1.45f,outer,.04f);
+            vertex(2,rear+1.45f,inner,.04f);vertex(3,rear+.15f,inner,.04f);
+            vertex(4,rear+.15f,end,.04f);vertex(5,rear,end,.04f);
+            addPolygon(6);
+        }
+        fill(theme==SceneTheme.DAY?0xff7e4a21:0xffdcad79,null);
+        canvas.drawPath(cuePath,paint);
     }
 
     private void ribbon(Path target,float[] xs,float[] ys,float half,float z) {

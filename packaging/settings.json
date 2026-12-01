@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "settings": [
+    {
+      "key": "controls_enabled",
+      "type": "toggle",
+      "title": "핸들 즐겨찾기·내비 버튼 길게 누르기",
+      "default": true,
+      "apply": "rebuild"
+    }
+  ]
+}

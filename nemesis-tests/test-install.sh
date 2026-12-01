@@ -20,7 +20,7 @@ DATA
 unzip -oq "$work/usb/packages/hmgapi.tm-road-view.zip" -d "$work/package"
 cmp "$2" "$work/package/mod/package.zip"
 grep -Fx 'id=hmgapi.tm-road-view' "$work/package/NEMESIS.data"
-grep -Fx 'depends="hmgapi@>=1.0"' "$work/package/NEMESIS.data"
+grep -Fx 'depends="hmgapi@>=1.0.99.10"' "$work/package/NEMESIS.data"
 printf 'Host test uses the HMG-API SDK engine (%s)\n' "$(cat "$sdk/VERSION")"
 unzip -p "$2" mod.json | python3 -c 'import json,sys; m=json.load(sys.stdin); assert m["provides"] == {"launcher": [{"package": "kr.carrot.tmwidget", "class": ".OrbitActivity"}]}'
 
@@ -48,6 +48,31 @@ LAUNCH
 
 engine() {
     java -cp "$HMGAPI_ENGINE" hmgapi.engine.Engine "$@"
+}
+assert_controls() {
+    python3 - "$ROOT/data/hmgapi" "$1" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+data = Path(sys.argv[1])
+enabled = sys.argv[2] == "on"
+state = json.loads((data / "public/state.json").read_text())
+mod_id = "tm-road-view"
+assert state["mods"][mod_id]["settings"]["controls_enabled"] is enabled
+bindings = [b for b in state["input"] if b["mod"] == mod_id]
+expected = {"wheel_custom": ".WheelShortcut", "navi": ".OrbitActivity"} if enabled else {}
+assert len(bindings) == len(expected)
+for b in bindings:
+    assert b["press"] == "hold" and b["stock"] == "replace", b
+    assert b["open"] == "kr.carrot.tmwidget/" + expected[b["key"]], b
+    assert "send" not in b and "broadcast" not in b, b
+vehicle = (data / "state/vehicle.txt").read_text().splitlines()
+assert set(vehicle) == {mod_id + " " + v for v in ("speed", "steering.angle", "brake.pressure", "gear.park", "parked")}
+assert not (data / "state/commands.txt").read_text().strip()
+events = (data / "state/events.txt").read_text().splitlines()
+assert set(events) == {mod_id + " " + e + " -" for e in ("parked", "unparked", "shutdown", "wake")}
+PY
 }
 prepare() {
     ROOT="$work/$1"
@@ -109,7 +134,12 @@ MOCK
     fi
     hook preinstall
     hook postinstall
-    assert_mod 2.2.1
+    assert_mod 2.3.0
+    assert_controls on
+    mkdir -p "$ROOT/data/hmgapi/settings"
+    printf '%s\n' '{"controls_enabled":false}' > "$ROOT/data/hmgapi/settings/tm-road-view.json"
+    engine apply
+    assert_controls off
     unzip -p "$2" app/TmRoadView.apk > "$work/expected.apk"
     cmp "$work/expected.apk" "$ROOT/data/hmgapi/mods/tm-road-view/app/TmRoadView.apk"
     hook preuninstall

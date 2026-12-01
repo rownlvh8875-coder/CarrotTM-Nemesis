@@ -12,6 +12,7 @@ printf '%s  %s\n' 5c68ab0a11d6f46e303505e75da62215f45b6a46ff7877441a31d527899359
 if command -v javac >/dev/null; then compiler=(javac); else compiler=(java -m jdk.compiler/com.sun.tools.javac.Main); fi
 src=app/src/main/java/kr/carrot/tmwidget
 cp="$runtime"; for dep in app/libs/*.jar; do cp="$cp:$dep"; done
-"${compiler[@]}" -source 8 -target 8 -Xlint:-options -classpath "$cp" -d "$out" "$src"/{Scenery,SceneryProjector,MapTileIO,SceneryStore,MapHttp}.java map-io-tests/MapIOTest.java
+"${compiler[@]}" -source 8 -target 8 -Xlint:-options -classpath "$cp" -d "$out" "$src"/{Scenery,SceneryProjector,MapTileIO,SceneryStore,MapHttp,ParkedRefreshGate}.java map-io-tests/{MapIOTest,ParkedRefreshTest}.java
 java -cp "$out:$cp" kr.carrot.tmwidget.MapIOTest "$out" "$@"
+java -cp "$out:$cp" kr.carrot.tmwidget.ParkedRefreshTest
 python3 map-io-tests/test-downloader.py

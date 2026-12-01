@@ -11,6 +11,10 @@ public final class RoadFrame {
 
     public int speedKph = -1;
     public int limitKph = -1;
+    // Display bands from observed longitudinal acceleration, never a brake or engagement signal.
+    int decelLevel;
+    boolean leadClosing;
+    int displayTurnM = -1;
 
     public float[] pathX = EMPTY;
     public float[] pathY = EMPTY;
@@ -31,6 +35,9 @@ public final class RoadFrame {
     RoadFrame(RoadFrame original) {
         speedKph = original.speedKph;
         limitKph = original.limitKph;
+        decelLevel = original.decelLevel;
+        leadClosing = original.leadClosing;
+        displayTurnM = original.displayTurnM;
         pathX = original.pathX;
         pathY = original.pathY;
         laneX = original.laneX;
@@ -44,6 +51,11 @@ public final class RoadFrame {
         leadSource = original.leadSource;
         nav = original.nav;
         scenery = original.scenery;
+    }
+
+    static int decelerationBand(float acceleration) {
+        if (!(acceleration >= -15f && acceleration <= -.65f)) return 0;
+        return acceleration <= -1.6f ? 2 : 1;
     }
 
     static boolean sameGeometry(RoadFrame a, RoadFrame b) {
