@@ -6,6 +6,8 @@ public final class SimFrames {
     private static final float WIDTH = 3.55f;
     private static final float[] DISTANCES = new float[SAMPLES];
     private static final float[][] LANE_DISTANCES = {DISTANCES, DISTANCES, DISTANCES, DISTANCES};
+    private static final float[][] EDGE_DISTANCES = {DISTANCES, DISTANCES};
+    private static final float[] EDGE_STD = {.3f, .3f};
     private static final float[] CONFIDENCE = {.82f, .99f, .99f, .82f};
     private static RoadFrame previous;
     private static double lastTime = Double.NaN, lastCurve, lastShift;
@@ -96,13 +98,22 @@ public final class SimFrames {
         }
         f.laneX = LANE_DISTANCES;
         f.laneProb = CONFIDENCE;
+        f.freshVision = true;
+        f.edgeX = EDGE_DISTANCES;
+        f.edgeStd = EDGE_STD;
         if (sameLanes) {
+            f.edgeY = previous.edgeY;
             f.laneY = previous.laneY;
         } else {
             f.laneY = new float[LANE_DISTANCES.length][SAMPLES];
             for (int lane = 0; lane < f.laneY.length; lane++) {
                 float offset = (float) (1.5 - lane + shift) * WIDTH;
                 for (int i = 0; i < SAMPLES; i++) f.laneY[lane][i] = f.pathY[i] + offset;
+            }
+            f.edgeY = new float[2][SAMPLES];
+            for (int i = 0; i < SAMPLES; i++) {
+                f.edgeY[0][i] = f.laneY[0][i] + .55f;
+                f.edgeY[1][i] = f.laneY[3][i] - .55f;
             }
         }
         // The demo briefly loses its lead observation to show the exit transition.
@@ -128,6 +139,8 @@ public final class SimFrames {
             right = 15 + 20 * go;
         }
         int n = (Double.isNaN(left) ? 0 : 1) + (Double.isNaN(right) ? 0 : 1);
+        boolean roadside = t >= 6 && t < 11;
+        if (roadside) n++;
         if (n == 0) return RadarTargets.NONE;
         float[] out = new float[2 * n];
         int k = 0;
@@ -138,6 +151,11 @@ public final class SimFrames {
         if (!Double.isNaN(right)) {
             out[k++] = (float) right;
             out[k++] = (float) (curve * right * right + (shift - 1) * WIDTH);
+        }
+        if (roadside) {
+            double x = 39 - 6 * (t - 6);
+            out[k++] = (float)x;
+            out[k] = (float)(curve*x*x + (shift - 1.5)*WIDTH - 2.8);
         }
         return out;
     }

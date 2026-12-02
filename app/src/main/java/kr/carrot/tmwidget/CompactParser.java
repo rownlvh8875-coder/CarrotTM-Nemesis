@@ -62,6 +62,7 @@ final class CompactParser {
         int currentSignals = Math.max(0, carSignalStatus(now));
         int deceleration = currentSpeed > 0 && fresh(speedTime,now,MOTION_CUE_AGE_MS) ? decelLevel : 0;
         int currentLimit = fresh(limitTime, now, 5000) ? roadLimit : -1;
+        boolean freshVision = fresh(observedModelAt, now, 1250);
         boolean radarFresh = fresh(radarTime, now, 1000);
         float x = radarFresh ? radarX : model.leadX;
         float y = radarFresh ? radarY : model.leadY;
@@ -71,7 +72,7 @@ final class CompactParser {
         float[] others = radarFresh ? radarOthers : RadarTargets.NONE;
 
         boolean same = published != null && published.speedKph == currentSpeed
-                && published.carSignals == currentSignals
+                && published.carSignals == currentSignals && published.freshVision == freshVision
                 && published.decelLevel == deceleration && published.leadCue == cue && published.leadTrackId == trackId
                 && published.limitKph == currentLimit && published.leadSource == source
                 && (source == RoadFrame.NONE || (published.leadX == x && published.leadY == y))
@@ -89,6 +90,7 @@ final class CompactParser {
         out.edgeX = model.edgeX;
         out.edgeY = model.edgeY;
         out.edgeStd = model.edgeStd;
+        out.freshVision = freshVision;
         out.speedKph = currentSpeed;
         out.carSignals = currentSignals;
         out.decelLevel = deceleration;

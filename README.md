@@ -24,6 +24,7 @@
 - `설정 → 시뮬레이션 보기`에서는 콤마 연결 없이 약 46초 주기로 곡선, 분기와 추천 차로, 짧은 수신 지연과 복구, 교차로 신호, 경로 이탈, 목적지 접근과 긴 수신 끊김을 확인할 수 있습니다.
 - 오른쪽 표지는 도로 제한속도를 표시합니다. 카메라가 1~300m 앞이면 수신한 단속 제한을 적용합니다. 구간단속 진행이 확인되면 남은 거리와 관계없이 구간 제한을 적용합니다. 301~1,000m 앞의 단속은 왼쪽에 종류·거리·속도로 예고합니다. 표시 속도가 적용 제한보다 1km/h 넘게 높으면 속도 숫자와 표지가 빨강으로 바뀝니다.
 - 46초 시뮬레이션에서 20초 무렵에는 30km/h 단속 구간을 36km/h로 접근하는 장면, 24초에는 노란 앞차, 25.5초에는 빨간 앞차, 약 26초에는 전방 충돌 경고 점멸을 볼 수 있습니다. 28초에는 전방 경고와 과속 표시가 해제됩니다. [과속 표시](docs/previews/2.10/overspeed.png) · [앞차 접근 주의](docs/previews/2.10/closing-yellow.png) · [앞차 접근 경고](docs/previews/2.10/closing-red.png) · [전방 충돌 경고](docs/previews/2.10/fcw.png)
+- 차도 밖에서 감지된 물체는 회색 마름모로 표시합니다. 콤마 비전의 도로 가장자리와 차선을 물체와 같은 전방 거리에서 비교하므로 옆 차로의 차는 차량 모양을 유지합니다. 경계를 확인할 수 없을 때도 기존 표시를 유지합니다. 이 표식은 물체 종류를 특정하지 않습니다. 시뮬레이션 시작 후 6~11초에 오른쪽 길가에서 볼 수 있습니다. [시뮬레이션 화면](docs/previews/2.12/roadside.png)
 
 ## HMG-API와 화면 설정
 
@@ -47,7 +48,7 @@ bash build-apk.sh
 export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 export HMGAPI_SDK=/path/to/unpacked-hmgapi-mod-sdk-1.1.0-rc.10
 sh tools/package-mod.sh build/widget.apk /path/to/author.key build/dist
-sh tools/package-nemesis.sh build/dist/tm-road-view-2.12.0-rc.1.zip build/dist
+sh tools/package-nemesis.sh build/dist/tm-road-view-2.12.0-rc.2.zip build/dist
 # 휴대폰 APK · Android SDK 플랫폼 35 추가 필요
 bash phone/build.sh
 ```
@@ -197,10 +198,10 @@ python3 live-tests/test-navigation.py
 python3 live-tests/test-live.py
 ```
 
-공개 설치본 검증에는 2.12.0-rc.1 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.11.0 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.12.0-rc.1 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.1) · [2.11.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.11.0) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
+공개 설치본 검증에는 2.12.0-rc.2 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.12.0-rc.1 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.12.0-rc.2 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.2) · [2.12.0-rc.1 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.1) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
 
 ```sh
-sh nemesis-tests/test-install.sh ./tm-road-view-2.12.0-rc.1-nemesis.zip \
-  ./tm-road-view-2.12.0-rc.1.zip ./tm-road-view-2.11.0.zip
+sh nemesis-tests/test-install.sh ./tm-road-view-2.12.0-rc.2-nemesis.zip \
+  ./tm-road-view-2.12.0-rc.2.zip ./tm-road-view-2.12.0-rc.1.zip
 ./nemesis-tests/test-nav-probe.sh
 ```
