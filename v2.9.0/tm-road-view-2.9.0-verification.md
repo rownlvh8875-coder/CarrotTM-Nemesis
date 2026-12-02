@@ -1,13 +1,13 @@
 # 당근 TM 3D 내비 2.9.0 검증
 
-태그 의 소스 커밋은 입니다. APK의 패키지는 , 버전은 2.9.0 (26)입니다.
+태그 `v2.9.0`의 소스 커밋은 `9d316466021be45f8f9aaab3dc29143f7b57c3d5`입니다. APK의 패키지는 `kr.carrot.tmwidget`, 버전은 2.9.0 (26)입니다.
 
 | 검사 | 결과 |
 |---|---|
 | 자동 시점·등화·후측방 | JDK에서 속도·거리별 카메라, 수동 조작·복귀, 송신기 생성 carState 프레임, 두 TM3의 램프, 레이더 경고 방향과 신호 만료 통과 |
 | 도로·안내 | 차로, 안내 상태, 모션, 도로 기하, 낮·밤, 회전 거리, 감속, carrotMan과 레이더 테스트 통과 |
 | Android 종속 및 네트워크 | 브리지, 내비 기록, 지도, 진단 모드, 프레임 간격, live 프레임 병합 및 WebSocket 실연결(선택 내비 서비스 지원·미지원) 통과 |
-| APK 인증서 SHA-256 | . 공개 2.6.0, 2.7.0, 2.8.0 APK와 일치 |
+| APK 인증서 SHA-256 | `0201d5b9f1fe5a09fe16a5303ab3308878da2d5b59267a31da800f28906bfc48`. 공개 2.6.0, 2.7.0, 2.8.0 APK와 일치 |
 | USB·모드 | USB 루트의 NEMESIS.data와 packages 폴더, 내장된 HMG-API 모드와 배포 ZIP 바이트 일치. OpenSSL 작성자 서명 검증 통과 |
 | 네메시스 설치 | 공식 HMG-API 1.1.0-rc.10 SDK에서 새 설치, 2.8.0 → 2.9.0 업데이트, 제거 통과 |
 | 에뮬레이터 | Android 4.4.2 / API 19, 1024×600. 공개 2.8.0 APK 위에 2.9.0 설치, 전체화면 실행 및 미니멀 테마 시뮬레이션 확인 |
@@ -16,20 +16,10 @@
 
 고정된 10개 속도 편차를 100ms 간격으로 60초간 반복합니다. 시점 변화는 yaw·pitch·zoom 중 하나라도 바뀐 구간의 시간으로 계산합니다. 이동용 모델은 렌더러가 해당 모델을 선택한 시간입니다. 다음 명령은 수정 전·후 소스에 동일한 리플레이를 실행합니다.
 
-60 ± 2 km/h, 0–60 s: pose 60000/60000 ms (100.00%), motion mesh 54200/60000 ms (90.33%)
-5–60 s: pose 55000/55000 ms (100.00%), motion mesh 49500/55000 ms (90.00%)
-63 ± 2 km/h, 0–60 s: pose 60000/60000 ms (100.00%), motion mesh 54200/60000 ms (90.33%)
-5–60 s: pose 55000/55000 ms (100.00%), motion mesh 49500/55000 ms (90.00%)
-step 0 → 50 km/h: settled 2100 ms after reaching 50
-5 s ramp 0 → 50 km/h: settled 1500 ms after reaching 50
-AutoCameraTest passed
-60 ± 2 km/h, 0–60 s: pose 2000/60000 ms (3.33%), motion mesh 0/60000 ms (0.00%)
-5–60 s: pose 0/55000 ms (0.00%), motion mesh 0/55000 ms (0.00%)
-63 ± 2 km/h, 0–60 s: pose 2300/60000 ms (3.83%), motion mesh 0/60000 ms (0.00%)
-5–60 s: pose 0/55000 ms (0.00%), motion mesh 0/55000 ms (0.00%)
-step 0 → 50 km/h: settled 2100 ms after reaching 50
-5 s ramp 0 → 50 km/h: settled 1700 ms after reaching 50
-CameraCruiseTest passed
+```sh
+./camera-tests/test-camera.sh --measure 16af5c2
+./camera-tests/test-camera.sh
+```
 
 | 60±2km/h | 수정 전 | 2.9.0 |
 |---|---:|---:|
