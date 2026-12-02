@@ -16,7 +16,7 @@ public final class DriveRecorder implements Runnable {
     private static DriveRecorder recorder;
     private final Context context;
     private final DriveInbox inbox = new DriveInbox(256, 2 * 1024 * 1024);
-    private volatile int limit;
+    private volatile int limit = DEFAULT_MIB;
     private volatile String message = "";
     private volatile Stats stats = new Stats(0, 0, 0, -1, 0);
     private SharedPreferences preferences;
@@ -35,6 +35,9 @@ public final class DriveRecorder implements Runnable {
 
     private DriveRecorder(Context app) { context = app; }
     static void start(Context app) {
+        DriveCapture.clock = new DriveCapture.Clock() {
+            public long now() { return android.os.SystemClock.elapsedRealtime(); }
+        };
         recorder = new DriveRecorder(app.getApplicationContext());
         Thread worker = new Thread(recorder, "TM-recording");
         worker.setDaemon(true);
@@ -56,7 +59,8 @@ public final class DriveRecorder implements Runnable {
     }
     private static int bounded(int mib) { return Math.max(10, Math.min(400, mib)); }
     int limit() { return limit; }
-    void preserve() { message = "주행 기록을 보존하는 중"; inbox.save(); }
+    boolean saving() { return inbox.saving(); }
+    void preserve(boolean replace) { message = "주행 기록을 보존하는 중"; inbox.save(replace); }
 
     public static File savedDirectory(Context context) { return new File(context.getFilesDir(), "drive-logs/saved"); }
     public static File[] savedSessions(Context context) throws IOException { return new DriveSaved(savedDirectory(context)).sessions(); }
@@ -76,6 +80,12 @@ public final class DriveRecorder implements Runnable {
     private String version() {
         try { return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName; }
         catch (PackageManager.NameNotFoundException missing) { return "unknown"; }
+    }
+
+    private static void reset(DriveRing ring, DriveInbox.Event event, long cap) throws IOException {
+        ring.append(event.mono, event.wall, DriveLog.PRIMARY_RESET, DriveCapture.EMPTY, cap);
+        ring.append(event.mono, event.wall, DriveLog.NAV_RESET, DriveCapture.EMPTY, cap);
+        ring.append(event.mono, event.wall, DriveLog.GRT_RESET, DriveCapture.EMPTY, cap);
     }
 
     @Override public void run() {
@@ -101,28 +111,40 @@ public final class DriveRecorder implements Runnable {
                     savedBytes = saved.bytes();
                     ring = new DriveRing(new File(context.getFilesDir(), "drive-logs/ring"), version,
                             DriveInbox.now(), System.currentTimeMillis(), cap);
+                    stats = new Stats(ring.bytes(), ring.durationMs(), savedBytes,
+                            inbox.latestMinute(DriveInbox.now()), inbox.dropped());
                 }
-                DriveInbox.Event event = inbox.poll(1000);
+                // With capture off and no expiring ring, sleep until the next user action.
+                DriveInbox.Event event = inbox.poll(ring.bytes() == 0 && !DriveCapture.enabled() ? -1 : 1000);
                 if (event != null) {
                     if (event.source == DriveInbox.GAP) {
-                        gap = true;
-                    } else if (event.source == DriveInbox.SAVE) {
-                        ring.trim(DriveInbox.now(), cap);
-                        if (ring.bytes() == 0) message = "보존할 주행 기록이 없습니다";
-                        else {
-                            try {
-                                saved.preserve(ring);
+                        if (ring.bytes() > 0) {
+                            reset(ring, event, cap);
+                            previousGRT[0] = previousGRT[1] = null;
+                            gap = false;
+                        } else gap = true;
+                    } else if (event.source == DriveInbox.SAVE || event.source == DriveInbox.REPLACE) {
+                        try {
+                            ring.trim(DriveInbox.now(), cap);
+                            if (ring.bytes() == 0) message = "보존할 주행 기록이 없습니다";
+                            else if (event.source == DriveInbox.SAVE && saved.sessions().length > 0) {
+                                message = "보존 기록이 있습니다 · 교체를 확인하세요";
                                 savedBytes = saved.bytes();
-                                message = "현재 주행 기록을 보존했습니다";
-                            } catch (DriveSaved.Busy reading) { message = "이전 보존 기록 사용 중 · 사용 후 다시 보존하세요"; }
-                            catch (IOException failed) { message = "보존 실패 · 저장 공간을 확인하세요"; }
-                        }
+                            } else {
+                                try {
+                                    saved.preserve(ring);
+                                    savedBytes = saved.bytes();
+                                    message = "현재 주행 기록을 보존했습니다";
+                                } catch (DriveSaved.Busy reading) { message = "이전 보존 기록 사용 중 · 사용 후 다시 보존하세요"; }
+                                catch (IOException failed) { message = "보존 실패 · 저장 공간을 확인하세요"; }
+                            }
+                            stats = new Stats(ring.bytes(), ring.durationMs(), savedBytes,
+                                    inbox.latestMinute(DriveInbox.now()), inbox.dropped());
+                        } finally { inbox.saved(); }
                         lastStatus = -1;
-                    } else {
+                    } else if (ring.bytes() > 0 || event.payload.length > 0) {
                         if (gap) {
-                            ring.append(event.mono, event.wall, DriveLog.PRIMARY_RESET, DriveCapture.EMPTY, cap);
-                            ring.append(event.mono, event.wall, DriveLog.NAV_RESET, DriveCapture.EMPTY, cap);
-                            ring.append(event.mono, event.wall, DriveLog.GRT_RESET, DriveCapture.EMPTY, cap);
+                            reset(ring, event, cap);
                             previousGRT[0] = previousGRT[1] = null;
                             gap = false;
                         }

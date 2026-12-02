@@ -59,10 +59,10 @@ final class RecordingSettings implements Runnable {
         });
         save.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                if (recorder.stats().savedBytes == 0) recorder.preserve();
+                if (recorder.stats().savedBytes == 0) recorder.preserve(false);
                 else new AlertDialog.Builder(activity).setMessage("이전 보존 기록을 현재 주행 기록으로 교체할까요?")
                         .setPositiveButton("교체", new DialogInterface.OnClickListener() {
-                            public void onClick(DialogInterface d, int which) { recorder.preserve(); refresh(); }
+                            public void onClick(DialogInterface d, int which) { recorder.preserve(true); refresh(); }
                         }).setNegativeButton("취소", null).show();
                 refresh();
             }
@@ -90,6 +90,6 @@ final class RecordingSettings implements Runnable {
         if (!android.text.TextUtils.equals(stats.getText(), text)) stats.setText(text);
         limit.setText("최근 30분 용량 상한 · " + recorder.limit() + " MiB");
         limit.setEnabled(ready);
-        save.setEnabled(ready && s.bytes > 0);
+        save.setEnabled(ready && s.bytes > 0 && !recorder.saving());
     }
 }

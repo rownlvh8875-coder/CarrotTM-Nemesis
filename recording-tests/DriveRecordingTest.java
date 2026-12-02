@@ -62,25 +62,32 @@ public final class DriveRecordingTest {
     static void inbox() throws Exception {
         DriveInbox q = new DriveInbox(2, 50);
         byte[] data = CVS.clone();
-        q.offer(1, 1, data);
+        q.offer(1, 1, 1, data);
         check(q.poll(0) == null);
         q.enable(true);
         check(q.poll(0).source == DriveInbox.GAP);
-        q.offer(1, 1000, data);
+        q.offer(1, 1000, 1000, data);
         data[9] = 99;
-        q.offer(2, 1100, CVB);
-        q.offer(1, 1200, CVS);
-        q.offer(1, 1300, CVS);
+        q.offer(2, 1100, 1100, CVB);
+        q.offer(1, 1200, 1200, CVS);
+        q.offer(1, 1300, 1300, CVS);
         check(q.poll(0).payload[9] == CVS[9]);
         check(q.poll(0).source == 2);
         check(q.poll(0).source == DriveInbox.GAP);
         check(q.poll(0) == null && q.dropped() == 2);
-        q.offer(1, 1400, CVS);
+        q.offer(1, 1400, 1400, CVS);
         check(q.poll(0).mono == 1400);
         check(q.latestMinute(60999) < 0);
         check(q.latestMinute(61000) == CVS.length * 4 + CVB.length);
+        q.save(false);
+        check(q.saving() && q.poll(0).source == DriveInbox.SAVE);
+        q.save(true);
+        check(q.poll(0) == null && q.saving());
+        q.saved();
+        check(!q.saving());
         q.enable(false);
-        q.offer(1, 62000, data);
+        check(q.poll(0).source == DriveInbox.GAP);
+        q.offer(1, 62000, 62000, data);
         check(q.poll(0) == null);
     }
 
@@ -132,6 +139,20 @@ public final class DriveRecordingTest {
         r.close();
         r = new DriveRing(dir, "v", 50, 2019000, CAP);
         check(r.bytes() == 0 && archive.sessions()[0].isDirectory());
+        r.append(100, 100000, 1, CVS, CAP);
+        r.append(110, 100011, DriveLog.GRT, "{}".getBytes("UTF-8"), CAP);
+        File[] clocked = DriveRing.segmentFiles(dir);
+        check(clocked.length == 2);
+        try (DriveLog.Reader grt = new DriveLog.Reader(new FileInputStream(clocked[1]))) {
+            DriveLog.Record obs = grt.next();
+            check(grt.wallStartMs + obs.deltaMs == 100011 && grt.monotonicStartMs + obs.deltaMs == 110);
+        }
+        DriveCapture.Clock system = DriveCapture.clock;
+        DriveCapture.clock = () -> DriveRing.WINDOW + 1000;
+        try {
+            r.trim(DriveInbox.now(), CAP);
+            check(r.bytes() == 0); // includes head-unit suspend time in the injected elapsed clock
+        } finally { DriveCapture.clock = system; }
         r.close();
     }
 

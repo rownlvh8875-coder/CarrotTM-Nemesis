@@ -118,7 +118,7 @@ final class DriveRing implements Closeable {
         if (recordBytes + DriveLog.HEADER + 255 > cap) throw new IOException("Record exceeds storage limit");
         if (current != null && (mono < current.last || mono - current.start >= SEGMENT_MS
                 || current.size + recordBytes > Math.min(SEGMENT_BYTES, cap)
-                || Math.abs(wall - current.wall - (mono - current.start)) > 1000)) close();
+                || Math.abs(wall - current.wall - (mono - current.start)) > clockTolerance(source))) close();
         if (!segments.isEmpty() && mono < last().last) clear();
         trim(mono, cap - recordBytes - (current == null ? DriveLog.HEADER + 255 : 0));
         try {
@@ -149,6 +149,11 @@ final class DriveRing implements Closeable {
             if (!segments.isEmpty() && dir.getUsableSpace() < SEGMENT_BYTES) evict();
             throw failure;
         }
+    }
+
+    // GRT freshness compares exact status-file epoch times against this reconstructed wall clock.
+    private static int clockTolerance(int source) {
+        return source == DriveLog.GRT || source == DriveLog.GRT_FALLBACK ? 0 : 100;
     }
 
     void trim(long mono, long cap) throws IOException {

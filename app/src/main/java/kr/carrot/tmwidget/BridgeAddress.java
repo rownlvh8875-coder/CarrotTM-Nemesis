@@ -39,7 +39,7 @@ public final class BridgeAddress {
         if (users > 0 && --users == 0) {
             reader.interrupt();
             reader = null;
-            DriveCapture.offer(DriveLog.GRT_RESET, System.nanoTime() / 1000000L, DriveCapture.EMPTY);
+            DriveCapture.offer(DriveLog.GRT_RESET, DriveCapture.now(), DriveCapture.EMPTY);
         }
     }
 
@@ -56,6 +56,7 @@ public final class BridgeAddress {
 
     private static final class ReaderThread extends Thread {
         final Cache cache = new Cache();
+        long clockOffset = Long.MIN_VALUE;
 
         ReaderThread() {
             super("CarrotBridge-status");
@@ -67,11 +68,16 @@ public final class BridgeAddress {
                 byte[] a = readBytes(PRIMARY), b = readBytes(FALLBACK);
                 Status primary = parse(a), fallback = parse(b);
                 long wall = System.currentTimeMillis();
-                cache.update(primary, fallback, wall, SystemClock.elapsedRealtime());
+                long at = SystemClock.elapsedRealtime();
+                cache.update(primary, fallback, wall, at);
                 synchronized (BridgeAddress.class) {
                     if (reader != this) return;
                     if (DriveCapture.enabled()) {
-                        long at = System.nanoTime() / 1000000L;
+                        long offset = wall - at;
+                        if (clockOffset != Long.MIN_VALUE && Math.abs(offset - clockOffset) > 100) {
+                            DriveCapture.offerAt(DriveLog.GRT_RESET, at, wall, DriveCapture.EMPTY);
+                        }
+                        clockOffset = offset;
                         capture(DriveLog.GRT, a, primary, wall, at);
                         capture(DriveLog.GRT_FALLBACK, b, fallback, wall, at);
                     }
@@ -87,7 +93,7 @@ public final class BridgeAddress {
 
     private static void capture(int source, byte[] bytes, Status status, long wall, long mono) {
         if (status != null && status.timestamp <= wall && wall - status.timestamp <= MAX_AGE_MS)
-            DriveCapture.offer(source, mono, bytes);
+            DriveCapture.offerAt(source, mono, wall, bytes);
     }
 
     static final class Status {

@@ -4,7 +4,7 @@ import java.util.ArrayDeque;
 
 /** The only lock shared with live callbacks protects memory, never disk operations. */
 final class DriveInbox implements DriveCapture.Sink {
-    static final int GAP = -1, SAVE = -2;
+    static final int GAP = -1, SAVE = -2, REPLACE = -3;
     static final class Event {
         final int source;
         final long mono, wall;
@@ -30,15 +30,13 @@ final class DriveInbox implements DriveCapture.Sink {
         accepting = enabled;
         minuteStart = -1;
         currentBytes = 0;
-        if (enabled) {
-            gap(now(), System.currentTimeMillis());
-            lastMinute = -1;
-        }
+        gap(now(), System.currentTimeMillis());
+        if (enabled) lastMinute = -1;
         notifyAll();
     }
-    static long now() { return System.nanoTime() / 1000000L; }
+    static long now() { return DriveCapture.now(); }
 
-    public synchronized void offer(int source, long mono, byte[] payload) {
+    public synchronized void offer(int source, long mono, long wall, byte[] payload) {
         if (!accepting || payload == null || payload.length > DriveLog.MAX_PAYLOAD) return;
         if ((source == DriveLog.PRIMARY || source == DriveLog.NAV) && !compact(payload)) return;
         if (source == DriveLog.PRIMARY || source == DriveLog.NAV) {
@@ -49,7 +47,6 @@ final class DriveInbox implements DriveCapture.Sink {
         // Observations from concurrent sockets that enter the queue out of order share the last tick.
         mono = Math.max(lastAt, mono);
         lastAt = mono;
-        long wall = System.currentTimeMillis();
         if (queue.size() >= maxItems || bytes + (long)payload.length > maxBytes) {
             dropped++;
             gap(mono, wall);
@@ -71,19 +68,19 @@ final class DriveInbox implements DriveCapture.Sink {
         notifyAll();
     }
 
-    synchronized void save() {
-        if (!saveQueued) queue.add(new Event(SAVE, now(), System.currentTimeMillis(), DriveCapture.EMPTY));
+    synchronized void save(boolean replace) {
+        if (!saveQueued) queue.add(new Event(replace ? REPLACE : SAVE, now(), System.currentTimeMillis(), DriveCapture.EMPTY));
         saveQueued = true;
         notifyAll();
     }
 
+    synchronized boolean saving() { return saveQueued; }
+    synchronized void saved() { saveQueued = false; }
+
     synchronized Event poll(long waitMs) throws InterruptedException {
-        if (queue.isEmpty() && waitMs > 0) wait(waitMs);
+        if (queue.isEmpty() && waitMs != 0) wait(Math.max(0, waitMs));
         Event item = queue.poll();
-        if (item != null) {
-            bytes -= item.payload.length;
-            if (item.source == SAVE) saveQueued = false;
-        }
+        if (item != null) bytes -= item.payload.length;
         return item;
     }
 

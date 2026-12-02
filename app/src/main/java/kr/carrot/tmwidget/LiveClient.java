@@ -28,7 +28,7 @@ public final class LiveClient {
     private final Request navRequest;
     private ScheduledExecutorService worker;
     private WebSocket socket, navSocket;
-    private boolean primaryOpen;
+    private boolean primaryOpen, primaryObserved, navObserved;
     private int navFailures;
     private long nextNavAttempt, lastNavPacket;
     private long nextAttempt;
@@ -75,11 +75,11 @@ public final class LiveClient {
         if (worker != null) worker.shutdownNow();
         worker = null;
         primaryOpen = false;
+        resetCapture();
         stopNavigation();
         WebSocket old = socket;
         socket = null;
         if (old != null) old.cancel();
-        DriveCapture.offer(DriveLog.PRIMARY_RESET, now(), DriveCapture.EMPTY);
         parser.clear();
         state = "연결 종료";
     }
@@ -102,7 +102,7 @@ public final class LiveClient {
     }
 
     private static long now() {
-        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
+        return DriveCapture.now();
     }
 
     private synchronized void tick() {
@@ -123,9 +123,9 @@ public final class LiveClient {
         if (socket != source) return;
         socket = null;
         primaryOpen = false;
+        resetCapture();
         stopNavigation();
         source.cancel();
-        DriveCapture.offer(DriveLog.PRIMARY_RESET, now(), DriveCapture.EMPTY);
         parser.clear();
         state = "연결 대기 · 재시도";
         nextAttempt = now() + (1000L << Math.min(4, failures));
@@ -143,13 +143,17 @@ public final class LiveClient {
         }
     }
 
+    private void resetCapture() {
+        if (primaryObserved || navObserved) DriveCapture.offer(DriveLog.PRIMARY_RESET, now(), DriveCapture.EMPTY);
+        primaryObserved = false;
+    }
+
     private void stopNavigation() {
         WebSocket old = navSocket;
         navSocket = null;
-        if (old != null) {
-            old.cancel();
-            DriveCapture.offer(DriveLog.NAV_RESET, now(), DriveCapture.EMPTY);
-        }
+        if (old != null) old.cancel();
+        if (navObserved) DriveCapture.offer(DriveLog.NAV_RESET, now(), DriveCapture.EMPTY);
+        navObserved = false;
         parser.suspendNavigation();
     }
 
@@ -166,6 +170,7 @@ public final class LiveClient {
                 if (source != navSocket || message.size() > MAX_MESSAGE) return;
                 long at = now();
                 byte[] raw = message.toByteArray();
+                navObserved = true;
                 DriveCapture.offer(DriveLog.NAV, at, raw);
                 if (parser.acceptNavigation(raw, at)) {
                     lastNavPacket = at;
@@ -195,6 +200,7 @@ public final class LiveClient {
                 if (socket != connected || message.size() > MAX_MESSAGE) return;
                 long time = now();
                 byte[] raw = message.toByteArray();
+                primaryObserved = true;
                 DriveCapture.offer(DriveLog.PRIMARY, time, raw);
                 if (parser.accept(raw, time)) {
                     lastPacket = time;
