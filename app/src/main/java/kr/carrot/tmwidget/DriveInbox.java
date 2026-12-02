@@ -20,7 +20,7 @@ final class DriveInbox implements DriveCapture.Sink {
     private final ArrayDeque<Event> queue = new ArrayDeque<Event>();
     private final int maxItems, maxBytes;
     private int bytes;
-    private long lastAt, minuteStart = -1, currentBytes, lastMinute = -1, dropped;
+    private long acceptedSince, lastAt, minuteStart = -1, currentBytes, lastMinute = -1, dropped;
     private boolean gapQueued, saveQueued, accepting;
 
     DriveInbox(int maxItems, int maxBytes) { this.maxItems = maxItems; this.maxBytes = maxBytes; }
@@ -30,14 +30,18 @@ final class DriveInbox implements DriveCapture.Sink {
         accepting = enabled;
         minuteStart = -1;
         currentBytes = 0;
-        gap(now(), System.currentTimeMillis());
-        if (enabled) lastMinute = -1;
+        long at = now();
+        gap(at, System.currentTimeMillis());
+        if (enabled) {
+            acceptedSince = at;
+            lastMinute = -1;
+        }
         notifyAll();
     }
     static long now() { return DriveCapture.now(); }
 
     public synchronized void offer(int source, long mono, long wall, byte[] payload) {
-        if (!accepting || payload == null || payload.length > DriveLog.MAX_PAYLOAD) return;
+        if (!accepting || mono < acceptedSince || payload == null || payload.length > DriveLog.MAX_PAYLOAD) return;
         if ((source == DriveLog.PRIMARY || source == DriveLog.NAV) && !compact(payload)) return;
         if (source == DriveLog.PRIMARY || source == DriveLog.NAV) {
             if (minuteStart < 0) minuteStart = mono;
@@ -63,7 +67,8 @@ final class DriveInbox implements DriveCapture.Sink {
     }
 
     private void gap(long mono, long wall) {
-        if (!gapQueued) queue.add(new Event(GAP, mono, wall, DriveCapture.EMPTY));
+        lastAt = Math.max(lastAt, mono);
+        if (!gapQueued) queue.add(new Event(GAP, lastAt, wall, DriveCapture.EMPTY));
         gapQueued = true;
         notifyAll();
     }
