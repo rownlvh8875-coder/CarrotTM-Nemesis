@@ -11,6 +11,6 @@ printf '%s  %s\n' 5c68ab0a11d6f46e303505e75da62215f45b6a46ff7877441a31d527899359
 if command -v javac >/dev/null; then compiler=(javac); else compiler=(java -m jdk.compiler/com.sun.tools.javac.Main); fi
 src=app/src/main/java/kr/carrot/tmwidget
 "${compiler[@]}" -source 8 -target 8 -Xlint:-options -classpath "$runtime" -d "$out" \
-    "$src"/{DriveCapture,DriveLog,DriveLogPrivacy,RecordingRedactor,BridgeStatusRedactor,BridgeAddress,CompactParser,CompactNavigation,CarrotManNav,RadarTargets,NavInfo,RoadFrame,Scenery,SceneryProjector}.java \
+    "$src"/{DriveCapture,DriveLog,DriveLogPrivacy,RecordingRedactor,BridgeStatusRedactor,BridgeStatus,BridgeAddress,CompactParser,CompactNavigation,CarrotManNav,RadarTargets,NavInfo,RoadFrame,Scenery,SceneryProjector}.java \
     privacy-tests/RecordingRedactorTest.java
 java -cp "$out:$runtime" kr.carrot.tmwidget.RecordingRedactorTest privacy-tests/encoder-fixtures.txt "$out" privacy-tests/grt-1.3.7.json

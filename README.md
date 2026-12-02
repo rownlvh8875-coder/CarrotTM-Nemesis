@@ -165,6 +165,7 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
 ./recording-tests/test-recording.sh
 ./replay-tests/test-replay.sh
 ./performance-tests/test-performance.sh
+./diagnostics-tests/test-storage.sh
 cadence_classes=$(mktemp -d)
 javac -d "$cadence_classes" app/src/main/java/kr/carrot/tmwidget/UiCadence.java pacing-tests/UiCadenceTest.java
 java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest
@@ -176,6 +177,8 @@ java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest
 ./bridge-tests/test-bridge.sh
 ./bridge-tests/test-nav-history.sh
 ./map-io-tests/test-maps.sh
+./privacy-tests/test-privacy.sh
+./diagnostics-tests/test-bundle.sh
 ```
 
 수신 파싱과 WebSocket 연결 테스트는 Python 3과 `websockets` 13 이상을 사용합니다.
