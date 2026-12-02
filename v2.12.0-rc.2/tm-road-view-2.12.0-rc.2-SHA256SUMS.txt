@@ -1,0 +1,5 @@
+21f70277322a72abd653b6db6ee7a1c12d288bd5675b7f10c1191e61cc326245  tm-road-view-2.12.0-rc.2-nemesis.zip
+2d545817d4f122092ddbb6570a31befc4e3971af3efdcf2ea6d26e974bb68ff2  tm-road-view-2.12.0-rc.2.zip
+6d619b0d0564ec8794b29f4750df68a2faf3619a0663c2f973ffaa909dbaf852  tm-map-share.apk
+c7b2832f8dc568348f8996d5bdfc03c81555c1ca2be3049b8edf2b1a97d71596  tm-road-view-2.12.0-rc.2-roadside.png
+bb836da0e67df9373fcf415fd0b5590eb6c4bde24dd8bee0c2eea2ef4e3b1367  tm-road-view-2.12.0-rc.2-install.md
