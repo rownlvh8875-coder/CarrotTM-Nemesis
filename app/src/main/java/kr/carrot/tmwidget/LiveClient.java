@@ -28,7 +28,7 @@ public final class LiveClient {
     private final Request navRequest;
     private ScheduledExecutorService worker;
     private WebSocket socket, navSocket;
-    private boolean primaryOpen;
+    private boolean primaryOpen, primaryObserved, navObserved;
     private int navFailures;
     private long nextNavAttempt, lastNavPacket;
     private long nextAttempt;
@@ -75,6 +75,7 @@ public final class LiveClient {
         if (worker != null) worker.shutdownNow();
         worker = null;
         primaryOpen = false;
+        resetCapture();
         stopNavigation();
         WebSocket old = socket;
         socket = null;
@@ -101,7 +102,7 @@ public final class LiveClient {
     }
 
     private static long now() {
-        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
+        return DriveCapture.now();
     }
 
     private synchronized void tick() {
@@ -122,6 +123,7 @@ public final class LiveClient {
         if (socket != source) return;
         socket = null;
         primaryOpen = false;
+        resetCapture();
         stopNavigation();
         source.cancel();
         parser.clear();
@@ -141,10 +143,17 @@ public final class LiveClient {
         }
     }
 
+    private void resetCapture() {
+        if (primaryObserved || navObserved) DriveCapture.offer(DriveLog.PRIMARY_RESET, now(), DriveCapture.EMPTY);
+        primaryObserved = false;
+    }
+
     private void stopNavigation() {
         WebSocket old = navSocket;
         navSocket = null;
         if (old != null) old.cancel();
+        if (navObserved) DriveCapture.offer(DriveLog.NAV_RESET, now(), DriveCapture.EMPTY);
+        navObserved = false;
         parser.suspendNavigation();
     }
 
@@ -160,7 +169,10 @@ public final class LiveClient {
             synchronized (LiveClient.this) {
                 if (source != navSocket || message.size() > MAX_MESSAGE) return;
                 long at = now();
-                if (parser.acceptNavigation(message.toByteArray(), at)) {
+                byte[] raw = message.toByteArray();
+                navObserved = true;
+                DriveCapture.offer(DriveLog.NAV, at, raw);
+                if (parser.acceptNavigation(raw, at)) {
                     lastNavPacket = at;
                     navFailures = 0;
                 }
@@ -187,7 +199,10 @@ public final class LiveClient {
             synchronized (LiveClient.this) {
                 if (socket != connected || message.size() > MAX_MESSAGE) return;
                 long time = now();
-                if (parser.accept(message.toByteArray(), time)) {
+                byte[] raw = message.toByteArray();
+                primaryObserved = true;
+                DriveCapture.offer(DriveLog.PRIMARY, time, raw);
+                if (parser.accept(raw, time)) {
                     lastPacket = time;
                     failures = 0;
                     state = CONNECTED;

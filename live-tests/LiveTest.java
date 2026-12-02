@@ -1,6 +1,19 @@
 package kr.carrot.tmwidget;
 
 public final class LiveTest {
+    private static final class Capture implements DriveCapture.Sink {
+        boolean batch, malformed, nav, primaryReset, navReset;
+        public synchronized void offer(int source, long mono, long wall, byte[] data) {
+            if (source == DriveLog.PRIMARY && data.length >= 4 && data[2] == 'B') {
+                batch |= data.length > 10;
+                malformed |= java.util.Arrays.equals(data, new byte[]{'C','V','B','1',1,0,-1,-1,-1,-1});
+            }
+            if (source == DriveLog.NAV && data.length >= 8 && data[4] == 21) nav = true;
+            primaryReset |= source == DriveLog.PRIMARY_RESET && data.length == 0;
+            navReset |= source == DriveLog.NAV_RESET && data.length == 0;
+        }
+    }
+
     private static RoadFrame waitFrame(LiveClient c, int phase) throws Exception {
         long until=System.currentTimeMillis()+7000;
         while (System.currentTimeMillis()<until) {
@@ -13,6 +26,8 @@ public final class LiveTest {
     private static void ok(boolean value) {if(!value) throw new AssertionError();}
     public static void main(String[] args) throws Exception {
         LiveClient c=new LiveClient("127.0.0.1",Integer.parseInt(args[0]));
+        Capture capture = new Capture();
+        DriveCapture.sink = capture;
         try {
             c.start();
             RoadFrame a=waitFrame(c,0);
@@ -44,9 +59,12 @@ public final class LiveTest {
             c.close();
             ok(c.snapshot()==null && !c.connected() && c.navigation()==NavInfo.EMPTY);
             ok("연결 종료".equals(c.status()));
+            ok(capture.batch && capture.malformed && capture.primaryReset);
+            ok(capture.nav == supported && capture.navReset == supported);
             System.out.println("PASS real WebSocket handshake, batched and single compact frames, received road/lane/lead geometry, staleness, reconnection, optional carrotNavi supported="+supported+"");
         } finally {
             c.close();
+            DriveCapture.sink = null;
         }
         System.exit(0);
     }

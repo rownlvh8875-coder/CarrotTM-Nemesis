@@ -39,6 +39,7 @@ public final class BridgeAddress {
         if (users > 0 && --users == 0) {
             reader.interrupt();
             reader = null;
+            DriveCapture.offer(DriveLog.GRT_RESET, DriveCapture.now(), DriveCapture.EMPTY);
         }
     }
 
@@ -55,6 +56,7 @@ public final class BridgeAddress {
 
     private static final class ReaderThread extends Thread {
         final Cache cache = new Cache();
+        long clockOffset = Long.MIN_VALUE;
 
         ReaderThread() {
             super("CarrotBridge-status");
@@ -63,9 +65,23 @@ public final class BridgeAddress {
 
         @Override public void run() {
             while (!isInterrupted()) {
-                Status primary = read(PRIMARY);
-                Status fallback = read(FALLBACK);
-                cache.update(primary, fallback, System.currentTimeMillis(), SystemClock.elapsedRealtime());
+                byte[] a = readBytes(PRIMARY), b = readBytes(FALLBACK);
+                Status primary = parse(a), fallback = parse(b);
+                long wall = System.currentTimeMillis();
+                long at = SystemClock.elapsedRealtime();
+                cache.update(primary, fallback, wall, at);
+                synchronized (BridgeAddress.class) {
+                    if (reader != this) return;
+                    if (DriveCapture.enabled()) {
+                        long offset = wall - at;
+                        if (clockOffset != Long.MIN_VALUE && Math.abs(offset - clockOffset) > 100) {
+                            DriveCapture.offerAt(DriveLog.GRT_RESET, at, wall, DriveCapture.EMPTY);
+                        }
+                        clockOffset = offset;
+                        capture(DriveLog.GRT, a, primary, wall, at);
+                        capture(DriveLog.GRT_FALLBACK, b, fallback, wall, at);
+                    }
+                }
                 try {
                     Thread.sleep(INTERVAL_MS);
                 } catch (InterruptedException stopped) {
@@ -73,6 +89,11 @@ public final class BridgeAddress {
                 }
             }
         }
+    }
+
+    private static void capture(int source, byte[] bytes, Status status, long wall, long mono) {
+        if (status != null && status.timestamp <= wall && wall - status.timestamp <= MAX_AGE_MS)
+            DriveCapture.offerAt(source, mono, wall, bytes);
     }
 
     static final class Status {
@@ -93,7 +114,9 @@ public final class BridgeAddress {
 
     // An in-place writer can be between truncate and rewrite when we open its file.
     // A parse failure yields no observation, distinct from a valid disconnect record.
-    static Status read(File file) {
+    static Status read(File file) { return parse(readBytes(file)); }
+
+    private static byte[] readBytes(File file) {
         try {
             if (!file.isFile()) return null;
             ByteArrayOutputStream bytes = new ByteArrayOutputStream(2048);
@@ -105,7 +128,16 @@ public final class BridgeAddress {
                     bytes.write(buffer, 0, count);
                 }
             }
-            JSONTokener json = new JSONTokener(bytes.toString("UTF-8"));
+            return bytes.toByteArray();
+        } catch (IOException | SecurityException unavailable) {
+            return null;
+        }
+    }
+
+    static Status parse(byte[] bytes) {
+        if (bytes == null || bytes.length > MAX_BYTES) return null;
+        try {
+            JSONTokener json = new JSONTokener(new String(bytes, "UTF-8"));
             Object root = json.nextValue();
             if (!(root instanceof JSONObject) || json.nextClean() != 0) return null;
             JSONObject object = (JSONObject) root;
