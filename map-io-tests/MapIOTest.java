@@ -51,6 +51,10 @@ public final class MapIOTest {
         rejected(doc(building.replace(RING,RING.replace("126.98}]","126.9807}]"))));
         rejected(doc("").replace("37.573","47.573"));
         rejected(doc(""));
+        MapTileIO.Box emptyBounds = MapTileIO.Box.around(37.57, 126.98);
+        MapTileIO.Tile empty = MapTileIO.readLive(new ByteArrayInputStream(doc("").getBytes("UTF-8")), emptyBounds);
+        ok(empty.area.contains(37.57, 126.98) && empty.area.features.length == 0,
+                "a valid empty live response covers this tile so it need not be requested again");
         rejected(doc(TREE).replace("37.57,","90.1,"));
         rejected(doc(TREE).replace("\"elements\":","\"remark\":\"runtime error\",\"elements\":"));
         rejected(doc(TREE)+"{}");

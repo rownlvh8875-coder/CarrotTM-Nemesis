@@ -40,7 +40,7 @@ public final class MainActivity extends Activity {
     private EditText hostInput, portInput;
     private Preview preview;
     private String displayedReplayStatus;
-    private final DriveSource source = new DriveSource(this);
+    private final DriveSource source = new DriveSource(this, false);
     private TextView activeMode, performanceText;
     private final Runnable refreshPerformance = new Runnable() {
         @Override public void run() {

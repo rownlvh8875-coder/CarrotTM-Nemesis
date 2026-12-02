@@ -59,7 +59,7 @@ jobs:
         run: |
           sdkmanager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
           yes | "$sdkmanager" --licenses >/dev/null || true
-          "$sdkmanager" --install "platforms;android-19" "build-tools;35.0.0" >/dev/null
+          "$sdkmanager" --install "platforms;android-19" "platforms;android-35" "build-tools;35.0.0" >/dev/null
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_BUILD_TOOLS=$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_ENV"
 
@@ -119,6 +119,7 @@ jobs:
       - name: Build and sign APK
         run: |
           bash build-apk.sh
+          bash phone/build.sh
           "$ANDROID_BUILD_TOOLS/apksigner" verify --print-certs build/widget.apk > "$RUNNER_TEMP/certs.txt"
           actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs.txt" | tr -d ':' | tr 'A-F' 'a-f')
           expected=$(printf '%s' "${{ vars.TM_WIDGET_CERT_SHA256 }}" | tr -d ': ' | tr 'A-F' 'a-f')
@@ -145,12 +146,13 @@ jobs:
         run: |
           version=${TAG#v}
           mkdir -p build/dist
+          cp build/tm-map-share.apk build/dist/
           sh tools/package-mod.sh build/widget.apk "$TM_WIDGET_SIGNING_DIR/author.key" build/dist
           sh tools/package-nemesis.sh "build/dist/tm-road-view-$version.zip" build/dist
           usb="build/dist/tm-road-view-$version-nemesis.zip"
           unzip -l "$usb" | grep -q ' NEMESIS.data$'
           unzip -l "$usb" | grep -q ' packages/'
-          (cd build/dist && sha256sum *.zip | tee SHA256SUMS.txt)
+          (cd build/dist && sha256sum *.zip *.apk | tee SHA256SUMS.txt)
 
       - name: Remove signing keys
         if: always()
@@ -161,6 +163,7 @@ jobs:
           name: tm-road-view-${{ env.TAG }}
           path: |
             build/dist/*.zip
+            build/dist/tm-map-share.apk
             build/dist/SHA256SUMS.txt
 
       - name: Publish release
@@ -176,8 +179,9 @@ jobs:
           {
             echo "## 설치 파일"
             echo
-            echo "- **네메시스 USB 설치:** \`$usb\`를 받아 USB 최상위에 압축을 풉니다. \`NEMESIS.data\`와 \`packages/\`가 USB 바로 아래에 놓여야 합니다."
-            echo "- **HMG-API 업데이트:** \`tm-road-view-$version.zip\`"
+            echo "- [네메시스 USB 설치 ZIP](https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$usb)을 USB 최상위에 풉니다. USB를 열면 NEMESIS.data와 packages/가 보입니다."
+            echo "- [HMG-API 업데이트 ZIP](https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/tm-road-view-$version.zip)"
+            echo "- [갤럭시용 풍경 공유 APK](https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/tm-map-share.apk)"
             echo
             echo '```'
             cat build/dist/SHA256SUMS.txt
@@ -185,5 +189,7 @@ jobs:
             echo
             awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {f=1; next} f && /^## /{exit} f' CHANGELOG.md
           } > "$RUNNER_TEMP/notes.md"
-          gh release create "$TAG" --verify-tag --title "$version" --notes-file "$RUNNER_TEMP/notes.md" \
-            build/dist/*.zip build/dist/SHA256SUMS.txt
+          flags=()
+          if [[ "$version" == *-* ]]; then flags+=(--prerelease --latest=false); fi
+          gh release create "$TAG" "${flags[@]}" --verify-tag --title "$version" --notes-file "$RUNNER_TEMP/notes.md" \
+            build/dist/*.zip build/dist/tm-map-share.apk build/dist/SHA256SUMS.txt

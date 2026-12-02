@@ -33,7 +33,7 @@ public final class OrbitActivity extends Activity {
     private static final int TUNE_DOWN = vendorKey("KEYCODE_TUNE_DOWN");
     private static final int TUNE_ENTER = vendorKey("KEYCODE_TUNE_ENTER");
     private final AutoCamera camera = new AutoCamera();
-    private final DriveSource source = new DriveSource(this);
+    private final DriveSource source = new DriveSource(this, true);
     private final VehicleReadings vehicle = new VehicleReadings();
     private final SpeedReadout speedReadout = new SpeedReadout();
     private final GradientDrawable signBackground = new GradientDrawable();

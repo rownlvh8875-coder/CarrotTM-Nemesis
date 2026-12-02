@@ -23,7 +23,10 @@ public final class TmRoadApplication extends Application {
 
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= TRIM_MEMORY_RUNNING_LOW) SceneryStore.trimCache();
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            DrivingScenery.shared.clear();
+            SceneryStore.trimCache();
+        }
     }
 
     String version() { return version; }
