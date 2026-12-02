@@ -109,6 +109,8 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
   --forward +z --up +y --map tools/vehicle-maps/santafe-tm-2021.json --wheel-wells --motion
 ```
 
+주행 기록의 보존 방식과 1분 수신량 측정 방법은 [주행 기록](docs/drive-recordings.md)에서 확인할 수 있습니다.
+
 ## 검증
 
 자동 시점 테스트는 저속·고속 경계, 보간 속도 제한, 좌우 회전 방향, 10초 수동 유지와 5초 이내 복귀를 확인합니다. 시뮬레이션에서는 첫 우측 분기를 지나 직진 안내로 바뀔 때의 시점과 드래그 후 자동 복귀를 확인할 수 있습니다.
