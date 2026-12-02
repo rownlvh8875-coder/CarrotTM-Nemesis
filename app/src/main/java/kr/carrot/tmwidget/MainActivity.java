@@ -297,6 +297,7 @@ public final class MainActivity extends Activity {
             if (!past) {
                 boolean sim = "sim".equals(settings.getString("mode", "auto"));
                 heading = sim ? "시뮬레이션 중 · 실차 기록 제외" : data.live ? "현재 실차 연결" : "실차 연결 대기";
+                if (!sim) appendCarSignals(rows, source.carSignalStatus());
                 if (data.live) appendReport(rows, data, data.sessions[0]);
                 else rows.append("실차 연결 후 항목별 수신 여부를 표시합니다.");
             } else if (data.sessions.length == 0) {
@@ -312,6 +313,27 @@ public final class MainActivity extends Activity {
             updateText(summary, heading);
             updateText(fields, rows.toString());
             if (resumed) handler.postDelayed(this, 1000);
+        }
+
+        private void appendCarSignals(StringBuilder rows, int status) {
+            rows.append("콤마 carState · 차량 신호   ");
+            if (status < 0) {
+                String reason = status == CompactParser.SIGNALS_UNSUPPORTED ? "지원하지 않는 레코드"
+                        : status == CompactParser.SIGNALS_STALE ? "수신 지연 (1초 이상)" : "미수신";
+                rows.append(reason).append('\n');
+            } else {
+                rows.append("수신\n");
+                appendSignal(rows, "제동등", status, RoadFrame.BRAKE_LIGHTS);
+                appendSignal(rows, "좌측 방향지시등", status, RoadFrame.BLINK_LEFT);
+                appendSignal(rows, "우측 방향지시등", status, RoadFrame.BLINK_RIGHT);
+                appendSignal(rows, "좌측 후측방", status, RoadFrame.BLIND_LEFT);
+                appendSignal(rows, "우측 후측방", status, RoadFrame.BLIND_RIGHT);
+            }
+            rows.append('\n');
+        }
+
+        private void appendSignal(StringBuilder rows, String name, int status, int bit) {
+            rows.append(name).append((status & bit) != 0 ? "   켜짐\n" : "   꺼짐\n");
         }
 
         private void appendReport(StringBuilder rows, NavHistory.Snapshot data, NavHistory.Session session) {

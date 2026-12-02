@@ -8,6 +8,9 @@ public final class RoadFrame {
     private static final float[] EMPTY = new float[0];
     private static final float[][] NO_LINES = new float[0][];
     static final int NONE = 0, MODEL = 1, RADAR = 2;
+    static final int BRAKE_LIGHTS = 1, BLINK_LEFT = 2, BLINK_RIGHT = 4, BLIND_LEFT = 8, BLIND_RIGHT = 16;
+    // Only current, wire-validated signals reach the renderer. Zero draws no effects.
+    int carSignals;
 
     public int speedKph = -1;
     public int limitKph = -1;
@@ -38,6 +41,7 @@ public final class RoadFrame {
 
     RoadFrame(RoadFrame original) {
         speedKph = original.speedKph;
+        carSignals = original.carSignals;
         limitKph = original.limitKph;
         decelLevel = original.decelLevel;
         leadClosing = original.leadClosing;

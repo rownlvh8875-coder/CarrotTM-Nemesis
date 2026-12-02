@@ -111,6 +111,10 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
 
 자동 시점 테스트는 저속·고속 경계, 보간 속도 제한, 좌우 회전 방향, 10초 수동 유지와 5초 이내 복귀를 확인합니다. 시뮬레이션에서는 첫 우측 분기를 지나 직진 안내로 바뀔 때의 시점과 드래그 후 자동 복귀를 확인할 수 있습니다.
 
+좌우 방향지시등과 제동등은 차량 신호가 1초 미만일 때 표시합니다. 시뮬레이션에서는 6~14초에 오른쪽, 17~23초에 왼쪽 방향지시등을 볼 수 있고 22~36초에는 제동등이 켜집니다.
+
+콤마 차량 신호의 송신 브랜치, 필드별 바이트 위치와 수신 상태 확인 방법은 [carState 레코드](docs/car-state.md)에 있습니다.
+
 아래 테스트는 JDK로 실행합니다.
 
 ```sh
@@ -124,6 +128,8 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
 ./motion-tests/test-cues.sh
 ./carrotman-tests/test-carrotman.sh
 ./radar-tests/test-radar.sh
+./car-state-tests/test-car-state.sh
+./motion-tests/test-ego-lights.sh
 cadence_classes=$(mktemp -d)
 javac -d "$cadence_classes" app/src/main/java/kr/carrot/tmwidget/UiCadence.java pacing-tests/UiCadenceTest.java
 java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest

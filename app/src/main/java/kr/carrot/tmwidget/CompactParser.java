@@ -19,6 +19,11 @@ final class CompactParser {
     private boolean checkGeometry;
     private int speed = -1, roadLimit = -1;
     private int decelLevel;
+    static final int SIGNALS_WAITING = -1, SIGNALS_UNSUPPORTED = -2, SIGNALS_STALE = -3;
+    private static final int CAR_STATE_PAYLOAD_BYTES = 67;
+    private static final long SIGNAL_AGE_MS = 1000;
+    private long signalTime = -1;
+    private int signals = SIGNALS_WAITING;
     private boolean radarClosing;
     private static final long MOTION_CUE_AGE_MS = 600;
     private long modelFrameId = -1, observedModelAt = -1;
@@ -28,12 +33,18 @@ final class CompactParser {
     synchronized void clear() {
         model = published = null;
         modelTime = speedTime = limitTime = radarTime = -1;
+        signalTime = -1;
+        signals = SIGNALS_WAITING;
         modelFrameId = observedModelAt = -1;
         navigation.suspended();
         carrotMan.clear();
     }
 
     synchronized NavInfo navigation(long now) { return navigation.get(now); }
+    synchronized int carSignalStatus(long now) {
+        if (signalTime < 0) return SIGNALS_WAITING;
+        return fresh(signalTime, now, SIGNAL_AGE_MS) ? signals : SIGNALS_STALE;
+    }
     synchronized NavInfo carrotMan(long now) { return carrotMan.get(now); }
     synchronized void suspendNavigation() { navigation.suspended(); }
     synchronized long modelSample(long now) {
@@ -48,6 +59,7 @@ final class CompactParser {
     synchronized RoadFrame snapshot(long now) {
         if (!hasRoad(now)) return null;
         int currentSpeed = fresh(speedTime, now, 2000) ? speed : -1;
+        int currentSignals = Math.max(0, carSignalStatus(now));
         int deceleration = currentSpeed > 0 && fresh(speedTime,now,MOTION_CUE_AGE_MS) ? decelLevel : 0;
         int currentLimit = fresh(limitTime, now, 5000) ? roadLimit : -1;
         boolean radarFresh = fresh(radarTime, now, 1000);
@@ -58,6 +70,7 @@ final class CompactParser {
         float[] others = radarFresh ? radarOthers : RadarTargets.NONE;
 
         boolean same = published != null && published.speedKph == currentSpeed
+                && published.carSignals == currentSignals
                 && published.decelLevel == deceleration && published.leadClosing == closing
                 && published.limitKph == currentLimit && published.leadSource == source
                 && (source == RoadFrame.NONE || (published.leadX == x && published.leadY == y))
@@ -76,6 +89,7 @@ final class CompactParser {
         out.edgeY = model.edgeY;
         out.edgeStd = model.edgeStd;
         out.speedKph = currentSpeed;
+        out.carSignals = currentSignals;
         out.decelLevel = deceleration;
         out.leadClosing = closing;
         out.limitKph = currentLimit;
@@ -140,6 +154,8 @@ final class CompactParser {
         if (navigationOnly) return false;
         switch (service) {
             case 1: { // carState: vEgo, aEgo, vEgoCluster, ...
+                signals = readCarSignals(in);
+                signalTime = now;
                 float current = in.getFloat();
                 float acceleration = in.remaining() >= 4 ? in.getFloat() : Float.NaN;
                 if(in.remaining()>0 && in.remaining()<4) acceleration=Float.NaN;
@@ -195,6 +211,22 @@ final class CompactParser {
             default:
                 return false;
         }
+    }
+
+    // Offsets from the first payload byte, excluding the 8-byte CVS1 header.
+    // docs/car-state.md pins the writer. Absolute reads preserve the legacy speed cursor.
+    private static int readCarSignals(ByteBuffer in) {
+        if (in.remaining() != CAR_STATE_PAYLOAD_BYTES) return SIGNALS_UNSUPPORTED;
+        int start = in.position();
+        int brake = in.get(start + 31) & 0xff;
+        int blindLeft = in.get(start + 32) & 0xff;
+        int blindRight = in.get(start + 33) & 0xff;
+        int blinkLeft = in.get(start + 39) & 0xff;
+        int blinkRight = in.get(start + 40) & 0xff;
+        if ((brake | blindLeft | blindRight | blinkLeft | blinkRight) > 1) return SIGNALS_UNSUPPORTED;
+        return brake * RoadFrame.BRAKE_LIGHTS | blindLeft * RoadFrame.BLIND_LEFT
+                | blindRight * RoadFrame.BLIND_RIGHT | blinkLeft * RoadFrame.BLINK_LEFT
+                | blinkRight * RoadFrame.BLINK_RIGHT;
     }
 
     private static RoadFrame readModel(ByteBuffer in, RoadFrame previous) {

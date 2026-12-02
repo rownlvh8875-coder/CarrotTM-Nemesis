@@ -56,6 +56,9 @@ final class DriveSource {
     }
 
     boolean simulation() { return "sim".equals(mode); }
+    int carSignalStatus() {
+        return client == null ? CompactParser.SIGNALS_WAITING : client.carSignalStatus();
+    }
     boolean automatic() { return "auto".equals(mode); }
     String address() { return host; }
 
