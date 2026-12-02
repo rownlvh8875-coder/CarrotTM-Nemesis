@@ -24,7 +24,7 @@ final class CompactParser {
     private static final long SIGNAL_AGE_MS = 1000;
     private long signalTime = -1;
     private int signals = SIGNALS_WAITING;
-    private boolean radarClosing;
+    private final RadarTargets.LeadInfo radarLead = new RadarTargets.LeadInfo();
     private static final long MOTION_CUE_AGE_MS = 600;
     private long modelFrameId = -1, observedModelAt = -1;
     private float radarX = Float.NaN, radarY = Float.NaN;
@@ -66,12 +66,13 @@ final class CompactParser {
         float x = radarFresh ? radarX : model.leadX;
         float y = radarFresh ? radarY : model.leadY;
         int source = Float.isNaN(x) ? RoadFrame.NONE : (radarFresh ? RoadFrame.RADAR : RoadFrame.MODEL);
-        boolean closing = source == RoadFrame.RADAR && radarClosing && fresh(radarTime,now,MOTION_CUE_AGE_MS);
+        int trackId = source == RoadFrame.RADAR ? radarLead.trackId : -1;
+        int cue = source == RoadFrame.RADAR && fresh(radarTime,now,MOTION_CUE_AGE_MS) ? radarLead.cue : 0;
         float[] others = radarFresh ? radarOthers : RadarTargets.NONE;
 
         boolean same = published != null && published.speedKph == currentSpeed
                 && published.carSignals == currentSignals
-                && published.decelLevel == deceleration && published.leadClosing == closing
+                && published.decelLevel == deceleration && published.leadCue == cue && published.leadTrackId == trackId
                 && published.limitKph == currentLimit && published.leadSource == source
                 && (source == RoadFrame.NONE || (published.leadX == x && published.leadY == y))
                 && java.util.Arrays.equals(published.others, others)
@@ -91,7 +92,8 @@ final class CompactParser {
         out.speedKph = currentSpeed;
         out.carSignals = currentSignals;
         out.decelLevel = deceleration;
-        out.leadClosing = closing;
+        out.leadCue = cue;
+        out.leadTrackId = trackId;
         out.limitKph = currentLimit;
         out.leadSource = source;
         out.leadX = x;
@@ -114,7 +116,7 @@ final class CompactParser {
     }
 
     private boolean accept(byte[] bytes, long now, boolean navigationOnly) {
-        if (bytes.length < 6 || bytes.length > MAX_MESSAGE) return false;
+        if (bytes.length < 5 || bytes.length > MAX_MESSAGE) return false;
         ByteBuffer packet = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         try {
             if (hasMagic(packet, 'S')) return readRecord(packet, now, navigationOnly);
@@ -147,8 +149,12 @@ final class CompactParser {
     }
 
     private boolean readRecord(ByteBuffer in, long now, boolean navigationOnly) {
-        if (in.remaining() < 8 || !hasMagic(in, 'S')) return false;
+        if (!hasMagic(in, 'S') || in.remaining() < 5) return false;
         int service = in.get(4) & 255;
+        if (in.remaining() < 8) {
+            if (service == 13 && !navigationOnly) radarTime = -1;
+            return false;
+        }
         ((Buffer) in).position(8);
         if (service == 21) return navigation.read(in, now);
         if (navigationOnly) return false;
@@ -189,21 +195,20 @@ final class CompactParser {
                 checkGeometry = true;
                 return true;
             }
-            case 13: { // First radar lead contains ten floats, then fcw and status.
-                int leadStart = in.position();
-                float x = in.getFloat();
-                float y = in.getFloat();
-                float relativeSpeed = in.getFloat();
-                skip(in, 7 * 4 + 1);
-                boolean present = in.get() == 1;
-                boolean valid = present && validLead(x, y);
-                // Newer records identify a radar-backed lead after aLeadTau and modelProb.
-                boolean radarBacked = in.remaining() >= 9 && in.get(in.position()+8) == 1;
-                radarClosing = valid && radarBacked && relativeSpeed >= -100f && relativeSpeed <= -2f;
+            case 13: {
+                // The first 42 bytes are also present on older senders. Keep their position,
+                // but trust FCW, TTC and track ID only after validating the entire newer layout.
+                if (in.remaining() < 42) {
+                    radarTime = -1;
+                    radarLead.clear();
+                    return false;
+                }
+                int start = in.position();
+                float x = in.getFloat(start), y = in.getFloat(start + 4);
+                boolean valid = in.get(start + 41) == 1 && validLead(x, y);
                 radarX = valid ? x : Float.NaN;
                 radarY = valid ? y : Float.NaN;
-                ((Buffer) in).position(leadStart);
-                float[] others = RadarTargets.others(in, radarX, radarY);
+                float[] others = RadarTargets.others(in, radarX, radarY, radarLead);
                 if (!java.util.Arrays.equals(others, radarOthers)) radarOthers = others;
                 radarTime = now;
                 return true;

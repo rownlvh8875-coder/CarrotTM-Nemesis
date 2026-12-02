@@ -152,6 +152,13 @@ public final class NavParserTest {
         NavInfo oldDetails=parser.navigation(start+18300);
         check(!oldDetails.turnPoint && oldDetails.routePointCount==0 && oldDetails.nextTurn.isEmpty()
                 && !oldDetails.sdiPresent && oldDetails.sdiType<0 && oldDetails.roadLimitKph<0,"all compact details expire");
+        String[] sections = {"sectionActive", "sectionSuspended", "sectionOffRoute", "sectionPending",
+                "sectionAbsent", "sectionInvalidLimit", "sectionRouteLost"};
+        for (int i = 0; i < sections.length; i++) {
+            long at = start + 19000 + i * 100;
+            check(accept(sections[i], at), sections[i]);
+            check(parser.navigation(at).sectionLimitKph == (i == 0 ? 40 : -1), sections[i] + " limit");
+        }
         check(parser.accept(Files.readAllBytes(folder.resolve("edges")),start+11000), "edges");
         RoadFrame f=parser.snapshot(start+11000);
         check(f.edgeX.length==2 && f.edgeY[0][1]==4f && f.edgeStd[1]==.25f, "edge decoding, positive-left");

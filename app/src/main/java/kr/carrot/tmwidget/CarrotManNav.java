@@ -84,6 +84,8 @@ final class CarrotManNav {
         if (b.position && !cleanRoad.isEmpty() && !cleanRoad.equals(location.trim())) b.road = cleanRoad;
         if (sdiType >= 0 && (sdiDist > 0 || sdiLimit > 0) && knownSdi(sdiType)) {
             b.sdiPresent = true;
+            // xSpdLimit is a control target adjusted by AutoNaviSpeedSafetyFactor.
+            b.sdiControlTarget = true;
             b.sdiType = sdiType;
             b.sdiM = sdiDist;
             b.sdiLimitKph = sdiLimit;

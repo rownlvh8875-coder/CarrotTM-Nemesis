@@ -124,6 +124,7 @@ final class CompactNavigation {
         if (offRoute) {
             b.signalPresent = false;
             b.sdiPresent = false;
+            b.sectionLimitKph = -1;
         }
         b.source = online ? NavInfo.COMMA : 0;
         NavInfo next = online ? b.build() : NavInfo.EMPTY;
@@ -269,7 +270,11 @@ final class CompactNavigation {
                 b.sdiLimitKph = limit;
             }
         }
-        flag(in); flag(in); skip(in, 22); flag(in); flag(in); // section controls and metrics
+        boolean present = flag(in), active = flag(in);
+        int sectionLimit = in.getShort();
+        skip(in, 20); // average, overall average, distance, time and progress
+        boolean suspended = flag(in), offRoute = flag(in);
+        if (present && active && !suspended && !offRoute) b.sectionLimitKph = sectionLimit;
     }
 
     private static boolean knownSdi(int type) {

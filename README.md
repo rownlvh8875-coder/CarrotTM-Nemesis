@@ -21,13 +21,15 @@
 - `주변 풍경 표시`를 켜면 저장한 OpenStreetMap 구역의 건물, 나무, 숲을 현재 위치·방향에 맞춰 표시합니다. 한 번에 약 600 × 600m, 최근 5곳을 저장합니다. 서울시청 예제는 USB의 `HMGAPI/maps/`에서 선택한 후 해당 구역에서 사용할 수 있습니다. [지도 저작권·라이선스](https://www.openstreetmap.org/copyright)
 - 감지가 끝난 앞차와 지도 표시 범위를 벗어난 개별 건물·나무·숲은 마지막 확인 위치에서 약 0.28초 동안 페이드아웃됩니다. 다시 감지되면 최신 위치로 표시됩니다.
 - `설정 → 시뮬레이션 보기`에서는 콤마 연결 없이 약 46초 주기로 곡선, 분기와 추천 차로, 짧은 수신 지연과 복구, 교차로 신호, 경로 이탈, 목적지 접근과 긴 수신 끊김을 확인할 수 있습니다.
+- 오른쪽 표지는 도로 제한속도를 표시합니다. 카메라가 1~300m 앞이면 수신한 단속 제한을 적용합니다. 구간단속 진행이 확인되면 남은 거리와 관계없이 구간 제한을 적용합니다. 301~1,000m 앞의 단속은 왼쪽에 종류·거리·속도로 예고합니다. 표시 속도가 적용 제한보다 1km/h 넘게 높으면 속도 숫자와 표지가 빨강으로 바뀝니다.
+- 46초 시뮬레이션에서 20초 무렵에는 30km/h 단속 구간을 36km/h로 접근하는 장면, 24초에는 노란 앞차, 25.5초에는 빨간 앞차, 약 26초에는 전방 충돌 경고 점멸을 볼 수 있습니다. 28초에는 전방 경고와 과속 표시가 해제됩니다. [과속 표시](docs/previews/2.10/overspeed.png) · [앞차 접근 주의](docs/previews/2.10/closing-yellow.png) · [앞차 접근 경고](docs/previews/2.10/closing-red.png) · [전방 충돌 경고](docs/previews/2.10/fcw.png)
 
 ## HMG-API와 화면 설정
 
 - HMG-API **1.1.0-rc.10 이상**이 필요합니다. 핸들 ★를 길게 누르면 앱을 열고, 당근 TM 전체화면에서 한 번 더 누르면 이전 화면으로 돌아갑니다. 내비 버튼을 길게 눌러도 앱을 열 수 있습니다. 짧게 누르면 순정 동작을 합니다. 두 길게 누르기는 HMG-API의 모드 설정에서 끌 수 있습니다.
 - TUNE 노브 입력을 차량이 당근 TM 전체화면에 전달하면 돌려서 확대·축소하고, 길게 눌러 기본 시점으로 돌아갈 수 있습니다. 키 전달과 화면 복귀는 차량 펌웨어에 따라 확인합니다.
 - `설정 → 자동 낮·밤 테마`를 켜면 실차 위치와 시각에서 일출·일몰을 계산합니다. 낮에는 밝은 테마, 밤에는 설정한 클래식 또는 미니멀을 사용합니다. `조향각·제동압·P단 시점 표시`를 켜면 HMG의 읽기 값을 표시하고 P단에서 위에서 내려다보는 시점으로 전환합니다. 콤마 차속이 없으면 현재 HMG 차속을 사용할 수 있습니다.
-- 미니멀에서 콤마의 측정 가속도로 감속 쉐브론을 표시합니다. 레이더의 상대속도로 앞차 접근 표시를 그립니다. 두 데이터가 만료되면 표시가 사라집니다. 읽어온 차량 수치에는 조향각과 제동압 원값이 포함됩니다.
+- 미니멀에서 콤마의 측정 가속도로 감속 쉐브론을 표시합니다. 유효한 레이더 앞차가 3m/s보다 빠르게 가까워질 때, 같은 속도로 접근한다고 가정한 시간이 4초 미만이면 앞차를 노랑, 2초 미만이면 빨강으로 표시합니다. 콤마가 전방 충돌 경고(FCW)를 보내면 앞차와 그 사이 노면이 0.5초 주기로 함께 빨갛게 점멸합니다. 두 데이터가 만료되면 표시가 사라집니다. 읽어온 차량 수치에는 조향각과 제동압 원값이 포함됩니다.
 - `오프라인 풍경 지도 → 주차 후 홈 Wi-Fi에서 자동 갱신`은 기본값이 꺼짐입니다. 켜면 HMG가 주차 상태와 홈 Wi-Fi 연결을 확인한 뒤 7일 지난 저장 구역을 갱신합니다. 현재 차량 위치를 서버에 요청하지 않으며, 출차·연결 종료 시 이전 저장본을 사용할 수 있습니다.
 - 순정 내비는 GRT 브리지 상태 파일과 콤마로 받습니다. GRT 단독 구성에서 콤마 쪽 안내는 `carrotMan`(GRT가 UDP 7706으로 보낸 패킷의 중계)으로 들어오며, `carrotNavi`는 TCP 7714로 별도 안내가 들어올 때만 채워집니다. 두 출처의 회전 종류가 같을 때 회전 거리와 남은 거리·시간은 더 자주 갱신되는 `carrotMan` 값을 씁니다. 차로 정보는 `carrotNavi`에서만 받으므로 GRT 단독 구성에서는 표시되지 않습니다. 회전 좌표는 유효한 위치·진행 방향과 관측 경로가 일치할 때 마커에 추가로 반영합니다. 도로 제한속도의 원형 표지는 콤마 안내에서 유효 표시를 받은 값에 사용합니다.
 - 공식 rc.10 TMFL 맵에서 순정 내비 호출 프로세스를 특정할 정보는 확인되지 않았습니다. `내비 수신 기록`에서 GRT·콤마별 수신 항목과 마지막 확인 시각을 확인할 수 있습니다. [rc.10 모드 API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0-rc.10/docs/mod-reference.md) · [TMFL 맵](https://github.com/Open-HMG/HMG-API/blob/v1.1.0-rc.10/maps/hyundai/hmc/kor/260902/car.json)
@@ -132,6 +134,12 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
 
 콤마 차량 신호의 송신 브랜치, 필드별 바이트 위치와 수신 상태 확인 방법은 [carState 레코드](docs/car-state.md)에 있습니다.
 
+### 단속 제한과 구간단속 확인
+
+- CarrotPilot의 SDI 코드 2는 구간 시작, 3은 끝, 4는 구간단속 안내입니다. 순정 내비 스트림(`carrotNavi`)은 `sectionPresent`와 `sectionActive`가 모두 켜지고 일시중지·구간 이탈·경로 이탈이 없을 때 `sectionSpeedLimitKph`를 사용합니다. [SDI 유형](https://github.com/rownlvh8875-coder/carrotpilot-autotune/blob/dee6cc5dc86fd98b9d8fe76fdba9d154c2ecc056/openpilot/selfdrive/carrot/carrot_serv.py#L719-L735) · [구간 진행 조건](https://github.com/rownlvh8875-coder/carrotpilot-autotune/blob/dee6cc5dc86fd98b9d8fe76fdba9d154c2ecc056/openpilot/selfdrive/carrot/carrot_navi_control.py#L230-L248)
+- GRT 1.3.7은 시작점에 접근할 때도 `nSdiType=4`, `nSdiBlockType=2`를 보냅니다. 이 경로에서는 같은 패킷에 유효한 구간 평균속도(1~254km/h)까지 들어올 때만 300m 밖에서 구간 제한을 적용합니다. `carrotMan.xSpdLimit`만 수신하면 콤마의 보정된 감속 목표이므로 알림에 ‘목표’로 표시하고, 오른쪽 표지는 도로 제한을 따릅니다. [GRT 패킷 생성](https://github.com/GRT47/HKG_5W_CarrotNavi/blob/41d793699f306be79659ffb47e8042b7af973b3c/package_carrotnavi_bridge/src_java/com/hkg/carrotbridge/CarrotBridgeMain.java#L2350-L2408) · [콤마 속도 보정](https://github.com/rownlvh8875-coder/carrotpilot-autotune/blob/dee6cc5dc86fd98b9d8fe76fdba9d154c2ecc056/openpilot/selfdrive/carrot/carrot_serv.py#L944-L965)
+- Android 4.4 에뮬레이터에 도로 60km/h, 단속 30km/h, 차속 55km/h를 같은 값으로 보내고 카메라 거리만 바꾼 화면입니다. [800m 전 예고](docs/previews/2.10/camera-800m.png) · [250m 전 과속 표시](docs/previews/2.10/camera-250m.png)
+
 아래 테스트는 JDK로 실행합니다.
 
 ```sh
@@ -148,6 +156,8 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
 ./car-state-tests/test-car-state.sh
 ./motion-tests/test-ego-lights.sh
 ./radar-tests/test-blindspot.sh
+./radar-tests/test-lead-cues.sh
+./guidance-tests/test-speed-readout.sh
 cadence_classes=$(mktemp -d)
 javac -d "$cadence_classes" app/src/main/java/kr/carrot/tmwidget/UiCadence.java pacing-tests/UiCadenceTest.java
 java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest

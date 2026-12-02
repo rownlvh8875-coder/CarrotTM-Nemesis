@@ -57,21 +57,11 @@ public final class MotionCueTest {
         send(record(1).putFloat(10).putFloat(-2).put((byte)0),638);
         require(parser.snapshot(638).decelLevel==0,"partial car-state prefix");
         model(800);
-        radar(800,-3,true,true,true);
-        RoadFrame closing=motion.update(parser.snapshot(800),800,800);
-        require(closing.leadClosing && new RoadFrame(closing).leadClosing,"closing radar observation");
-        require(!motion.update(parser.snapshot(1400),1400,800).leadClosing,"closing expires before lead position");
-        for(float ignored:new float[]{Float.NaN,Float.NEGATIVE_INFINITY,-101,1,-1.5f}) {
-            radar(1401,ignored,true,true,true);
-            require(!parser.snapshot(1401).leadClosing,"bad or non-closing vRel");
-        }
-        radar(1410,-4,true,false,true);require(!parser.snapshot(1410).leadClosing,"vision-only lead");
-        radar(1420,-4,true,true,false);require(!parser.snapshot(1420).leadClosing,"unknown radar source");
-        radar(1430,-4,true,true,true);
-        radar(1431,-4,false,true,true);require(!parser.snapshot(1431).leadClosing,"lost lead immediate");
+        radar(800,-8,true,true,true);
+        require(motion.update(parser.snapshot(800),800,800).leadCue == 0,
+                "legacy prefix keeps the lead position without warning metadata");
         parser.clear();require(parser.snapshot(1432)==null,"detached");
         require(SimFrames.at(24).decelLevel==1 && SimFrames.at(27).decelLevel==2,"demo acceleration profile");
-        require(SimFrames.at(22).leadClosing && !SimFrames.at(32).leadClosing,"demo observed closing interval");
         require(SimFrames.at(34).decelLevel==0 && SimFrames.at(42).decelLevel==0,"stop/restart");
         require(SimFrames.at(5).nav.sdiType==22 && SimFrames.at(5).nav.sdiM==20 && !SimFrames.at(7).nav.sdiPresent,
                 "only show the scripted speed bump on approach");

@@ -177,9 +177,25 @@ public final class BridgeAddress {
         }
         result.remainingM = positive(packet, "nGoPosDist", 2_000_000);
         result.remainingSec = positive(packet, "nGoPosTime", 172_800);
-        if (!result.position && result.road.isEmpty() && result.turn.isEmpty()
-                && result.remainingM < 0 && result.remainingSec < 0) return NavInfo.EMPTY;
-        return result.build();
+        result.roadLimitKph = positive(packet, "nRoadLimitSpeed", 199);
+        int sdiLimit = positive(packet, "nSdiSpeedLimit", 199);
+        long type = integer(packet, "nSdiType");
+        // Raw OEM limits for speed cameras, section cameras and school zones.
+        if (sdiLimit > 0 && (type == 0 || type == 1 || type == 2 || type == 3 || type == 4
+                || type == 7 || type == 8 || type == 20 || type == 75 || type == 76)) {
+            result.sdiPresent = true;
+            result.sdiType = (int) type;
+            result.sdiM = positive(packet, "nSdiDist", 100_000);
+            result.sdiLimitKph = sdiLimit;
+            // GRT 1.3.7 emits type 4/block 2 even before entry. Its range average
+            // is positive inside the section and returns to zero when it ends.
+            if (type == 4 && integer(packet, "nSdiBlockType") == 2
+                    && positive(packet, "nSdiBlockAverageSpeed", 254) > 0) {
+                result.sectionLimitKph = sdiLimit;
+            }
+        }
+        NavInfo nav = result.build();
+        return nav.position || nav.hasDisplay() ? nav : NavInfo.EMPTY;
     }
 
     private static int positive(JSONObject packet, String key, int maximum) {

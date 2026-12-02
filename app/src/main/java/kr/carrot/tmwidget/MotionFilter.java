@@ -71,11 +71,15 @@ final class MotionFilter {
         }
         if (changedLines || modelSample > 0) lastModelAt = observation;
 
-        if (newTarget && (target.leadSource != current.leadSource || !same(target.leadX, current.leadX)
+        if (newTarget && (target.leadSource != current.leadSource || target.leadTrackId != current.leadTrackId
+                || (current.leadCue != 0 && current.leadTrackId < 0 && target.leadCue != current.leadCue)
+                || !same(target.leadX, current.leadX)
                 || !same(target.leadY, current.leadY))) {
-            // No track ID is available. Only blend close observations from the same source.
+            // A newly selected radar lead must receive its own position and warning together.
             boolean continuous = current.leadSource != RoadFrame.NONE && target.leadSource == current.leadSource
-                    && visibleLead(shown) && visibleLead(current)
+                    && target.leadTrackId == current.leadTrackId
+                    && (current.leadCue == 0 || current.leadTrackId >= 0)
+                    && shown.visibleLead() && current.visibleLead()
                     && Math.abs(current.leadX-shown.leadX) <= 2f && Math.abs(current.leadY-shown.leadY) <= .55f;
             leadDuration = continuous ? duration(now-lastLeadAt) : 0;
             leadStart = now - Math.min(tick, leadDuration/2);
@@ -212,14 +216,10 @@ final class MotionFilter {
     private static boolean sameDisplay(RoadFrame a, RoadFrame b) {
         return a == b || (a.speedKph == b.speedKph && a.limitKph == b.limitKph
                 && a.carSignals == b.carSignals
-                && a.decelLevel == b.decelLevel && a.leadClosing == b.leadClosing
+                && a.decelLevel == b.decelLevel && a.leadCue == b.leadCue && a.leadTrackId == b.leadTrackId
                 && a.leadSource == b.leadSource && same(a.leadX, b.leadX) && same(a.leadY, b.leadY)
                 && Arrays.equals(a.others, b.others)
                 && a.nav.same(b.nav) && RoadFrame.sameGeometry(a, b));
-    }
-
-    private static boolean visibleLead(RoadFrame f) {
-        return f.leadX > 0 && f.leadX <= 150 && finite(f.leadY);
     }
 
     private static boolean same(float a, float b) {
