@@ -153,11 +153,14 @@ public final class SimFrames {
         int remainingM = 12400 - 10 * (int) t;
         int remainingSec = 1120 - (int) t;
         int bumpM = t<7 ? Math.max(1,(int)Math.round(10*(7-t))) : -1;
+        // A 30 km/h camera sits 20 m before the signal on the 50 km/h road.
+        int cameraM = fork ? -1 : (int)Math.round(signalDistance - 20);
+        int sdiM = cameraM > 0 ? cameraM : bumpM;
         if (previous != null) {
             NavInfo nav = previous.nav;
             if (nav.egoLane == egoLane && nav.guideCount == (fork ? 3 : 0)
                     && nav.turnM == distance && nav.lampMask == lamp && nav.remainingM == remainingM
-                    && nav.sdiM == bumpM) return nav;
+                    && nav.sdiM == sdiM) return nav;
         }
 
         NavInfo.Builder nav = new NavInfo.Builder();
@@ -166,10 +169,11 @@ public final class SimFrames {
         nav.remainingSec = remainingSec;
         nav.roadCount = 3;
         nav.roadLimitKph = 50;
-        if(bumpM>0) {
+        if (sdiM > 0) {
             nav.sdiPresent = true;
-            nav.sdiType = 22; // Hyundai/CarrotNavi speed-bump code.
-            nav.sdiM = bumpM;
+            nav.sdiType = cameraM > 0 ? 1 : 22; // Speed camera or speed bump.
+            nav.sdiLimitKph = cameraM > 0 ? 30 : -1;
+            nav.sdiM = sdiM;
         }
         nav.egoLane = egoLane;
         if (fork) {

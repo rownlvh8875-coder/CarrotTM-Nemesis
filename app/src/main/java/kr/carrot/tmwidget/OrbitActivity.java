@@ -35,6 +35,8 @@ public final class OrbitActivity extends Activity {
     private final AutoCamera camera = new AutoCamera();
     private final DriveSource source = new DriveSource();
     private final VehicleReadings vehicle = new VehicleReadings();
+    private final SpeedReadout speedReadout = new SpeedReadout();
+    private final GradientDrawable signBackground = new GradientDrawable();
     private SharedPreferences settings;
     private SceneTheme theme, baseTheme;
     private long nextDaylightCheck;
@@ -56,7 +58,7 @@ public final class OrbitActivity extends Activity {
     private int displayedMode = -1, displayedSpeed = -2, displayedLimit = -2;
     private int displayedGuideState = -1;
     private int displayedAlert = -2, displayedAlertM = -2, displayedAlertLimit = -2;
-    private boolean displayedVerifiedLimit;
+    private boolean displayedLimitSign;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -106,13 +108,10 @@ public final class OrbitActivity extends Activity {
         readouts.addView(limit, WRAP_CONTENT, WRAP_CONTENT);
         limitSign = text(19);
         limitSign.setGravity(Gravity.CENTER);
-        limitSign.setTextColor(0xff161616);
         limitSign.setSingleLine(true);
-        GradientDrawable sign = new GradientDrawable();
-        sign.setShape(GradientDrawable.OVAL);
-        sign.setColor(0xfffafafa);
-        sign.setStroke(dp(4),0xffcf363b);
-        limitSign.setBackground(sign);
+        signBackground.setShape(GradientDrawable.OVAL);
+        signBackground.setStroke(dp(4),0xffcf363b);
+        limitSign.setBackground(signBackground);
         LinearLayout.LayoutParams signLayout = new LinearLayout.LayoutParams(dp(46),dp(46));
         signLayout.gravity = Gravity.RIGHT;
         signLayout.topMargin = dp(4);
@@ -225,7 +224,7 @@ public final class OrbitActivity extends Activity {
         mode.setTextColor(modeColor(displayedMode));
         connection.setTextColor(colors.muted);
         guidance.setTextColor(guidanceActive ? colors.active : colors.muted);
-        speed.setTextColor(colors.text);
+        applySpeedColors();
         speedUnit.setTextColor(colors.muted);
         limit.setTextColor(colors.secondaryStatus);
         alert.setTextColor(colors.secondaryStatus);
@@ -239,6 +238,13 @@ public final class OrbitActivity extends Activity {
             button.setBackground(states);
             button.setTextColor(colors.text);
         }
+    }
+
+    private void applySpeedColors() {
+        int red = theme == SceneTheme.DAY ? 0xffad192b : 0xffff777d;
+        speed.setTextColor(speedReadout.overspeed ? red : theme.overlay.text);
+        signBackground.setColor(speedReadout.overspeed ? 0xffb82130 : 0xfffafafa);
+        limitSign.setTextColor(speedReadout.overspeed ? 0xffffffff : 0xff161616);
     }
 
     private int modeColor(int currentMode) {
@@ -365,25 +371,26 @@ public final class OrbitActivity extends Activity {
             guidance.setVisibility(guide.isEmpty() ? View.GONE : View.VISIBLE);
             displayedGuidance = guide;
         }
-        int actual = frame == null ? -1 : frame.speedKph;
-        if (actual < 0) actual = readings.speedKph;
-        boolean verifiedLimit = nav.roadLimitKph > 0;
-        int maximum = verifiedLimit ? nav.roadLimitKph : frame == null ? -1 : frame.limitKph;
+        boolean wasSpeeding = speedReadout.overspeed;
+        speedReadout.update(frame, readings.speedKph);
+        if (wasSpeeding != speedReadout.overspeed) applySpeedColors();
+        int actual = speedReadout.speedKph, maximum = speedReadout.limitKph;
+        boolean showSign = speedReadout.showSign;
         if (actual != displayedSpeed) {
             speedRow.setVisibility(actual >= 0 ? View.VISIBLE : View.GONE);
             if (actual >= 0) speed.setText(String.valueOf(actual));
             displayedSpeed = actual;
         }
-        if (maximum != displayedLimit || verifiedLimit != displayedVerifiedLimit) {
-            limit.setVisibility(maximum > 0 && !verifiedLimit ? View.VISIBLE : View.GONE);
-            limitSign.setVisibility(verifiedLimit ? View.VISIBLE : View.GONE);
-            if (verifiedLimit) {
+        if (maximum != displayedLimit || showSign != displayedLimitSign) {
+            limit.setVisibility(maximum > 0 && !showSign ? View.VISIBLE : View.GONE);
+            limitSign.setVisibility(showSign ? View.VISIBLE : View.GONE);
+            if (showSign) {
                 limitSign.setTextSize(maximum >= 100 ? 16 : 19);
                 limitSign.setText(String.valueOf(maximum));
                 limitSign.setContentDescription("제한속도 " + maximum + " km/h");
             } else if (maximum > 0) limit.setText("제한 " + maximum + " km/h");
             displayedLimit = maximum;
-            displayedVerifiedLimit = verifiedLimit;
+            displayedLimitSign = showSign;
         }
         int type = nav.sdiPresent ? nav.sdiType : -1;
         if (type != displayedAlert || nav.sdiM != displayedAlertM || nav.sdiLimitKph != displayedAlertLimit) {
