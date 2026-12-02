@@ -116,6 +116,14 @@ public final class ReplayTest {
         try (ReplaySource source = new ReplaySource(session)) { source.frameAt(9000); }
         catch (IOException truncated) { rejected = true; }
         check(rejected, "truncated last segment rejected");
+        try (RandomAccessFile changed = new RandomAccessFile(first, "rw")) {
+            changed.seek(24);
+            changed.write(66);
+        }
+        rejected = false;
+        try (ReplaySource source = new ReplaySource(first)) { source.frameAt(0); }
+        catch (IOException unsupported) { rejected = true; }
+        check(rejected, "unknown recorded schema rejected by the shared source");
         System.out.println("PASS replay rates, timeouts, source priority and resets, rotation, EOF and CSV");
     }
 }

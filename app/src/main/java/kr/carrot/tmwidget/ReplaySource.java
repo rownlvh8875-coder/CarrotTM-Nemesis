@@ -100,6 +100,10 @@ final class ReplaySource implements Closeable {
             BufferedInputStream input = new BufferedInputStream(new FileInputStream(segments[index++]));
             try {
                 reader = new DriveLog.Reader(input);
+                if (reader.carStateBytes != CompactParser.CAR_STATE_PAYLOAD_BYTES
+                        || reader.radarStructBytes != RadarTargets.STRUCT) {
+                    throw new IOException("Unsupported recorded carState/radar schema");
+                }
             } catch (IOException error) {
                 input.close();
                 throw error;

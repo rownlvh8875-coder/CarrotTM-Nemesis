@@ -9,7 +9,10 @@ compile_replay() {
     mkdir -p -- "$(dirname -- "$json")"
     curl -fsSL -o "$dest/android-json.jar" https://repo.maven.apache.org/maven2/com/vaadin/external/google/android-json/0.0.20131108.vaadin1/android-json-0.0.20131108.vaadin1.jar
     echo "$digest  $dest/android-json.jar" | sha256sum -c --status
-    cp -- "$dest/android-json.jar" "$json"
+    local staged
+    staged=$(mktemp "$(dirname -- "$json")/.android-json.XXXXXXXX")
+    if cp -- "$dest/android-json.jar" "$staged" && mv -f -- "$staged" "$json"; then :
+    else rm -f -- "$staged"; return 1; fi
   fi
   echo "$digest  $json" | sha256sum -c --status || { echo 'Missing or invalid Android JSON library' >&2; return 1; }
   local -a compiler

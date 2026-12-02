@@ -20,7 +20,7 @@ final class CompactParser {
     private int speed = -1, roadLimit = -1;
     private int decelLevel;
     static final int SIGNALS_WAITING = -1, SIGNALS_UNSUPPORTED = -2, SIGNALS_STALE = -3;
-    private static final int CAR_STATE_PAYLOAD_BYTES = 67;
+    static final int CAR_STATE_PAYLOAD_BYTES = 67;
     private static final long SIGNAL_AGE_MS = 1000;
     private long signalTime = -1;
     private int signals = SIGNALS_WAITING;

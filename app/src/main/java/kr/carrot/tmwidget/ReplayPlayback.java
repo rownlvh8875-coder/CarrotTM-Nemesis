@@ -64,8 +64,8 @@ final class ReplayPlayback implements Runnable {
     @Override public void run() {
         try {
             File saved = DriveRecorder.savedDirectory(context);
-            File dir = new File(saved, session).getCanonicalFile();
-            if (!saved.getCanonicalFile().equals(dir.getParentFile()) || !dir.isDirectory()) {
+            File dir = new File(saved, session);
+            if (!saved.getCanonicalFile().equals(dir.getCanonicalFile().getParentFile()) || !dir.isDirectory()) {
                 throw new IOException("Invalid saved session");
             }
             try (DriveRecorder.Lease lease = DriveRecorder.openSaved(context, dir);
@@ -89,7 +89,7 @@ final class ReplayPlayback implements Runnable {
                 state = "재생 완료";
             }
         } catch (IOException | SecurityException invalid) {
-            synchronized (this) { published = null; }
+            synchronized (this) { published = null; publishedTime = -1; }
             state = "기록 읽기 실패";
         } catch (InterruptedException closed) {
             Thread.currentThread().interrupt();

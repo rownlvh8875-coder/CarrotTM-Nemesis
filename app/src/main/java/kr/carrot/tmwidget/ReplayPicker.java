@@ -6,7 +6,9 @@ import android.content.DialogInterface;
 import android.content.SharedPreferences;
 
 import java.io.File;
-import java.util.ArrayList;
+import java.io.IOException;
+import java.text.DateFormat;
+import java.util.Date;
 
 /** Lists only captures that the user explicitly preserved in app-private storage. */
 final class ReplayPicker {
@@ -15,19 +17,30 @@ final class ReplayPicker {
                 .setMessage("목록 읽는 중").setNegativeButton("취소", null).show();
         new Thread(new Runnable() {
             @Override public void run() {
-                final ArrayList<String> sessions = new ArrayList<String>();
-                for (File dir : DriveRecorder.savedSessions(activity)) sessions.add(dir.getName());
+                File[] listed;
+                try {
+                    listed = DriveRecorder.savedSessions(activity);
+                } catch (IOException | SecurityException unreadable) {
+                    listed = null;
+                }
+                final File[] sessions = listed;
                 activity.runOnUiThread(new Runnable() {
                     @Override public void run() {
                         if (activity.isFinishing() || activity.isDestroyed() || !loading.isShowing()) return;
                         loading.dismiss();
                         AlertDialog.Builder dialog = new AlertDialog.Builder(activity).setTitle("저장된 주행 기록");
-                        if (sessions.isEmpty()) {
-                            dialog.setMessage("보존한 주행 기록이 없습니다.").setPositiveButton("닫기", null);
+                        if (sessions == null || sessions.length == 0) {
+                            dialog.setMessage(sessions == null ? "저장된 기록 목록을 읽을 수 없습니다." : "보존한 주행 기록이 없습니다.").setPositiveButton("닫기", null);
                         } else {
-                            dialog.setItems(sessions.toArray(new String[sessions.size()]), new DialogInterface.OnClickListener() {
+                            String[] labels = new String[sessions.length];
+                            DateFormat dates = DateFormat.getDateTimeInstance();
+                            for (int i = 0; i < labels.length; i++) {
+                                String id = sessions[i].getName();
+                                labels[i] = dates.format(new Date(Long.parseLong(id.substring("session-".length()))));
+                            }
+                            dialog.setItems(labels, new DialogInterface.OnClickListener() {
                                 @Override public void onClick(DialogInterface d, int which) {
-                                    chooseRate(activity, prefs, sessions.get(which), selected);
+                                    chooseRate(activity, prefs, sessions[which].getName(), selected);
                                 }
                             }).setNegativeButton("취소", null);
                         }

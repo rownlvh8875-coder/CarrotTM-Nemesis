@@ -8,7 +8,7 @@ import java.nio.charset.Charset;
 /** GRT payload validation and clock-based expiry shared by the live reader and offline replay. */
 class BridgeStatus {
     private static final Charset UTF8 = Charset.forName("UTF-8");
-    private static final long MAX_AGE_MS = 30000; // Same threshold as GRT's own panel.
+    static final long MAX_AGE_MS = 30000; // Same threshold as GRT's own panel.
     // The bridge writes about every 2 s. Never use a frozen turn for the 30 s peer timeout.
     private static final long NAV_AGE_MS = 6000;
     // Two-second file cadence plus the writer's one-second timestamp precision.
