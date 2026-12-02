@@ -255,7 +255,7 @@ final class NavInfo {
         return r.build();
     }
 
-    private static String maneuverLabel(String turn) {
+    static String maneuverLabel(String turn) {
         int separator = turn.indexOf(" · ");
         return separator >= 0 ? turn.substring(0, separator) : turn;
     }

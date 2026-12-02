@@ -32,12 +32,13 @@ public final class OrbitActivity extends Activity {
     private static final int TUNE_UP = vendorKey("KEYCODE_TUNE_UP");
     private static final int TUNE_DOWN = vendorKey("KEYCODE_TUNE_DOWN");
     private static final int TUNE_ENTER = vendorKey("KEYCODE_TUNE_ENTER");
+    private final AutoCamera camera = new AutoCamera();
     private final DriveSource source = new DriveSource();
     private final VehicleReadings vehicle = new VehicleReadings();
     private SharedPreferences settings;
     private SceneTheme theme, baseTheme;
     private long nextDaylightCheck;
-    private boolean automaticDaylight, vehicleDisplay, started, parkingView;
+    private boolean automaticCamera, automaticDaylight, vehicleDisplay, started, parkingView;
     private float normalYaw, normalPitch, normalZoom;
     private FrameLayout root;
     private OrbitView scene;
@@ -144,10 +145,10 @@ public final class OrbitActivity extends Activity {
         });
         addAction(actions, "기본 시점", new View.OnClickListener() {
             @Override public void onClick(View view) {
-                scene.yaw = 0;
-                scene.pitch = OrbitRenderer.DEFAULT_PITCH;
-                scene.zoom = OrbitRenderer.DEFAULT_ZOOM;
-                scene.cameraChanged();
+                camera.yaw = 0;
+                camera.pitch = OrbitRenderer.DEFAULT_PITCH;
+                camera.zoom = OrbitRenderer.DEFAULT_ZOOM;
+                scene.manualCameraChanged(false);
             }
         });
         addAction(actions, "설정", new View.OnClickListener() {
@@ -157,9 +158,10 @@ public final class OrbitActivity extends Activity {
         });
 
         if (state != null) {
-            scene.yaw = state.getFloat("yaw", 0f);
-            scene.pitch = state.getFloat("pitch", OrbitRenderer.DEFAULT_PITCH);
-            scene.zoom = state.getFloat("zoom", OrbitRenderer.DEFAULT_ZOOM);
+            camera.yaw = state.getFloat("yaw", 0f);
+            camera.pitch = state.getFloat("pitch", OrbitRenderer.DEFAULT_PITCH);
+            camera.zoom = state.getFloat("zoom", OrbitRenderer.DEFAULT_ZOOM);
+            camera.manualUntil = state.getLong("manualCameraUntil", 0);
             if (state.getBoolean("explored")) hideHint();
         }
     }
@@ -173,15 +175,17 @@ public final class OrbitActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        state.putFloat("yaw", scene.yaw);
-        state.putFloat("pitch", scene.pitch);
-        state.putFloat("zoom", scene.zoom);
+        state.putFloat("yaw", parkingView ? normalYaw : camera.yaw);
+        state.putLong("manualCameraUntil", camera.manualUntil);
+        state.putFloat("pitch", parkingView ? normalPitch : camera.pitch);
+        state.putFloat("zoom", parkingView ? normalZoom : camera.zoom);
         state.putBoolean("explored", hint.getVisibility() != View.VISIBLE);
     }
 
     @Override protected void onResume() {
         super.onResume();
         baseTheme = SceneTheme.fromSetting(settings.getBoolean(SceneTheme.MINIMAL_SETTING, false));
+        automaticCamera = settings.getBoolean(AutoCamera.SETTING, true);
         automaticDaylight = settings.getBoolean(DAYLIGHT_SETTING, false);
         vehicleDisplay = settings.getBoolean(VehicleReadings.DISPLAY_SETTING, false);
         nextDaylightCheck = 0;
@@ -256,6 +260,8 @@ public final class OrbitActivity extends Activity {
 
     private void pauseUpdates() {
         frames.stop();
+        camera.pause(SystemClock.elapsedRealtime());
+        scene.pointer = MotionEvent.INVALID_POINTER_ID;
         scene.renderer.setCameraInMotion(false);
         scene.renderer.resetTransitions();
         scene.frame = null;
@@ -273,6 +279,8 @@ public final class OrbitActivity extends Activity {
             VehicleReadings.Values readings = simulation ? VehicleReadings.EMPTY : vehicle.snapshot(now);
             applyDaylight(next, simulation, now);
             updateVehicleView(readings, simulation);
+            if (camera.sample(automaticCamera && !parkingView, next, readings.speedKph, now)) scene.cameraDirty = true;
+            scene.renderer.setCameraInMotion(camera.moving());
             if (scene.hasSample && previousSimulation != simulation) scene.renderer.resetTransitions();
             previousSimulation = simulation;
             updateReadouts(next, simulation, source.status(), readings);
@@ -311,18 +319,18 @@ public final class OrbitActivity extends Activity {
         float brake = vehicleDisplay ? readings.brake : Float.NaN;
         if (scene.renderer.setVehicleVisuals(steer,brake)) scene.cameraDirty = true;
         if (vehicleDisplay && readings.park == 1 && !parkingView) {
-            normalYaw = scene.yaw;
-            normalPitch = scene.pitch;
-            normalZoom = scene.zoom;
-            scene.yaw = 0f;
-            scene.pitch = 72f;
-            scene.zoom = OrbitRenderer.DEFAULT_ZOOM;
+            normalYaw = camera.yaw;
+            normalPitch = camera.pitch;
+            normalZoom = camera.zoom;
+            camera.yaw = 0f;
+            camera.pitch = 72f;
+            camera.zoom = OrbitRenderer.DEFAULT_ZOOM;
             parkingView = true;
             scene.cameraDirty = true;
         } else if (parkingView && (!vehicleDisplay || simulation || readings.park == 0)) {
-            scene.yaw = normalYaw;
-            scene.pitch = normalPitch;
-            scene.zoom = normalZoom;
+            camera.yaw = normalYaw;
+            camera.pitch = normalPitch;
+            camera.zoom = normalZoom;
             parkingView = false;
             scene.cameraDirty = true;
         }
@@ -432,8 +440,8 @@ public final class OrbitActivity extends Activity {
         int key = event.getKeyCode();
         if ((key == TUNE_UP || key == TUNE_DOWN) && key >= 0) {
             if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                scene.zoom = Math.max(OrbitRenderer.MIN_ZOOM, Math.min(2.2f, scene.zoom * (key == TUNE_UP ? 1.08f : 1f/1.08f)));
-                scene.cameraChanged();
+                camera.zoom = Math.max(OrbitRenderer.MIN_ZOOM, Math.min(2.2f, camera.zoom * (key == TUNE_UP ? 1.08f : 1f/1.08f)));
+                scene.manualCameraChanged(false);
             }
             return true;
         }
@@ -464,7 +472,6 @@ public final class OrbitActivity extends Activity {
         private final ScaleGestureDetector pinch;
         private final int slop;
         private RoadFrame frame;
-        private float yaw, pitch = OrbitRenderer.DEFAULT_PITCH, zoom = OrbitRenderer.DEFAULT_ZOOM;
         private float startX, startY, lastX, lastY;
         private int pointer = MotionEvent.INVALID_POINTER_ID;
         private boolean dragging, hadMultiple, hasSample, cameraDirty;
@@ -478,14 +485,19 @@ public final class OrbitActivity extends Activity {
                 @Override public boolean onScale(ScaleGestureDetector detector) {
                     float factor = detector.getScaleFactor();
                     if (!(factor > 0) || Float.isInfinite(factor)) return false;
-                    renderer.setCameraInMotion(true);
-                    zoom = Math.max(OrbitRenderer.MIN_ZOOM, Math.min(2.2f, zoom * factor));
+                    if (factor == 1f) return true;
+                    camera.zoom = Math.max(OrbitRenderer.MIN_ZOOM, Math.min(2.2f, camera.zoom * factor));
                     hideHint();
-                    cameraChanged();
+                    manualCameraChanged(true);
                     return true;
                 }
             });
             pinch.setQuickScaleEnabled(false);
+        }
+
+        void manualCameraChanged(boolean gesture) {
+            camera.manualInput(SystemClock.elapsedRealtime(), gesture);
+            cameraChanged();
         }
 
         void cameraChanged() {
@@ -497,7 +509,7 @@ public final class OrbitActivity extends Activity {
             super.onDraw(canvas);
             if (!resumed) return;
             long started = System.nanoTime();
-            renderer.draw(canvas, getWidth(), getHeight(), frame, yaw, pitch, zoom, getResources());
+            renderer.draw(canvas, getWidth(), getHeight(), frame, camera.yaw, camera.pitch, camera.zoom, getResources());
             frames.drawn(started);
         }
 
@@ -516,8 +528,10 @@ public final class OrbitActivity extends Activity {
         }
 
         @Override public boolean onTouchEvent(MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action != MotionEvent.ACTION_DOWN && pointer == MotionEvent.INVALID_POINTER_ID) return true;
             pinch.onTouchEvent(event);
-            switch (event.getActionMasked()) {
+            switch (action) {
                 case MotionEvent.ACTION_DOWN:
                     track(event, 0);
                     hadMultiple = false;
@@ -538,21 +552,20 @@ public final class OrbitActivity extends Activity {
                     float y = event.getY(index);
                     if (!dragging && Math.abs(x-startX) < slop && Math.abs(y-startY) < slop) return true;
                     dragging = true;
-                    renderer.setCameraInMotion(true);
-                    float next = (yaw - (x-lastX) * 300f / Math.max(1, getWidth())) % 360f;
-                    yaw = next < 0 ? next + 360f : next;
-                    pitch = Math.max(10f, Math.min(82f, pitch + (y-lastY) * 100f / Math.max(1, getHeight())));
+                    float next = (camera.yaw - (x-lastX) * 300f / Math.max(1, getWidth())) % 360f;
+                    camera.yaw = next < 0 ? next + 360f : next;
+                    camera.pitch = Math.max(10f, Math.min(82f, camera.pitch + (y-lastY) * 100f / Math.max(1, getHeight())));
                     lastX = x;
                     lastY = y;
                     hideHint();
-                    cameraChanged();
+                    manualCameraChanged(true);
                     return true;
                 case MotionEvent.ACTION_UP:
                     if (!dragging && !hadMultiple) performClick();
                     // fall through
                 case MotionEvent.ACTION_CANCEL:
                     pointer = MotionEvent.INVALID_POINTER_ID;
-                    renderer.setCameraInMotion(false);
+                    camera.endGesture(SystemClock.elapsedRealtime());
                     cameraChanged();
                     return true;
                 default:
