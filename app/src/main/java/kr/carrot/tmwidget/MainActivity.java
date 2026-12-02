@@ -57,6 +57,7 @@ public final class MainActivity extends Activity {
     private HistoryDialog history;
     private ScenerySettings scenery;
     private RecordingSettings recording;
+    private DiagnosticsSettings diagnosticExport;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -110,6 +111,7 @@ public final class MainActivity extends Activity {
                 refreshPerformance.run();
             }
         });
+        diagnosticExport = new DiagnosticsSettings(this, form);
         CheckBox minimalTheme = new CheckBox(this);
         minimalTheme.setText("미니멀 테마");
         minimalTheme.setTextSize(14);
@@ -555,6 +557,16 @@ public final class MainActivity extends Activity {
         }
     }
 
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_LOW && preview != null) {
+            source.trimScenery();
+            preview.renderer.trimCaches();
+            preview.frame = null;
+            preview.hasContent = false;
+        }
+    }
+
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
@@ -563,6 +575,7 @@ public final class MainActivity extends Activity {
         scenery.resume();
         recording.run();
         refreshPerformance.run();
+        diagnosticExport.resume();
     }
 
     @Override protected void onPause() {
@@ -571,6 +584,7 @@ public final class MainActivity extends Activity {
         scenery.pause();
         recording.pause();
         handler.removeCallbacks(refreshPerformance);
+        diagnosticExport.pause();
         releasePreview();
         super.onPause();
     }

@@ -137,6 +137,14 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
 
     private long displayTime() { return replayTime >= 0 ? replayTime : SystemClock.uptimeMillis(); }
 
+    void trimCaches() {
+        sceneryRenderer = null; // its cached Paths, projected features and fades
+        roadFrame = null;
+        ego.trimCache();
+        lead.trimCache();
+        for (OrbitVehicleLayer other : otherLayers) other.trimCache();
+    }
+
     boolean animating() {
         if (replayTime >= 0 && replayTime == lastReplayDraw) return false;
         long now = displayTime();

@@ -207,6 +207,16 @@ public final class OrbitActivity extends Activity {
         state.putBoolean("explored", hint.getVisibility() != View.VISIBLE);
     }
 
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_LOW && scene != null) {
+            source.trimScenery();
+            scene.renderer.trimCaches();
+            scene.frame = null;
+            scene.hasSample = false;
+        }
+    }
+
     @Override protected void onResume() {
         super.onResume();
         baseTheme = SceneTheme.fromSetting(settings.getBoolean(SceneTheme.MINIMAL_SETTING, false));

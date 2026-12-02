@@ -149,12 +149,14 @@ public final class SceneryRefreshService extends Service {
         }
 
         @Override public void run() {
+            SceneryStore.beginRefresh();
             try {
                 refresh();
             } catch (InterruptedException | IOException | RuntimeException unavailable) {
                 if (!cancelled && enabled()) prefs.edit().putString(LAST_RESULT,
                         "자동 갱신 대기 · 주차 상태와 홈 Wi-Fi를 확인하세요.").apply();
             } finally {
+                SceneryStore.endRefresh();
                 if (monitor != null) monitor.interrupt();
                 new Handler(Looper.getMainLooper()).post(new Runnable() {
                     @Override public void run() {
