@@ -16,7 +16,8 @@ public final class RoadFrame {
     public int limitKph = -1;
     // Display bands from observed longitudinal acceleration, never a brake or engagement signal.
     int decelLevel;
-    boolean leadClosing;
+    static final int LEAD_YELLOW = 1, LEAD_RED = 2, LEAD_FCW = 3;
+    int leadCue, leadTrackId = -1;
     int displayTurnM = -1;
     int guidanceState;
 
@@ -44,7 +45,8 @@ public final class RoadFrame {
         carSignals = original.carSignals;
         limitKph = original.limitKph;
         decelLevel = original.decelLevel;
-        leadClosing = original.leadClosing;
+        leadCue = original.leadCue;
+        leadTrackId = original.leadTrackId;
         displayTurnM = original.displayTurnM;
         guidanceState = original.guidanceState;
         pathX = original.pathX;
@@ -67,6 +69,16 @@ public final class RoadFrame {
     static int decelerationBand(float acceleration) {
         if (!(acceleration >= -15f && acceleration <= -.65f)) return 0;
         return acceleration <= -1.6f ? 2 : 1;
+    }
+
+    static int approachCue(float range, float relativeSpeed) {
+        if (!(range > 0 && range <= 200 && relativeSpeed >= -100 && relativeSpeed < -3)) return 0;
+        float seconds = range / -relativeSpeed;
+        return seconds < 2 ? LEAD_RED : seconds < 4 ? LEAD_YELLOW : 0;
+    }
+
+    boolean visibleLead() {
+        return leadX > 0 && leadX <= 150 && Math.abs(leadY) <= 40;
     }
 
     static boolean sameGeometry(RoadFrame a, RoadFrame b) {
