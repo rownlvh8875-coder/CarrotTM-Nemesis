@@ -6,8 +6,12 @@ import android.view.Choreographer;
 abstract class UiFrameLoop implements Choreographer.FrameCallback {
     private final Choreographer display = Choreographer.getInstance();
     private final UiCadence cadence = new UiCadence();
+    private final RenderPerformance performance = new RenderPerformance();
+    private final int view;
     private boolean running, idle, pendingDraw;
     private long sampleCost, previousActiveVsync, activeGap;
+
+    UiFrameLoop(int view) { this.view = view; }
 
     abstract int sample();
 
@@ -23,6 +27,7 @@ abstract class UiFrameLoop implements Choreographer.FrameCallback {
     void stop() {
         running = idle = pendingDraw = false;
         previousActiveVsync = 0;
+        performance.reset();
         display.removeFrameCallback(this);
     }
 
@@ -36,6 +41,11 @@ abstract class UiFrameLoop implements Choreographer.FrameCallback {
 
     @Override public void doFrame(long frameTimeNanos) {
         if (!running) return;
+        RenderPerformance.Window window = performance.tick(frameTimeNanos);
+        if (window != null) {
+            RenderDiagnostics.update(view, window);
+            if (DriveCapture.enabled()) DriveCapture.offer(DriveLog.PERF, DriveCapture.now(), window.encode());
+        }
         int delay = 0;
         if (cadence.due(frameTimeNanos)) {
             long start = System.nanoTime();
@@ -48,15 +58,22 @@ abstract class UiFrameLoop implements Choreographer.FrameCallback {
         }
         if (!running) return;
         idle = delay > 0;
-        if (idle) display.postFrameCallbackDelayed(this, delay);
+        if (idle) {
+            performance.idle();
+            display.postFrameCallbackDelayed(this, delay);
+        }
         else display.postFrameCallback(this);
     }
 
-    void drawn(long drawStarted) {
-        if (running && pendingDraw) {
+    void drawn(long drawStarted, RenderPerformance.Stages stages) {
+        if (!running) return;
+        long end = System.nanoTime();
+        performance.drawn(drawStarted, end, stages);
+        if (idle) performance.idle();
+        if (pendingDraw) {
             pendingDraw = false;
             int target = cadence.targetFps();
-            cadence.rendered(sampleCost + System.nanoTime() - drawStarted, activeGap);
+            cadence.rendered(sampleCost + end - drawStarted, activeGap);
             measured(target, activeGap);
         }
     }

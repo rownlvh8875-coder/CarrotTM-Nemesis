@@ -102,6 +102,7 @@ jobs:
           ./guidance-tests/test-speed-readout.sh
           ./recording-tests/test-recording.sh
           ./replay-tests/test-replay.sh
+          ./performance-tests/test-performance.sh
           cadence_classes=$(mktemp -d)
           javac -d "$cadence_classes" app/src/main/java/kr/carrot/tmwidget/UiCadence.java pacing-tests/UiCadenceTest.java
           java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest

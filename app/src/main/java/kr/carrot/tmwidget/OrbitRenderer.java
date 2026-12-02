@@ -18,6 +18,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     static final float MIN_ZOOM = .28f;
     static final float DEFAULT_PITCH = AutoCamera.DEFAULT_PITCH;
     static final float DEFAULT_ZOOM = AutoCamera.DEFAULT_ZOOM;
+    final RenderPerformance.Stages stages = new RenderPerformance.Stages();
     private SceneryRenderer sceneryRenderer;
     private final SceneryRenderer.Credit sceneryCredit=new SceneryRenderer.Credit();
     private final NavHud navHud = new NavHud();
@@ -236,16 +237,21 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         canvas.drawRect(0,0,w,h,paint);
         long now = displayTime();
         lastReplayDraw = replayTime;
+        long sceneryStart = System.nanoTime();
         Scenery scenery = frame == null ? Scenery.EMPTY : frame.scenery;
         if (sceneryRenderer == null && scenery.items.length != 0) sceneryRenderer = new SceneryRenderer();
         if (sceneryRenderer != null) sceneryRenderer.draw(canvas, scenery, this, w, h, carDirty, now, theme);
+        long roadStart = System.nanoTime();
         if (frame != null) road(canvas, frame);
         else if (carDirty) roadFrame = null;
         int cue = collision.sample(frame, now);
         if (cue == RoadFrame.LEAD_FCW) collisionGround(canvas, frame);
+        long roadEnd = System.nanoTime();
         lead.setTint(cue == RoadFrame.LEAD_YELLOW ? approachYellow : cue == 0 ? null : approachRed);
+        long markerStart = System.nanoTime();
         navHud.markers(canvas,frame,this,width,height,Math.min(width/280f,height/330f));
 
+        long markerNanos = System.nanoTime() - markerStart;
         int leadAlpha = updateLead(frame, now);
         if (leadAlpha == 0 && carDirty) { lead.invalidate(); shadowX = Float.NaN; }
         shadow(canvas, egoShadows, carDirty, 0, 0, 2.55f, 1.03f, 255);
@@ -278,6 +284,8 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         int[] indices=detail==null?generic.indices:detail.indices;
         int[] colors=detail==null?generic.colors:detail.colors;
         int[] otherColors = theme == SceneTheme.CLASSIC ? generic.colors : themedOtherColors;
+        // Every ego, lead and other mesh passes through this raster/composite loop in painter's order.
+        long rasterStart = System.nanoTime();
         for (int k = 0; k < items; k++) {
             int item = drawItem[k];
             if (item == DRAW_EGO) ego.draw(canvas,this,xyz,indices,colors,0,0,carDirty,255);
@@ -289,9 +297,14 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
                 otherLayers[item].draw(canvas,this,generic.xyz,generic.indices,otherColors,x,y,carDirty,255);
             }
         }
+        long hudStart = System.nanoTime();
         navHud.draw(canvas,width,height,frame,resources);
         vehicleReadout(canvas,resources);
         sceneryCredit.draw(canvas,width,height,sceneryRenderer != null && sceneryRenderer.hasOsm(), resources, theme);
+        stages.hud = markerNanos + (System.nanoTime() - hudStart);
+        stages.vehicle = hudStart - rasterStart;
+        stages.road = roadEnd - roadStart;
+        stages.scenery = roadStart - sceneryStart;
     }
 
     private void vehicleReadout(Canvas canvas,Resources resources) {

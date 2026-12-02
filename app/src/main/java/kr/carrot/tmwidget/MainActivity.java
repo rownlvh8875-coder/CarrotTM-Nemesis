@@ -39,9 +39,18 @@ public final class MainActivity extends Activity {
     private SharedPreferences settings;
     private EditText hostInput, portInput;
     private Preview preview;
-    private TextView activeMode;
     private String displayedReplayStatus;
     private final DriveSource source = new DriveSource(this);
+    private TextView activeMode, performanceText;
+    private final Runnable refreshPerformance = new Runnable() {
+        @Override public void run() {
+            handler.removeCallbacks(this);
+            if (!resumed || performanceText.getVisibility() != View.VISIBLE) return;
+            String text = RenderDiagnostics.display();
+            if (!android.text.TextUtils.equals(performanceText.getText(), text)) performanceText.setText(text);
+            handler.postDelayed(this, 1000);
+        }
+    };
     private String displayedAddress;
     private boolean displayedSimulation, displayedAutomatic;
     private boolean resumed, automaticCamera;
@@ -89,6 +98,17 @@ public final class MainActivity extends Activity {
         form.addView(diagnostics);
         diagnostics.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { openHistory(false, 0); }
+        });
+        Button performance = button("렌더링 성능 진단");
+        form.addView(performance);
+        performanceText = label("", 14, INK);
+        form.addView(performanceText);
+        performanceText.setVisibility(View.GONE);
+        performance.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                performanceText.setVisibility(performanceText.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+                refreshPerformance.run();
+            }
         });
         CheckBox minimalTheme = new CheckBox(this);
         minimalTheme.setText("미니멀 테마");
@@ -456,7 +476,7 @@ public final class MainActivity extends Activity {
         if (resumed && preview.getWindowVisibility() == View.VISIBLE) frames.start();
     }
 
-    private final UiFrameLoop frames = new UiFrameLoop() {
+    private final UiFrameLoop frames = new UiFrameLoop(RenderDiagnostics.PREVIEW) {
         @Override int sample() {
             source.update(settings);
             boolean simulation = source.simulation();
@@ -523,8 +543,8 @@ public final class MainActivity extends Activity {
                 canvas.scale((float) viewWidth / logicalWidth, (float) viewHeight / logicalHeight);
                 renderer.draw(canvas, logicalWidth, logicalHeight, frame, camera.yaw, camera.pitch, camera.zoom, getResources());
                 canvas.restoreToCount(save);
+                frames.drawn(started, renderer.stages);
             }
-            frames.drawn(started);
         }
 
         @Override protected void onWindowVisibilityChanged(int visibility) {
@@ -542,6 +562,7 @@ public final class MainActivity extends Activity {
         if (history != null) history.run();
         scenery.resume();
         recording.run();
+        refreshPerformance.run();
     }
 
     @Override protected void onPause() {
@@ -549,6 +570,7 @@ public final class MainActivity extends Activity {
         if (history != null) handler.removeCallbacks(history);
         scenery.pause();
         recording.pause();
+        handler.removeCallbacks(refreshPerformance);
         releasePreview();
         super.onPause();
     }
