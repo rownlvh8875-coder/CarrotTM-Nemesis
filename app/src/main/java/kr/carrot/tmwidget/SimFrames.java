@@ -52,6 +52,9 @@ public final class SimFrames {
         double shift = smooth((t - 10)/4) - smooth((t - 19)/4);
         double curve = -.0027 * pulse(t, 4, 17) + .0016 * pulse(t, 19, 13);
         int speedKph = (int) Math.round(speed * 3.6);
+        int signals = t >= 22 && t < 36 ? RoadFrame.BRAKE_LIGHTS : 0;
+        if (t >= 6 && t < 14) signals |= RoadFrame.BLINK_RIGHT;
+        if (t >= 17 && t < 23) signals |= RoadFrame.BLINK_LEFT;
         float leadX;
         if (t < 18) leadX = 36;
         else if (t < 36) leadX = (float) (8 + 28 * (signalDistance - 14) / 90);
@@ -66,11 +69,13 @@ public final class SimFrames {
         boolean closing = t>=18 && t<32 && 28*speed/90>=2;
         int leadSource = Float.isNaN(leadX) ? RoadFrame.NONE : t>=18 && t<32 ? RoadFrame.RADAR : RoadFrame.MODEL;
         if (sameLanes && Float.compare(previous.leadX, leadX) == 0 && previous.speedKph == speedKph
+                && previous.carSignals == signals
                 && previous.decelLevel == decel && previous.leadClosing == closing && previous.leadSource == leadSource
                 && previous.nav == nav && java.util.Arrays.equals(previous.others, others)) return previous;
 
         RoadFrame f = new RoadFrame();
         f.speedKph = speedKph;
+        f.carSignals = signals;
         f.decelLevel = decel;
         f.leadClosing = closing;
         f.limitKph = 50;
