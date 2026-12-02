@@ -4,7 +4,7 @@
 
 [최신 버전과 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/latest) · [설치·조작·실차 검증 순서](docs/작업순서.md) · [변경 이력](CHANGELOG.md)
 
-[![2.8.0 싼타페 TM 시뮬레이션 화면 (1024×600)](https://raw.githubusercontent.com/rownlvh8875-coder/CarrotTM-Nemesis/downloads/v2.8.0/tm-road-view-2.8.0-simulation.png)](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.8.0)
+[![2.9.0 자동 시점·후측방 경고 시뮬레이션 화면 (1024×600)](https://raw.githubusercontent.com/rownlvh8875-coder/CarrotTM-Nemesis/downloads/v2.9.0/tm-road-view-2.9.0-simulation.png)](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.9.0)
 
 ## 화면과 데이터
 
@@ -44,7 +44,7 @@ bash build-apk.sh
 export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 export HMGAPI_SDK=/path/to/unpacked-hmgapi-mod-sdk-1.1.0-rc.10
 sh tools/package-mod.sh build/widget.apk /path/to/author.key build/dist
-sh tools/package-nemesis.sh build/dist/tm-road-view-2.8.0.zip build/dist
+sh tools/package-nemesis.sh build/dist/tm-road-view-2.9.0.zip build/dist
 ```
 
 `tools/package-nemesis.sh`에 세 번째 인수로 Overpass JSON 파일을 주면 USB 이미지의 `HMGAPI/maps/`에 포함합니다. 다운로드가 어려운 단말에서는 PC에서 `python3 tools/download-scenery.py 37.5664 126.9781 -o seoul-city-hall.json`으로 공개 예제 구역을 받을 수 있습니다. 다운로드할 때 선택한 구역의 범위가 공개 Overpass 서버로 전송됩니다. 지도 저장 시각과 OSM 원본 기준 시각은 앱에서 볼 수 있습니다.
@@ -174,10 +174,10 @@ python3 live-tests/test-navigation.py
 python3 live-tests/test-live.py
 ```
 
-공개 설치본 검증에는 2.8.0 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.7.0 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.8.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.8.0) · [2.7.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.7.0) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
+공개 설치본 검증에는 2.9.0 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.8.0 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.9.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.9.0) · [2.8.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.8.0) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
 
 ```sh
-sh nemesis-tests/test-install.sh ./tm-road-view-2.8.0-nemesis.zip \
-  ./tm-road-view-2.8.0.zip ./tm-road-view-2.7.0.zip
+sh nemesis-tests/test-install.sh ./tm-road-view-2.9.0-nemesis.zip \
+  ./tm-road-view-2.9.0.zip ./tm-road-view-2.8.0.zip
 ./nemesis-tests/test-nav-probe.sh
 ```
