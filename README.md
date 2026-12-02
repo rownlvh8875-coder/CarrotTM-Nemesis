@@ -109,7 +109,7 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
   --forward +z --up +y --map tools/vehicle-maps/santafe-tm-2021.json --wheel-wells --motion
 ```
 
-주행 기록의 보존 방식과 1분 수신량 측정 방법은 [주행 기록](docs/drive-recordings.md)에서 확인할 수 있습니다.
+설정에서 주행 기록을 켜고 보존하면 시뮬레이션에서 1배·4배속으로 재생하거나 USB로 위치 제거 사본을 내보낼 수 있습니다. [사용법·1분 기록량](docs/drive-recordings.md) · [1배 재생 화면](docs/previews/2.11/replay-1x.png) · [4배 재생 화면](docs/previews/2.11/replay-4x.png)
 
 전체 화면과 설정 미리보기의 성능 진단 열과 측정 방법은 [렌더링 성능 진단](docs/render-performance.md)에 있습니다.
 
