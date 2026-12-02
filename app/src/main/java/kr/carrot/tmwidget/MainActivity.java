@@ -43,7 +43,7 @@ public final class MainActivity extends Activity {
     private final DriveSource source = new DriveSource();
     private String displayedAddress;
     private boolean displayedSimulation, displayedAutomatic;
-    private boolean resumed;
+    private boolean resumed, automaticCamera;
     private HistoryDialog history;
     private ScenerySettings scenery;
 
@@ -106,6 +106,8 @@ public final class MainActivity extends Activity {
             }
         });
         form.addView(minimalTheme);
+        automaticCamera = settings.getBoolean(AutoCamera.SETTING, true);
+        addDisplayOption(form, "자동 시점", AutoCamera.SETTING);
         addDisplayOption(form, "자동 낮·밤 테마", OrbitActivity.DAYLIGHT_SETTING);
         addDisplayOption(form, "조향각·제동압·P단 시점 표시", VehicleReadings.DISPLAY_SETTING);
         scenery = new ScenerySettings(this, source, settings);
@@ -177,10 +179,16 @@ public final class MainActivity extends Activity {
         choice.setTextColor(INK);
         choice.setTypeface(UiFont.get(getResources()));
         choice.setMinHeight(dp(44));
-        choice.setChecked(settings.getBoolean(key, false));
+        final boolean cameraOption = AutoCamera.SETTING.equals(key);
+        choice.setChecked(settings.getBoolean(key, cameraOption));
         choice.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(CompoundButton button, boolean checked) {
                 settings.edit().putBoolean(key, checked).apply();
+                if (cameraOption) {
+                    automaticCamera = checked;
+                    if (!checked) preview.camera = new AutoCamera();
+                    restartPreview();
+                }
             }
         });
         form.addView(choice);
@@ -408,6 +416,7 @@ public final class MainActivity extends Activity {
 
     private void restartPreview() {
         preview.hasContent = false;
+        preview.camera.pause(SystemClock.elapsedRealtime());
         preview.renderer.resetTransitions();
         if (resumed && preview.getWindowVisibility() == View.VISIBLE) frames.start();
     }
@@ -442,6 +451,7 @@ public final class MainActivity extends Activity {
 
     private final class Preview extends View {
         private RoadFrame frame;
+        private AutoCamera camera = new AutoCamera();
         private final OrbitRenderer renderer = new OrbitRenderer();
         private boolean hasContent;
         private int width, height;
@@ -449,7 +459,9 @@ public final class MainActivity extends Activity {
         Preview() { super(MainActivity.this); }
 
         boolean show(RoadFrame next) {
-            if (hasContent && next == frame && width == getWidth() && height == getHeight()
+            boolean moved = camera.sample(automaticCamera, next, -1, SystemClock.elapsedRealtime());
+            renderer.setCameraInMotion(camera.moving());
+            if (!moved && hasContent && next == frame && width == getWidth() && height == getHeight()
                     && !renderer.animating()) return false;
             frame = next;
             width = getWidth();
@@ -470,7 +482,7 @@ public final class MainActivity extends Activity {
                 int logicalHeight = Math.max(1, Math.round(viewHeight * scale));
                 int save = canvas.save();
                 canvas.scale((float) viewWidth / logicalWidth, (float) viewHeight / logicalHeight);
-                renderer.draw(canvas, logicalWidth, logicalHeight, frame, 0, OrbitRenderer.DEFAULT_PITCH, OrbitRenderer.DEFAULT_ZOOM, getResources());
+                renderer.draw(canvas, logicalWidth, logicalHeight, frame, camera.yaw, camera.pitch, camera.zoom, getResources());
                 canvas.restoreToCount(save);
             }
             frames.drawn(started);

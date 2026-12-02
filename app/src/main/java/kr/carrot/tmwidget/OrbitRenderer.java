@@ -14,8 +14,8 @@ import android.os.SystemClock;
 /** All geometry shares the observation axes: X forward, Y left, Z up, in metres. */
 public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.Camera {
     static final float MIN_ZOOM = .28f;
-    static final float DEFAULT_PITCH = 38f;
-    static final float DEFAULT_ZOOM = .41f;
+    static final float DEFAULT_PITCH = AutoCamera.DEFAULT_PITCH;
+    static final float DEFAULT_ZOOM = AutoCamera.DEFAULT_ZOOM;
     private SceneryRenderer sceneryRenderer;
     private final SceneryRenderer.Credit sceneryCredit=new SceneryRenderer.Credit();
     private final NavHud navHud = new NavHud();
@@ -110,8 +110,9 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         lane = minimal ? groundGradient(0x00e5e5e5, 0xf2e5e5e5) : groundGradient(0x00dbe3ec, 0xf2dbe3ec);
     }
 
-    /** Reduce only vehicle raster density while dragging; settled poses use full detail. */
+    /** Reduce only vehicle raster density while the camera moves; settled poses use full detail. */
     public void setCameraInMotion(boolean moving) {
+        if (this.moving == moving) return;
         this.moving = moving;
         ego.setMotion(moving);
         lead.setMotion(moving);

@@ -87,6 +87,7 @@ jobs:
         run: |
           ./lane-tests/test-lanes.sh
           ./guidance-tests/test-guidance.sh
+          ./camera-tests/test-camera.sh
           ./motion-tests/test-motion.sh
           ./scenery-tests/test-geometry.sh
           ./scenery-tests/test-daylight.sh
