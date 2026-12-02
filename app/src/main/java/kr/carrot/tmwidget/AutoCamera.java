@@ -4,7 +4,7 @@ package kr.carrot.tmwidget;
 final class AutoCamera {
     static final String SETTING = "automatic_camera";
     static final float DEFAULT_PITCH = 38f, DEFAULT_ZOOM = .41f;
-    private static final int LOW_KPH = 30, HIGH_KPH = 80;
+    private static final int LOW_KPH = 30, HIGH_KPH = 80, SPEED_STEP_KPH = 5;
     private static final float LOW_PITCH = 31f, HIGH_PITCH = 49f;
     private static final float LOW_ZOOM = .51f, HIGH_ZOOM = .34f;
     private static final float TURN_LOWER_DEG = 8f, TURN_YAW_DEG = 15f;
@@ -19,12 +19,12 @@ final class AutoCamera {
     float yaw, pitch = DEFAULT_PITCH, zoom = DEFAULT_ZOOM;
     long manualUntil;
     private long lastStep = -1;
-    private boolean touching, transitioning;
+    private boolean touching;
+    private int speedBandKph = -1;
 
     void manualInput(long now, boolean gesture) {
         if (gesture) touching = true;
         manualUntil = now + MANUAL_HOLD_MS;
-        transitioning = false;
     }
 
     void endGesture(long now) {
@@ -37,22 +37,23 @@ final class AutoCamera {
     void pause(long now) {
         endGesture(now);
         lastStep = -1;
-        transitioning = false;
+        speedBandKph = -1;
     }
 
-    boolean moving() { return touching || transitioning; }
+    /** Only continuous manual manipulation needs the renderer's reduced vehicle mesh. */
+    boolean manualGestureActive() { return touching; }
 
-    /** True only when pose or render detail changed. Active excludes the P-gear view. */
+    /** True when automatic tracking changed the pose. Active excludes the P-gear view. */
     boolean sample(boolean active, RoadFrame frame, int fallbackKph, long now) {
         if (!active || touching || now < manualUntil || lastStep < 0 || now < lastStep) {
             lastStep = now;
-            return settle();
+            return false;
         }
         long elapsed = now - lastStep;
         if (elapsed < STEP_MS) return false;
         lastStep = now;
 
-        int speed = frame != null && frame.speedKph >= 0 ? frame.speedKph : fallbackKph;
+        int speed = speedBand(frame != null && frame.speedKph >= 0 ? frame.speedKph : fallbackKph);
         float targetPitch = DEFAULT_PITCH, targetZoom = DEFAULT_ZOOM;
         if (speed >= 0) {
             float t = Math.min(1f, Math.max(0f, (speed - LOW_KPH) / (float) (HIGH_KPH - LOW_KPH)));
@@ -65,7 +66,7 @@ final class AutoCamera {
         // Positive yaw therefore centers a point to the vehicle's right.
         float targetYaw = turn * TURN_YAW_DEG;
         targetPitch -= Math.abs(turn) * TURN_LOWER_DEG;
-        if (pitch == targetPitch && zoom == targetZoom && yaw == targetYaw) return settle();
+        if (pitch == targetPitch && zoom == targetZoom && yaw == targetYaw) return false;
 
         float seconds = Math.min(elapsed, MAX_STEP_MS) / 1000f;
         float blend = (float) (1 - Math.exp(-seconds / RESPONSE_SECONDS));
@@ -74,14 +75,21 @@ final class AutoCamera {
         yaw = approach(fromYaw, targetYaw, YAW_PER_SEC * seconds, blend, .04f);
         pitch = approach(pitch, targetPitch, PITCH_PER_SEC * seconds, blend, .04f);
         zoom = approach(zoom, targetZoom, ZOOM_PER_SEC * seconds, blend, .0004f);
-        transitioning = yaw != targetYaw || pitch != targetPitch || zoom != targetZoom;
         return true;
     }
 
-    private boolean settle() {
-        boolean wasTransitioning = transitioning;
-        transitioning = false;
-        return wasTransitioning;
+    private int speedBand(int measuredKph) {
+        if (measuredKph < 0) {
+            speedBandKph = -1;
+        } else {
+            int speed = Math.max(LOW_KPH, Math.min(HIGH_KPH, measuredKph));
+            // The nearest 5 km/h band is sticky until the next band's center is reached.
+            // Oscillation across the midpoint (e.g. 62/63) therefore leaves the pose settled.
+            if (speedBandKph < 0 || Math.abs(speed - speedBandKph) >= SPEED_STEP_KPH) {
+                speedBandKph = (speed + SPEED_STEP_KPH / 2) / SPEED_STEP_KPH * SPEED_STEP_KPH;
+            }
+        }
+        return speedBandKph;
     }
 
     private static float approach(float from, float to, float maxStep, float blend, float epsilon) {

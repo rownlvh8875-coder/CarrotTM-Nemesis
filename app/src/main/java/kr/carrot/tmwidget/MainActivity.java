@@ -482,7 +482,7 @@ public final class MainActivity extends Activity {
 
         boolean show(RoadFrame next) {
             boolean moved = camera.sample(automaticCamera, next, -1, SystemClock.elapsedRealtime());
-            renderer.setCameraInMotion(camera.moving());
+            renderer.setCameraInMotion(camera.manualGestureActive());
             if (!moved && hasContent && next == frame && width == getWidth() && height == getHeight()
                     && !renderer.animating()) return false;
             frame = next;

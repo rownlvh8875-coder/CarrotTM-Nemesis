@@ -280,7 +280,7 @@ public final class OrbitActivity extends Activity {
             applyDaylight(next, simulation, now);
             updateVehicleView(readings, simulation);
             if (camera.sample(automaticCamera && !parkingView, next, readings.speedKph, now)) scene.cameraDirty = true;
-            scene.renderer.setCameraInMotion(camera.moving());
+            scene.renderer.setCameraInMotion(camera.manualGestureActive());
             if (scene.hasSample && previousSimulation != simulation) scene.renderer.resetTransitions();
             previousSimulation = simulation;
             updateReadouts(next, simulation, source.status(), readings);
