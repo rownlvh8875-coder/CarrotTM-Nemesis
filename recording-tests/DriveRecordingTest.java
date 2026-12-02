@@ -91,6 +91,37 @@ public final class DriveRecordingTest {
         check(q.poll(0) == null);
     }
 
+    static void toggleBoundary() throws Exception {
+        final long[] receiptClock = {100};
+        DriveCapture.Clock previous = DriveCapture.clock;
+        DriveCapture.clock = () -> receiptClock[0];
+        try {
+            DriveInbox inbox = new DriveInbox(16, 1024);
+            inbox.enable(true);
+            inbox.offer(DriveLog.PRIMARY, 100, 100, CVS);
+            receiptClock[0] = 151;
+            inbox.enable(false);
+            receiptClock[0] = 153;
+            inbox.enable(true);
+            // A callback waiting for the lock must not enter this new recording period.
+            inbox.offer(DriveLog.PRIMARY, 150, 150, CVS);
+            inbox.offer(DriveLog.PRIMARY, 152, 152, CVS);
+            inbox.offer(DriveLog.PRIMARY, 155, 155, CVS);
+            long last = -1;
+            int accepted = 0;
+            DriveInbox.Event event;
+            while ((event = inbox.poll(0)) != null) {
+                check(event.mono >= last);
+                last = event.mono;
+                if (event.source == DriveLog.PRIMARY) {
+                    check(event.mono == 100 || event.mono == 155);
+                    accepted++;
+                }
+            }
+            check(accepted == 2 && last == 155);
+        } finally { DriveCapture.clock = previous; }
+    }
+
     static void ring(File tmp) throws Exception {
         File dir = new File(tmp, "ring");
         DriveRing r = new DriveRing(dir, "v", 0, 1000, CAP);
@@ -158,7 +189,10 @@ public final class DriveRecordingTest {
 
     public static void main(String[] args) throws Exception {
         format();
-        inbox();
+        DriveCapture.Clock system = DriveCapture.clock;
+        DriveCapture.clock = () -> 0;
+        try { inbox(); } finally { DriveCapture.clock = system; }
+        toggleBoundary();
         ring(new File(args[0]));
         System.out.println("TMR1 raw round trip, malformed/truncated lengths, queue overflow, 60 s ingress, retention, restore, immutable preserve and leases passed");
     }
