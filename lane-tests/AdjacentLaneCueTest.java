@@ -17,6 +17,17 @@ public final class AdjacentLaneCueTest {
         check(direction == AdjacentLaneCue.LEFT && cue.sample(frame, direction, 20), "confident left neighbour");
         check(cue.right[0] > 0 && cue.lateralAt(11, .9f) > cue.lateralAt(11, 0), "left strip and arrow mirror");
 
+        frame.carSignals = RoadFrame.BLIND_RIGHT;
+        check(AdjacentLaneCue.direction(frame) == AdjacentLaneCue.LEFT, "other side warning leaves cue visible");
+        frame.carSignals = RoadFrame.BLIND_LEFT;
+        check(AdjacentLaneCue.direction(frame) == 0 && frame.nav.recommendedMask == 1,
+                "warning takes priority over the left road arrow, card keeps route guidance");
+        frame.nav = guide(3, 2, 4, 28);
+        frame.carSignals = RoadFrame.BLIND_RIGHT | RoadFrame.BLINK_RIGHT;
+        check(AdjacentLaneCue.direction(frame) == 0, "no right road arrow during right warning");
+        frame.carSignals = 0;
+        check(AdjacentLaneCue.direction(frame) == AdjacentLaneCue.RIGHT, "restore arrow when warning clears");
+
         for (NavInfo absent : new NavInfo[]{guide(5, 2, 8, 28), guide(3, 2, 2|4, 28), guide(3, 2, 1|4, 28),
                 guide(3, 0, 4, 28), guide(3, 2, 4, 41), guide(3, 2, 4, 9)}) {
             frame.nav = absent;

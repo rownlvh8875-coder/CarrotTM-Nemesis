@@ -111,6 +111,8 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
 
 자동 시점 테스트는 저속·고속 경계, 보간 속도 제한, 좌우 회전 방향, 10초 수동 유지와 5초 이내 복귀를 확인합니다. 시뮬레이션에서는 첫 우측 분기를 지나 직진 안내로 바뀔 때의 시점과 드래그 후 자동 복귀를 확인할 수 있습니다.
 
+후측방 신호가 켜지면 경고 쪽 노면과 인접 구역의 관측 차량이 반투명 빨강으로 표시됩니다. 같은 쪽 방향지시등이 켜지면 더 진해집니다. 경고가 켜진 쪽의 노면 추천 화살표는 경고가 풀리면 다시 표시되며 안내 카드에서는 계속 추천 차로를 확인할 수 있습니다. 경고 신호에는 트랙 ID가 없어 어느 차량이 센서를 작동시켰는지는 식별할 수 없습니다. 시뮬레이션의 9~11초에는 오른쪽 경고와 방향지시등이 함께 켜지고 26~32초에는 제동 중 왼쪽 경고를 볼 수 있습니다. [우측 분기 화면](docs/previews/2.9/right-indicator.png) · [교차로 감속 화면](docs/previews/2.9/left-warning-brake.png)
+
 좌우 방향지시등과 제동등은 차량 신호가 1초 미만일 때 표시합니다. 시뮬레이션에서는 6~14초에 오른쪽, 17~23초에 왼쪽 방향지시등을 볼 수 있고 22~36초에는 제동등이 켜집니다.
 
 콤마 차량 신호의 송신 브랜치, 필드별 바이트 위치와 수신 상태 확인 방법은 [carState 레코드](docs/car-state.md)에 있습니다.
@@ -130,6 +132,7 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
 ./radar-tests/test-radar.sh
 ./car-state-tests/test-car-state.sh
 ./motion-tests/test-ego-lights.sh
+./radar-tests/test-blindspot.sh
 cadence_classes=$(mktemp -d)
 javac -d "$cadence_classes" app/src/main/java/kr/carrot/tmwidget/UiCadence.java pacing-tests/UiCadenceTest.java
 java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest

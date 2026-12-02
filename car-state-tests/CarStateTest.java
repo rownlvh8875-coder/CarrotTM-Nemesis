@@ -86,6 +86,11 @@ public final class CarStateTest {
         check((SimFrames.at(8).carSignals & RoadFrame.BLINK_RIGHT) != 0, "right indicator in demo");
         check((SimFrames.at(20).carSignals & RoadFrame.BLINK_LEFT) != 0, "left indicator in demo");
         check((SimFrames.at(29).carSignals & RoadFrame.BRAKE_LIGHTS) != 0, "braking in demo");
+        RoadFrame flank = SimFrames.at(9.5);
+        check((flank.carSignals & RoadFrame.BLIND_RIGHT) != 0
+                && (flank.carSignals & RoadFrame.BLINK_RIGHT) != 0 && flank.others.length == 4,
+                "right radar car, side warning and indicator in demo");
+        check((SimFrames.at(29).carSignals & RoadFrame.BLIND_LEFT) != 0, "left warning during demo stop");
         System.out.println("PASS carState encoder fixtures, legacy fallback, cache, expiry and reconnect");
     }
 }

@@ -2,6 +2,7 @@ package kr.carrot.tmwidget;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -87,6 +88,11 @@ final class OrbitVehicleLayer {
         }
         shifted.set(dx+k*target.left,dy+k*target.top,dx+k*target.right,dy+k*target.bottom);
         return true;
+    }
+
+    /** Apply a side warning when compositing the tile so a color change can reuse its depth buffer. */
+    void setTint(ColorFilter tint) {
+        if (filter.getColorFilter() != tint) filter.setColorFilter(tint);
     }
 
     private void prepare(OrbitRenderer view,float[] xyz,int[] faces,int[] colors,float x0,float y0) {
