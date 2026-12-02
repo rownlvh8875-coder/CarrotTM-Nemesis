@@ -161,6 +161,7 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
 ./radar-tests/test-lead-cues.sh
 ./guidance-tests/test-speed-readout.sh
 ./recording-tests/test-recording.sh
+./replay-tests/test-replay.sh
 cadence_classes=$(mktemp -d)
 javac -d "$cadence_classes" app/src/main/java/kr/carrot/tmwidget/UiCadence.java pacing-tests/UiCadenceTest.java
 java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest

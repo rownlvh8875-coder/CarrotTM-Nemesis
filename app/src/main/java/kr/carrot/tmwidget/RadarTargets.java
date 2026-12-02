@@ -22,7 +22,8 @@ import java.util.Comparator;
 final class RadarTargets {
     static final int MAX = 6;
     static final float[] NONE = new float[0];
-    private static final int STRUCT = 63, SINGLES = 4, LISTS = 6;
+    static final int STRUCT = 63;
+    private static final int SINGLES = 4, LISTS = 6;
     private static final float MIN_X = -10f, MAX_X = 120f, MAX_Y = 12f;
     // Lists are usually a few entries; later ones are still parsed for layout validation.
     private static final int CANDIDATES = 64;

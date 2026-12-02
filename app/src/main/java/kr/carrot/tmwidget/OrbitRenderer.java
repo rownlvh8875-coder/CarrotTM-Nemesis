@@ -127,8 +127,18 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         for (OrbitVehicleLayer other : otherLayers) other.setMotion(moving);
     }
 
+    private long replayTime = -1, lastReplayDraw = -1;
+
+    void setReplayTime(long elapsed) {
+        if ((replayTime >= 0) != (elapsed >= 0) || (elapsed >= 0 && elapsed < replayTime)) resetTransitions();
+        replayTime = elapsed;
+    }
+
+    private long displayTime() { return replayTime >= 0 ? replayTime : SystemClock.uptimeMillis(); }
+
     boolean animating() {
-        long now = SystemClock.uptimeMillis();
+        if (replayTime >= 0 && replayTime == lastReplayDraw) return false;
+        long now = displayTime();
         return leadLostAt >= 0 || egoLights.needsRedraw(now) || collision.needsRedraw(now)
                 || (sceneryRenderer != null && sceneryRenderer.animating());
     }
@@ -224,7 +234,8 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         }
         fill(0xffffffff,sky);
         canvas.drawRect(0,0,w,h,paint);
-        long now = SystemClock.uptimeMillis();
+        long now = displayTime();
+        lastReplayDraw = replayTime;
         Scenery scenery = frame == null ? Scenery.EMPTY : frame.scenery;
         if (sceneryRenderer == null && scenery.items.length != 0) sceneryRenderer = new SceneryRenderer();
         if (sceneryRenderer != null) sceneryRenderer.draw(canvas, scenery, this, w, h, carDirty, now, theme);

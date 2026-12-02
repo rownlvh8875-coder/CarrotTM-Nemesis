@@ -33,7 +33,7 @@ public final class OrbitActivity extends Activity {
     private static final int TUNE_DOWN = vendorKey("KEYCODE_TUNE_DOWN");
     private static final int TUNE_ENTER = vendorKey("KEYCODE_TUNE_ENTER");
     private final AutoCamera camera = new AutoCamera();
-    private final DriveSource source = new DriveSource();
+    private final DriveSource source = new DriveSource(this);
     private final VehicleReadings vehicle = new VehicleReadings();
     private final SpeedReadout speedReadout = new SpeedReadout();
     private final GradientDrawable signBackground = new GradientDrawable();
@@ -47,6 +47,8 @@ public final class OrbitActivity extends Activity {
     private LinearLayout sourceBox, bottom, actions;
     private TextView mode, connection, guidance, speed, speedUnit, limit, limitSign, alert, advanceAlert, hint;
     private View speedRow, metrics;
+    private Button replayAction, rateAction;
+    private int displayedRate;
     private AccessibilityManager accessibility;
     private final Runnable hideControls = new Runnable() {
         @Override public void run() {
@@ -163,6 +165,23 @@ public final class OrbitActivity extends Activity {
             }
         });
 
+        replayAction = addAction(actions, "기록 재생", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                ReplayPicker.show(OrbitActivity.this, settings, new Runnable() {
+                    @Override public void run() { scene.renderer.resetTransitions(); frames.wake(); }
+                });
+            }
+        });
+        replayAction.setVisibility(View.GONE);
+        rateAction = addAction(actions, "", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                int current = settings.getInt("replay_rate", 1);
+                settings.edit().putInt("replay_rate", current == 4 ? 1 : 4).apply();
+                frames.wake();
+            }
+        });
+        rateAction.setVisibility(View.GONE);
+
         if (state != null) {
             camera.yaw = state.getFloat("yaw", 0f);
             camera.pitch = state.getFloat("pitch", OrbitRenderer.DEFAULT_PITCH);
@@ -258,7 +277,7 @@ public final class OrbitActivity extends Activity {
 
     private int modeColor(int currentMode) {
         SceneTheme.Overlay colors = theme.overlay;
-        return currentMode == 2 ? colors.secondaryStatus : currentMode == 1 ? colors.active : colors.muted;
+        return currentMode >= 2 ? colors.secondaryStatus : currentMode == 1 ? colors.active : colors.muted;
     }
 
     @Override protected void onPause() {
@@ -288,6 +307,7 @@ public final class OrbitActivity extends Activity {
         @Override int sample() {
             source.update(settings);
             RoadFrame next = source.frame();
+            scene.renderer.setReplayTime(source.replayTime());
             boolean simulation = source.simulation();
             long now = SystemClock.elapsedRealtime();
             if (!simulation) vehicle.sample(now);
@@ -352,15 +372,23 @@ public final class OrbitActivity extends Activity {
     }
 
     private void updateReadouts(RoadFrame frame, boolean simulation, String status, VehicleReadings.Values readings) {
-        int currentMode = simulation ? 2 : frame != null ? 1 : 0;
+        boolean replay = source.replaying();
+        int currentMode = replay ? 3 : simulation ? 2 : frame != null ? 1 : 0;
+        int rate = replay ? settings.getInt("replay_rate", 1) : 0;
+        if (displayedRate != rate) {
+            rateAction.setText(rate == 1 ? "4배로 전환" : "1배로 전환");
+            displayedRate = rate;
+        }
         if (currentMode != displayedMode) {
-            mode.setText(simulation ? "시뮬레이션" : "실시간 3D");
+            replayAction.setVisibility(simulation ? View.VISIBLE : View.GONE);
+            rateAction.setVisibility(replay ? View.VISIBLE : View.GONE);
+            mode.setText(replay ? "주행 기록 재생" : simulation ? "시뮬레이션" : "실시간 3D");
             mode.setTextColor(modeColor(currentMode));
             displayedMode = currentMode;
         }
         if (!status.equals(displayedStatus)) {
-            connection.setText(simulation ? "" : status);
-            connection.setVisibility(simulation ? View.GONE : View.VISIBLE);
+            connection.setText(status);
+            connection.setVisibility(!simulation || replay ? View.VISIBLE : View.GONE);
             displayedStatus = status;
         }
         NavInfo nav = frame == null ? NavInfo.EMPTY : frame.nav;
@@ -631,7 +659,7 @@ public final class OrbitActivity extends Activity {
         return box;
     }
 
-    private void addAction(LinearLayout parent, String name, View.OnClickListener click) {
+    private Button addAction(LinearLayout parent, String name, View.OnClickListener click) {
         Button button = new Button(this);
         button.setText(name);
         button.setTextSize(14);
@@ -643,5 +671,6 @@ public final class OrbitActivity extends Activity {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(44));
         params.setMargins(dp(3), dp(5), dp(3), 0);
         parent.addView(button, params);
+        return button;
     }
 }
