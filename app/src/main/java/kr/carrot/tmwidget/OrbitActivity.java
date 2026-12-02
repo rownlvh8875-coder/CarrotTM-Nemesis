@@ -303,7 +303,7 @@ public final class OrbitActivity extends Activity {
         source.closeAfterViewChange(this);
     }
 
-    private final UiFrameLoop frames = new UiFrameLoop() {
+    private final UiFrameLoop frames = new UiFrameLoop(RenderDiagnostics.FULLSCREEN) {
         @Override int sample() {
             source.update(settings);
             RoadFrame next = source.frame();
@@ -559,10 +559,10 @@ public final class OrbitActivity extends Activity {
 
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            if (!resumed) return;
+            if (!resumed || getWidth() <= 0 || getHeight() <= 0) return;
             long started = System.nanoTime();
             renderer.draw(canvas, getWidth(), getHeight(), frame, camera.yaw, camera.pitch, camera.zoom, getResources());
-            frames.drawn(started);
+            frames.drawn(started, renderer.stages);
         }
 
         @Override protected void onWindowVisibilityChanged(int visibility) {
