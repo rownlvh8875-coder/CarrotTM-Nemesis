@@ -28,8 +28,8 @@ public final class AutoCameraTest {
 
     private static AutoCamera settled(RoadFrame frame) {
         AutoCamera c = new AutoCamera();
-        run(c, frame, 0, 5000);
-        check(!c.moving(), "camera settles at target");
+        run(c, frame, 0, 4900);
+        check(!c.sample(true, frame, -1, 5000), "camera settles at target");
         return c;
     }
 
@@ -117,7 +117,7 @@ public final class AutoCameraTest {
             }
         }
         check(changes > 1 && changes <= 5000 / AutoCamera.STEP_MS, "limited redraws while moving");
-        check(!c.sample(true, high, -1, 5500) && !c.moving(), "no redraw when settled");
+        check(!c.sample(true, high, -1, 5500), "no redraw when settled");
 
         c.yaw = 359;
         c.manualInput(6000, true);

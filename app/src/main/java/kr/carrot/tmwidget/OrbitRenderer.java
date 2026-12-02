@@ -115,7 +115,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         lane = minimal ? groundGradient(0x00e5e5e5, 0xf2e5e5e5) : groundGradient(0x00dbe3ec, 0xf2dbe3ec);
     }
 
-    /** Reduce only vehicle raster density while the camera moves; settled poses use full detail. */
+    /** Use the smaller vehicle mesh and raster tiles during manual drag or pinch. */
     public void setCameraInMotion(boolean moving) {
         if (this.moving == moving) return;
         this.moving = moving;
