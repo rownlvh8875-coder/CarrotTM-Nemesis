@@ -48,6 +48,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private int edgeCount;
     private float endX,endLeft,endRight;
     private final float[] px = new float[40], py = new float[40], pz = new float[40];
+    private final EgoLights egoLights = new EgoLights();
     private final OrbitVehicleLayer ego = new OrbitVehicleLayer(352,320);
     private final OrbitVehicleLayer lead = new OrbitVehicleLayer(192,160,true);
     private final OrbitVehicleLayer.Generic generic = new OrbitVehicleLayer.Generic();
@@ -119,9 +120,13 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         for (OrbitVehicleLayer other : otherLayers) other.setMotion(moving);
     }
 
-    boolean animating() { return leadLostAt >= 0 || (sceneryRenderer != null && sceneryRenderer.animating()); }
+    boolean animating() {
+        return leadLostAt >= 0 || egoLights.needsRedraw(SystemClock.uptimeMillis())
+                || (sceneryRenderer != null && sceneryRenderer.animating());
+    }
 
     void resetTransitions() {
+        egoLights.sample(0, 0);
         leadX = leadY = Float.NaN;
         setVehicleVisuals(Float.NaN, Float.NaN);
         leadLostAt = -1;
@@ -247,6 +252,8 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         if (leadAlpha > 0) items = queue(items, DRAW_LEAD, leadX, leadY);
         for (int i = 0; i < otherCount; i++) items = queue(items, i, targets[2*i], targets[2*i+1]);
         VehicleMesh detail = moving && movingVehicle!=null ? movingVehicle : vehicle;
+        int lit = egoLights.sample(detail == null || frame == null ? 0 : frame.carSignals, now);
+        ego.setLamps(detail == null ? null : detail.lampFaces, lit);
         float[] xyz=detail==null?generic.xyz:detail.xyz;
         int[] indices=detail==null?generic.indices:detail.indices;
         int[] colors=detail==null?generic.colors:detail.colors;

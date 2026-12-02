@@ -22,6 +22,8 @@ final class OrbitVehicleLayer {
     private float[] zBuffer;
     private Bitmap tile;
     private float[] previousVertices;
+    private byte[] lampFaces;
+    private int litLamps;
     private float previousX=Float.NaN,previousY=Float.NaN;
     private float rasterScale;
     private boolean moving;
@@ -32,6 +34,14 @@ final class OrbitVehicleLayer {
         this.maxW=maxW; this.maxH=maxH; this.translateLead=translateLead;
     }
     void invalidate() { previousVertices = null; }
+
+    void setLamps(byte[] faces, int lit) {
+        if (lampFaces != faces || litLamps != lit) {
+            lampFaces = faces;
+            litLamps = lit;
+            invalidate();
+        }
+    }
 
     void setMotion(boolean active) {
         if (moving != active) {
@@ -130,10 +140,11 @@ final class OrbitVehicleLayer {
         }
         for (int n=0;n<colors.length;n++) {
             int offset=n*3,a=faces[offset],bb=faces[offset+1],c=faces[offset+2];
+            int color = litLamps == 0 ? colors[n] : EgoLights.color(colors[n], lampFaces[n], litLamps);
             if (depth[a]>=OrbitRenderer.near() && depth[bb]>=OrbitRenderer.near() && depth[c]>=OrbitRenderer.near()) {
-                triangle(sx[a],sy[a],inverse[a],sx[bb],sy[bb],inverse[bb],sx[c],sy[c],inverse[c],colors[n]);
+                triangle(sx[a],sy[a],inverse[a],sx[bb],sy[bb],inverse[bb],sx[c],sy[c],inverse[c],color);
             } else if (depth[a]>=OrbitRenderer.near() || depth[bb]>=OrbitRenderer.near() || depth[c]>=OrbitRenderer.near()) {
-                clipped(view,a,bb,c,colors[n]);
+                clipped(view,a,bb,c,color);
             }
         }
         tile.setPixels(pixels,0,stride,0,0,stride,uploadHeight);
