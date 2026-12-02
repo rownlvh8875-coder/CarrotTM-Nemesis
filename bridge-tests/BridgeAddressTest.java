@@ -158,6 +158,25 @@ public class BridgeAddressTest {
                 "mismatched routes cannot reuse the stock destination name");
     }
 
+    private void runCameraReports() throws IOException {
+        String camera = "\"nRoadLimitSpeed\":60,\"nSdiType\":1,\"nSdiSpeedLimit\":30,\"nSdiDist\":800";
+        write(primary, report(100, 0, true, true, camera));
+        NavInfo raw = BridgeAddress.read(primary).navigation;
+        check(raw.sdiM == 800 && raw.sdiLimitKph == 30 && raw.roadLimitKph == 60 && !raw.sdiControlTarget,
+                "GRT status preserves posted speed, distance and road limit");
+        write(primary, report(100, 0, true, true, "\"nRoadLimitSpeed\":60,\"nSdiType\":-1"));
+        NavInfo roadOnly = BridgeAddress.read(primary).navigation;
+        check(!roadOnly.sdiPresent && roadOnly.roadLimitKph == 60, "road sign survives camera clearance");
+        String section = camera.replace("\"nSdiType\":1", "\"nSdiType\":4") + ",\"nSdiBlockType\":2";
+        for (int avg : new int[]{0, 55, 255, -1}) {
+            write(primary, report(100, 0, true, true, section + ",\"nSdiBlockAverageSpeed\":" + avg));
+            NavInfo n = BridgeAddress.read(primary).navigation;
+            check(n.sectionLimitKph == (avg == 55 ? 30 : -1), "GRT in-section average " + avg);
+        }
+        write(primary, report(10100, 0, true, true, section + ",\"nSdiBlockAverageSpeed\":55"));
+        check(BridgeAddress.read(primary).navigation.sectionLimitKph < 0, "expired section observation");
+    }
+
     private void run() throws IOException {
         String emulator = "10.0.2.2", car = "192.168.43.189";
         poll(0, 0, "");
@@ -218,6 +237,7 @@ public class BridgeAddressTest {
             tests.run();
             new BridgeAddressTest(dir).runNavigation();
             new BridgeAddressTest(dir).runRouteDetails();
+            tests.runCameraReports();
         } finally {
             Files.deleteIfExists(tests.primary.toPath());
             Files.deleteIfExists(tests.fallback.toPath());

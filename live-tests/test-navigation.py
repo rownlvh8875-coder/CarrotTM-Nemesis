@@ -61,5 +61,17 @@ with tempfile.TemporaryDirectory() as folder:
     ]
     for i,(name,overrides) in enumerate(cases):
         fixtures[name]=nav(20+i,6000+100*i,session='restart',**dict(details, **overrides))
+    section_cases = [
+        ('sectionActive', (True, True, 40, False, False)),
+        ('sectionSuspended', (True, True, 40, True, False)),
+        ('sectionOffRoute', (True, True, 40, False, True)),
+        ('sectionPending', (True, False, 40, False, False)),
+        ('sectionAbsent', (False, True, 40, False, False)),
+        ('sectionInvalidLimit', (True, True, 255, False, False)),
+        ('sectionRouteLost', (True, True, 40, False, False)),
+    ]
+    for i, (name, section) in enumerate(section_cases):
+        fixtures[name] = nav(40+i, 9000+i*100, session='restart', section=section,
+                             primary_sdi=(True, 1, 800, 30), off_route=name == 'sectionRouteLost')
     for name, data in fixtures.items(): (Path(folder)/name).write_bytes(data)
     subprocess.run(['java','-cp',str(root/'classes'),'kr.carrot.tmwidget.NavParserTest',folder],check=True)

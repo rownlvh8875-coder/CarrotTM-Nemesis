@@ -45,7 +45,7 @@ public final class OrbitActivity extends Activity {
     private FrameLayout root;
     private OrbitView scene;
     private LinearLayout sourceBox, bottom, actions;
-    private TextView mode, connection, guidance, speed, speedUnit, limit, limitSign, alert, hint;
+    private TextView mode, connection, guidance, speed, speedUnit, limit, limitSign, alert, advanceAlert, hint;
     private View speedRow, metrics;
     private AccessibilityManager accessibility;
     private final Runnable hideControls = new Runnable() {
@@ -58,7 +58,7 @@ public final class OrbitActivity extends Activity {
     private int displayedMode = -1, displayedSpeed = -2, displayedLimit = -2;
     private int displayedGuideState = -1;
     private int displayedAlert = -2, displayedAlertM = -2, displayedAlertLimit = -2;
-    private boolean displayedLimitSign;
+    private boolean displayedLimitSign, displayedSdiTarget;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -88,6 +88,13 @@ public final class OrbitActivity extends Activity {
         guidance.setPadding(0, dp(3), 0, 0);
         sourceBox.addView(guidance);
         top.addView(sourceBox);
+        advanceAlert = text(13);
+        advanceAlert.setSingleLine(true);
+        advanceAlert.setPadding(dp(8), dp(4), dp(8), dp(4));
+        LinearLayout.LayoutParams advanceLayout = new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT);
+        advanceLayout.leftMargin = dp(4);
+        top.addView(advanceAlert, advanceLayout);
+        advanceAlert.setVisibility(View.GONE);
         top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
         LinearLayout readouts = box();
@@ -228,6 +235,8 @@ public final class OrbitActivity extends Activity {
         speedUnit.setTextColor(colors.muted);
         limit.setTextColor(colors.secondaryStatus);
         alert.setTextColor(colors.secondaryStatus);
+        advanceAlert.setTextColor(colors.secondaryStatus);
+        advanceAlert.setBackground(rounded(colors.panel, true));
         hint.setTextColor(colors.muted);
         for (int i = 0; i < actions.getChildCount(); i++) {
             Button button = (Button) actions.getChildAt(i);
@@ -393,11 +402,19 @@ public final class OrbitActivity extends Activity {
             displayedLimitSign = showSign;
         }
         int type = nav.sdiPresent ? nav.sdiType : -1;
-        if (type != displayedAlert || nav.sdiM != displayedAlertM || nav.sdiLimitKph != displayedAlertLimit) {
+        if (type != displayedAlert || nav.sdiM != displayedAlertM || nav.sdiLimitKph != displayedAlertLimit
+                || nav.sdiControlTarget != displayedSdiTarget) {
             boolean shown = nav.sdiPresent && nav.sdiM > 0 && nav.sdiM <= 1000;
-            alert.setVisibility(shown ? View.VISIBLE : View.GONE);
-            if (shown) alert.setText(roadAlert(type) + " " + nav.sdiM + " m"
-                    + (nav.sdiLimitKph > 0 ? " · " + nav.sdiLimitKph + " km/h" : ""));
+            boolean advance = shown && nav.sdiM > SpeedReadout.CAMERA_APPROACH_M;
+            advanceAlert.setVisibility(advance ? View.VISIBLE : View.GONE);
+            alert.setVisibility(shown && !advance ? View.VISIBLE : View.GONE);
+            if (shown) {
+                TextView label = advance ? advanceAlert : alert;
+                String prefix = nav.sdiControlTarget ? " · 목표 " : " · ";
+                label.setText(roadAlert(type) + " " + nav.sdiM + " m"
+                        + (nav.sdiLimitKph > 0 ? prefix + nav.sdiLimitKph + " km/h" : ""));
+            }
+            displayedSdiTarget = nav.sdiControlTarget;
             displayedAlert = type;
             displayedAlertM = nav.sdiM;
             displayedAlertLimit = nav.sdiLimitKph;

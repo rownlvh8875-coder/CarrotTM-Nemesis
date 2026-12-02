@@ -8,7 +8,8 @@ def nav_record(generation=1, published=1_000_000_000, session='local', connected
                current_lane=True, latitude=37.57, longitude=126.98, version=1, heading=180., speed=40.,
                remaining_m=420, remaining_sec=40, route_present=True, route_status=True,
                turn_code=12, turn_point=(False, 0., 0.), following=(False, 0, 0, ''), polyline=None,
-               road_limit=(True, 80), primary_sdi=(True, 1, 250, 50), secondary_sdi=(False, 0, 0, 0)):
+               road_limit=(True, 80), primary_sdi=(True, 1, 250, 50), secondary_sdi=(False, 0, 0, 0),
+               section=(True, False, 90, False, False)):
     """Lamps are wire order (red, left, green, right, uturn), values 1=valid+on, 0=valid+off, None=invalid."""
     def pack(fmt, *v): return struct.pack('<' + fmt, *v)
     def text(v):
@@ -23,7 +24,9 @@ def nav_record(generation=1, published=1_000_000_000, session='local', connected
     vehicle = pack('Bddff', 1, latitude, longitude, heading, speed) + text(road)
     # Keep all unconsumed fields structurally populated so wrong offsets are caught.
     def sdi(values): return pack('Biihiihi', *values, 4, 5, 6, 7)
-    speed = pack('Bh', *road_limit) + sdi(primary_sdi) + sdi(secondary_sdi) + pack('BBhfffifBB', 1, 0, 90, 9., 10., 100., 10, .2, 0, 0)
+    present, active_section, limit, suspended, section_off_route = section
+    section_bytes = pack('BBhfffifBB', present, active_section, limit, 9., 10., 100., 10, .2, suspended, section_off_route)
+    speed = pack('Bh', *road_limit) + sdi(primary_sdi) + sdi(secondary_sdi) + section_bytes
     signals = pack('Bi', 1, signal_distance)
     for value in lamps:
         signals += pack('BBh', value is not None, value == 1, 30)

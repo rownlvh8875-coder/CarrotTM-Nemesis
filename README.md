@@ -21,7 +21,7 @@
 - `주변 풍경 표시`를 켜면 저장한 OpenStreetMap 구역의 건물, 나무, 숲을 현재 위치·방향에 맞춰 표시합니다. 한 번에 약 600 × 600m, 최근 5곳을 저장합니다. 서울시청 예제는 USB의 `HMGAPI/maps/`에서 선택한 후 해당 구역에서 사용할 수 있습니다. [지도 저작권·라이선스](https://www.openstreetmap.org/copyright)
 - 감지가 끝난 앞차와 지도 표시 범위를 벗어난 개별 건물·나무·숲은 마지막 확인 위치에서 약 0.28초 동안 페이드아웃됩니다. 다시 감지되면 최신 위치로 표시됩니다.
 - `설정 → 시뮬레이션 보기`에서는 콤마 연결 없이 약 46초 주기로 곡선, 분기와 추천 차로, 짧은 수신 지연과 복구, 교차로 신호, 경로 이탈, 목적지 접근과 긴 수신 끊김을 확인할 수 있습니다.
-- 과속 표시에는 현재 유효한 단속 제한속도를 먼저 쓰고, 없으면 도로 제한속도를 씁니다. 표시 속도가 제한보다 1km/h 넘게 높아지면 속도 숫자와 원형 표지가 빨강으로 바뀝니다.
+- 오른쪽 표지는 도로 제한속도를 표시합니다. 카메라가 1~300m 앞이면 수신한 단속 제한을 적용합니다. 구간단속 진행이 확인되면 남은 거리와 관계없이 구간 제한을 적용합니다. 301~1,000m 앞의 단속은 왼쪽에 종류·거리·속도로 예고합니다. 표시 속도가 적용 제한보다 1km/h 넘게 높으면 속도 숫자와 표지가 빨강으로 바뀝니다.
 - 46초 시뮬레이션에서 20초 무렵에는 30km/h 단속 구간을 36km/h로 접근하는 장면, 24초에는 노란 앞차, 25.5초에는 빨간 앞차, 약 26초에는 전방 충돌 경고 점멸을 볼 수 있습니다. 28초에는 전방 경고와 과속 표시가 해제됩니다. [과속 표시](docs/previews/2.10/overspeed.png) · [앞차 접근 주의](docs/previews/2.10/closing-yellow.png) · [앞차 접근 경고](docs/previews/2.10/closing-red.png) · [전방 충돌 경고](docs/previews/2.10/fcw.png)
 
 ## HMG-API와 화면 설정
@@ -133,6 +133,12 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
 좌우 방향지시등과 제동등은 차량 신호가 1초 미만일 때 표시합니다. 시뮬레이션에서는 6~14초에 오른쪽, 17~23초에 왼쪽 방향지시등을 볼 수 있고 22~36초에는 제동등이 켜집니다.
 
 콤마 차량 신호의 송신 브랜치, 필드별 바이트 위치와 수신 상태 확인 방법은 [carState 레코드](docs/car-state.md)에 있습니다.
+
+### 단속 제한과 구간단속 확인
+
+- CarrotPilot의 SDI 코드 2는 구간 시작, 3은 끝, 4는 구간단속 안내입니다. 순정 내비 스트림(`carrotNavi`)은 `sectionPresent`와 `sectionActive`가 모두 켜지고 일시중지·구간 이탈·경로 이탈이 없을 때 `sectionSpeedLimitKph`를 사용합니다. [SDI 유형](https://github.com/rownlvh8875-coder/carrotpilot-autotune/blob/dee6cc5dc86fd98b9d8fe76fdba9d154c2ecc056/openpilot/selfdrive/carrot/carrot_serv.py#L719-L735) · [구간 진행 조건](https://github.com/rownlvh8875-coder/carrotpilot-autotune/blob/dee6cc5dc86fd98b9d8fe76fdba9d154c2ecc056/openpilot/selfdrive/carrot/carrot_navi_control.py#L230-L248)
+- GRT 1.3.7은 시작점에 접근할 때도 `nSdiType=4`, `nSdiBlockType=2`를 보냅니다. 이 경로에서는 같은 패킷에 유효한 구간 평균속도(1~254km/h)까지 들어올 때만 300m 밖에서 구간 제한을 적용합니다. `carrotMan.xSpdLimit`만 수신하면 콤마의 보정된 감속 목표이므로 알림에 ‘목표’로 표시하고, 오른쪽 표지는 도로 제한을 따릅니다. [GRT 패킷 생성](https://github.com/GRT47/HKG_5W_CarrotNavi/blob/41d793699f306be79659ffb47e8042b7af973b3c/package_carrotnavi_bridge/src_java/com/hkg/carrotbridge/CarrotBridgeMain.java#L2350-L2408) · [콤마 속도 보정](https://github.com/rownlvh8875-coder/carrotpilot-autotune/blob/dee6cc5dc86fd98b9d8fe76fdba9d154c2ecc056/openpilot/selfdrive/carrot/carrot_serv.py#L944-L965)
+- Android 4.4 에뮬레이터에 도로 60km/h, 단속 30km/h, 차속 55km/h를 같은 값으로 보내고 카메라 거리만 바꾼 화면입니다. [800m 전 예고](docs/previews/2.10/camera-800m.png) · [250m 전 과속 표시](docs/previews/2.10/camera-250m.png)
 
 아래 테스트는 JDK로 실행합니다.
 

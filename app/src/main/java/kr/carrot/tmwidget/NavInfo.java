@@ -25,9 +25,9 @@ final class NavInfo {
     final String road, turn;
     final int turnClass;
     final String nearDirection, farDirection, nextTurn;
-    final boolean turnPoint, sdiPresent;
+    final boolean turnPoint, sdiPresent, sdiControlTarget;
     final double turnLatitude, turnLongitude;
-    final int routePointCount, roadLimitKph, sdiType, sdiM, sdiLimitKph;
+    final int routePointCount, roadLimitKph, sdiType, sdiM, sdiLimitKph, sectionLimitKph;
     final int turnM, junctionM, laneM, signalM;
     final int nextTurnM;
     final int remainingM, remainingSec;
@@ -65,6 +65,8 @@ final class NavInfo {
         sdiM = b.sdiPresent && b.sdiM > 0 ? distance(b.sdiM) : -1;
         sdiLimitKph = b.sdiPresent ? speedLimit(b.sdiLimitKph) : -1;
         sdiPresent = sdiM >= 0 || sdiLimitKph >= 0;
+        sectionLimitKph = speedLimit(b.sectionLimitKph);
+        sdiControlTarget = sdiPresent && b.sdiControlTarget;
         sdiType = sdiPresent ? b.sdiType : -1;
         junctionM = distance(b.junctionM);
         remainingM = !suppressManeuver && b.remainingM > 0 && b.remainingM <= 2_000_000 ? b.remainingM : -1;
@@ -116,7 +118,7 @@ final class NavInfo {
     boolean hasDisplay() {
         return !road.isEmpty() || !turn.isEmpty() || junctionM >= 0 || signalPresent
                 || guideCount != 0 || roadCount != 0 || hasRouteSummary() || !nextTurn.isEmpty()
-                || turnPoint || routePointCount != 0 || roadLimitKph > 0 || sdiPresent;
+                || turnPoint || routePointCount != 0 || roadLimitKph > 0 || sdiPresent || sectionLimitKph > 0;
     }
 
     boolean same(NavInfo other) {
@@ -131,6 +133,7 @@ final class NavInfo {
                 && nextTurn.equals(other.nextTurn) && nextTurnM == other.nextTurnM
                 && Double.compare(turnLatitude, other.turnLatitude) == 0 && Double.compare(turnLongitude, other.turnLongitude) == 0
                 && routePointCount == other.routePointCount && roadLimitKph == other.roadLimitKph
+                && sectionLimitKph == other.sectionLimitKph && sdiControlTarget == other.sdiControlTarget
                 && sdiType == other.sdiType && sdiM == other.sdiM && sdiLimitKph == other.sdiLimitKph
                 && remainingM == other.remainingM && remainingSec == other.remainingSec
                 && junctionM == other.junctionM && laneM == other.laneM && signalM == other.signalM
@@ -211,7 +214,7 @@ final class NavInfo {
      * while the same GRT packet reaches the comma over UDP 7706 at 5 Hz. Refresh the status-file
      * guidance from the relay only when both describe the same maneuver class and the relayed
      * distance is the plausible newer one. Otherwise the status file stays authoritative.
-     * Fields the status file lacks (road limit, safety alert, route points) are filled from the relay.
+     * Missing road-limit, alert and route-point fields can be filled from the relay.
      */
     static NavInfo relay(NavInfo bridge, NavInfo man) {
         if (man == null || man.source == 0) return bridge;
@@ -246,6 +249,7 @@ final class NavInfo {
         if (useLimit) r.roadLimitKph = man.roadLimitKph;
         if (useSdi) {
             r.sdiPresent = true;
+            r.sdiControlTarget = man.sdiControlTarget;
             r.sdiType = man.sdiType;
             r.sdiM = man.sdiM;
             r.sdiLimitKph = man.sdiLimitKph;
@@ -276,8 +280,8 @@ final class NavInfo {
         int turnM = -1, junctionM = -1, laneM = -1, signalM = -1;
         int nextTurnM = -1;
         double turnLatitude = Double.NaN, turnLongitude = Double.NaN;
-        int routePointCount, roadLimitKph = -1, sdiType = -1, sdiM = -1, sdiLimitKph = -1;
-        boolean sdiPresent;
+        int routePointCount, roadLimitKph = -1, sdiType = -1, sdiM = -1, sdiLimitKph = -1, sectionLimitKph = -1;
+        boolean sdiPresent, sdiControlTarget;
         int remainingM = -1, remainingSec = -1;
 
         Builder() {}
@@ -301,6 +305,8 @@ final class NavInfo {
             turnLongitude = nav.turnLongitude;
             routePointCount = nav.routePointCount;
             roadLimitKph = nav.roadLimitKph;
+            sectionLimitKph = nav.sectionLimitKph;
+            sdiControlTarget = nav.sdiControlTarget;
             sdiPresent = nav.sdiPresent;
             sdiType = nav.sdiType;
             sdiM = nav.sdiM;
