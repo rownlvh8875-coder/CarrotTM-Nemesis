@@ -95,6 +95,8 @@ jobs:
           ./motion-tests/test-cues.sh
           ./carrotman-tests/test-carrotman.sh
           ./radar-tests/test-radar.sh
+          ./car-state-tests/test-car-state.sh
+          ./motion-tests/test-ego-lights.sh
           cadence_classes=$(mktemp -d)
           javac -d "$cadence_classes" app/src/main/java/kr/carrot/tmwidget/UiCadence.java pacing-tests/UiCadenceTest.java
           java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest
