@@ -36,6 +36,17 @@ final class OrbitVehicleLayer {
     }
     void invalidate() { previousVertices = null; }
 
+    void trimCache() {
+        // A hardware Canvas can retain the last display list on KitKat. Let its Bitmap die
+        // with that reference instead of recycling pixels it may still draw.
+        tile = null;
+        pixels = null;
+        zBuffer = null;
+        cameraX = cameraY = depth = sx = sy = inverse = new float[0];
+        source.setEmpty();
+        invalidate();
+    }
+
     void setLamps(byte[] faces, int lit) {
         if (lampFaces != faces || litLamps != lit) {
             lampFaces = faces;

@@ -45,10 +45,51 @@ final class SceneryStore {
     }
 
     private static volatile Status catalog = new Status(false,new Entry[0]);
-    private static boolean warming;
+    private static boolean warming, trimming;
+    private static int refreshReaders;
+    private static boolean trimAfterRefresh;
+    private static volatile Context application;
 
-    static void warm(Context ctx) { status(ctx); }
-    static Scenery.Area areaAt(double lat,double lon) { return catalog.find(lat,lon); }
+    // A parked refresh holds Entry identities until commit. Defer disk-cache eviction while
+    // it owns that snapshot. All catalogue mutation (including trim) is serialized with DISK.
+    static void beginRefresh() { synchronized (DISK) { refreshReaders++; } }
+    static void endRefresh() {
+        synchronized (DISK) {
+            if (--refreshReaders == 0 && trimAfterRefresh) {
+                catalog = new Status(false, new Entry[0]);
+                trimAfterRefresh = false;
+            }
+        }
+    }
+
+    static synchronized void trimCache() {
+        if (trimming) return;
+        trimming = true;
+        Thread t = new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    synchronized (DISK) {
+                        if (refreshReaders > 0) trimAfterRefresh = true;
+                        else catalog = new Status(false, new Entry[0]);
+                    }
+                } finally {
+                    synchronized (SceneryStore.class) { trimming = false; }
+                }
+            }
+        }, "scenery-trim");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    static void warm(Context ctx) {
+        application = ctx.getApplicationContext();
+        status(ctx);
+    }
+    static Scenery.Area areaAt(double lat,double lon) {
+        Status current = catalog;
+        if (!current.ready && application != null) current = status(application);
+        return current.find(lat,lon);
+    }
     static Status status(final Context ctx) {
         if(catalog.ready) return catalog;
         synchronized(SceneryStore.class) {
@@ -63,6 +104,8 @@ final class SceneryStore {
                                 Log.w("TmRoadNav","Saved scenery could not be loaded",bad);
                                 // A later explicit write may replace the unreadable catalogue.
                                 catalog=new Status(true,new Entry[0]);
+                            } finally {
+                                synchronized (SceneryStore.class) { warming = false; }
                             }
                         }
                     }

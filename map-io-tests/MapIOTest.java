@@ -112,6 +112,14 @@ public final class MapIOTest {
         loaded=SceneryStore.read(cache);
         ok(loaded.areas==5 && !loaded.covers(37.57,126.98) && loaded.covers(37.62,126.98),"bounded five newest");
         ok(!SceneryStore.refresh(cache,evicted,t,2*week,permitted), "evicted area never resurrected");
+        byte[] beforeTrim = java.nio.file.Files.readAllBytes(cache.toPath());
+        SceneryStore.trimCache();
+        long limit = System.nanoTime() + 3000000000L;
+        while (SceneryStore.areaAt(37.62,126.98) != null && System.nanoTime() < limit) Thread.sleep(5);
+        ok(SceneryStore.areaAt(37.62,126.98) == null, "trim released cached areas");
+        SceneryStore.due(cache, week+200);
+        ok(SceneryStore.areaAt(37.62,126.98) != null
+                && Arrays.equals(beforeTrim,java.nio.file.Files.readAllBytes(cache.toPath())), "lazy reload after trim preserves map");
         if(args.length>1) {
             MapTileIO.Tile real;
             try(InputStream file=new FileInputStream(args[1])) { real=MapTileIO.read(file,null); }

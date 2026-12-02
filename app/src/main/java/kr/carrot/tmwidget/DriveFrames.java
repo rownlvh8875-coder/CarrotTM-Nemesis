@@ -20,6 +20,8 @@ final class DriveFrames {
         combined = relayed = NavInfo.EMPTY;
     }
 
+    void trimScenery() { lastScene = lastRoad = null; }
+
     RoadFrame simulation(RoadFrame road, Scenery scenery, long now) {
         return compose(road, road.nav, scenery, -1, guidance.update(road.nav, -1, now));
     }

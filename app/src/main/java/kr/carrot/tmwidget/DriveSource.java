@@ -18,7 +18,7 @@ final class DriveSource {
     private ReplayPlayback replay;
     private String session = "";
     private int replayStart;
-    private final SceneryProjector projector = new SceneryProjector();
+    private SceneryProjector projector;
     private SimScenery demo;
     private SharedPreferences settings;
     private NavInfo combined = NavInfo.EMPTY;
@@ -118,7 +118,9 @@ final class DriveSource {
         }
         Scenery.Area area = sceneryOn && combined.position && !Float.isNaN(combined.headingDeg)
                 ? SceneryStore.areaAt(combined.latitude, combined.longitude) : null;
-        Scenery scenery = projector.project(area, combined.latitude, combined.longitude, combined.headingDeg);
+        if (area != null && projector == null) projector = new SceneryProjector();
+        Scenery scenery = projector == null ? Scenery.EMPTY
+                : projector.project(area, combined.latitude, combined.longitude, combined.headingDeg);
         return frames.frame(raw, modelSample, rich, scenery, now);
     }
 
@@ -137,6 +139,12 @@ final class DriveSource {
         if (client != null) return client.status();
         if (usesBridge() && combined.hasDisplay()) return "순정 내비 수신 · 콤마 대기";
         return automatic() ? "CarrotNavi 주소 대기" : "콤마 주소 필요";
+    }
+
+    void trimScenery() {
+        projector = null;
+        demo = null;
+        frames.trimScenery();
     }
 
     void close() { close(false); }
