@@ -21,6 +21,8 @@ final class AdjacentLaneCue {
         boolean left = recommended(nav, nav.egoLane - 1);
         boolean right = recommended(nav, nav.egoLane + 1);
         if (left == right) return 0;
+        int warning = left ? RoadFrame.BLIND_LEFT : RoadFrame.BLIND_RIGHT;
+        if ((frame.carSignals & warning) != 0) return 0;
         int direction = left ? LEFT : RIGHT;
         return confident(frame.laneProb[left ? 0 : 3]) ? direction : 0;
     }
