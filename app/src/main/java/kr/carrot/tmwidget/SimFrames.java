@@ -54,6 +54,9 @@ public final class SimFrames {
         int speedKph = (int) Math.round(speed * 3.6);
         int signals = t >= 22 && t < 36 ? RoadFrame.BRAKE_LIGHTS : 0;
         if (t >= 6 && t < 14) signals |= RoadFrame.BLINK_RIGHT;
+        // Scripted detector flags accompany, but do not generate, the two radar tracks.
+        if (t >= 7 && t < 9 || t >= 26 && t < 32) signals |= RoadFrame.BLIND_LEFT;
+        if (t >= 8.5 && t < 11.5) signals |= RoadFrame.BLIND_RIGHT;
         if (t >= 17 && t < 23) signals |= RoadFrame.BLINK_LEFT;
         float leadX;
         if (t < 18) leadX = 36;
@@ -116,7 +119,7 @@ public final class SimFrames {
     private static float[] others(double t, double shift, double curve) {
         double left = Double.NaN, right = Double.NaN;
         if (t < 14) left = 22 - 1.6 * t;
-        if (t < 12) right = 30;
+        if (t < 12) right = Math.max(6, 30 - 2.4 * t);
         if (t >= 26) {
             double go = smooth((t - 36) / 10);
             left = 7 + 20 * go;
