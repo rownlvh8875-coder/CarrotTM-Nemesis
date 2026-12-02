@@ -79,6 +79,7 @@ public final class LiveClient {
         WebSocket old = socket;
         socket = null;
         if (old != null) old.cancel();
+        DriveCapture.offer(DriveLog.PRIMARY_RESET, now(), DriveCapture.EMPTY);
         parser.clear();
         state = "연결 종료";
     }
@@ -124,6 +125,7 @@ public final class LiveClient {
         primaryOpen = false;
         stopNavigation();
         source.cancel();
+        DriveCapture.offer(DriveLog.PRIMARY_RESET, now(), DriveCapture.EMPTY);
         parser.clear();
         state = "연결 대기 · 재시도";
         nextAttempt = now() + (1000L << Math.min(4, failures));
@@ -144,7 +146,10 @@ public final class LiveClient {
     private void stopNavigation() {
         WebSocket old = navSocket;
         navSocket = null;
-        if (old != null) old.cancel();
+        if (old != null) {
+            old.cancel();
+            DriveCapture.offer(DriveLog.NAV_RESET, now(), DriveCapture.EMPTY);
+        }
         parser.suspendNavigation();
     }
 
@@ -160,7 +165,9 @@ public final class LiveClient {
             synchronized (LiveClient.this) {
                 if (source != navSocket || message.size() > MAX_MESSAGE) return;
                 long at = now();
-                if (parser.acceptNavigation(message.toByteArray(), at)) {
+                byte[] raw = message.toByteArray();
+                DriveCapture.offer(DriveLog.NAV, at, raw);
+                if (parser.acceptNavigation(raw, at)) {
                     lastNavPacket = at;
                     navFailures = 0;
                 }
@@ -187,7 +194,9 @@ public final class LiveClient {
             synchronized (LiveClient.this) {
                 if (socket != connected || message.size() > MAX_MESSAGE) return;
                 long time = now();
-                if (parser.accept(message.toByteArray(), time)) {
+                byte[] raw = message.toByteArray();
+                DriveCapture.offer(DriveLog.PRIMARY, time, raw);
+                if (parser.accept(raw, time)) {
                     lastPacket = time;
                     failures = 0;
                     state = CONNECTED;

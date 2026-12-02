@@ -39,6 +39,7 @@ public final class BridgeAddress {
         if (users > 0 && --users == 0) {
             reader.interrupt();
             reader = null;
+            DriveCapture.offer(DriveLog.GRT_RESET, System.nanoTime() / 1000000L, DriveCapture.EMPTY);
         }
     }
 
@@ -63,9 +64,18 @@ public final class BridgeAddress {
 
         @Override public void run() {
             while (!isInterrupted()) {
-                Status primary = read(PRIMARY);
-                Status fallback = read(FALLBACK);
-                cache.update(primary, fallback, System.currentTimeMillis(), SystemClock.elapsedRealtime());
+                byte[] a = readBytes(PRIMARY), b = readBytes(FALLBACK);
+                Status primary = parse(a), fallback = parse(b);
+                long wall = System.currentTimeMillis();
+                cache.update(primary, fallback, wall, SystemClock.elapsedRealtime());
+                synchronized (BridgeAddress.class) {
+                    if (reader != this) return;
+                    if (DriveCapture.enabled()) {
+                        long at = System.nanoTime() / 1000000L;
+                        capture(DriveLog.GRT, a, primary, wall, at);
+                        capture(DriveLog.GRT_FALLBACK, b, fallback, wall, at);
+                    }
+                }
                 try {
                     Thread.sleep(INTERVAL_MS);
                 } catch (InterruptedException stopped) {
@@ -73,6 +83,11 @@ public final class BridgeAddress {
                 }
             }
         }
+    }
+
+    private static void capture(int source, byte[] bytes, Status status, long wall, long mono) {
+        if (status != null && status.timestamp <= wall && wall - status.timestamp <= MAX_AGE_MS)
+            DriveCapture.offer(source, mono, bytes);
     }
 
     static final class Status {
@@ -93,7 +108,9 @@ public final class BridgeAddress {
 
     // An in-place writer can be between truncate and rewrite when we open its file.
     // A parse failure yields no observation, distinct from a valid disconnect record.
-    static Status read(File file) {
+    static Status read(File file) { return parse(readBytes(file)); }
+
+    private static byte[] readBytes(File file) {
         try {
             if (!file.isFile()) return null;
             ByteArrayOutputStream bytes = new ByteArrayOutputStream(2048);
@@ -105,7 +122,16 @@ public final class BridgeAddress {
                     bytes.write(buffer, 0, count);
                 }
             }
-            JSONTokener json = new JSONTokener(bytes.toString("UTF-8"));
+            return bytes.toByteArray();
+        } catch (IOException | SecurityException unavailable) {
+            return null;
+        }
+    }
+
+    static Status parse(byte[] bytes) {
+        if (bytes == null || bytes.length > MAX_BYTES) return null;
+        try {
+            JSONTokener json = new JSONTokener(new String(bytes, "UTF-8"));
             Object root = json.nextValue();
             if (!(root instanceof JSONObject) || json.nextClean() != 0) return null;
             JSONObject object = (JSONObject) root;

@@ -178,7 +178,7 @@ java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest
 ```bash
 src=app/src/main/java/kr/carrot/tmwidget
 javac -cp 'app/libs/*' -d live-tests/classes \
-  "$src"/{NavInfo,Scenery,SceneryProjector,RoadFrame,RadarTargets,CarrotManNav,CompactNavigation,CompactParser,LiveClient}.java \
+  "$src"/{NavInfo,Scenery,SceneryProjector,RoadFrame,RadarTargets,CarrotManNav,CompactNavigation,CompactParser,DriveLog,DriveCapture,LiveClient}.java \
   live-tests/*Test.java
 java -cp live-tests/classes kr.carrot.tmwidget.CombinationTest
 java -cp live-tests/classes kr.carrot.tmwidget.FrameIdentityTest

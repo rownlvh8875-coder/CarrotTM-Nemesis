@@ -46,6 +46,7 @@ public final class MainActivity extends Activity {
     private boolean resumed, automaticCamera;
     private HistoryDialog history;
     private ScenerySettings scenery;
+    private RecordingSettings recording;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -112,6 +113,7 @@ public final class MainActivity extends Activity {
         addDisplayOption(form, "조향각·제동압·P단 시점 표시", VehicleReadings.DISPLAY_SETTING);
         scenery = new ScenerySettings(this, source, settings);
         scenery.addControls(form);
+        recording = new RecordingSettings(this, form);
         form.addView(label("CarrotNavi에서 콤마 IP를 자동으로 읽습니다.", 14, MUTED));
         Button automatic = button("자동 연결 사용");
         form.addView(automatic);
@@ -524,12 +526,14 @@ public final class MainActivity extends Activity {
         applyMode();
         if (history != null) history.run();
         scenery.resume();
+        recording.run();
     }
 
     @Override protected void onPause() {
         resumed = false;
         if (history != null) handler.removeCallbacks(history);
         scenery.pause();
+        recording.pause();
         releasePreview();
         super.onPause();
     }
