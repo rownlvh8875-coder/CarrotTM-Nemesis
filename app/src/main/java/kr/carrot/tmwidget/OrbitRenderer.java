@@ -7,6 +7,8 @@ import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.os.SystemClock;
@@ -54,6 +56,8 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private final OrbitVehicleLayer.Generic generic = new OrbitVehicleLayer.Generic();
     private final int[] themedLeadColors = new int[generic.colors.length];
     private final int[] themedOtherColors = new int[generic.colors.length];
+    private final PorterDuffColorFilter blindTint = new PorterDuffColorFilter(BlindSpotCue.NORMAL, PorterDuff.Mode.SRC_ATOP);
+    private final PorterDuffColorFilter signalingTint = new PorterDuffColorFilter(BlindSpotCue.SIGNALING, PorterDuff.Mode.SRC_ATOP);
     private final OrbitVehicleLayer[] otherLayers = new OrbitVehicleLayer[RadarTargets.MAX];
     private final Path[][] otherShadows = new Path[RadarTargets.MAX][];
     private final float[] otherShadowX = new float[RadarTargets.MAX], otherShadowY = new float[RadarTargets.MAX];
@@ -262,8 +266,12 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
             int item = drawItem[k];
             if (item == DRAW_EGO) ego.draw(canvas,this,xyz,indices,colors,0,0,carDirty,255);
             else if (item == DRAW_LEAD) drawLead(canvas, leadAlpha);
-            else otherLayers[item].draw(canvas,this,generic.xyz,generic.indices,otherColors,
-                    targets[2*item],targets[2*item+1],carDirty,255);
+            else {
+                float x = targets[2*item], y = targets[2*item+1];
+                int color = BlindSpotCue.vehicleColor(frame, x, y);
+                otherLayers[item].setTint(color == 0 ? null : color == BlindSpotCue.SIGNALING ? signalingTint : blindTint);
+                otherLayers[item].draw(canvas,this,generic.xyz,generic.indices,otherColors,x,y,carDirty,255);
+            }
         }
         navHud.draw(canvas,width,height,frame,resources);
         vehicleReadout(canvas,resources);
@@ -515,6 +523,8 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
             fill(theme == SceneTheme.DAY ? 0x643479ad : 0x614a9feb, null);
             c.drawPath(laneCueBand,paint);
         }
+        blindSpotFloor(c, f, true);
+        blindSpotFloor(c, f, false);
         if (classic) { fill(0xffffffff,trackEdge); c.drawPath(trackEdgePath,paint); }
         fill(0xffffffff,track); c.drawPath(trackPath,paint);
         if(theme==SceneTheme.MINIMAL && f.speedKph>0 && f.decelLevel>0) deceleration(c,f);
@@ -528,6 +538,26 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
             fill(theme == SceneTheme.DAY ? 0xff123d62 : 0xffc6e6ff, null);
             c.drawPath(laneCueArrow,paint);
         }
+    }
+
+    private void blindSpotFloor(Canvas canvas, RoadFrame frame, boolean left) {
+        int color = BlindSpotCue.floorColor(frame.carSignals, left);
+        if (color == 0) return;
+        float l = left ? BlindSpotCue.OUTER : -BlindSpotCue.INNER;
+        float r = left ? BlindSpotCue.INNER : -BlindSpotCue.OUTER;
+        path = cuePath;
+        path.rewind();
+        int from = BlindSpotCue.REAR;
+        float previousY = 0;
+        for (int x = 0; x <= BlindSpotCue.FRONT; x += 2) {
+            float y = BlindSpotCue.centerY(frame, x);
+            quad(from, previousY+l, previousY+r, x, y+l, y+r, .018f);
+            from = x;
+            previousY = y;
+        }
+        finishBand();
+        fill(color, null);
+        canvas.drawPath(path, paint);
     }
 
     private void buildLaneCue(RoadFrame frame, int direction, int end) {
