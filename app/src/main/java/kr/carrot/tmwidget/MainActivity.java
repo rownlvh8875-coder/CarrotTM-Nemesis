@@ -40,7 +40,8 @@ public final class MainActivity extends Activity {
     private EditText hostInput, portInput;
     private Preview preview;
     private TextView activeMode;
-    private final DriveSource source = new DriveSource();
+    private String displayedReplayStatus;
+    private final DriveSource source = new DriveSource(this);
     private String displayedAddress;
     private boolean displayedSimulation, displayedAutomatic;
     private boolean resumed, automaticCamera;
@@ -129,8 +130,18 @@ public final class MainActivity extends Activity {
         form.addView(sim);
         sim.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                settings.edit().putString("mode", "sim").apply();
+                settings.edit().putString("mode", "sim").remove("replay_session").apply();
                 applyMode();
+            }
+        });
+
+        Button replay = button("저장된 주행 기록 재생");
+        form.addView(replay);
+        replay.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                ReplayPicker.show(MainActivity.this, settings, new Runnable() {
+                    @Override public void run() { finish(); }
+                });
             }
         });
 
@@ -451,13 +462,16 @@ public final class MainActivity extends Activity {
             boolean simulation = source.simulation();
             boolean automatic = source.automatic();
             String address = source.address();
-            if (simulation != displayedSimulation || automatic != displayedAutomatic
+            String replayStatus = source.replaying() ? source.status() : "";
+            if (!replayStatus.equals(displayedReplayStatus) || simulation != displayedSimulation || automatic != displayedAutomatic
                     || !address.equals(displayedAddress)) {
                 String label;
-                if (simulation) label = "시뮬레이션 모드";
+                if (source.replaying()) label = "주행 기록 · " + replayStatus;
+                else if (simulation) label = "시뮬레이션 모드";
                 else if (automatic) label = address.isEmpty() ? "자동 연결 · 콤마 IP 대기" : "자동 연결 · " + address;
                 else label = "수동 연결 · " + address;
                 activeMode.setText(label);
+                displayedReplayStatus = replayStatus;
                 displayedAddress = address;
                 displayedSimulation = simulation;
                 displayedAutomatic = automatic;
@@ -468,6 +482,7 @@ public final class MainActivity extends Activity {
             }
             if (preview.getWidth() <= 0 || preview.getHeight() <= 0) return UiCadence.EMPTY;
             RoadFrame frame = source.frame();
+            preview.renderer.setReplayTime(source.replayTime());
             if (preview.show(frame)) return UiCadence.CHANGED;
             return frame == null ? UiCadence.EMPTY : UiCadence.UNCHANGED;
         }
