@@ -96,6 +96,9 @@ public final class LiveClient {
 
     public synchronized NavInfo navigation() { return parser.navigation(now()); }
     synchronized int carSignalStatus() { return parser.carSignalStatus(now()); }
+    synchronized float tunnelSpeedMps() { return parser.tunnelSpeedMps(now()); }
+    synchronized float tunnelYawRate() { return parser.tunnelYawRate(now()); }
+
     synchronized String surveyStatus() {
         if (surveyUnavailable) return "콤마가 확장 구독을 지원하지 않아 기본 주행 데이터만 수신합니다.";
         return parser.surveyStatus(now());

@@ -50,6 +50,11 @@ final class CompactParser {
     }
 
     synchronized NavInfo navigation(long now) { return navigation.get(now); }
+    synchronized float tunnelSpeedMps(long now) {
+        return fresh(speedTime, now, 1000) ? physicalSpeed : Float.NaN;
+    }
+    synchronized float tunnelYawRate(long now) { return survey.tunnelYawRate(now); }
+
     synchronized String surveyStatus(long now) { return survey.status(now); }
     synchronized void appendSurveyCsv(StringBuilder row, long now) { survey.appendCsv(row, now); }
     synchronized int carSignalStatus(long now) {
@@ -70,7 +75,7 @@ final class CompactParser {
     synchronized RoadFrame snapshot(long now) {
         if (!hasRoad(now)) return null;
         int currentSpeed = fresh(speedTime, now, 2000) ? speed : -1;
-        float motionSpeed = fresh(speedTime, now, 1000) ? physicalSpeed : Float.NaN;
+        float motionSpeed = tunnelSpeedMps(now);
         int currentSignals = Math.max(0, carSignalStatus(now));
         int deceleration = currentSpeed > 0 && fresh(speedTime,now,MOTION_CUE_AGE_MS) ? decelLevel : 0;
         float motionAccel = fresh(speedTime, now, MOTION_CUE_AGE_MS) ? accelMps2 : Float.NaN;

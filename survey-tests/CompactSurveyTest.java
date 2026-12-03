@@ -182,8 +182,42 @@ public final class CompactSurveyTest {
         }
     }
 
+    private static void tunnelMotion() {
+        CompactParser p = new CompactParser();
+        byte[] car = ByteBuffer.allocate(20).order(ByteOrder.LITTLE_ENDIAN)
+                .put(new byte[]{'C','V','S','1',1,0,1,0}).putFloat(15).putFloat(0).putFloat(12).array();
+        check(p.accept(car, 300) && p.snapshot(300) == null, "speed without a road model");
+        check(p.tunnelSpeedMps(1299) == 15 && Float.isNaN(p.tunnelSpeedMps(1300)), "raw fresh tunnel speed");
+
+        byte[] record = new byte[119];
+        ByteBuffer b = ByteBuffer.wrap(record).order(ByteOrder.LITTLE_ENDIAN);
+        b.put(new byte[]{'C','V','S','1',20,0,1,0});
+        int start = 8;
+        b.putFloat(start, .2f).putFloat(start+4, .1f);
+        b.putFloat(start+79, .1f).putFloat(start+83, .2f);
+        for (int i : new int[]{24,99,100,101,102}) b.put(start+i, (byte)1);
+        check(p.accept(record, 300), "livePose fixture");
+        double expected = (.1*Math.sin(.2) + .2*Math.cos(.2)) / Math.cos(.1);
+        check(Math.abs(p.tunnelYawRate(549)-expected) < 1e-6 && Float.isNaN(p.tunnelYawRate(550)),
+                "clockwise NED yaw rate expires at 250 ms");
+        for (int flag : new int[]{24,99,100,101,102}) {
+            b.put(start+flag, (byte)0);
+            check(p.accept(record, 560) && Float.isNaN(p.tunnelYawRate(560)), "quality flag "+flag);
+            b.put(start+flag, (byte)1);
+        }
+        b.putFloat(start+95, .5f);
+        check(p.accept(record, 600) && Float.isNaN(p.tunnelYawRate(600)), "high angular rate uncertainty");
+        b.putFloat(start+95, .01f).putFloat(start+4, 1.5f);
+        check(p.accept(record, 601) && Float.isNaN(p.tunnelYawRate(601)), "extreme pitch");
+        b.putFloat(start+4, 0).putFloat(start, 0).putFloat(start+83, -.2f);
+        check(p.accept(record, 650) && p.tunnelYawRate(650) == -.2f, "left turn yaw sign");
+        p.clear();
+        check(Float.isNaN(p.tunnelYawRate(650)) && Float.isNaN(p.tunnelSpeedMps(650)), "socket reset");
+    }
+
     public static void main(String[] args) throws Exception {
         loadFixtures();
+        tunnelMotion();
         checkRecordBounds();
         statusAndReplay();
         mixedBatchesAndRoadFreshness();

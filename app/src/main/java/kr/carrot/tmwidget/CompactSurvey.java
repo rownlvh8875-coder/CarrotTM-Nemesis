@@ -12,7 +12,7 @@ final class CompactSurvey {
     static final String WAITING = new CompactSurvey().status(0);
 
     private boolean enabled, hasFix;
-    private float accuracy, acceleration;
+    private float accuracy, acceleration, yawRate = Float.NaN;
     private int alertStatus, planSource;
 
     void clear() {
@@ -39,12 +39,33 @@ final class CompactSurvey {
                 plan.received(now);
                 break;
             case 20:
+                yawRate = headingRate(payload, start);
                 pose.received(now);
                 break;
             default:
                 return false;
         }
         return true;
+    }
+
+    // Device axes are forward/right/down. Convert body rates to clockwise NED yaw rate.
+    // Absolute yaw is not needed. Ignore uncertain attitude and poorly mounted/extreme poses.
+    private static float headingRate(ByteBuffer p, int start) {
+        if (p.get(start+24) != 1 || p.get(start+99) != 1 || p.get(start+100) != 1
+                || p.get(start+101) != 1 || p.get(start+102) != 1) return Float.NaN;
+        float roll = p.getFloat(start), pitch = p.getFloat(start+4);
+        if (Math.abs(roll) > .6f || Math.abs(pitch) > .6f
+                || !usableStd(p.getFloat(start+12)) || !usableStd(p.getFloat(start+16))
+                || !usableStd(p.getFloat(start+91)) || !usableStd(p.getFloat(start+95))) return Float.NaN;
+        double rate = (p.getFloat(start+79)*Math.sin(roll) + p.getFloat(start+83)*Math.cos(roll))
+                / Math.cos(pitch);
+        return Math.abs(rate) <= 1.2 ? (float)rate : Float.NaN;
+    }
+
+    private static boolean usableStd(float sigma) { return sigma >= 0 && sigma <= .12f; }
+
+    float tunnelYawRate(long now) {
+        return pose.count > 0 && now >= pose.last && now - pose.last < 250 ? yawRate : Float.NaN;
     }
 
     String status(long now) {
