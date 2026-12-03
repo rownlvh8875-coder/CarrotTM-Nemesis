@@ -89,6 +89,7 @@ jobs:
           ./guidance-tests/test-guidance.sh
           ./camera-tests/test-camera.sh
           ./motion-tests/test-motion.sh
+          ./motion-tests/test-posts.sh
           ./motion-tests/test-travel-distance.sh
           ./motion-tests/test-lane-dashes.sh
           ./scenery-tests/test-geometry.sh

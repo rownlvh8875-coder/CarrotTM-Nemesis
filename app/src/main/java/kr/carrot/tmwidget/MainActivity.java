@@ -519,6 +519,7 @@ public final class MainActivity extends Activity {
             if (preview.getWidth() <= 0 || preview.getHeight() <= 0) return UiCadence.EMPTY;
             RoadFrame frame = source.frame();
             preview.renderer.setReplayTime(source.replayTime());
+            preview.renderer.setReplayWallTime(source.replayWallTime());
             if (preview.show(frame)) return UiCadence.CHANGED;
             return frame == null ? UiCadence.EMPTY : UiCadence.UNCHANGED;
         }

@@ -18,7 +18,7 @@ final class ReplaySource implements Closeable {
     private int index, signalStatus = CompactParser.SIGNALS_WAITING;
     private DriveLog.Reader reader;
     private DriveLog.Record next;
-    private long sampledTime;
+    private long sampledTime, sampledWallTime = -1;
     private long origin = -1, nextAt, lastAt, wallAtLast, lastSample = -1;
 
     ReplaySource(File input) throws IOException {
@@ -48,6 +48,7 @@ final class ReplaySource implements Closeable {
 
     boolean ended() { return next == null; }
     long sampledTime() { return sampledTime; }
+    long sampledWallTime() { return sampledWallTime; }
     int signalStatus() { return signalStatus; }
     void appendSurveyCsv(StringBuilder row) { parser.appendSurveyCsv(row, origin + sampledTime); }
     long nextTimeMs() { return nextAt - origin; }
@@ -80,10 +81,10 @@ final class ReplaySource implements Closeable {
         }
         if (ended()) time = lastAt;
         sampledTime = time - origin;
-        long wall = add(wallAtLast, time - lastAt);
+        sampledWallTime = add(wallAtLast, time - lastAt);
         signalStatus = parser.carSignalStatus(time);
         NavInfo rich = parser.navigation(time);
-        frames.navigation(rich, bridge.navigation(wall, time), parser.carrotMan(time));
+        frames.navigation(rich, bridge.navigation(sampledWallTime, time), parser.carrotMan(time));
         return frames.frame(parser.snapshot(time), parser.modelSample(time), rich, Scenery.EMPTY, time);
     }
 

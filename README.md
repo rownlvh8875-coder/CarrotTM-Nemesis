@@ -144,6 +144,8 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
 
 - **흐르는 차선 점선**. 양옆 차로의 경계가 확인되면 주행거리만큼 점선이 뒤로 흐릅니다. 도색 길이 3m와 간격 7m는 화면용 값입니다. 차속이 0.3m/s 아래로 내려가면 멈추며, 1초 이상 수신이 끊기거나 재생 시간이 건너뛰면 그 구간의 거리를 더하지 않습니다.
 
+- **길가 반사기둥**. 콤마가 신뢰도 높게 관측한 도로 가장자리에서 바깥쪽 0.5m에 시각용 기둥을 18m 간격으로 그립니다. 위치와 시각으로 밤을 확인하면 반사부가 밝아집니다.
+
 ## 검증
 
 자동 시점 테스트는 저속·고속 경계, 보간 속도 제한, 좌우 회전 방향, 10초 수동 유지와 5초 이내 복귀를 확인합니다. 시뮬레이션에서는 첫 우측 분기를 지나 직진 안내로 바뀔 때의 시점과 드래그 후 자동 복귀를 확인할 수 있습니다.
@@ -182,6 +184,7 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
 ./guidance-tests/test-guidance.sh
 ./camera-tests/test-camera.sh
 ./motion-tests/test-motion.sh
+./motion-tests/test-posts.sh
 ./motion-tests/test-travel-distance.sh
 ./motion-tests/test-lane-dashes.sh
 ./scenery-tests/test-geometry.sh

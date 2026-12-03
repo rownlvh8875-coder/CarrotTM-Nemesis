@@ -32,6 +32,12 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private final Path pavementPath = new Path(), trackPath = new Path(), centerPath = new Path();
     private final Path trackEdgePath = new Path();
     private final Path cuePath = new Path();
+    private final ReflectorPosts reflectorPosts = new ReflectorPosts();
+    private final Paint postPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final float[] POST_RADII = {.6f, 1.15f, 2.1f, 3.6f};
+    private final float[][] postLines = new float[POST_RADII.length][4 * ReflectorPosts.MAX_POSTS];
+    private final float[][] postHeads = new float[POST_RADII.length][2 * ReflectorPosts.MAX_POSTS];
+    private final int[] postCount = new int[POST_RADII.length];
     private final Path laneCueBand = new Path(), laneCueArrow = new Path();
     private final AdjacentLaneCue adjacentLane = new AdjacentLaneCue();
     private int laneCueDirection, laneCueEnd;
@@ -112,6 +118,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private int previousW, previousH;
 
     public OrbitRenderer() {
+        postPaint.setStrokeCap(Paint.Cap.ROUND);
         for (int i = 0; i < otherLayers.length; i++) {
             otherLayers[i] = new OrbitVehicleLayer(192,160,true);
             otherShadows[i] = new Path[]{new Path(), new Path(), new Path()};
@@ -174,10 +181,14 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         long time = displayTime();
         boolean advanced = motionClock.sample(time, frame == null ? Float.NaN : frame.motionSpeedMps,
                 frame == null ? 0 : frame.motionEpoch);
-        return advanced && (motionMask & MotionOption.DASHES.bit) != 0 && LaneDashes.hasDashes(frame);
+        return advanced && ((motionMask & MotionOption.DASHES.bit) != 0 && LaneDashes.hasDashes(frame)
+                || (motionMask & MotionOption.POSTS.bit) != 0 && ReflectorPosts.eligible(frame));
     }
 
     private long replayTime = -1, lastReplayDraw = -1;
+    private long replayWallTime = -1;
+
+    void setReplayWallTime(long utcMillis) { replayWallTime = utcMillis; }
 
     void setReplayTime(long elapsed) {
         if ((replayTime >= 0) != (elapsed >= 0) || (elapsed >= 0 && elapsed < replayTime)) resetTransitions();
@@ -203,6 +214,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
 
     void resetTransitions() {
         motionClock.reset();
+        reflectorPosts.resetDaylight();
         egoLights.sample(0, 0);
         collision.sample(null, 0);
         leadX = leadY = Float.NaN;
@@ -749,6 +761,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
             fill(theme == SceneTheme.DAY ? 0x643479ad : 0x614a9feb, null);
             c.drawPath(laneCueBand,paint);
         }
+        if ((motionMask & MotionOption.POSTS.bit) != 0) drawReflectorPosts(c, f);
         blindSpotFloor(c, f, true);
         blindSpotFloor(c, f, false);
         if (classic) { fill(0xffffffff,trackEdge); c.drawPath(trackEdgePath,paint); }
@@ -763,6 +776,46 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         if (direction != 0 && adjacentLane.count > 0) {
             fill(theme == SceneTheme.DAY ? 0xff123d62 : 0xffc6e6ff, null);
             c.drawPath(laneCueArrow,paint);
+        }
+    }
+
+    private void drawReflectorPosts(Canvas canvas, RoadFrame frame) {
+        reflectorPosts.sample(frame, motionClock.metres());
+        if (reflectorPosts.count == 0) return;
+        long utc = replayTime >= 0 ? replayWallTime : System.currentTimeMillis();
+        boolean night = reflectorPosts.night(frame.nav, utc);
+        int body = theme == SceneTheme.DAY ? 0xac666f71 : 0xa8838b8c;
+        int cap = night ? 0xe6e6ddbe : theme == SceneTheme.DAY ? 0xb3aab2af : 0xafabb3b1;
+        // Group similarly sized strokes. KitKat Canvas can submit all lines or points
+        // of one width together, including the subpixel strokes at the horizon.
+        java.util.Arrays.fill(postCount, 0);
+        for (int i = reflectorPosts.count - 1; i >= 0; i--) {
+            float x = reflectorPosts.x[i], y = reflectorPosts.y[i];
+            vertex(0, x, y, 0);
+            vertex(1, x, y, .78f);
+            if (pz[0] < NEAR || pz[1] < NEAR) continue;
+            float baseX = screenX(px[0], pz[0]), baseY = screenY(py[0], pz[0]);
+            float topX = screenX(px[1], pz[1]), topY = screenY(py[1], pz[1]);
+            float radius = focal * .09f / pz[1];
+            int band = radius < .875f ? 0 : radius < 1.625f ? 1 : radius < 2.85f ? 2 : 3;
+            int n = postCount[band]++;
+            float[] lines = postLines[band], heads = postHeads[band];
+            lines[4*n] = baseX;
+            lines[4*n+1] = baseY;
+            lines[4*n+2] = heads[2*n] = topX;
+            lines[4*n+3] = heads[2*n+1] = topY;
+        }
+        postPaint.setColor(body);
+        for (int band = 0; band < POST_RADII.length; band++) {
+            if (postCount[band] == 0) continue;
+            postPaint.setStrokeWidth(1.5f * POST_RADII[band]);
+            canvas.drawLines(postLines[band], 0, 4 * postCount[band], postPaint);
+        }
+        postPaint.setColor(cap);
+        for (int band = 0; band < POST_RADII.length; band++) {
+            if (postCount[band] == 0) continue;
+            postPaint.setStrokeWidth(2 * POST_RADII[band]);
+            canvas.drawPoints(postHeads[band], 0, 2 * postCount[band], postPaint);
         }
     }
 

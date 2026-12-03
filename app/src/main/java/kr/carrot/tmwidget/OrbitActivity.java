@@ -341,6 +341,7 @@ public final class OrbitActivity extends Activity {
             source.update(settings);
             RoadFrame next = source.frame();
             scene.renderer.setReplayTime(source.replayTime());
+            scene.renderer.setReplayWallTime(source.replayWallTime());
             boolean simulation = source.simulation();
             long now = SystemClock.elapsedRealtime();
             if (!simulation) vehicle.sample(now);
