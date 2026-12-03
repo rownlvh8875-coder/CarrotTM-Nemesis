@@ -1,0 +1,48 @@
+{
+  "apk_sha256": "085801bbc4f730bd301c0669f64874e449408466afb1dbe79df73b9cdb5cdc9f",
+  "sdk": 19,
+  "native_size": [
+    1024,
+    600
+  ],
+  "stream_seconds": 129,
+  "tunnel_metres": 1500,
+  "speed_kph": 54,
+  "gps_loss_stream_seconds": [
+    12.5,
+    102.5
+  ],
+  "recovery_offset_m": 6,
+  "underpass_metres": 160,
+  "screenshots": [
+    {
+      "file": "before-tunnel.png",
+      "stream_seconds": 6.5,
+      "fixture_station_m": -22.5
+    },
+    {
+      "file": "mid-tunnel.png",
+      "stream_seconds": 58.001,
+      "fixture_station_m": 750.0
+    },
+    {
+      "file": "before-exit.png",
+      "stream_seconds": 106.501,
+      "fixture_station_m": 1483.5
+    },
+    {
+      "file": "underpass.png",
+      "stream_seconds": 121.001,
+      "fixture_station_m": 1701.0
+    }
+  ],
+  "measured_stock_loss_ms": {
+    "tunnel": 90568,
+    "underpass": 0
+  },
+  "max_primary_interval_ms": 183,
+  "max_outage_frame_interval_ms": 400.1,
+  "primary_messages": 1290,
+  "navigation_messages": 258,
+  "receiver_span_ms": 128902
+}
