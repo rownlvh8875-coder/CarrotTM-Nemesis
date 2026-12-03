@@ -181,6 +181,35 @@ public final class DrivingCacheTest {
         check(SceneryStore.read(manual).covers(LAT, LON), "clearing automatic tiles preserves manual map");
     }
 
+    private static void cachedRoadDuringFetch(File root) throws Exception {
+        Context app = appFiles(root);
+        SceneryStore.due(new File(root, "scenery-v1.bin"), 0);
+        long next = KEY + 1;
+        MapTileIO.Box bounds = SceneryWindow.box(next);
+        NavInfo road = fix((bounds.south + bounds.north) / 2, (bounds.east + bounds.west) / 2);
+        Scenery.Feature tree = new Scenery.Feature(Scenery.TREE,
+                new double[]{road.latitude}, new double[]{road.longitude}, 6);
+        DrivingTileCache cache = new DrivingTileCache(root);
+        cache.save(next, entry(next, System.currentTimeMillis(), new Scenery.Feature[]{tree}));
+
+        Source source = new Source();
+        source.release = new CountDownLatch(1);
+        DrivingScenery driving = source.start();
+        driving.update(app, fix(LAT, LON), 0, source.elapsed);
+        await(() -> source.calls == 1, "network request started on the uncached road");
+        try {
+            source.elapsed += 2000;
+            driving.update(app, road, 0, source.elapsed);
+            await(() -> driving.areaAt(road.latitude, road.longitude) != null,
+                    "next cached road appears while the previous network request is pending");
+            check(driving.areaAt(road.latitude, road.longitude).features.length == 1 && source.calls == 1,
+                    "cached geometry renders with a single network request");
+        } finally {
+            source.release.countDown();
+            source.worker.join(4000);
+        }
+    }
+
     private static void commute(File root) throws Exception {
         Context app = appFiles(root);
         Source source = new Source();
@@ -210,6 +239,9 @@ public final class DrivingCacheTest {
         File quota = new File(root, "quota"), route = new File(root, "route");
         check(quota.mkdir() && route.mkdir(), "create test directories");
         retention(quota);
+        File crossing = new File(root, "crossing");
+        check(crossing.mkdir(), "create crossing cache");
+        cachedRoadDuringFetch(crossing);
         trips(route);
         File commute = new File(root, "commute");
         check(commute.mkdir(), "create commute cache");

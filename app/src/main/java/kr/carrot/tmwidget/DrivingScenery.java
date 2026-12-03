@@ -21,7 +21,7 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import okhttp3.Call;
 
-/** Foreground-only demand. A single worker does network, parsing and index construction. */
+/** Foreground-only demand. Disk reads can follow the car while one network request is pending. */
 final class DrivingScenery {
     static final String OPTION = "driving_scenery";
     interface TileRequests { Call open(Context app, long key, MapTileIO.Box bounds) throws IOException; }
@@ -46,7 +46,7 @@ final class DrivingScenery {
     private boolean clearing;
     private long nextCheck, nextNetwork, generation;
     private int failures;
-    private boolean busy;
+    private boolean reading, fetching;
     private Call activeCall;
     private String status = "주행 화면에서 위치 수신 대기";
 
@@ -62,7 +62,7 @@ final class DrivingScenery {
     synchronized String status() { return status; }
 
     synchronized void update(Context context, NavInfo fix, int speed, long now) {
-        if (busy || clearing || now < nextCheck) return;
+        if (reading || clearing || now < nextCheck) return;
         nextCheck = now + 1000;
         if (!fix.position) {
             status = "현재 위치 수신 대기";
@@ -70,13 +70,14 @@ final class DrivingScenery {
         }
         SceneryStore.Status saved = SceneryStore.status(context);
         if (!saved.ready) return;
+        boolean canRequest = !fetching && now >= nextNetwork && !SceneryFiles.busy();
         final long key = window.needed(fix.latitude, fix.longitude, fix.headingDeg, speed, saved,
-                System.currentTimeMillis(), now >= nextNetwork);
-        if (key == SceneryWindow.NONE || SceneryFiles.busy()) return;
+                System.currentTimeMillis(), canRequest);
+        if (key == SceneryWindow.NONE) return;
         final Context app = context.getApplicationContext();
         final long epoch = generation;
-        busy = true;
-        if (now >= nextNetwork) status = "주행 구역 지도 확인 중";
+        reading = true;
+        if (canRequest) status = "주행 구역 지도 확인 중";
         background("tm-driving-scenery", new Runnable() {
             @Override public void run() { load(app, key, epoch); }
         });
@@ -90,6 +91,7 @@ final class DrivingScenery {
 
     private void load(Context app, long key, long epoch) {
         boolean usingStale = false;
+        boolean ownsFetch = false;
         try {
             DrivingTileCache cache = new DrivingTileCache(app.getFilesDir());
             SceneryStore.Entry cached;
@@ -102,6 +104,9 @@ final class DrivingScenery {
             }
             synchronized (this) {
                 if (generation != epoch) return;
+                // A request may have published a newer copy while this worker was reading disk.
+                SceneryStore.Entry current = window.entry(key);
+                if (current != null) cached = current;
                 if (cached != null) {
                     window.put(key, cached);
                     usingStale = !DrivingTileCache.fresh(cached.saved, System.currentTimeMillis());
@@ -110,7 +115,10 @@ final class DrivingScenery {
                 } else {
                     window.rememberMiss(key);
                 }
-                if (clock.elapsedRealtime() < nextNetwork) return;
+                if (fetching || clock.elapsedRealtime() < nextNetwork || SceneryFiles.busy()) return;
+                fetching = true;
+                ownsFetch = true;
+                reading = false;
             }
 
             MapTileIO.Box bounds = SceneryWindow.box(key);
@@ -149,8 +157,14 @@ final class DrivingScenery {
             }
         } finally {
             synchronized (this) {
-                activeCall = null;
-                busy = false;
+                if (ownsFetch) {
+                    activeCall = null;
+                    fetching = false;
+                    // Demand may have moved to an uncached cell while this request held the network.
+                    nextCheck = 0;
+                } else {
+                    reading = false;
+                }
             }
         }
     }
