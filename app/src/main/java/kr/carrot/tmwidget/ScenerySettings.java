@@ -119,6 +119,7 @@ final class ScenerySettings implements Runnable {
         CheckBox asia = new CheckBox(activity);
         asia.setText("차량 직접 받기 · dresel 아시아 서버 사용");
         asia.setTextColor(INK);
+        asia.setTypeface(UiFont.get(activity.getResources()));
         asia.setChecked(prefs.getBoolean(kr.carrot.maplink.PublicOverpass.USE_ASIA, false));
         asia.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(CompoundButton button, boolean checked) {
@@ -388,11 +389,11 @@ final class ScenerySettings implements Runnable {
         SceneryStore.Status saved = SceneryStore.status(activity);
         if (!saved.ready) {
             lastSummaryCount = -1;
-            set(count, "저장 구역 확인 중…");
+            set(count, "수동·USB 저장 구역 확인 중…");
         }
         else if (saved.areas != lastSummaryCount || saved.newestMs != lastSummaryMs
                 || !lastOsmBase.equals(saved.newestOsmBase)) {
-            set(count, "저장 구역 " + saved.areas + "곳" + (saved.newestMs > 0
+            set(count, "수동·USB 저장 구역 " + saved.areas + "곳" + (saved.newestMs > 0
                     ? " · 최근 저장 " + date.format(new Date(saved.newestMs)) : "")
                     + (saved.newestOsmBase.isEmpty() ? "" : "\nOSM 자료 기준(UTC) "
                     + saved.newestOsmBase.replace('T', ' ').replace("Z", "")));
