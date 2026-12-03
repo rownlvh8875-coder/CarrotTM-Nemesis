@@ -47,7 +47,6 @@ final class NavInfo {
         suppressManeuver = b.suppressManeuver;
         guidance = b.guidance;
         destinationApproach = !suppressManeuver && b.destinationApproach;
-        destinationName = destinationApproach ? clean(b.destinationName) : "";
         routeConflict = b.routeConflict;
         road = clean(b.road);
         turn = clean(b.turn);
@@ -71,6 +70,9 @@ final class NavInfo {
         junctionM = distance(b.junctionM);
         remainingM = !suppressManeuver && b.remainingM > 0 && b.remainingM <= 2_000_000 ? b.remainingM : -1;
         remainingSec = !suppressManeuver && b.remainingSec > 0 && b.remainingSec <= 172_800 ? b.remainingSec : -1;
+        boolean activeRoute = destinationApproach || !turn.isEmpty() || hasRouteSummary() || guidance == ACTIVE_GUIDANCE;
+        destinationName = activeRoute && !suppressManeuver && !routeConflict
+                && guidance != INACTIVE_GUIDANCE && guidance != OFF_ROUTE ? clean(b.destinationName) : "";
         guideCount = count(b.guideCount);
         recommendedMask = b.recommendedMask & ((1 << guideCount) - 1);
         laneM = guideCount > 0 ? distance(b.laneM) : -1;
@@ -94,6 +96,7 @@ final class NavInfo {
         if (!position) return this;
         Builder b = new Builder(this);
         b.position = false;
+        b.road = "";
         return b.build();
     }
 
@@ -153,12 +156,13 @@ final class NavInfo {
                 && maneuverLabel(rich.turn).equals(maneuverLabel(bridge.turn));
         boolean useDetails = (useTurn || matchingTurn)
                 && (!bridge.nearDirection.isEmpty() || !bridge.farDirection.isEmpty() || !bridge.nextTurn.isEmpty());
-        boolean useDestinationName = matchingTurn && rich.destinationApproach && bridge.destinationApproach
+        boolean useDestinationName = (matchingTurn || (mayMergeRoute && richManeuverMissing && !rich.hasRouteSummary()))
                 && rich.destinationName.isEmpty() && !bridge.destinationName.isEmpty();
         boolean useTotals = mayMergeRoute && bridge.hasRouteSummary()
                 && (matchingTurn || richManeuverMissing)
                 && (rich.remainingM < 0 || rich.remainingSec < 0);
-        boolean useRoad = rich.road.isEmpty() && !bridge.road.isEmpty();
+        boolean useRoad = rich.road.isEmpty() && !bridge.road.isEmpty() && bridge.position
+                && (!rich.position || distanceMetres(rich.latitude, rich.longitude, bridge.latitude, bridge.longitude) <= 30);
         boolean useBridgeFix = bridge.position && (!rich.position
                 || (!rich.stationary && Float.isNaN(rich.headingDeg) && !Float.isNaN(bridge.headingDeg)
                     && distanceMetres(rich.latitude, rich.longitude, bridge.latitude, bridge.longitude) <= 8));
@@ -231,7 +235,8 @@ final class NavInfo {
                 && (man.remainingM != bridge.remainingM || man.remainingSec != bridge.remainingSec);
         boolean useLimit = bridge.roadLimitKph < 0 && man.roadLimitKph > 0;
         boolean useSdi = !bridge.sdiPresent && man.sdiPresent;
-        boolean useRoad = bridge.road.isEmpty() && !man.road.isEmpty() && bridge.position;
+        boolean useRoad = bridge.road.isEmpty() && !man.road.isEmpty() && bridge.position && man.position
+                && distanceMetres(bridge.latitude, bridge.longitude, man.latitude, man.longitude) <= 30;
         boolean useRoute = bridge.routePointCount == 0 && man.routePointCount > 0;
         if (!useTurn && !useDistance && !useTotals && !useLimit && !useSdi && !useRoad && !useRoute) return bridge;
         Builder r = new Builder(bridge);

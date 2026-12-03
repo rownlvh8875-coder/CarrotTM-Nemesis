@@ -183,6 +183,7 @@ public final class SimFrames {
 
         NavInfo.Builder nav = new NavInfo.Builder();
         nav.source = NavInfo.SIM;
+        nav.destinationName = "서울시청";
         nav.remainingM = remainingM;
         nav.remainingSec = remainingSec;
         nav.roadCount = 3;
