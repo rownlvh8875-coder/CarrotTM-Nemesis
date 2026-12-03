@@ -78,6 +78,11 @@ final class DriveSource {
 
     boolean simulation() { return "sim".equals(mode); }
     long replayTime() { return replay == null ? -1 : replay.sampledTime(); }
+    Object motionSource() {
+        if (replay != null) return replay;
+        return simulation() ? this : client;
+    }
+
     boolean replaying() { return replay != null; }
     int carSignalStatus() {
         return client == null ? CompactParser.SIGNALS_WAITING : client.carSignalStatus();

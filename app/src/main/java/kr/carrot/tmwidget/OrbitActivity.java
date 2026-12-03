@@ -239,6 +239,7 @@ public final class OrbitActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         baseTheme = SceneTheme.fromSetting(settings.getBoolean(SceneTheme.MINIMAL_SETTING, false));
+        scene.renderer.setMotionMask(MotionOption.mask(settings));
         automaticCamera = settings.getBoolean(AutoCamera.SETTING, true);
         automaticDaylight = settings.getBoolean(DAYLIGHT_SETTING, false);
         vehicleDisplay = settings.getBoolean(VehicleReadings.DISPLAY_SETTING, false);
@@ -351,7 +352,8 @@ public final class OrbitActivity extends Activity {
             if (scene.hasSample && previousSimulation != simulation) scene.renderer.resetTransitions();
             previousSimulation = simulation;
             updateReadouts(next, simulation, source.status(), readings);
-            boolean changed = !scene.hasSample || scene.frame != next || scene.cameraDirty
+            boolean motionChanged = scene.renderer.sampleMotion(next, source.motionSource());
+            boolean changed = motionChanged || !scene.hasSample || scene.frame != next || scene.cameraDirty
                     || scene.renderer.animating();
             scene.frame = next;
             scene.hasSample = true;
