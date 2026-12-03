@@ -2,17 +2,9 @@
 
 2021년형 더 뉴 싼타페 TM의 네메시스용 전체화면 내비 표시 앱입니다. 순정 내비에서 설정한 목적지의 다음 회전, 거리와 추천 차로를 3D 주행 장면 위에서 확인할 수 있습니다. CarrotNavi로 들어온 내비 안내와 콤마의 도로 관측 데이터를 사용합니다.
 
-[최신 버전과 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/latest) · [설치·조작·실차 검증 순서](docs/작업순서.md) · [변경 이력](CHANGELOG.md)
+**현재 정식판은 2.12.0입니다.** 릴리스 상단의 네메시스 USB 설치 ZIP을 USB 최상위에 풀어 설치하세요. 2.11.0이나 2.12.0-rc.9를 쓰고 있다면 같은 방법으로 바로 업데이트할 수 있습니다. [정식 릴리스 및 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/latest) · [설치·조작 안내](docs/작업순서.md) · [변경 이력](CHANGELOG.md)
 
-[![2.11.0 주행 기록 재생 화면 (1024×600)](docs/previews/2.11/replay-1x.png)](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.11.0)
-
-**실차 진단 시험판 rc.9**은 화면과 3D 뷰의 픽셀 크기, 밀도, 메모리와 캐시 사용량을 설정에서 확인하고 USB 진단 묶음에 담을 수 있습니다. [시험판 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.9) · [2시간 주행 결과](docs/validation/rc9-soak.md) · [정식판으로 되돌리기](docs/rollback.md)
-
-**긴 터널 시험판 rc.8**은 터널 안에서 순정 내비 위치 수신이 끊긴 시간을 기록합니다. [시험판 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.8) · [터널 표시와 실차 확인 방법](docs/tunnel-position.md)
-
-**주행감 시험판 rc.7**에서 점선 차선, 길가 반사기둥, 자차 기울기, 경로 위 빛을 개별로 켜고 끌 수 있습니다. [USB 설치본](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.7) · [정차와 30·60·100km/h 비교 영상](docs/previews/2.12/motion/sequence.mp4) · [기능별 FPS와 측정 방법](docs/motion-performance.md)
-
-**실차 수신 시험판 rc.6**은 콤마의 오픈파일럿 상태, 외부 GPS, 종방향 계획, 차량 자세를 구독합니다. 정차 후 **설정 → 내비 수신 기록 → 현재 실차 수신**에서 서비스별 수신 상태와 오픈파일럿 작동 여부, GPS 위치 확정 여부·수평 정확도를 볼 수 있습니다. 원본 기록을 보존한 뒤 위치 제거로 내보내면 PC에서도 한 주행의 값을 확인할 수 있습니다. [시험판 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.6) · [합성 입력 진단 화면](docs/previews/2.12/compact-survey.png) · [송신 형식과 판독 기준](docs/compact-service-survey.md) · [같은 주행에서 측정한 FPS와 수신량](docs/compact-service-benchmark.md)
+주행 중 휴대폰 핫스팟으로 앞쪽 구역 지도를 받아 재사용하고, 지도에서 확인한 터널·지하차도와 주변 풍경을 표시합니다. 순정 안내의 현재 지명·목적지, 복귀 버튼, 주행감 효과와 실차 진단을 함께 제공합니다. [터널 표시와 수신 진단](docs/tunnel-position.md) · [주행감 비교 영상](docs/previews/2.12/motion/sequence.mp4) · [렌더링 진단 화면](docs/previews/2.12/device-diagnostics.png) · [2시간 측정 결과](docs/validation/rc9-soak.md)
 
 ## 화면과 데이터
 
@@ -76,7 +68,7 @@ bash build-apk.sh
 export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 export HMGAPI_SDK=/path/to/unpacked-hmgapi-mod-sdk-1.1.0-rc.10
 sh tools/package-mod.sh build/widget.apk /path/to/author.key build/dist
-sh tools/package-nemesis.sh build/dist/tm-road-view-2.12.0-rc.9.zip build/dist
+sh tools/package-nemesis.sh build/dist/tm-road-view-2.12.0.zip build/dist
 # 휴대폰 APK · Android SDK 플랫폼 35 추가 필요
 bash phone/build.sh
 ```
@@ -246,10 +238,10 @@ python3 live-tests/test-navigation.py
 python3 live-tests/test-live.py
 ```
 
-공개 설치본 검증에는 2.12.0-rc.9 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.12.0-rc.8 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.12.0-rc.9 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.9) · [2.12.0-rc.8 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.8) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
+공개 설치본 검증에는 2.12.0 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.12.0-rc.9 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.12.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0) · [2.12.0-rc.9 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.9) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
 
 ```sh
-sh nemesis-tests/test-install.sh ./tm-road-view-2.12.0-rc.9-nemesis.zip \
-  ./tm-road-view-2.12.0-rc.9.zip ./tm-road-view-2.12.0-rc.8.zip
+sh nemesis-tests/test-install.sh ./tm-road-view-2.12.0-nemesis.zip \
+  ./tm-road-view-2.12.0.zip ./tm-road-view-2.12.0-rc.9.zip
 ./nemesis-tests/test-nav-probe.sh
 ```
