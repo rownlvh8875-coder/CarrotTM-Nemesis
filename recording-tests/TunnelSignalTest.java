@@ -53,14 +53,28 @@ public final class TunnelSignalTest {
         int before = packets.size();
         DriveCapture.setSink(null);
         d.sample(true, false, false, 80000);
+        d.sample(false, false, false, 80250);
         DriveCapture.setSink(sink);
-        d.sample(false, true, true, 81000);
-        check(d.lossMs() == 1000 && packets.size() == before, "new recorder cannot include a preceding unrecorded interval");
-        d.sample(true, false, false, 82000);
+        d.sample(false, false, false, 80500);
+        d.sample(false, false, false, 81100);
+        DriveCapture.setSink(null);
+        check(packets.size() == before + 2 && times.get(before) == 80500 && times.get(before + 1) == 81100,
+                "in-place recording starts and stops on its observed samples");
+        check(TunnelSignalDiagnostics.decode(packets.get(before)) == 0 && packets.get(before + 1)[0] == TunnelSignalDiagnostics.INTERRUPTED
+                && TunnelSignalDiagnostics.decode(packets.get(before + 1)) == 600, "mid-tunnel capture saves only opt-in loss");
+        d.sample(false, false, false, 81900);
+        DriveCapture.setSink(sink);
+        d.sample(false, false, false, 82500);
+        d.sample(false, true, true, 82900);
+        check(d.state() == TunnelSignalDiagnostics.COMPLETE && d.lossMs() == 2900, "diagnostics retains the complete measurement");
+        check(packets.size() == before + 4 && TunnelSignalDiagnostics.decode(packets.get(before + 2)) == 0
+                && packets.get(before + 3)[0] == TunnelSignalDiagnostics.COMPLETE && TunnelSignalDiagnostics.decode(packets.get(before + 3)) == 400,
+                "reenabling the same sink starts a fresh recording baseline");
+        d.sample(true, false, false, 84000);
         DriveCapture.setSink(null);
         DriveCapture.setSink(sink);
-        d.sample(false, true, true, 82500);
-        check(d.lossMs() == 500 && packets.size() == before + 1, "off/on between samples starts a new opt-in period");
+        d.sample(false, true, true, 84500);
+        check(d.lossMs() == 500 && packets.size() == before + 6, "no samples inside for the new period");
         DriveCapture.setSink(null);
         System.out.println("PASS tunnel signal checkpoints, cumulative duration, zero, interruption, pause and opt-in boundaries");
     }

@@ -1,7 +1,7 @@
 package kr.carrot.tmwidget;
 
 /** Stock-navigation position availability during one observed covered passage, on the live display clock. */
-final class TunnelSignalDiagnostics {
+final class TunnelSignalDiagnostics implements DriveCapture.RecordingBoundary {
     static final int CHECKPOINT = 1, COMPLETE = 2, INTERRUPTED = 3;
     private static final long CHECKPOINT_MS = 10000;
     // A paused display cannot tell when either provider expired or resumed.
@@ -11,48 +11,78 @@ final class TunnelSignalDiagnostics {
     private boolean active, missing;
     private long lastAt, lossMs, reportedAt, reportedLoss;
     private int state;
-    private long recordingPeriod;
+    private boolean recording;
+    private long recordingBaseline;
 
     /** Inside/outside require an actual map observation. Both are false while its position or heading is unknown. */
     boolean sample(boolean observedInside, boolean observedOutside, boolean hasStockPosition, long now) {
-        if (active && (now < lastAt || now - lastAt > MAX_SAMPLE_INTERVAL_MS)) return stop();
-        if (!active) {
-            if (!observedInside || now < 0) return false;
-            active = true;
-            missing = !hasStockPosition;
+        if (!active && !observedInside) return false;
+        synchronized (DriveCapture.class) {
+            if (active && (now < lastAt || now - lastAt > MAX_SAMPLE_INTERVAL_MS)) return finish(INTERRUPTED);
+            if (!active) {
+                if (now < 0) return false;
+                active = true;
+                missing = !hasStockPosition;
+                lastAt = now;
+                lossMs = 0;
+                DriveCapture.boundary = this;
+                startRecordingIfEnabled();
+                return report(CHECKPOINT);
+            }
+            // Charge the preceding interval to the availability observed at its start.
+            if (missing) lossMs += now - lastAt;
             lastAt = now;
-            lossMs = 0;
-            recordingPeriod = DriveCapture.currentPeriod();
-            return report(CHECKPOINT);
+            missing = !hasStockPosition;
+            if (observedOutside) return finish(COMPLETE);
+            boolean newRecording = startRecordingIfEnabled();
+            if (now - reportedAt >= CHECKPOINT_MS && lossMs != reportedLoss) return report(CHECKPOINT);
+            if (newRecording) capture(CHECKPOINT);
+            return false;
         }
-        // Charge the preceding interval to the availability observed at its start.
-        if (missing) lossMs += now - lastAt;
-        lastAt = now;
-        missing = !hasStockPosition;
-        if (observedOutside) return finish(COMPLETE);
-        if (now - reportedAt >= CHECKPOINT_MS && lossMs != reportedLoss) return report(CHECKPOINT);
-        return false;
     }
 
     /** A view/source/lifecycle boundary ends at the last sampled time, even if close happens much later. */
-    boolean stop() { return active && finish(INTERRUPTED); }
+    boolean stop() {
+        synchronized (DriveCapture.class) { return active && finish(INTERRUPTED); }
+    }
 
     int state() { return state; }
     long lossMs() { return lossMs; }
 
     private boolean finish(int reason) {
         active = false;
-        return report(reason);
+        if (DriveCapture.boundary == this) DriveCapture.boundary = null;
+        boolean result = report(reason);
+        recording = false;
+        return result;
     }
 
     private boolean report(int reason) {
         state = reason;
         reportedAt = lastAt;
         reportedLoss = lossMs;
-        if (recordingPeriod >= 0 && lossMs <= MAX_LOSS_MS) {
-            DriveCapture.offerInPeriod(recordingPeriod, DriveLog.TUNNEL_SIGNAL, lastAt, encode(state, lossMs));
-        }
+        capture(reason);
         return true;
+    }
+
+    /** Starting mid-passage anchors the recorder to the first tick it actually sampled after opt-in. */
+    private boolean startRecordingIfEnabled() {
+        if (recording || !DriveCapture.enabled()) return false;
+        recording = true;
+        recordingBaseline = lossMs;
+        return true;
+    }
+
+    @Override public void recordingStopping() {
+        capture(INTERRUPTED);
+        recording = false;
+    }
+
+    private void capture(int reason) {
+        long recordedLoss = lossMs - recordingBaseline;
+        if (recording && recordedLoss <= MAX_LOSS_MS) {
+            DriveCapture.offer(DriveLog.TUNNEL_SIGNAL, lastAt, encode(reason, recordedLoss));
+        }
     }
 
     // Source 9 carries only the checkpoint state and the cumulative duration in little-endian milliseconds.

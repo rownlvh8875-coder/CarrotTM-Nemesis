@@ -9,19 +9,16 @@ public final class DriveCapture {
     };
     public static long now() { return clock.now(); }
     private static volatile Sink sink;
-    private static long period;
+    interface RecordingBoundary { void recordingStopping(); }
+    // The fullscreen monitor and setSink share this class lock only for in-memory observations.
+    static RecordingBoundary boundary;
     static final byte[] EMPTY = new byte[0];
     private DriveCapture() {}
 
-    // A completed measurement belongs only to the opt-in interval in which it began.
     static synchronized void setSink(Sink next) {
         if (sink == next) return;
-        period++;
+        if (sink != null && boundary != null) boundary.recordingStopping();
         sink = next;
-    }
-    static synchronized long currentPeriod() { return enabled() ? period : -1; }
-    static synchronized void offerInPeriod(long expected, int source, long mono, byte[] data) {
-        if (period == expected) offer(source, mono, data);
     }
     public static boolean enabled() { return sink != null; }
     public static void offer(int source, long mono, byte[] payload) {
