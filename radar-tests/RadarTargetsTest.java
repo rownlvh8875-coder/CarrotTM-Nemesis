@@ -28,7 +28,24 @@ public final class RadarTargetsTest {
     private static int failures;
     private static final RadarTargets.LeadInfo lead = new RadarTargets.LeadInfo();
 
+    private static RadarTargets.Target target(float y, float dPath, float vLead, float vRel, float prob) {
+        RadarTargets.Target t = new RadarTargets.Target();
+        t.x = 30; t.y = y; t.dPath = dPath; t.vLead = vLead; t.relativeSpeed = vRel; t.modelProb = prob; t.status = true;
+        return t;
+    }
+
+    private static void roadsideStill() {
+        check("guardrail/pole beside us while driving is dropped", RadarTargets.roadsideStill(target(4, 4, .2f, -22, 0)));
+        check("moving neighbour stays a car", !RadarTargets.roadsideStill(target(3.5f, 3.5f, 20, -2, 0)));
+        check("stopped queue beside us while we are stopped stays", !RadarTargets.roadsideStill(target(3.5f, 3.5f, 0, 0, 0)));
+        check("stopped car in our lane stays", !RadarTargets.roadsideStill(target(.3f, .3f, 0, -15, 0)));
+        check("stopped car in our lane on a curve stays", !RadarTargets.roadsideStill(target(5, .4f, 0, -15, 0)));
+        check("vision-confirmed stopped car beside us stays", !RadarTargets.roadsideStill(target(3.5f, 3.5f, 0, -15, .8f)));
+        check("older layout without speed stays", !RadarTargets.roadsideStill(target(4, 4, Float.NaN, -22, 0)));
+    }
+
     public static void main(String[] args) {
+        roadsideStill();
         selectsAndOrders();
         leadOnlyRecord();
         rejectsOtherLayouts();
