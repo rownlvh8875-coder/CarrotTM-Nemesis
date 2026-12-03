@@ -1,6 +1,6 @@
 # 변경 이력
 
-## 미배포
+## [2.12.0-rc.7](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.7)
 
 - 관측된 주행 경로에 옅은 빛줄기가 진행 방향으로 흐릅니다. 정차하면 같은 자리에 머물고 경고 표시와 겹치는 상황에서는 숨깁니다.
 
