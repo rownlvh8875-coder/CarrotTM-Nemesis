@@ -210,6 +210,29 @@ public final class DriveRecordingTest {
         r.close();
     }
 
+    static void interruptedRotation(File tmp) throws Exception {
+        File dir = new File(tmp, "interrupted-rotation");
+        try (DriveRing ring = new DriveRing(dir, "v", 0, 1000, CAP)) {
+            ring.append(10, 1010, DriveLog.PRIMARY, CVS, CAP);
+            ring.append(16000, 17000, DriveLog.NAV, CVB, CAP);
+        }
+        File[] complete = DriveRing.segmentFiles(dir);
+        byte[] first = Files.readAllBytes(complete[0].toPath());
+        byte[] second = Files.readAllBytes(complete[1].toPath());
+        // Power can fail between creating the next segment and flushing its header.
+        File torn = new File(dir, "segment-0000000000000003.tmr");
+        for (int length : new int[]{0, 2, DriveLog.HEADER}) {
+            Files.write(torn.toPath(), Arrays.copyOf(second, length));
+            try (DriveRing ring = new DriveRing(dir, "v", 17000, 18000, CAP)) {
+                if (ring.bytes() != first.length + second.length)
+                    throw new AssertionError("Torn final header erased complete drive data (header bytes=" + length + ")");
+                check(!torn.exists());
+                check(Arrays.equals(first, Files.readAllBytes(complete[0].toPath())));
+                check(Arrays.equals(second, Files.readAllBytes(complete[1].toPath())));
+            }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         format();
         DriveCapture.Clock system = DriveCapture.clock;
@@ -217,6 +240,7 @@ public final class DriveRecordingTest {
         try { inbox(); } finally { DriveCapture.clock = system; }
         toggleBoundary();
         ring(new File(args[0]));
+        interruptedRotation(new File(args[0]));
         System.out.println("TMR1 raw round trip, malformed/truncated lengths, queue overflow, 60 s ingress, retention, restore, immutable preserve and leases passed");
     }
 }

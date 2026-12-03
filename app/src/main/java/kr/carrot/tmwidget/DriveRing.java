@@ -3,6 +3,7 @@ package kr.carrot.tmwidget;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.Closeable;
+import java.io.EOFException;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -41,8 +42,9 @@ final class DriveRing implements Closeable {
             try {
                 entry = inspect(f);
             } catch (IOException invalid) {
-                // A bad header breaks the continuous prefix. Keep only history newer than this gap.
-                clear();
+                // A torn final header has no later records to separate from the valid prefix.
+                // Other corrupt segments break continuity; retain only history newer than the gap.
+                if (!(invalid instanceof EOFException) || !f.equals(files[files.length - 1])) clear();
                 remove(f);
                 continue;
             }
@@ -103,7 +105,7 @@ final class DriveRing implements Closeable {
                     segment.last = segment.start + record.deltaMs;
                     segment.size = input.position;
                 }
-            } catch (java.io.EOFException interruptedAppend) {
+            } catch (EOFException interruptedAppend) {
                 // A power loss can leave a partial final write. Restore the last complete boundary.
                 if (segment.size > 0) {
                     try (RandomAccessFile repair = new RandomAccessFile(file, "rw")) { repair.setLength(segment.size); }
