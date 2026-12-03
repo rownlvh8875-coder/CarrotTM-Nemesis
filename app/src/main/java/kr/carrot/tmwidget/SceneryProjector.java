@@ -3,7 +3,7 @@ package kr.carrot.tmwidget;
 import java.util.Arrays;
 import java.util.Comparator;
 
-/** Projects only nearby saved features. No pose estimation or network access lives here. */
+/** Projects only nearby saved features. A retained track can reproject the same map at a new station. */
 final class SceneryProjector {
     static final int MAX_RING = 64;
     private static final double BACK = -42, FRONT = 125, SIDE = 62;
@@ -13,7 +13,12 @@ final class SceneryProjector {
     private final float[][] scratchY = {new float[MAX_RING * 16], new float[MAX_RING * 16]};
     private final Selection buildings = new Selection(18), trees = new Selection(14), woods = new Selection(4);
     private Index previousIndex;
-    private double bestScore;
+    private double bestScore, nextScore;
+    private boolean locked;
+    private boolean ambiguousMatch;
+    boolean ambiguousMatch() { return ambiguousMatch; }
+    private int segment, direction;
+    private double station;
     private Geometry matched;
     private float entryM, exitM;
     private double egoE, egoN, cos, sin, heading;
@@ -22,6 +27,7 @@ final class SceneryProjector {
     Scenery project(Scenery.Area area, double lat, double lon, float headingDeg) {
         if (area == null || !area.contains(lat, lon) || !(headingDeg >= 0 && headingDeg <= 360)) {
             previousIndex = null;
+            ambiguousMatch = false;
             previous = Scenery.EMPTY;
             return previous;
         }
@@ -32,6 +38,18 @@ final class SceneryProjector {
     Scenery local(Index index, double east, double north, double degrees, boolean osm) {
         if (previousIndex == index && egoE == east && egoN == north && heading == degrees) return previous;
         previousIndex = index;
+        previous = render(index, east, north, degrees, osm, null, false);
+        return previous;
+    }
+
+    Scenery along(Track track, boolean recovering) {
+        previousIndex = null;
+        return render(track.index, track.east(), track.north(), track.bearing+track.headingBias,
+                true, track, recovering);
+    }
+
+    private Scenery render(Index index, double east, double north, double degrees, boolean osm,
+                           Track track, boolean recovering) {
         egoE = east;
         egoN = north;
         heading = degrees;
@@ -39,8 +57,12 @@ final class SceneryProjector {
         sin = Math.sin(angle);
         cos = Math.cos(angle);
         buildings.count = trees.count = woods.count = 0;
-        bestScore = Double.POSITIVE_INFINITY;
-        matched = null;
+        bestScore = nextScore = Double.POSITIVE_INFINITY;
+        locked = track != null;
+        ambiguousMatch = false;
+        matched = locked ? track.line : null;
+        if (locked) select(track.line, track.segment, track.station, track.direction);
+
         // Axis-aligned envelope of the rotated ego window. The BVH rejects distant subtrees.
         double mid = (FRONT + BACK)*.5, len = (FRONT - BACK)*.5;
         double centerE = east + mid*sin, centerN = north + mid*cos;
@@ -51,10 +73,21 @@ final class SceneryProjector {
         int used = emit(woods, items, 0);
         used = emit(buildings, items, used);
         used = emit(trees, items, used);
-        Scenery.Passage passage = projectedPassage();
-        previous = used == 0 && passage == null ? Scenery.EMPTY
+        if (!locked && osm && matched!=null) {
+            // A second way within the lateral match window plus heading penalty is plausible too.
+            if (nextScore<=5.1 || nextScore-bestScore<=2 || overlappingStation()) {
+                ambiguousMatch=true;
+                matched=null;
+            } else if (!(direction>0 ? matched.ambiguousEnd : matched.ambiguousStart)) {
+                Track aligned=new Track(index,matched,station,direction,segment,0,0,0);
+                double e=egoE-aligned.east(), n=egoN-aligned.north();
+                double left=-e*aligned.cos+n*aligned.sin, forward=e*aligned.sin+n*aligned.cos;
+                track=aligned.at(station,left,forward,angleDifference(heading-aligned.bearing));
+            }
+        }
+        Scenery.Passage passage = projectedPassage(track, locked, recovering);
+        return used == 0 && passage == null ? Scenery.EMPTY
                 : new Scenery(used == items.length ? items : Arrays.copyOf(items, used), osm, passage);
-        return previous;
     }
 
     private void query(Index index, Node node, double left, double bottom, double right, double top) {
@@ -72,7 +105,7 @@ final class SceneryProjector {
             double ey = Math.abs(cos)*g.extentE + Math.abs(sin)*g.extentN;
             if (x+ex < BACK || x-ex > FRONT || Math.abs(y)-ey > SIDE) continue;
             if (Scenery.isPassage(g.kind)) {
-                matchPassage(g);
+                if (!locked) matchPassage(g);
                 continue;
             }
             double nearestX = Math.max(0, Math.abs(x)-ex), nearestY = Math.max(0, Math.abs(y)-ey);
@@ -114,20 +147,48 @@ final class SceneryProjector {
             if (Math.abs(-cos*(g.e[portal]-egoE)+sin*(g.n[portal]-egoN))>5) return;
         }
         double score=Math.sqrt(bestD2)+8*(1-Math.abs(alignment));
-        if (score>=bestScore) return;
+        if (score>=bestScore) { nextScore=Math.min(nextScore,score); return; }
+        nextScore=bestScore;
         bestScore=score;
-        matched=g; entryM=(float)entry; exitM=(float)exit;
+        int direction=alignment>0 ? 1 : -1;
+        select(g,best,station,direction);
     }
 
-    private Scenery.Passage projectedPassage() {
+    private void select(Geometry way, int leg, double along, int dir) {
+        matched=way; segment=leg; station=along; direction=dir;
+        double length=way.station[way.station.length-1];
+        entryM=(float)(dir>0 ? -along : along-length);
+        exitM=(float)(dir>0 ? length-along : along);
+    }
+
+    // A folded way can put two physically distinct stations alongside the same observed pose.
+    private boolean overlappingStation() {
+        Geometry g=matched;
+        for (int i=1;i<g.e.length;i++) {
+            if (i==segment) continue;
+            double length=g.station[i]-g.station[i-1];
+            if (length<.05) continue;
+            double de=(g.e[i]-g.e[i-1])/length, dn=(g.n[i]-g.n[i-1])/length;
+            if (Math.abs(sin*de+cos*dn)<.93) continue;
+            double e=egoE-g.e[i-1], n=egoN-g.n[i-1];
+            double along=Math.max(0,Math.min(length,e*de+n*dn));
+            if (Math.abs(g.station[i-1]+along-station)>12 && Math.hypot(e-along*de,n-along*dn)<=4.5)
+                return true;
+        }
+        return false;
+    }
+
+    private Scenery.Passage projectedPassage(Track track, boolean estimated, boolean recovering) {
         if (matched==null) return null;
-        Scenery.Passage p=new Scenery.Passage(matched.kind,entryM,exitM);
+        Scenery.Passage p=new Scenery.Passage(matched.kind,entryM,exitM,matched.infoAt(segment),
+                track,estimated,false,recovering,new float[20]);
         Arrays.fill(p.center,Float.NaN);
         double prevX=0,prevY=0;
-        for (int k=0;k<matched.e.length;k++) {
+        int begin=Track.segmentAt(matched,station-225)-1, end=Track.segmentAt(matched,station+225);
+        for (int k=begin;k<=end;k++) {
             double e=matched.e[k]-egoE,n=matched.n[k]-egoN;
             double x=e*sin+n*cos,y=-e*cos+n*sin;
-            if (k>0 && Math.abs(x-prevX)>.01) {
+            if (k>begin && Math.abs(x-prevX)>.01) {
                 int first=Math.max(0,(int)Math.ceil((Math.min(x,prevX)+24)/8));
                 int last=Math.min(p.center.length-1,(int)Math.floor((Math.max(x,prevX)+24)/8));
                 for (int i=first;i<=last;i++) {
@@ -141,13 +202,74 @@ final class SceneryProjector {
         while (first<p.center.length && Float.isNaN(p.center[first])) first++;
         if (first==p.center.length) {
             // Very short underpasses may fall entirely between samples.
-            double e=matched.e[0]-egoE,n=matched.n[0]-egoN;
+            double e=matched.e[segment-1]-egoE,n=matched.n[segment-1]-egoN;
             Arrays.fill(p.center,(float)(-e*cos+n*sin));
         } else {
             Arrays.fill(p.center,0,first,p.center[first]);
             for (int i=first+1;i<p.center.length;i++) if (Float.isNaN(p.center[i])) p.center[i]=p.center[i-1];
         }
         return p;
+    }
+
+    static double angleDifference(double degrees) {
+        return ((degrees+540)%360)-180;
+    }
+
+    /** Pose on one immutable local map, measured in OSM vertex order, in either driving direction. */
+    static final class Track {
+        final Index index;
+        final Geometry line;
+        final int direction, segment;
+        final double station, lateral, forward, headingBias;
+        final double bearing, sin, cos;
+
+        private Track(Index index, Geometry line, double station, int direction, int segment,
+                      double lateral, double forward, double headingBias) {
+            this.index=index; this.line=line; this.station=station; this.direction=direction;
+            this.segment=segment; this.lateral=lateral; this.forward=forward; this.headingBias=headingBias;
+            // Turn both the heading and the vehicle's observed displacement continuously at vertices.
+            int a=segmentAt(line,station-4), b=segmentAt(line,station+4);
+            double e=coordinate(line.e,b,station+4)-coordinate(line.e,a,station-4);
+            double n=coordinate(line.n,b,station+4)-coordinate(line.n,a,station-4);
+            if (Math.hypot(e,n)<.05) {
+                e=line.e[segment]-line.e[segment-1]; n=line.n[segment]-line.n[segment-1];
+            }
+            double angle=Math.atan2(direction*e,direction*n);
+            bearing=Math.toDegrees(angle); sin=Math.sin(angle); cos=Math.cos(angle);
+        }
+
+        boolean sameRoad(Track other) {
+            return other!=null && index==other.index && line==other.line && direction==other.direction;
+        }
+
+        Track at(double along, double left, double forward, double bias) {
+            return new Track(index,line,along,direction,segmentAt(line,along),left,forward,bias);
+        }
+
+        // Permit extension on the portal tangent. The gap tracker bounds that extension to 50 m.
+        static int segmentAt(Geometry g, double along) {
+            int end=g.station.length-1, lo=1, hi=end;
+            while (lo<hi) {
+                int mid=(lo+hi)>>>1;
+                if (g.station[mid]<along) lo=mid+1; else hi=mid;
+            }
+            while (lo<end && g.station[lo]<=g.station[lo-1]) lo++;
+            while (lo>1 && g.station[lo]<=g.station[lo-1]) lo--;
+            return lo;
+        }
+
+        private double coordinate(float[] values, int leg, double along) {
+            double start=line.station[leg-1], length=line.station[leg]-start;
+            return values[leg-1]+(values[leg]-values[leg-1])*(along-start)/length;
+        }
+
+        double east() {
+            return coordinate(line.e,segment,station)+forward*sin-lateral*cos;
+        }
+
+        double north() {
+            return coordinate(line.n,segment,station)+forward*cos+lateral*sin;
+        }
     }
 
     private int emit(Selection picked, Scenery.Item[] items, int used) {
@@ -263,7 +385,20 @@ final class SceneryProjector {
         final double[] station;
         final float height;
         final double centerE,centerN,extentE,extentN;
+        final Scenery.PassageInfo info;
+        private Scenery.PassageInfo[] sections;
+        boolean ambiguousStart, ambiguousEnd;
+
+        Scenery.PassageInfo infoAt(int segmentEnd) {
+            return sections == null ? info : sections[segmentEnd - 1];
+        }
+
         Geometry(int kind,float[] east,float[] north,float height) {
+            this(kind, east, north, height, Scenery.PassageInfo.NONE);
+        }
+
+        Geometry(int kind, float[] east, float[] north, float height, Scenery.PassageInfo info) {
+            this.info = info;
             this.kind=kind; this.height=height;
             if(east.length>MAX_RING && !Scenery.isPassage(kind)) {
                 int[] ids=simplify(east,north,MAX_RING);
@@ -303,7 +438,7 @@ final class SceneryProjector {
         }
 
         // OSM frequently splits a tunnel at speed/lanes changes. Stitch only unbranched
-        // same-kind endpoints, before spatial indexing, so these seams never become portals.
+        // compatible endpoints, before spatial indexing, so these seams never become portals.
         private static Geometry[] joinPassages(Geometry[] all) {
             java.util.HashMap<Long,Integer> ends = new java.util.HashMap<Long,Integer>();
             int[] link = new int[2*all.length];
@@ -316,13 +451,46 @@ final class SceneryProjector {
                     long key=((long)Float.floatToIntBits(g.e[p])<<32) | (Float.floatToIntBits(g.n[p]) & 0xffffffffL);
                     Integer prev=ends.get(key);
                     if (prev==null) ends.put(key,id);
-                    else if (prev>=0) {
-                        if (link[prev]>=0) {
-                            link[link[prev]]=-1; link[prev]=-1; ends.put(key,-1);
-                        } else if (prev/2!=i && all[prev/2].kind==g.kind) {
-                            link[prev]=id; link[id]=prev;
-                        } else ends.put(key,-1);
+                    else if (prev>=0 && link[prev]<0 && prev/2!=i
+                            && (all[prev/2].kind==Scenery.CUTTING)==(g.kind==Scenery.CUTTING)) {
+                        link[prev]=id; link[id]=prev;
+                    } else {
+                        markAmbiguous(all, id);
+                        if (prev>=0) {
+                            markAmbiguous(all, prev);
+                            if (link[prev]>=0) {
+                                markAmbiguous(all, link[prev]);
+                                link[link[prev]]=-1;
+                                link[prev]=-1;
+                            }
+                            ends.put(key,-1);
+                        }
                     }
+                }
+            }
+            // An unnamed covered continuation is parsed as TUNNEL even when it belongs to a
+            // named underpass. Extend that identity only on a chain with no contrary named type.
+            boolean[] inspected=new boolean[all.length];
+            for (int i=0; i<all.length; i++) {
+                boolean openStart=link[2*i]<0, openEnd=link[2*i+1]<0;
+                if (inspected[i] || openStart==openEnd) continue;
+                int start=openStart ? 2*i : 2*i+1;
+                boolean underpass=false, namedTunnel=false;
+                for (int id=start; id>=0; id=link[id^1]) {
+                    Geometry g=all[id/2];
+                    inspected[id/2]=true;
+                    underpass |= g.kind==Scenery.UNDERPASS;
+                    namedTunnel |= g.kind==Scenery.TUNNEL && !g.info.name.isEmpty();
+                }
+                if (!underpass || !namedTunnel) continue;
+                for (int id=start; id>=0;) {
+                    int next=link[id^1];
+                    if (next>=0 && all[id/2].kind!=all[next/2].kind) {
+                        link[id^1]=link[next]=-1;
+                        markAmbiguous(all,id^1);
+                        markAmbiguous(all,next);
+                    }
+                    id=next;
                 }
             }
             boolean[] used=new boolean[all.length];
@@ -332,20 +500,53 @@ final class SceneryProjector {
                 if (link[2*i]<0 && link[2*i+1]<0) { used[i]=true; out.add(all[i]); continue; }
                 if (link[2*i]>=0 && link[2*i+1]>=0) continue;
                 int start=link[2*i]<0 ? 2*i : 2*i+1, count=1;
-                for (int id=start; id>=0; id=link[id^1]) count+=all[id/2].e.length-1;
+                // A missing tag may inherit a unanimous value. Conflicting sections keep their own tags.
+                String name="";
+                float width=0;
+                int lanes=0, last=start, kind=all[i].kind;
+                for (int id=start; id>=0; id=link[id^1]) {
+                    Geometry g=all[id/2];
+                    last=id;
+                    if (g.kind==Scenery.UNDERPASS) kind=Scenery.UNDERPASS;
+                    count+=g.e.length-1;
+                    Scenery.PassageInfo info=g.info;
+                    if (name!=null && !info.name.isEmpty()) name=name.isEmpty() || name.equals(info.name) ? info.name : null;
+                    if (info.widthM>0 && width!=info.widthM) width=width==0 ? info.widthM : -1;
+                    if (info.lanes>0 && lanes!=info.lanes) lanes=lanes==0 ? info.lanes : -1;
+                }
+                Scenery.PassageInfo common=new Scenery.PassageInfo(name==null ? "" : name,
+                        lanes<0 ? 0 : Math.max(0,width), Math.max(0,lanes));
                 float[] east=new float[count], north=new float[count];
+                Scenery.PassageInfo[] sections=new Scenery.PassageInfo[count-1];
                 int j=0;
                 for (int id=start; id>=0; id=link[id^1]) {
                     Geometry g=all[id/2]; used[id/2]=true;
+                    Scenery.PassageInfo info=new Scenery.PassageInfo(g.info.name.isEmpty() ? common.name : g.info.name,
+                            g.info.widthM==0 ? common.widthM : g.info.widthM,
+                            g.info.lanes==0 ? common.lanes : g.info.lanes);
                     for (int k=j==0?0:1; k<g.e.length; k++) {
                         int p=(id&1)==0 ? k : g.e.length-1-k;
+                        if (j>0) sections[j-1]=info;
                         east[j]=g.e[p]; north[j++]=g.n[p];
                     }
                 }
-                out.add(new Geometry(all[i].kind,east,north,0));
+                Geometry joined=new Geometry(kind,east,north,0,common);
+                joined.sections=sections;
+                joined.ambiguousStart=ambiguous(all,start);
+                joined.ambiguousEnd=ambiguous(all,last^1);
+                out.add(joined);
             }
             // Closed tunnel loops have no unambiguous entrance or exit.
             return out.toArray(new Geometry[out.size()]);
+        }
+
+        private static void markAmbiguous(Geometry[] all, int endpoint) {
+            if ((endpoint & 1)==0) all[endpoint/2].ambiguousStart=true;
+            else all[endpoint/2].ambiguousEnd=true;
+        }
+
+        private static boolean ambiguous(Geometry[] all, int endpoint) {
+            return (endpoint & 1)==0 ? all[endpoint/2].ambiguousStart : all[endpoint/2].ambiguousEnd;
         }
 
         private static Geometry convert(Scenery.Area area,Scenery.Feature f) {
@@ -372,7 +573,7 @@ final class SceneryProjector {
             float height=f.height;
             if(!(height>0) || Float.isInfinite(height)) height=f.kind==Scenery.TREE ? 6 : 7;
             height=f.kind==Scenery.WOOD ? 0 : Math.min(height, f.kind==Scenery.TREE ? 45 : 180);
-            return new Geometry(f.kind,e,n,height);
+            return new Geometry(f.kind,e,n,height,f.info);
         }
     }
 

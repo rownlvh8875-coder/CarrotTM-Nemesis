@@ -12,7 +12,7 @@ public final class ReplayCsv {
             + "nav_source,guidance,route_points,remaining_m,remaining_s,turn_m,nav_limit_kph,"
             + "sdi_type,sdi_m,sdi_limit_kph,section_limit_kph,lamp_mask,recommended_lane_mask,"
             + "selfdrive_enabled,gps_has_fix,gps_horizontal_accuracy_m,plan_accel_mps2,"
-            + "plan_source,live_pose_received,selfdrive_alert_status";
+            + "plan_source,live_pose_received,selfdrive_alert_status,tunnel_loss_state,tunnel_loss_ms";
 
     public static void main(String[] args) {
         if (args.length != 1) {
@@ -58,6 +58,7 @@ public final class ReplayCsv {
                         .append(',').append(nav.sectionLimitKph).append(',').append(nav.lampMask)
                         .append(',').append(nav.recommendedMask);
                 source.appendSurveyCsv(row);
+                source.appendTunnelCsv(row);
                 out.println(row);
             }
         }

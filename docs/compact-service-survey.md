@@ -69,6 +69,12 @@
 
 각 XYZMeasurement 안에서 오프셋 0, 4, 8, 12, 16, 20에 `x, y, z, xStd, yStd, zStd`가 f32로 들어가고, 오프셋 24에 `valid` bool이 들어갑니다. 패딩은 없습니다. 페이로드는 111바이트(헤더 포함 119바이트)입니다. [XYZMeasurement 정의](https://github.com/rownlvh8875-coder/carrotpilot-autotune/blob/dee6cc5dc86fd98b9d8fe76fdba9d154c2ecc056/openpilot/selfdrive/carrot/realtime/compact_state.py#L42-L51)
 
+### 터널 시험판에서의 회전속도 사용
+
+rc.8은 이미 확인한 OSM 터널 안에서 위치·방향이 끊겼을 때만 `livePose`를 장면 방향 보정에 사용합니다. 기기 축은 전방·오른쪽·아래이며, 수평면 기준 시계방향 회전속도(rad/s)는 `(ωy × sin(roll) + ωz × cos(roll)) / cos(pitch)`입니다. 위치는 신선한 `carState.vEgo`와 지도 중심선으로 계산합니다.
+
+자세와 각속도 측정이 모두 유효하고 세 상태 플래그가 켜져 있어야 합니다. 수신한 지 250ms 미만, 롤과 피치 각각 ±0.6rad 이내, 사용한 두 자세와 두 각속도 표준편차 각각 0~0.12일 때만 회전속도를 전달합니다. 속도는 마지막 수신 후 1초 미만까지 씁니다. [기준 좌표계와 단위](https://github.com/rownlvh8875-coder/carrotpilot-autotune/blob/dee6cc5dc86fd98b9d8fe76fdba9d154c2ecc056/openpilot/common/transformations/README.md) · [자세 필드 생산 코드](https://github.com/rownlvh8875-coder/carrotpilot-autotune/blob/dee6cc5dc86fd98b9d8fe76fdba9d154c2ecc056/openpilot/selfdrive/locationd/locationd.py#L219-L249)
+
 ## 재현 시험
 
 저장소 루트에서 `./survey-tests/test-survey.sh`를 실행합니다. JDK만 사용합니다. 고정 커밋의 `encode_carrot_state_frame`에 합성 자료를 넣어 만든 바이트를 그대로 읽습니다. 빈 문자열과 다중 바이트 문자열, 빈 배열과 첫 표본, 위치 확정·미확정, 자세 측정 구조체를 포함합니다. 단일 레코드·혼합 배치·기록 재생, 모든 위치에서 자른 페이로드, 미지원 값·추가 바이트, 서비스별 시간 만료와 기존 도로 프레임 만료를 검사합니다. [합성 송신 표본](../survey-tests/encoder-fixtures.txt) · [JDK 시험](../survey-tests/CompactSurveyTest.java)

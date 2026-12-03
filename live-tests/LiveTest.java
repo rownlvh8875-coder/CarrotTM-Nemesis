@@ -27,7 +27,7 @@ public final class LiveTest {
     public static void main(String[] args) throws Exception {
         LiveClient c=new LiveClient("127.0.0.1",Integer.parseInt(args[0]));
         Capture capture = new Capture();
-        DriveCapture.sink = capture;
+        DriveCapture.setSink(capture);
         try {
             c.start();
             RoadFrame a=waitFrame(c,0);
@@ -64,7 +64,7 @@ public final class LiveTest {
             System.out.println("PASS real WebSocket handshake, batched and single compact frames, received road/lane/lead geometry, staleness, reconnection, optional carrotNavi supported="+supported+"");
         } finally {
             c.close();
-            DriveCapture.sink = null;
+            DriveCapture.setSink(null);
         }
         System.exit(0);
     }

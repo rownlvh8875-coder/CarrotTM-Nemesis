@@ -30,7 +30,7 @@ final class NavHud {
     private final Canvas panelCanvas=new Canvas();
     private final Rect panelCrop=new Rect(), panelTarget=new Rect();
     private Bitmap panel;
-    private float cachedWidth,cachedHeight;
+    private float cachedWidth,cachedHeight,cachedTop;
     private boolean cachedHeld;
     private SceneTheme theme = SceneTheme.CLASSIC;
     private static final String[] NUMBERS={"1","2","3","4","5","6","7","8","9","10"};
@@ -157,7 +157,7 @@ final class NavHud {
     }
 
     /** Wide screens keep guidance at the left so the road ahead stays visible. */
-    void draw(Canvas c,float width,float height,RoadFrame f,Resources res) {
+    void draw(Canvas c,float width,float height,RoadFrame f,Resources res,float topInset) {
         if(f==null || f.nav==null)return;
         boolean notice = f.guidanceState==GuidanceDisplay.OFF_ROUTE || f.guidanceState==GuidanceDisplay.LOST;
         boolean held = f.guidanceState==GuidanceDisplay.HOLD;
@@ -187,7 +187,7 @@ final class NavHud {
         float left = landscape ? 9 * u : (width - card) / 2;
         float right = left + card;
         float density = res == null ? 1 : res.getDisplayMetrics().density;
-        float top = landscape ? Math.max(49 * u, 74 * density) : 9 * u;
+        float top = landscape ? Math.max(49 * u, 74 * density) : 9 * u + topInset;
         if(right-left < 50*u) return;
         float w=(right-left)/u;
         if(notice) {
@@ -199,7 +199,7 @@ final class NavHud {
             top+=23*u;
             if(!hasCard) { cachedWidth=-1; return; }
         }
-        if(same && panel!=null && width==cachedWidth && height==cachedHeight && held==cachedHeld) {
+        if(same && panel!=null && width==cachedWidth && height==cachedHeight && top==cachedTop && held==cachedHeld) {
             drawPanel(c,held);
             return;
         }
@@ -224,7 +224,7 @@ final class NavHud {
             }
             panel.eraseColor(0);
             panelCrop.set(0,0,pw,ph);panelTarget.set(ix,iy,ix+pw,iy+ph);
-            cachedWidth=width;cachedHeight=height;cachedHeld=held;
+            cachedWidth=width;cachedHeight=height;cachedTop=top;cachedHeld=held;
             c=panelCanvas;
         } else {
             // Keep continuously changing turn distances on the direct paint path.

@@ -19,6 +19,8 @@ final class ReplaySource implements Closeable {
     private DriveLog.Reader reader;
     private DriveLog.Record next;
     private long sampledTime, sampledWallTime = -1;
+    private long tunnelEventAt = -1, tunnelLossMs;
+    private int tunnelState;
     private long origin = -1, nextAt, lastAt, wallAtLast, lastSample = -1;
 
     ReplaySource(File input) throws IOException {
@@ -51,6 +53,14 @@ final class ReplaySource implements Closeable {
     long sampledWallTime() { return sampledWallTime; }
     int signalStatus() { return signalStatus; }
     void appendSurveyCsv(StringBuilder row) { parser.appendSurveyCsv(row, origin + sampledTime); }
+    void appendTunnelCsv(StringBuilder row) {
+        row.append(',');
+        if (tunnelEventAt == origin + sampledTime) {
+            row.append(tunnelState == TunnelSignalDiagnostics.COMPLETE ? "complete"
+                    : tunnelState == TunnelSignalDiagnostics.INTERRUPTED ? "interrupted" : "checkpoint");
+            row.append(',').append(tunnelLossMs);
+        } else row.append(',');
+    }
     long nextTimeMs() { return nextAt - origin; }
 
     /** The display samples between packets as well. Age road, radar, signals and guidance on recorded time. */
@@ -74,6 +84,14 @@ final class ReplaySource implements Closeable {
                     break;
                 case DriveLog.GRT_FALLBACK:
                     bridge.update(null, BridgeStatus.parse(next.payload), wallAtLast, lastAt);
+                    break;
+                case DriveLog.TUNNEL_SIGNAL:
+                    long duration = TunnelSignalDiagnostics.decode(next.payload);
+                    if (duration >= 0) {
+                        tunnelEventAt = lastAt;
+                        tunnelLossMs = duration;
+                        tunnelState = next.payload[0];
+                    }
                     break;
                 // Performance records advance time but carry no telemetry.
             }

@@ -11,7 +11,7 @@ final class DrivingTileCache {
     static final int MAX_TILES = 256;
     static final long MAX_BYTES = 24L * 1024 * 1024;
     static final long FRESH_MS = 7L * 24 * 60 * 60 * 1000;
-    private static final int MAGIC = 0x544d4401;
+    private static final int LEGACY_MAGIC = 0x544d4401, MAGIC = 0x544d4402;
     private final File directory;
 
     DrivingTileCache(File files) { directory = new File(files, "driving-scenery-v1"); }
@@ -39,8 +39,9 @@ final class DrivingTileCache {
         if (!file.isFile()) return null;
         MapTileIO.Box bounds = SceneryWindow.box(key);
         try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(file)))) {
-            if (in.readInt() != MAGIC || in.readLong() != key) throw new IOException("캐시 구역 번호 오류");
-            SceneryStore.Entry entry = SceneryStore.readEntry(in, true);
+            int version = in.readInt();
+            if ((version != MAGIC && version != LEGACY_MAGIC) || in.readLong() != key) throw new IOException("캐시 구역 번호 오류");
+            SceneryStore.Entry entry = SceneryStore.readEntry(in, true, version == MAGIC);
             Scenery.Area area = entry.tile.area;
             if (area.south != bounds.south || area.west != bounds.west || area.north != bounds.north
                     || area.east != bounds.east || in.read() != -1) throw new IOException("캐시 구역 범위 오류");

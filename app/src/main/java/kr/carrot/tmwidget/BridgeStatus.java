@@ -252,6 +252,11 @@ class BridgeStatus {
             return address;
         }
 
+        synchronized long positionValidUntil(long wall, long elapsed) {
+            if (!navigation(wall, elapsed).position) return elapsed;
+            return Math.min(poseExpiresAt, elapsed + POSE_AGE_MS - (wall - packetTime));
+        }
+
         synchronized NavInfo navigation(long wall, long elapsed) {
             if (timestamp > wall || packetTime > wall || wall - packetTime >= NAV_AGE_MS || elapsed >= navExpiresAt) {
                 navigation = NavInfo.EMPTY;

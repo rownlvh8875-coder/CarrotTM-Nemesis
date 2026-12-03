@@ -49,9 +49,15 @@ public final class DriveRecorder implements Runnable {
     synchronized boolean ready() { return loaded; }
 
     synchronized void enable(boolean on) {
-        inbox.enable(on);
-        DriveCapture.sink = on ? inbox : null;
+        capture(on);
         preferences.edit().putBoolean(ENABLE, on).apply();
+    }
+
+    private void capture(boolean on) {
+        // On disable, let the active tunnel measurement enqueue its final sample before the queue closes.
+        if (on) inbox.enable(true);
+        DriveCapture.setSink(on ? inbox : null);
+        if (!on) inbox.enable(false);
     }
     void cap(int mib) {
         limit = bounded(mib);
@@ -93,8 +99,7 @@ public final class DriveRecorder implements Runnable {
         synchronized (this) {
             limit = bounded(preferences.getInt(LIMIT, DEFAULT_MIB));
             boolean enabled = preferences.getBoolean(ENABLE, false);
-            inbox.enable(enabled);
-            DriveCapture.sink = enabled ? inbox : null;
+            capture(enabled);
             loaded = true;
         }
         String version = version();

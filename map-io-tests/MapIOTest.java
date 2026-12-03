@@ -30,6 +30,50 @@ public final class MapIOTest {
     }
     static void ok(boolean condition,String msg) { if(!condition) throw new AssertionError(msg); }
 
+    private static void passageMetadata(File root, String tunnel) throws Exception {
+        String tags="\"name\":\"산길\",\"tunnel:name\":\"Pine Tunnel\",\"name:ko\":\"솔길\","
+                +"\"tunnel:name:ko\":\"솔터널\",\"width\":\"12.5 m\",\"lanes\":\"3\"";
+        String tagged=tunnel.replace("\"primary\"", "\"primary\","+tags);
+        MapTileIO.Tile tile=parse(doc(tagged));
+        Scenery.PassageInfo info=tile.area.features[0].info;
+        ok(info.name.equals("솔터널") && info.widthM==12.5f && info.lanes==3, "Korean tunnel name and road dimensions");
+        Scenery.PassageInfo reverse=parse(doc(tagged.replace(tags, "\"tunnel:name:ko\":\"솔터널\","
+                +"\"name\":\"산길\",\"width\":\"40 ft\""))).area.features[0].info;
+        ok(reverse.name.equals("솔터널") && Math.abs(reverse.widthM-12.192f)<.001f, "stable precedence and explicit feet");
+        Scenery.PassageInfo unknown=parse(doc(tagged.replace(tags,"\"name\":\"A\\nB\","
+                +"\"width\":\"3;8\",\"lanes\":\"2;3\",\"maxwidth\":4"))).area.features[0].info;
+        ok(unknown==Scenery.PassageInfo.NONE, "ambiguous tags and vehicle restrictions do not supply dimensions");
+
+        File storage=new File(root,"passage-map");
+        SceneryStore.save(storage,tile,11);
+        Scenery.PassageInfo saved=SceneryStore.read(storage).find(37.57,126.98).features[0].info;
+        ok(saved.name.equals(info.name) && saved.widthM==info.widthM && saved.lanes==info.lanes, "manual map metadata cold reload");
+        long key=SceneryWindow.key(37.57,126.98);
+        MapTileIO.Box box=SceneryWindow.box(key);
+        MapTileIO.Tile live=MapTileIO.readLive(new ByteArrayInputStream(doc(tagged).getBytes("UTF-8")),box);
+        DrivingTileCache cache=new DrivingTileCache(root);
+        cache.save(key,new SceneryStore.Entry(12,live));
+        saved=cache.read(key,13).tile.area.features[0].info;
+        ok(saved.name.equals(info.name) && saved.widthM==info.widthM && saved.lanes==info.lanes,"automatic map metadata cold reload");
+
+        // Encode the previous release's actual catalogue and automatic tile layouts.
+        for (boolean auto : new boolean[]{false,true}) {
+            File file=auto ? new File(new File(root,"driving-scenery-v1"),key+".tile") : storage;
+            try (DataOutputStream d=new DataOutputStream(new FileOutputStream(file))) {
+                if (auto) { d.writeInt(0x544d4401); d.writeLong(key); }
+                else { d.writeInt(0x544d5301); d.writeInt(1); }
+                d.writeLong(17); d.writeUTF(STAMP);
+                d.writeDouble(box.south); d.writeDouble(box.west); d.writeDouble(box.north); d.writeDouble(box.east);
+                d.writeInt(1); d.writeByte(Scenery.TUNNEL); d.writeFloat(0); d.writeInt(2);
+                for (double lat : new double[]{37.568,37.572}) { d.writeDouble(lat); d.writeDouble(126.98); }
+            }
+            Scenery.Area legacy=auto ? cache.read(key,20).tile.area : SceneryStore.read(file).find(37.57,126.98);
+            ok(legacy.features[0].kind==Scenery.TUNNEL && legacy.features[0].info==Scenery.PassageInfo.NONE,
+                    "legacy mapped passage remains usable");
+        }
+        cache.clear();
+    }
+
     public static void main(String[] args) throws Exception {
         String contact = " (+https://github.com/rownlvh8875-coder/CarrotTM-Nemesis)";
         okhttp3.Request request = MapHttp.request("[out:json];", "4.1.2", false);
@@ -43,6 +87,7 @@ public final class MapIOTest {
         String building=way(12,"\"building\":\"yes\",\"height\":\"13 m\"");
         String line="[{\"lat\":37.568,\"lon\":126.98},{\"lat\":37.572,\"lon\":126.98}]";
         String tunnel=way(88,"\"highway\":\"primary\",\"tunnel\":\"yes\"").replace(RING,line);
+        passageMetadata(new File(args[0]),tunnel);
         MapTileIO.Tile passage=parse(doc(tunnel));
         ok(passage.area.features[0].kind==Scenery.TUNNEL,"motor road tunnel");
         ok(parse(doc(tunnel.replace("\"primary\"","\"primary\",\"tunnel:name\":\"중앙지하차도\""))).area.features[0].kind

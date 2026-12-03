@@ -42,6 +42,7 @@ final class SceneryRenderer {
     private final Path[] paths=new Path[COMMANDS];
     private final int[] colors=new int[COMMANDS];
     private final long[] commandLostAt = new long[COMMANDS];
+    private final float[] commandInitialAlpha = new float[COMMANDS];
     private final SceneryFades fades = new SceneryFades();
     private final float[] ring=new float[RING*6], polygon=new float[RING*3];
     private final float[] dx=new float[RING*2+2],dy=new float[RING*2+2];
@@ -50,6 +51,7 @@ final class SceneryRenderer {
     private int used;
     private float width,height;
     private long lostAt = -1;
+    private float initialAlpha;
     private SceneTheme theme = SceneTheme.CLASSIC;
 
     boolean animating() { return fades.count > 0; }
@@ -106,13 +108,15 @@ final class SceneryRenderer {
                 boolean current = index < currentCount;
                 Scenery.Item item = current ? scene.items[index] : fades.items[index - currentCount];
                 lostAt = current ? -1 : fades.lostAt[index - currentCount];
+                initialAlpha = current ? 1f : fades.initialAlpha[index - currentCount];
                 if (item.kind == Scenery.TREE) tree(item, camera);
                 else if (item.kind == Scenery.BUILDING || item.kind == Scenery.WOOD) block(item, camera);
             }
         }
         paint.setStyle(Paint.Style.FILL);
         for (int i = 0; i < used; i++) {
-            int alpha = VisualFade.alpha(commandLostAt[i], now);
+            int alpha = Math.round(VisualFade.alpha(commandLostAt[i], now)
+                    * Math.min(scene.alpha, commandInitialAlpha[i]));
             if (alpha == 0) continue;
             paint.setColor(colors[i]);
             paint.setAlpha(alpha);
@@ -127,6 +131,7 @@ final class SceneryRenderer {
         else paths[i].rewind();
         colors[i]=color;
         commandLostAt[i] = lostAt;
+        commandInitialAlpha[i] = initialAlpha;
         return i;
     }
     private static boolean finite(float f){return !Float.isNaN(f) && !Float.isInfinite(f);}

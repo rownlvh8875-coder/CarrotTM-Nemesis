@@ -95,20 +95,201 @@ public class SceneryGeometryTest {
         need(shifted.passage.estimated && shifted.items.length==0,"brief estimated view only");
         close(shifted.passage.exit,inside.exit-5,.01,"uses observed speed");
         need(gap.update(Scenery.EMPTY,false,0,2000)==shifted,"stopped vehicle does not drift");
-        need(gap.update(Scenery.EMPTY,false,-1,2200)==Scenery.EMPTY,"lost speed clears view");
+        Scenery held=gap.update(Scenery.EMPTY,false,-1,2200);
+        need(held.passage.held && held.alpha<1 && held.passage.exit==shifted.passage.exit,"lost speed freezes and dims");
+        gap.reset();
         gap.update(new Scenery(Scenery.EMPTY.items,true,entrance),true,36,3000);
         need(gap.update(Scenery.EMPTY,false,36,3500)==Scenery.EMPTY,"cannot infer entry from approach");
         gap.update(confirmed,true,0,5000);
         for (int i=1;i<=6;i++) gap.update(Scenery.EMPTY,false,0,5000+i*1000);
-        need(gap.update(Scenery.EMPTY,false,0,11001)==Scenery.EMPTY,"time limit");
+        need(gap.update(Scenery.EMPTY,false,0,11001).passage.exit==inside.exit,"a long stop adds no distance");
+        gap.reset();
         Scenery shortRoad=new Scenery(Scenery.EMPTY.items,true,new Scenery.Passage(Scenery.TUNNEL,-6,4));
         gap.update(shortRoad,true,36,12000);
-        need(gap.update(Scenery.EMPTY,false,36,12500)==Scenery.EMPTY,"no inferred travel beyond exit");
+        need(gap.update(Scenery.EMPTY,false,36,12500)==Scenery.EMPTY,"legacy display-only profile has no mapped track");
         SimScenery demo=new SimScenery();
         need(demo.at(4).passage.kind==Scenery.TUNNEL,"demo tunnel");
         Scenery.Passage demoUnderpass=demo.at(17).passage;
         need(demoUnderpass!=null && demoUnderpass.kind==Scenery.UNDERPASS
                 && demoUnderpass.entry<0 && demoUnderpass.exit>0,"demo inside underpass");
+    }
+
+    private static final Scenery.Area SCALE=area();
+    private static double latitude(double north) { return LAT+north/SCALE.metresLat; }
+    private static double longitude(double east) { return LON+east/SCALE.metresLon; }
+    private static Scenery.Feature mapped(int kind, double... en) {
+        int count=en.length/2;
+        double[] lat=new double[count], lon=new double[count];
+        for (int i=0;i<count;i++) { lat[i]=latitude(en[2*i+1]); lon[i]=longitude(en[2*i]); }
+        return new Scenery.Feature(kind,lat,lon,6);
+    }
+    private static Scenery.Area tile(Scenery.Feature... f) {
+        return new Scenery.Area(LAT-.03,LON-.03,LAT+.03,LON+.03,f);
+    }
+    private static void longGap(boolean reverse) {
+        int kind=reverse ? Scenery.UNDERPASS : Scenery.TUNNEL;
+        Scenery.Area a=tile(mapped(kind,0,-40,0,560,600,1360,1200,1360),
+                mapped(Scenery.TREE,569.6,1332.8),mapped(Scenery.TREE,30.4,587.2));
+        SceneryProjector projector=new SceneryProjector();
+        Scenery scene=projector.project(a,latitude(reverse?1360:0),longitude(reverse?1160:0),reverse?270:0);
+        need(scene.passage!=null && scene.passage.entry<0,"pose confirmed inside passage");
+        Scenery.PassageGap gap=new Scenery.PassageGap();
+        gap.update(scene,true,60,0);
+        for (int i=1; i<=90; i++) {
+            scene=gap.update(Scenery.EMPTY,false,60,i*1000);
+            need(scene.passage!=null && scene.passage.estimated,"continuity at second "+i);
+            close(scene.passage.exit,2160-i*1000.0/60,0.2,"arc distance to exit "+i);
+        }
+        need(scene.items.length==1,"newly nearby landmark follows the mapped bend");
+        close(scene.items[0].x[0],20,.1,"curved-route landmark forward");
+        close(scene.items[0].y[0],8,.1,"curved-route landmark left");
+        need(Math.abs(scene.passage.centerAt(96))>12,"upcoming bend visible beyond initial 128m window");
+        Scenery stopped=gap.update(Scenery.EMPTY,false,0,90500);
+        close(stopped.items[0].x[0],20,.1,"stopped for a fresh speed sample");
+    }
+
+    private static void nearExitAfterNinetySeconds(boolean reverse) {
+        Scenery.Area tunnel=tile(mapped(Scenery.TUNNEL,0,0,0,1500));
+        SceneryProjector projector=new SceneryProjector();
+        float heading=reverse ? 180 : 0;
+        Scenery initial=projector.project(tunnel,latitude(reverse ? 1430 : 70),LON,heading);
+        Scenery.PassageGap gap=new Scenery.PassageGap();
+        Scenery view=gap.update(initial,true,54,0);
+        for (int second=1; second<=90; second++) view=gap.update(Scenery.EMPTY,false,54,second*1000);
+        need(view.passage.estimated && !view.passage.held, "90-second 1.5km tunnel traversal remains active");
+        close(view.passage.exit,80,.1,"distance to the downstream portal in either direction");
+        Scenery returned=projector.project(tunnel,latitude(reverse ? 74 : 1426),LON,heading);
+        Scenery start=gap.update(returned,true,54,90010);
+        close(start.passage.exit,80,.1,"six-metre position correction begins at the last station");
+        close(gap.update(returned,true,54,90260).passage.exit,77,.1,"midpoint before the exit");
+        need(gap.update(returned,true,54,90510)==returned,"back on the live fix at 500ms");
+    }
+
+    private static void capsAndClocks() {
+        Scenery.Area a=tile(mapped(Scenery.UNDERPASS,0,-15,0,25),mapped(Scenery.TREE,8,85));
+        Scenery mapped=new SceneryProjector().project(a,LAT,LON,0);
+        Scenery.PassageGap gap=new Scenery.PassageGap();
+        gap.update(mapped,true,36,500);
+        Scenery scene=null;
+        for (int i=1;i<=8;i++) scene=gap.update(Scenery.EMPTY,false,36,500+i*1000);
+        close(scene.passage.exit,-50,.01,"cap is the mapped exit plus 50 metres");
+        close(scene.items[0].x[0],10,.01,"last scene relative to the capped station");
+        need(scene.passage.held && scene.passage.estimated && scene.alpha>0 && scene.alpha<1,"faded position hold");
+        need(gap.update(Scenery.EMPTY,false,80,15500)==scene && gap.lossDurationMs()==15000,"held distance and loss duration");
+        for (int error=0;error<4;error++) {
+            gap.reset();
+            gap.update(mapped,true,36,5000);
+            Scenery moving=gap.update(Scenery.EMPTY,false,36,5500);
+            long tick=error==0 ? 5500+1001 : error==1 ? 5499 : 5600;
+            float speed=error==2 ? Float.NaN : error==3 ? 51 : 10;
+            Scenery frozen=gap.update(Scenery.EMPTY,false,speed,Float.NaN,tick);
+            need(frozen.passage.held && frozen.passage.exit==moving.passage.exit,"invalid timing/speed never invents distance "+error);
+            need(gap.update(Scenery.EMPTY,false,36,tick+200)==frozen,"unknown movement requires a new map fix");
+        }
+    }
+
+    private static void correction() {
+        Scenery.Area a=tile(mapped(Scenery.TUNNEL,0,-20,0,160),mapped(Scenery.TREE,8,40));
+        SceneryProjector projector=new SceneryProjector();
+        Scenery first=projector.project(a,LAT,LON,0);
+        Scenery target=projector.project(a,latitude(26),longitude(2),0);
+        Scenery.PassageGap gap=new Scenery.PassageGap();
+        gap.update(first,true,36,1000);
+        Scenery estimated=gap.update(Scenery.EMPTY,false,36,2000);
+        Scenery start=gap.update(target,true,36,2120);
+        close(start.passage.exit,estimated.passage.exit,.01,"return starts at visible station");
+        close(start.items[0].x[0],30,.01,"landmark keeps its position on first correction frame");
+        Scenery mid=gap.update(target,true,36,2370);
+        need(mid.passage.recovering && gap.lossDurationMs()==0,"recovery has its own state");
+        close(mid.passage.exit,142,.01,"half-second recovery midpoint on same line");
+        close(mid.items[0].x[0],22,.01,"landmark forward component interpolates");
+        close(mid.items[0].y[0],-7,.01,"landmark lateral component interpolates");
+        need(gap.update(target,true,36,2620)==target,"returns to live position at 500ms");
+
+        Scenery other=projector.project(tile(mapped(Scenery.UNDERPASS,0,-30,0,250)),LAT,LON,0);
+        Scenery outside=projector.project(a,latitude(35),longitude(18),0);
+        for (Scenery next : new Scenery[]{other,outside,Scenery.EMPTY}) {
+            gap.reset(); gap.update(first,true,36,1000);
+            gap.update(Scenery.EMPTY,false,36,2000);
+            start=gap.update(next,true,36,2100);
+            need(start.passage.kind==Scenery.TUNNEL && start.passage.recovering && start.alpha==1,
+                    "unrelated fix never teleports the camera");
+            mid=gap.update(next,true,36,2350);
+            close(mid.alpha,next==Scenery.EMPTY?.5:0,.01,"old view fades before changing geometry");
+            Scenery near=gap.update(next,true,36,2475);
+            close(near.alpha,next==Scenery.EMPTY?.25:.5,.01,"fade while returning to mapped or empty scene");
+            need(gap.update(next,true,36,2600)==next,"unrelated/absent geometry settles after 500ms");
+        }
+        gap.reset(); gap.update(first,true,36,1000); gap.update(Scenery.EMPTY,false,36,2000);
+        gap.update(Scenery.EMPTY,true,36,2100);
+        Scenery fading=gap.update(Scenery.EMPTY,true,36,2300);
+        Scenery loaded=gap.update(target,true,36,2300);
+        close(loaded.alpha,fading.alpha,.001,"a delayed tile begins correction at the displayed opacity");
+        close(loaded.passage.exit,fading.passage.exit,.001,"a delayed tile begins at the displayed position");
+        need(gap.update(target,true,36,2800)==target,"late tile settles within 500ms of availability");
+        gap.reset(); gap.update(first,true,36,1000); gap.update(Scenery.EMPTY,false,36,2000);
+        gap.update(other,true,36,2100);
+        Scenery interrupted=gap.update(Scenery.EMPTY,false,36,2200);
+        need(interrupted.passage.kind==Scenery.TUNNEL && interrupted.passage.held,
+                "interrupted correction cannot jump onto the unrelated station");
+    }
+
+    private static void ambiguousAndUnconfirmed() {
+        Scenery.Feature main=mapped(Scenery.TUNNEL,0,-50,0,50);
+        Scenery.Area[] bad={tile(main,mapped(Scenery.TUNNEL,4,-50,4,50)),
+                tile(mapped(Scenery.TUNNEL,0,-50,0,50,4,50,4,-50)),
+                tile(main,mapped(Scenery.TUNNEL,0,50,-10,80),mapped(Scenery.TUNNEL,0,50,10,80)),
+                tile(mapped(Scenery.TUNNEL,0,10,0,80)),tile(mapped(Scenery.CUTTING,0,-10,0,80))};
+        SceneryProjector projector=new SceneryProjector();
+        for (int i=0;i<bad.length;i++) {
+            Scenery.PassageGap gap=new Scenery.PassageGap();
+            Scenery fixed=projector.project(bad[i],LAT,LON,0);
+            if (i<2) need(fixed.passage==null && projector.ambiguousMatch(),
+                    "an ambiguous passage cannot identify a portal or establish an observed exit");
+            if (i==2) need(fixed.passage!=null,"unambiguous approach to a later fork is observable");
+            gap.update(fixed,true,36,1000);
+            need(gap.update(Scenery.EMPTY,false,36,1500)==Scenery.EMPTY,
+                    "overlap, fold, branch, approach, or open cut must not start dead reckoning");
+        }
+    }
+
+    private static void ambiguousPortals() {
+        Scenery.Area a=tile(mapped(Scenery.TUNNEL,0,40,0,120),mapped(Scenery.TUNNEL,4,40,4,120),
+                mapped(Scenery.TREE,8,20));
+        Scenery current=new SceneryProjector().project(a,LAT,LON,0);
+        need(current.passage==null && current.items.length==1,
+                "equally plausible upcoming portals leave the unambiguous roadside visible");
+    }
+
+    private static void offsetCorner() {
+        Scenery.Area a=tile(mapped(Scenery.TUNNEL,0,-100,0,0,100,0));
+        Scenery initial=new SceneryProjector().project(a,latitude(-5),longitude(-3),0);
+        Scenery.PassageGap gap=new Scenery.PassageGap();
+        gap.update(initial,true,0,0);
+        Scenery before=gap.update(Scenery.EMPTY,false,4.5f,Float.NaN,1000);
+        Scenery after=gap.update(Scenery.EMPTY,false,1f,Float.NaN,2000);
+        double de=after.passage.track.east()-before.passage.track.east();
+        double dn=after.passage.track.north()-before.passage.track.north();
+        need(Math.hypot(de,dn)<2,"observed lane offset rotates continuously around an OSM corner");
+    }
+
+    private static void gyro() {
+        Scenery.Area a=tile(mapped(Scenery.TUNNEL,0,-20,0,20,60,100),mapped(Scenery.TREE,0,30));
+        SceneryProjector proj=new SceneryProjector();
+        Scenery first=proj.project(a,LAT,LON,0);
+        Scenery.PassageGap gap=new Scenery.PassageGap();
+        gap.update(first,true,0,0);
+        Scenery turned=gap.update(Scenery.EMPTY,false,10f,.5f,1000);
+        need(turned.items[0].y[0]>1 && turned.items[0].y[0]<1.5,"clockwise gyro nudges heading with four-degree bound");
+        close(turned.passage.exit,110,.01,"gyro does not alter arc distance");
+        Scenery stopped=gap.update(Scenery.EMPTY,false,0f,.5f,1100);
+        close(stopped.items[0].y[0],0,.001,"gyro reset at standstill");
+        Scenery stale=gap.update(Scenery.EMPTY,false,10f,Float.NaN,1200);
+        close(stale.items[0].y[0],0,.001,"missing gyro uses the map alone");
+        first=proj.project(a,latitude(16),LON,0);
+        gap.reset(); gap.update(first,true,0,0);
+        Scenery corner=gap.update(Scenery.EMPTY,false,8f,(float)Math.atan2(3,4),1000);
+        close(corner.passage.track.headingBias,0,.001,"map curvature and matching gyro turn count only once");
     }
 
     private static void simulation() {
@@ -180,7 +361,7 @@ public class SceneryGeometryTest {
     }
 
     public static void main(String[] a) {
-        poses(); bounds(); simulation(); appearances(); passages();
-        System.out.println("PASS WGS84 headings, freshness invalidation and re-entry, bounded map selection, simulator motion, directional tunnel matching, joined ways, underground ramps, bounded GPS gaps and visual exits");
+        poses(); bounds(); simulation(); appearances(); longGap(false); longGap(true); nearExitAfterNinetySeconds(false); nearExitAfterNinetySeconds(true); passages(); capsAndClocks(); correction(); ambiguousAndUnconfirmed(); ambiguousPortals(); offsetCorner(); gyro();
+        System.out.println("PASS WGS84 headings, freshness invalidation and re-entry, bounded map selection, simulator motion, directional tunnel matching, joined ways, underground ramps, long curved gaps in both directions, capped holds, gyro and GPS recovery");
     }
 }

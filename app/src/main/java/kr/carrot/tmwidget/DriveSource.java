@@ -20,7 +20,9 @@ final class DriveSource {
     private ReplayPlayback replay;
     private String session = "";
     private int replayStart;
-    private final Scenery.PassageGap passageGap=new Scenery.PassageGap();
+    private final Scenery.PassageGap passageGap = new Scenery.PassageGap();
+    private final TunnelSignalDiagnostics tunnelSignal = new TunnelSignalDiagnostics();
+    private boolean independentTunnelAnchor;
     private SceneryProjector projector;
     private SimScenery demo;
     private SharedPreferences settings;
@@ -44,7 +46,7 @@ final class DriveSource {
         // A 1.0 live configuration keeps its manual settings for the direct-connect button.
         if (!"manual".equals(selected) && !"sim".equals(selected)) selected = "auto";
         if (!mode.equals(selected)) {
-            passageGap.reset();
+            resetPassage();
             closeReplay();
             releaseClient();
             host = "";
@@ -108,11 +110,17 @@ final class DriveSource {
         NavInfo rich = NavInfo.EMPTY, man = NavInfo.EMPTY;
         RoadFrame raw = null;
         long modelSample = 0;
+        Scenery.Odometry tunnelMotion = null;
+        float yawRate = Float.NaN;
         boolean connected = false;
         if (client != null) {
             synchronized (client) {
                 raw = client.snapshot();
                 modelSample = client.modelSample();
+                if (sceneryOn) {
+                    tunnelMotion = client.tunnelMotion();
+                    yawRate = client.tunnelYawRate();
+                }
                 rich = client.navigation();
                 man = client.carrotManNavigation();
                 connected = client.connected();
@@ -135,21 +143,57 @@ final class DriveSource {
         } else {
             recordedNav = recordedRich = recordedBridge = recordedMan = null;
         }
-        if (streaming && drivesMap) {
+        boolean hasPose = combined.usableSceneryPose(independentTunnelAnchor);
+        if (streaming && drivesMap && hasPose) {
             DrivingScenery.shared.update(context, combined, raw == null ? -1 : raw.speedKph, now);
         }
-        Scenery.Area area = sceneryOn && combined.position && !Float.isNaN(combined.headingDeg)
+        Scenery.Area area = sceneryOn && hasPose
                 ? SceneryStore.areaAt(combined.latitude, combined.longitude) : null;
-        if (area == null && streaming && combined.position && !Float.isNaN(combined.headingDeg)) {
+        if (area == null && streaming && hasPose) {
             area = DrivingScenery.shared.areaAt(combined.latitude, combined.longitude);
         }
         if (area != null && projector == null) projector = new SceneryProjector();
         Scenery scenery = projector == null ? Scenery.EMPTY
                 : projector.project(area, combined.latitude, combined.longitude, combined.headingDeg);
-        boolean hasPose=combined.position && combined.headingDeg>=0 && combined.headingDeg<=360;
-        if (sceneryOn) scenery=passageGap.update(scenery,hasPose,raw==null?-1:raw.speedKph,now);
-        else passageGap.reset();
+        if (sceneryOn) {
+            if (hasPose) {
+                independentTunnelAnchor = combined.positionSource != NavInfo.CARROTMAN && trackedInterior(scenery.passage);
+            }
+            if (drivesMap) observeTunnelSignal(scenery, hasPose, area != null, now);
+            scenery = passageGap.update(scenery, hasPose, tunnelMotion, yawRate, now);
+        } else {
+            resetPassage();
+        }
         return frames.frame(raw, modelSample, rich, scenery, now);
+    }
+
+    private void observeTunnelSignal(Scenery observed, boolean hasPose, boolean hasMap,
+                                     long now) {
+        Scenery.Passage p = observed.passage;
+        boolean inside = p != null && p.kind != Scenery.CUTTING && p.entry < 0 && p.exit > 0;
+        if (hasPose && (!hasMap || projector.ambiguousMatch() || (inside && !trackedInterior(p)))) {
+            stopTunnelSignal();
+            return;
+        }
+        if (tunnelSignal.sample(hasPose && inside, hasPose && !inside, BridgeAddress.stockPositionClock(), now)) {
+            NavHistory.recordTunnelLoss(settings, tunnelSignal.state(), tunnelSignal.lossMs());
+        }
+    }
+
+    private static boolean trackedInterior(Scenery.Passage p) {
+        return p != null && p.kind != Scenery.CUTTING && p.entry < 0 && p.exit > 0 && p.track != null;
+    }
+
+    private void stopTunnelSignal() {
+        if (drivesMap && tunnelSignal.stop() && settings != null) {
+            NavHistory.recordTunnelLoss(settings, tunnelSignal.state(), tunnelSignal.lossMs());
+        }
+    }
+
+    private void resetPassage() {
+        stopTunnelSignal();
+        independentTunnelAnchor = false;
+        passageGap.reset();
     }
 
     /** Read the pose at button-press time, including the original providers' expiry checks. */
@@ -170,7 +214,7 @@ final class DriveSource {
     }
 
     void trimScenery() {
-        passageGap.reset();
+        resetPassage();
         projector = null;
         demo = null;
         frames.trimScenery();
@@ -188,10 +232,10 @@ final class DriveSource {
     }
 
     private void close(boolean handoff) {
-        if (settings != null) NavHistory.flush(settings);
         if (drivesMap && streaming) DrivingScenery.shared.pause();
         streaming = false;
-        passageGap.reset();
+        resetPassage();
+        if (settings != null) NavHistory.flush(settings);
         settings = null;
         closeReplay();
         final LiveClient previous = client;
@@ -225,6 +269,7 @@ final class DriveSource {
     }
 
     private void releaseClient() {
+        resetPassage();
         frames.reset();
         combined = NavInfo.EMPTY;
         recordedNav = null;

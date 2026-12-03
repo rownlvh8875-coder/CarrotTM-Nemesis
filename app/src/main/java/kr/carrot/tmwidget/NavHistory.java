@@ -118,6 +118,16 @@ final class NavHistory {
         // The normal telemetry checkpoint and the final view release persist these counters.
     }
 
+    static synchronized void recordTunnelLoss(SharedPreferences prefs, int status, long ms) {
+        if (prefs == null || !TunnelSignalDiagnostics.validState(status) || ms < 0) return;
+        State state = states.get(prefs);
+        if (state == null || state.lastPoll < 0 || state.sessions.isEmpty()) return;
+        Session session = state.sessions.get(0);
+        session.tunnelState = status;
+        session.tunnelLossMs = ms;
+        store(prefs, state);
+    }
+
     static synchronized void flush(SharedPreferences prefs) {
         State state = states.get(prefs);
         if (state != null && state.dirty) store(prefs, state);
@@ -148,11 +158,15 @@ final class NavHistory {
         final long start;
         boolean tracksSources;
         long end, frames30, frames20, frames15, gaps, totalGapUs;
+        int tunnelState;
+        long tunnelLossMs;
         private final long[][] seen = new long[SOURCES][LABELS.length + 1];
         Session(long start) { this.start = start; end = start; }
         Session(Session from) {
             this(from.start);
             end = from.end;
+            tunnelState = from.tunnelState;
+            tunnelLossMs = from.tunnelLossMs;
             tracksSources = from.tracksSources;
             frames30 = from.frames30; frames20 = from.frames20; frames15 = from.frames15;
             gaps = from.gaps; totalGapUs = from.totalGapUs;
@@ -218,6 +232,12 @@ final class NavHistory {
                             session.seen[CARROTMAN][j] = timestamp(relay.optLong(j), session);
                         }
                     }
+                    JSONArray tunnel = extra.optJSONArray(5);
+                    if (tunnel != null && TunnelSignalDiagnostics.validState(tunnel.optInt(0))
+                            && tunnel.optLong(1, -1) >= 0) {
+                        session.tunnelState = tunnel.optInt(0);
+                        session.tunnelLossMs = tunnel.optLong(1);
+                    }
                     JSONArray frames = extra.optJSONArray(3);
                     if (frames != null) {
                         session.frames30 = Math.max(0, frames.optLong(0));
@@ -259,6 +279,7 @@ final class NavHistory {
             JSONArray relay = new JSONArray();
             for (int j = 0; j < s.seen[CARROTMAN].length; j++) relay.put(s.seen[CARROTMAN][j]);
             extra.put(relay);
+            if (s.tunnelState != 0) extra.put(new JSONArray().put(s.tunnelState).put(s.tunnelLossMs));
             row.put(extra);
         }
         prefs.edit().putString(KEY, list.toString()).apply();
