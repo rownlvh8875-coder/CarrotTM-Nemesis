@@ -31,6 +31,9 @@ with tempfile.TemporaryDirectory() as folder:
         newSession=nav(1,5700,session='new'),delayed=nav(2,5800,session='new'),
         offHeartbeat=nav(5,3900,off_route=True),
         partial=nav(2,250,session='restart',lane_distance=0,turn_distance=-1,signal_distance=0),invalidLane=nav(1,0,session='restart',lane=(1,5)),rebootReplay=nav(10,9300,session='new'),edges=model(10),newEdges=model(11))
+    fixtures.update(noGeneration=nav(0, 0), sameAfterReconnect=nav(0, 200),
+                    changedAfterReconnect=nav(0, 400, turn_code=13, turn_distance=70),
+                    repeatedAfterChange=nav(0, 1200, turn_code=13, turn_distance=70))
     for name, gen, ms, lat, lon, hdg, speed in [
             ('poseZero',3,800,37.60,127.10,0,40), ('poseNorth',4,1800,37.60015,127.10,0,48),
             ('poseParked',5,2000,37.60015,127.10,45,0), ('poseMissing',6,2600,0,127.10,125,30),

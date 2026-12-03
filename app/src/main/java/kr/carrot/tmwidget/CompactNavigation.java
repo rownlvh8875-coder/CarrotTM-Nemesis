@@ -155,12 +155,14 @@ final class CompactNavigation {
         publishNanos = published;
         connected = online;
         lastHeartbeat = receivedAt;
+        // After reconnect the first same-generation packet is only a comparison baseline.
+        // A later changed payload can then prove a new observation on generation-zero senders.
+        lastRaw = next;
         if (!online) {
             lastChange = -1;
-            observation = lastRaw = NavInfo.EMPTY;
+            observation = NavInfo.EMPTY;
             course.reset();
         } else if (newState) {
-            lastRaw = next;
             if (fresh(receivedAt, now)) next = course.resolve(next, speedKph, receivedAt, FRESH_MS);
             else course.reset();
             suppressManeuver = next.suppressManeuver;

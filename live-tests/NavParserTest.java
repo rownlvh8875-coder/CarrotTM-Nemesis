@@ -32,6 +32,19 @@ public final class NavParserTest {
         NavInfo noLamps = parser.navigation(start+1500);
         check(noLamps.source==NavInfo.COMMA && !noLamps.signalPresent && noLamps.guideCount==0
               && !noLamps.position && noLamps.junctionM<0 && !noLamps.hasRouteSummary(), "heartbeat does not extend observation");
+        NavInfo.Builder stock = new NavInfo.Builder();
+        stock.source = NavInfo.BRIDGE;
+        stock.turn = "우회전";
+        stock.turnM = 160;
+        stock.roadLimitKph = 60;
+        stock.sdiPresent = true;
+        stock.sdiType = 1;
+        stock.sdiM = 125;
+        stock.sdiLimitKph = 30;
+        NavInfo fallback = NavInfo.combine(noLamps, stock.build());
+        check(fallback.turnM == 160 && fallback.roadLimitKph == 60 && fallback.sdiPresent
+                        && fallback.sdiM == 125 && fallback.sdiLimitKph == 30,
+                "a heartbeat alone must not hide current stock speed limits and camera guidance");
         check(parser.navigation(start+2400)==NavInfo.EMPTY, "heartbeat timeout");
         check(accept("next",start+2500), "new source generation");
         NavInfo next=parser.navigation(start+2500);
@@ -57,6 +70,9 @@ public final class NavParserTest {
         check(expiredOff.guidance==NavInfo.UNKNOWN_GUIDANCE && expiredOff.suppressManeuver
                         && expiredOff.source==NavInfo.COMMA && !expiredOff.hasDisplay(),
               "off-route heartbeat suppresses old fallback but does not report a fresh off-route status");
+        NavInfo suppressed = NavInfo.combine(expiredOff, stock.build());
+        check(suppressed.suppressManeuver && suppressed.turn.isEmpty() && !suppressed.sdiPresent,
+                "an off-route heartbeat still suppresses stock maneuver and alert fallback");
         check(accept("unknown",start+4950), "all signal states absent");
         NavInfo unknown=parser.navigation(start+4950);
         check(unknown.signalPresent && !unknown.lampKnown && unknown.lampMask==0 && !unknown.position, "unknown signal, fix");
@@ -168,8 +184,22 @@ public final class NavParserTest {
         check(parser.accept(Files.readAllBytes(folder.resolve("newEdges")),start+11500), "new frame ID");
         check(parser.snapshot(start+11500)==f && parser.modelSample(start+11500)==start+11500, "independent receipts");
     }
+    private void generationlessReconnect() throws Exception {
+        check(accept("noGeneration", 1000) && parser.navigation(1000).turnM == 100,
+                "initial navigation from a publisher without generation increments");
+        parser.suspendNavigation();
+        check(accept("sameAfterReconnect", 1200) && parser.navigation(1200).turn.isEmpty(),
+                "a reconnect heartbeat cannot restore the previous maneuver");
+        check(accept("changedAfterReconnect", 1400) && parser.navigation(1400).turn.equals("우회전")
+                        && parser.navigation(1400).turnM == 70,
+                "a changed generation-zero maneuver must recover after reconnect");
+        check(accept("repeatedAfterChange", 2200) && parser.navigation(2900).turn.isEmpty(),
+                "repeated generation-zero packets do not renew the recovered maneuver");
+    }
+
     public static void main(String[] args) throws Exception {
         new NavParserTest(args[0]).run();
+        new NavParserTest(args[0]).generationlessReconnect();
         System.out.println("PASS service21 observed guidance, lamps, lanes, dropouts, replay, strict truncation and model-edge receipts.");
     }
 }

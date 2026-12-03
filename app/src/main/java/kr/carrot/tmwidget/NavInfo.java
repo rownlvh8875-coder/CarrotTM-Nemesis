@@ -154,6 +154,10 @@ final class NavInfo {
     static NavInfo combine(NavInfo rich, NavInfo bridge) {
         if (rich.source == 0) return bridge;
         if (bridge.source == 0) return rich;
+        // A connected heartbeat has no current observation. Keep the complete stock report
+        // unless the compact source still carries an explicit route suppression.
+        if (rich.guidance == UNKNOWN_GUIDANCE && !rich.suppressManeuver && !rich.routeConflict
+                && !rich.position && !rich.hasDisplay()) return bridge;
         boolean richManeuverMissing = rich.turn.isEmpty() && !rich.turnPoint && rich.nextTurn.isEmpty();
         boolean mayMergeRoute = !rich.suppressManeuver && !rich.routeConflict;
         boolean useTurn = mayMergeRoute && richManeuverMissing && !bridge.turn.isEmpty();
