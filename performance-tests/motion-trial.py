@@ -123,7 +123,7 @@ def summarize(ring, streams, capture_only):
     times = []
     windows = []
     for at, source, payload in survey.read_segments(ring):
-        if source == 3:
+        if source in survey.FULLSCREEN_TRIAL_SOURCES:
             fields = struct.unpack("<22I", payload)
             if fields[0] != 1:
                 raise ValueError("Unknown performance payload")

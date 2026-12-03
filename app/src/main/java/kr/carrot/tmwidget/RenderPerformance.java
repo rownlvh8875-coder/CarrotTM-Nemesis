@@ -112,7 +112,7 @@ final class RenderPerformance {
         }
     }
 
-    /** Drive recording source 3, v1. A fixed 88 bytes, little-endian u32s only, with no absolute timestamps. */
+    /** Drive recording performance window, v1. A fixed 88 bytes, little-endian u32s only, with no absolute timestamps. */
     static final class Window {
         static final int WORDS = 4 + 3 * METRICS;
         final long endedNanos, elapsedNanos;

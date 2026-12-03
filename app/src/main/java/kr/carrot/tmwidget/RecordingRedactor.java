@@ -35,7 +35,9 @@ final class RecordingRedactor {
                         DeviceMetrics device = DeviceMetrics.decode(payload);
                         if (device != null) clean = device.encode();
                         break;
-                    case DriveLog.PERF: clean = performance(payload); break;
+                    case DriveLog.PERF:
+                    case DriveLog.PERF_FULLSCREEN:
+                    case DriveLog.PERF_PREVIEW: clean = performance(payload); break;
                     case DriveLog.PRIMARY_RESET: case DriveLog.NAV_RESET: case DriveLog.GRT_RESET:
                         if (payload.length == 0) clean = new byte[0];
                         break;

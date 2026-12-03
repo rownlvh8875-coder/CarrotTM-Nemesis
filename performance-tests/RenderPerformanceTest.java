@@ -1,6 +1,7 @@
 package kr.carrot.tmwidget;
 
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 import java.nio.ByteOrder;
 import static kr.carrot.tmwidget.RenderPerformance.*;
 
@@ -87,6 +88,27 @@ public final class RenderPerformanceTest {
         check(RenderDiagnostics.exportText().contains("\nfullscreen,20,19,"));
     }
 
+    private static void recordedViews() {
+        RenderPerformance performance = new RenderPerformance();
+        performance.tick(0);
+        frame(performance, 50, 2);
+        Window window = performance.tick(SECOND);
+        java.util.List<Integer> sources = new java.util.ArrayList<Integer>();
+        DriveCapture.setSink((source, mono, wall, data) -> {
+            check(Arrays.equals(data, window.encode()));
+            sources.add(source);
+        });
+        try {
+            RenderDiagnostics.update(RenderDiagnostics.FULLSCREEN, window);
+            RenderDiagnostics.update(RenderDiagnostics.PREVIEW, window);
+            if (!sources.equals(Arrays.asList(11, 12))) {
+                throw new AssertionError("recording must distinguish fullscreen and preview windows: " + sources);
+            }
+        } finally {
+            DriveCapture.setSink(null);
+        }
+    }
+
     private static void overflow() {
         RenderPerformance perf = new RenderPerformance();
         perf.tick(0);
@@ -110,6 +132,7 @@ public final class RenderPerformanceTest {
     public static void main(String[] args) {
         metrics();
         overflow();
-        System.out.println("PASS actual intervals, elapsed-window cadence, six timing distributions, idle/pause, bounds, source 3 layout and latest-view export");
+        recordedViews();
+        System.out.println("PASS actual intervals, elapsed-window cadence, six timing distributions, idle/pause, bounds, view-specific recording sources and latest-view export");
     }
 }

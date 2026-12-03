@@ -193,7 +193,7 @@ def timing_report(ring):
     for at, source, payload in motion.survey.read_segments(ring):
         if source == 1:
             primary.append(at)
-        elif source == 3:
+        elif source in motion.survey.FULLSCREEN_TRIAL_SOURCES:
             fields = struct.unpack("<22I", payload)
             if fields[0] == 1 and fields[2] > 0:
                 windows.append((at, fields[6]))

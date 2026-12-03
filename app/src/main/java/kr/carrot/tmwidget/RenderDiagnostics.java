@@ -7,7 +7,13 @@ final class RenderDiagnostics {
     private static final String[] NAMES = {"interval", "draw", "road", "scenery", "vehicle", "hud"};
     private static final String[] LABELS = {"프레임 간격", "전체 그리기", "도로", "주변 경관", "차량 래스터", "HUD"};
 
-    static synchronized void update(int view, RenderPerformance.Window result) { latest[view] = result; }
+    static void update(int view, RenderPerformance.Window result) {
+        synchronized (RenderDiagnostics.class) { latest[view] = result; }
+        if (DriveCapture.enabled()) {
+            int source = view == PREVIEW ? DriveLog.PERF_PREVIEW : DriveLog.PERF_FULLSCREEN;
+            DriveCapture.offer(source, DriveCapture.now(), result.encode());
+        }
+    }
 
     static synchronized String exportText() {
         StringBuilder out = new StringBuilder("view,frames,intervals,fps_milli");

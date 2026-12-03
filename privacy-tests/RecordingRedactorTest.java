@@ -336,6 +336,10 @@ public class RecordingRedactorTest {
         for (int i = 0; i < 6; i++) buf.putInt(200).putInt(400).putInt(600);
         byte[] good = buf.array();
         equal(good, RecordingRedactor.redact(3, good), "timing telemetry");
+        for (int source : new int[]{11,12}) {
+            equal(good, RecordingRedactor.redact(source, good), "safe timing survives for view " + source);
+            check(RecordingRedactor.redact(source, concat(good, new byte[]{1})) == null, "timing tail");
+        }
         for (int index : new int[]{0,1,2,3,4,5,6}) {
             byte[] bad = good.clone(); ByteBuffer.wrap(bad).order(ByteOrder.LITTLE_ENDIAN).putInt(index*4,-1);
             check(RecordingRedactor.redact(3,bad) == null,"bad perf");

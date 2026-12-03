@@ -51,13 +51,13 @@ def analyze(folder):
         raise ValueError("Gap in the archived segments")
     for at, src, payload in survey.read_segments(folder/"archive"):
         recorded[src] += 1
-        if src in (1,2,3) and measured_start <= at <= cuts[-1]:
+        if (src in (1, 2) or src in survey.FULLSCREEN_TRIAL_SOURCES) and measured_start <= at <= cuts[-1]:
             largest_gap[src] = max(largest_gap[src], at-last_activity.get(src, at))
             last_activity[src] = at
         if src in hashes:
             data_bytes += len(payload)
             hashes[src].update(hashlib.sha256(payload).digest())
-        elif src == 3:
+        elif src in survey.FULLSCREEN_TRIAL_SOURCES:
             values = struct.unpack("<22I", payload)
             if values[0] != 1:
                 raise ValueError("Unknown frame window")

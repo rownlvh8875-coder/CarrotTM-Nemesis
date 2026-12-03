@@ -19,6 +19,10 @@ import compact_drive as drive
 EXTRA = ("selfdriveState", "gpsLocationExternal", "longitudinalPlan", "livePose")
 
 
+# Historical controlled trials used source 3 and ran only the fullscreen view.
+FULLSCREEN_TRIAL_SOURCES = (3, 11)
+
+
 def survey_values(service, ms):
     t = ms / 1000
     speed = (52 + 9 * math.sin(t * .21)) / 3.6
@@ -128,7 +132,7 @@ def analyze(encoder, streams, folder):
     windows = []
     id_names = {name_id: name for name, (name_id, _) in encoder.SERVICE_SCHEMAS.items()}
     for at, source, payload in read_segments(folder):
-        if source == 3:
+        if source in FULLSCREEN_TRIAL_SOURCES:
             fields = struct.unpack("<22I", payload)
             if fields[0] != 1:
                 raise ValueError("Unknown performance format")

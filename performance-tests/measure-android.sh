@@ -13,7 +13,7 @@ mkdir "$out/classes"
 if command -v javac >/dev/null; then compiler=(javac)
 else compiler=(java -m jdk.compiler/com.sun.tools.javac.Main); fi
 "${compiler[@]}" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$api" -d "$out/classes" \
-    "$src/RenderPerformance.java" "$src/RenderDiagnostics.java" performance-tests/RenderPerformanceBenchmark.java
+    "$src/RenderPerformance.java" "$src/RenderDiagnostics.java" "$src/DriveCapture.java" "$src/DriveLog.java" performance-tests/RenderPerformanceBenchmark.java
 (cd "$out/classes" && zip -qr "$out/classes.jar" .)
 "$sdk/build-tools/35.0.0/d8" --release --min-api 19 --lib "$api" --output "$out/perf.jar" "$out/classes.jar"
 "$adb" shell mkdir -p "$remote/dalvik-cache"
