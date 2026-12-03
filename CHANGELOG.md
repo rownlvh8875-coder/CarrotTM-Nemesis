@@ -1,5 +1,9 @@
 # 변경 이력
 
+## [2.12.0-rc.9](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.9)
+
+- 설정과 USB 진단 묶음에서 Android 화면 크기·밀도, 최근 전체화면 3D 뷰 크기, Java·네이티브 힙과 캐시 사용량을 확인할 수 있습니다. 주행 기록을 켜면 분 단위 표본을 함께 남깁니다.
+
 ## [2.12.0-rc.8](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.8)
 
 - 터널과 지하차도에서 위치가 끊겨도 지도 중심선과 차속으로 표시를 이어 갑니다. 추정 한도에 닿으면 마지막 장면을 흐리게 유지하고 위치가 돌아오면 약 0.5초 동안 보정합니다.
