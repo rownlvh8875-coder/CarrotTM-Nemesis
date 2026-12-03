@@ -11,7 +11,6 @@ import java.io.IOException;
 public final class BridgeAddress extends BridgeStatus {
     private static final File PRIMARY = new File("/dev/hkg_tmp/carrotbridge_status.json");
     private static final File FALLBACK = new File("/data/local/tmp/carrotbridge_status.json");
-    private static final long INTERVAL_MS = 2000;
     private static ReaderThread reader;
     private static int users;
 
@@ -43,7 +42,12 @@ public final class BridgeAddress extends BridgeStatus {
         return reader.cache.navigation(System.currentTimeMillis(), SystemClock.elapsedRealtime());
     }
 
+    static synchronized StockPositionClock stockPositionClock() {
+        return reader == null ? null : reader.stock;
+    }
+
     private static final class ReaderThread extends Thread {
+        final StockPositionClock stock = new StockPositionClock();
         final Cache cache = new Cache();
         long clockOffset = Long.MIN_VALUE;
 
@@ -59,6 +63,7 @@ public final class BridgeAddress extends BridgeStatus {
                 long wall = System.currentTimeMillis();
                 long at = SystemClock.elapsedRealtime();
                 cache.update(primary, fallback, wall, at);
+                stock.observe(at, cache.positionValidUntil(wall, at));
                 synchronized (BridgeAddress.class) {
                     if (reader != this) return;
                     if (DriveCapture.enabled()) {
@@ -72,7 +77,7 @@ public final class BridgeAddress extends BridgeStatus {
                     }
                 }
                 try {
-                    Thread.sleep(INTERVAL_MS);
+                    Thread.sleep(StockPositionClock.POLL_MS);
                 } catch (InterruptedException stopped) {
                     return;
                 }

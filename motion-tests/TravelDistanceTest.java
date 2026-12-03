@@ -18,7 +18,53 @@ public final class TravelDistanceTest {
                 .put(new byte[]{'C','V','S','1',1,0,1,0}).putFloat(ego).putFloat(0).putFloat(cluster).array();
     }
 
+    private static Scenery render(Scenery.PassageGap gap, CompactParser parser, Scenery observed,
+                                 boolean hasPose, long now) {
+        return gap.update(observed,hasPose,parser.tunnelMotion(now),Float.NaN,now);
+    }
+
+    private static void tunnelPackets() {
+        Scenery.Feature way=new Scenery.Feature(Scenery.TUNNEL,new double[]{-.001,.01},new double[]{0,0},0);
+        Scenery.Area tile=new Scenery.Area(-.02,-.02,.02,.02,new Scenery.Feature[]{way});
+        Scenery fixed=new SceneryProjector().project(tile,0,0,0);
+        CompactParser parser=new CompactParser();
+        Scenery.PassageGap gap=new Scenery.PassageGap();
+        parser.acceptPrimary(speed(10,30),100);
+        render(gap,parser,fixed,true,100);
+        parser.acceptPrimary(speed(10,30),200);
+        for (int time=300;time<=1400;time+=100) parser.acceptPrimary(speed(20,30),time);
+        Scenery skipped=render(gap,parser,Scenery.EMPTY,false,1404);
+        check(skipped.passage.estimated && !skipped.passage.held,"continuous packets bridge a delayed render");
+        near(fixed.passage.exit-skipped.passage.exit,24.5);
+        Scenery repeated=render(gap,parser,Scenery.EMPTY,false,1440);
+        near(repeated.passage.exit,skipped.passage.exit);
+        parser.acceptPrimary(speed(0,30),1500);
+        Scenery stopped=render(gap,parser,Scenery.EMPTY,false,1500);
+        near(skipped.passage.exit-stopped.passage.exit,1);
+        for (int time=1600;time<=2800;time+=100) parser.acceptPrimary(speed(0,30),time);
+        check(render(gap,parser,Scenery.EMPTY,false,2800)==stopped,"continuous stopped packets add no distance");
+
+        for (int failure=0;failure<5;failure++) {
+            gap.reset(); parser.clear();
+            parser.acceptPrimary(speed(10,30),100);
+            render(gap,parser,fixed,true,100);
+            parser.acceptPrimary(speed(10,30),200);
+            Scenery before=render(gap,parser,Scenery.EMPTY,false,200);
+            if (failure==0) parser.acceptPrimary(speed(10,30),1200);  // a full second without speed
+            if (failure==1) { parser.clear(); parser.acceptPrimary(speed(10,30),300); }
+            if (failure==2 || failure==3) {
+                parser.acceptPrimary(speed(failure==2 ? Float.NaN : 51,30),300);
+                parser.acceptPrimary(speed(10,30),400);
+            }
+            long now=failure==0 || failure==4 ? 1200 : 400;
+            Scenery after=render(gap,parser,Scenery.EMPTY,false,now);
+            check(after.passage.held && after.passage.exit==before.passage.exit,
+                    "unobserved speed interval, reset, invalid, extreme, or stale packet freezes "+failure);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        tunnelPackets();
         for (int kph : new int[]{30,60,100}) {
             TravelDistance clock = new TravelDistance();
             float speed = kph / 3.6f;
@@ -70,6 +116,6 @@ public final class TravelDistanceTest {
         check(Float.isNaN(parser.snapshot(1200).motionSpeedMps), "speed expires at 1000ms");
         parser.accept(speed(0, .8f),1200);
         check(parser.snapshot(1200).motionEpoch != epoch, "gap in carState detected between frames");
-        System.out.println("PASS travel integration, speed thresholds, replay gaps, resets and raw vEgo freshness");
+        System.out.println("PASS travel integration, speed thresholds, replay gaps, resets, raw vEgo freshness and tunnel distance across delayed displays");
     }
 }
