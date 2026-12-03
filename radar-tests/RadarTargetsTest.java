@@ -16,6 +16,15 @@ public final class RadarTargetsTest {
     private static final String MODEL =
         "43565331090001000100000001000000020098008004020000000000020000000000010078050202009800800402002af92af90200000000000200980080040200d606d60602000000000002006666663f6666663f000000019a99593f0100500c01000000403f010000002041";
 
+    // modelV2 from compact_state.py at dee6cc5: 0..30 m, road edges ±5.5 m, camera Y right-positive.
+    private static final String ROADSIDE_MODEL =
+        "435653310900160016000000160000000400980080046808500c04000000000000000000040000000000000000000000"
+        + "040400980080046808500c040078ec78ec78ec78ec040000000000000000000400980080046808500c0400f8f8f8f8f8"
+        + "f8f8f8040000000000000000000400980080046808500c04000807080708070807040000000000000000000400980080"
+        + "046808500c04008813881388138813040000000000000000000400ae47613f48e17a3f48e17a3fae47613f0204009800"
+        + "80046808500c040084ea84ea84ea84ea040000000000000000000400980080046808500c04007c157c157c157c150400"
+        + "000000000000000002000000803e0000803e000000000000000000000000000000";
+
     private static int failures;
     private static final RadarTargets.LeadInfo lead = new RadarTargets.LeadInfo();
 
@@ -24,6 +33,13 @@ public final class RadarTargetsTest {
         leadOnlyRecord();
         rejectsOtherLayouts();
         parserPublishesOthers();
+        CompactParser parser = new CompactParser();
+        check("modelV2 + radarState on wire", parser.accept(batch(hex(ROADSIDE_MODEL), hex(RADAR_FULL)), 300));
+        RoadFrame road = parser.snapshot(300);
+        check("fused roadside return", road != null && road.others.length == 12
+                && RoadsideTarget.outside(road, road.others[6], road.others[7]));
+        check("adjacent radar stays a car", road != null && road.others.length == 12
+                && !RoadsideTarget.outside(road, road.others[2], road.others[3]));
         simulationShowsOthers();
         if (failures > 0) throw new AssertionError(failures + " radar target checks failed");
         System.out.println("PASS radar side vehicles: layout check, lead/twin/track dedup, range, cap, freshness, parser and simulation");
@@ -84,6 +100,10 @@ public final class RadarTargetsTest {
         parser.accept(batch(hex(MODEL)), 2000);
         RoadFrame stale = parser.snapshot(2100);
         check("stale radar hides others", stale != null && stale.others.length == 0);
+        check("new model observation is current", f.freshVision);
+        parser.accept(batch(hex(MODEL)), 2250);
+        RoadFrame frozen = parser.snapshot(2250);
+        check("repeated frame ID expires vision geometry", frozen != null && !frozen.freshVision);
         CompactParser leadOnly = new CompactParser();
         leadOnly.accept(batch(hex(MODEL), hex(RADAR_LEAD_ONLY)), 1000);
         RoadFrame single = leadOnly.snapshot(1000);

@@ -46,6 +46,16 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private float leadX = Float.NaN, leadY = Float.NaN;
     private long leadLostAt = -1;
     private RoadFrame roadFrame;
+    private boolean leadRoadside;
+    private final boolean[] otherRoadside = new boolean[RadarTargets.MAX];
+    // A neutral faceted marker, in metres. Share the mesh between every roadside observation.
+    private static final float[] MARKER_XYZ = {
+            0,0,.07f, .62f,0,.7f, 0,.62f,.7f, -.62f,0,.7f, 0,-.62f,.7f, 0,0,1.38f
+    };
+    private static final int[] MARKER_FACES = {0,2,1, 0,3,2, 0,4,3, 0,1,4, 5,1,2, 5,2,3, 5,3,4, 5,4,1};
+    private static final int[] MARKER_COLORS = {
+            0xff616161,0xff777777,0xff858585,0xff686868,0xffababab,0xffd4d4d4,0xffbcbcbc,0xff989898
+    };
     // One edge is emitted forward into the path; the other must be replayed in reverse.
     private float[] backX=new float[96],backY=new float[96];
     private int edgeCount;
@@ -181,6 +191,9 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
 
     private int updateLead(RoadFrame frame, long now) {
         if (frame != null && frame.visibleLead()) {
+            boolean roadside = RoadsideTarget.outside(frame, frame.leadX, frame.leadY);
+            if (roadside != leadRoadside) shadowX = Float.NaN;
+            leadRoadside = roadside;
             leadX = frame.leadX;
             leadY = frame.leadY;
             leadLostAt = -1;
@@ -265,7 +278,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         shadow(canvas, egoShadows, carDirty, 0, 0, 2.55f, 1.03f, 255);
         if (leadAlpha > 0) {
             boolean changed = carDirty || shadowX != leadX || shadowY != leadY;
-            shadow(canvas, leadShadows, changed, leadX, leadY, 2.19f, .88f, leadAlpha);
+            shadow(canvas, leadShadows, changed, leadX, leadY, leadRoadside ? .62f : 2.19f, leadRoadside ? .62f : .88f, leadAlpha);
             shadowX = leadX;
             shadowY = leadY;
         }
@@ -273,8 +286,10 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         int otherCount = Math.min(otherLayers.length, targets.length / 2);
         for (int i = 0; i < otherCount; i++) {
             float x = targets[2*i], y = targets[2*i+1];
-            boolean changed = carDirty || x != otherShadowX[i] || y != otherShadowY[i];
-            shadow(canvas, otherShadows[i], changed, x, y, 2.19f, .88f, 255);
+            boolean roadside = RoadsideTarget.outside(frame, x, y);
+            boolean changed = carDirty || x != otherShadowX[i] || y != otherShadowY[i] || roadside != otherRoadside[i];
+            otherRoadside[i] = roadside;
+            shadow(canvas, otherShadows[i], changed, x, y, roadside ? .62f : 2.19f, roadside ? .62f : .88f, 255);
             otherShadowX[i] = x;
             otherShadowY[i] = y;
         }
@@ -297,12 +312,15 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         for (int k = 0; k < items; k++) {
             int item = drawItem[k];
             if (item == DRAW_EGO) ego.draw(canvas,this,xyz,indices,colors,0,0,carDirty,255);
-            else if (item == DRAW_LEAD) drawLead(canvas, leadAlpha);
+            else if (item == DRAW_LEAD) {
+                int[] leadColors = theme == SceneTheme.CLASSIC ? generic.colors : themedLeadColors;
+                drawTarget(canvas, lead, leadRoadside, leadColors, leadX, leadY, leadAlpha);
+            }
             else {
                 float x = targets[2*item], y = targets[2*item+1];
                 int color = BlindSpotCue.vehicleColor(frame, x, y);
                 otherLayers[item].setTint(color == 0 ? null : color == BlindSpotCue.SIGNALING ? signalingTint : blindTint);
-                otherLayers[item].draw(canvas,this,generic.xyz,generic.indices,otherColors,x,y,carDirty,255);
+                drawTarget(canvas, otherLayers[item], otherRoadside[item], otherColors, x, y, 255);
             }
         }
         long hudStart = System.nanoTime();
@@ -387,9 +405,10 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         return count + 1;
     }
 
-    private void drawLead(Canvas c, int alpha) {
-        int[] colors = theme == SceneTheme.CLASSIC ? generic.colors : themedLeadColors;
-        lead.draw(c,this,generic.xyz,generic.indices,colors,leadX,leadY,carDirty,alpha);
+    private void drawTarget(Canvas canvas, OrbitVehicleLayer layer, boolean roadside, int[] carColors,
+                            float x, float y, int alpha) {
+        if (roadside) layer.draw(canvas,this,MARKER_XYZ,MARKER_FACES,MARKER_COLORS,x,y,carDirty,alpha);
+        else layer.draw(canvas,this,generic.xyz,generic.indices,carColors,x,y,carDirty,alpha);
     }
 
     @Override public void sceneryVertex(float x,float y,float z,float[] out,int i) {

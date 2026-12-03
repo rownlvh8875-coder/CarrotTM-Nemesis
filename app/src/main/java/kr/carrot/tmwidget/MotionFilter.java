@@ -215,7 +215,7 @@ final class MotionFilter {
 
     private static boolean sameDisplay(RoadFrame a, RoadFrame b) {
         return a == b || (a.speedKph == b.speedKph && a.limitKph == b.limitKph
-                && a.carSignals == b.carSignals
+                && a.carSignals == b.carSignals && a.freshVision == b.freshVision
                 && a.decelLevel == b.decelLevel && a.leadCue == b.leadCue && a.leadTrackId == b.leadTrackId
                 && a.leadSource == b.leadSource && same(a.leadX, b.leadX) && same(a.leadY, b.leadY)
                 && Arrays.equals(a.others, b.others)

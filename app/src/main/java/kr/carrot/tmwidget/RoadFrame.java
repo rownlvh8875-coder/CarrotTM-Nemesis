@@ -27,6 +27,7 @@ public final class RoadFrame {
     public float[][] laneY = NO_LINES;
     public float[] laneProb = EMPTY;
     public float[][] edgeX = NO_LINES, edgeY = NO_LINES;
+    boolean freshVision;
     public float[] edgeStd = EMPTY;
     NavInfo nav = NavInfo.EMPTY;
     NavInfo heldCard = NavInfo.EMPTY;
@@ -35,7 +36,7 @@ public final class RoadFrame {
     public float leadX = Float.NaN;
     public float leadY = Float.NaN;
     int leadSource = NONE;
-    /** Other radar vehicles, packed {x0, y0, x1, y1, ...}; never includes the lead above. */
+    /** Other radar observations, packed {x0, y0, x1, y1, ...}; never includes the lead above. */
     float[] others = RadarTargets.NONE;
 
     public RoadFrame() {}
@@ -57,6 +58,7 @@ public final class RoadFrame {
         edgeX = original.edgeX;
         edgeY = original.edgeY;
         edgeStd = original.edgeStd;
+        freshVision = original.freshVision;
         leadX = original.leadX;
         leadY = original.leadY;
         leadSource = original.leadSource;
