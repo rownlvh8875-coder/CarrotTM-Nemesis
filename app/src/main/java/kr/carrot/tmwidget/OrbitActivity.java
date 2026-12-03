@@ -47,6 +47,20 @@ public final class OrbitActivity extends Activity {
     private LinearLayout sourceBox, bottom, actions, places;
     private TextView currentPlace, destination;
     private String lastRoad, lastDestination;
+    private String exitAction;
+    private long exitActionAt;
+
+    void markedExit(String action) {
+        exitAction = action;
+        exitActionAt = SystemClock.elapsedRealtime();
+    }
+
+    String takeExitAction() {
+        String action = exitAction;
+        exitAction = null;
+        if (action != null && SystemClock.elapsedRealtime() - exitActionAt <= 3000) return action;
+        return isFinishing() ? "3D 화면 닫힘" : "앱 내 조작 미확인";
+    }
     private long lastLat = Long.MIN_VALUE, lastLon = Long.MIN_VALUE;
     private TextView mode, connection, guidance, speed, speedUnit, limit, limitSign, alert, advanceAlert, hint;
     private View speedRow, metrics;
@@ -178,6 +192,7 @@ public final class OrbitActivity extends Activity {
         addAction(actions, "설정", new View.OnClickListener() {
             @Override public void onClick(View view) {
                 startActivity(new Intent(OrbitActivity.this, MainActivity.class));
+                markedExit("설정 열기");
             }
         });
 

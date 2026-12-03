@@ -34,6 +34,17 @@ final class DiagnosticsSettings {
         form.addView(export);
         status = activity.label("", 14, 0xffbcc8d2);
         form.addView(status);
+        Button transitions = activity.button("최근 3D 화면 전환");
+        form.addView(transitions);
+        transitions.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                String entries = ScreenTransitions.history(DiagnosticsSettings.this.activity);
+                dialog = new AlertDialog.Builder(DiagnosticsSettings.this.activity)
+                        .setTitle("최근 3D 화면 전환")
+                        .setMessage(entries.isEmpty() ? "기록된 화면 전환이 없습니다." : entries)
+                        .setPositiveButton("닫기", null).show();
+            }
+        });
         crash = activity.button("이전 실행 오류");
         crash.setVisibility(View.GONE);
         form.addView(crash);
@@ -138,7 +149,7 @@ final class DiagnosticsSettings {
         panel.setPadding(activity.dp(16), activity.dp(8), activity.dp(16), 0);
         String[] paths = new String[devices.size()];
         for (int i = 0; i < paths.length; i++) paths[i] = devices.get(i).root.getPath();
-        panel.addView(activity.label("보존한 주행 기록, 성능·오류 로그, 표시 설정을 선택한 USB 루트에 ZIP으로 저장합니다.", 15, 0xffedf1f5));
+        panel.addView(activity.label("보존한 주행 기록, 성능·오류 로그, 화면 전환 시각·앱 패키지명과 표시 설정을 선택한 USB 루트에 ZIP으로 저장합니다.", 15, 0xffedf1f5));
         final Spinner destination = new Spinner(activity);
         ArrayAdapter<String> adapter = new ArrayAdapter<String>(activity, android.R.layout.simple_spinner_item, paths);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);

@@ -22,7 +22,7 @@ import android.widget.Toast;
 final class StockDestinationSearch {
     private static final String PACKAGE = "com.mnsoft.navi";
 
-    static void open(final Activity activity) {
+    static void open(final OrbitActivity activity) {
         // Standard searchable activities can advertise ACTION_SEARCH without CATEGORY_DEFAULT.
         if (resolve(activity, search(""), false) == null && resolve(activity, map(""), true) == null) {
             openNavigator(activity);
@@ -65,7 +65,7 @@ final class StockDestinationSearch {
         return new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(query))).setPackage(PACKAGE);
     }
 
-    private static void openNavigator(Activity activity) {
+    private static void openNavigator(OrbitActivity activity) {
         Intent home = activity.getPackageManager().getLaunchIntentForPackage(PACKAGE);
         boolean opened = launch(activity, home, false);
         Toast.makeText(activity, opened ? "순정 내비에서 목적지를 선택하세요" :
@@ -83,11 +83,12 @@ final class StockDestinationSearch {
         return intent.setComponent(new ComponentName(info.packageName, info.name));
     }
 
-    private static boolean launch(Activity activity, Intent request, boolean requireDefault) {
+    private static boolean launch(OrbitActivity activity, Intent request, boolean requireDefault) {
         try {
             Intent intent = resolve(activity, request, requireDefault);
             if (intent == null) return false;
             activity.startActivity(intent);
+            activity.markedExit("목적지 검색");
             return true;
         } catch (ActivityNotFoundException unavailable) {
             return false;

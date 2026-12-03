@@ -1,5 +1,9 @@
 # 변경 이력
 
+## [2.12.2](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.2)
+
+- 3D 화면이 가려지면 차량 시각, 앱 안에서 확인한 조작, 직후 Android 4.4가 보고한 맨 앞 앱의 패키지명을 기록합니다. 정차 후 **설정 → 최근 3D 화면 전환** 또는 USB 진단 묶음의 `screen-transitions.txt`에서 최근 30건을 확인할 수 있습니다.
+
 ## [2.12.1](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.1)
 
 - 콤마에서 연결 신호만 올 때도 GRT가 보낸 제한속도와 단속 안내를 유지합니다. 재연결 후 세대 번호가 계속 0인 송신기에서도 새 회전 안내를 다시 표시합니다.

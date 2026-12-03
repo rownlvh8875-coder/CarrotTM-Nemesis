@@ -83,6 +83,7 @@ final class DiagnosticBundle {
             }
             DiagnosticsZip.text(zip, "device-metrics.txt", metrics.exportText());
             DiagnosticsZip.text(zip, "rendering-metrics.txt", RenderDiagnostics.exportText());
+            DiagnosticsZip.text(zip, "screen-transitions.txt", ScreenTransitions.history(app) + "\n");
             List<String> crashes = CrashJournal.reports(app.getFilesDir());
             for (int i = 0; i < crashes.size(); i++)
                 DiagnosticsZip.text(zip, "crashes/report-" + (i+1) + ".txt", crashes.get(i));

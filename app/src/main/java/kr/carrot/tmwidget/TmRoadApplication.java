@@ -9,6 +9,7 @@ import android.os.Bundle;
 public final class TmRoadApplication extends Application {
     private String version = "unknown";
     private int visible;
+    private ScreenTransitions transitions;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -20,6 +21,7 @@ public final class TmRoadApplication extends Application {
         } catch (PackageManager.NameNotFoundException ignored) {}
         Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
         if (previous != null) Thread.setDefaultUncaughtExceptionHandler(new CrashJournal(getFilesDir(), version, previous));
+        transitions = new ScreenTransitions(this);
         DriveRecorder.start(this);
         SceneryStore.warm(this);
         registerActivityLifecycleCallbacks(new Visibility());
@@ -38,8 +40,12 @@ public final class TmRoadApplication extends Application {
         }
 
         @Override public void onActivityCreated(Activity activity, Bundle state) {}
-        @Override public void onActivityResumed(Activity activity) {}
-        @Override public void onActivityPaused(Activity activity) {}
+        @Override public void onActivityResumed(Activity activity) {
+            if (activity instanceof OrbitActivity) transitions.resumed();
+        }
+        @Override public void onActivityPaused(Activity activity) {
+            if (activity instanceof OrbitActivity) transitions.paused(((OrbitActivity)activity).takeExitAction());
+        }
         @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) {}
         @Override public void onActivityDestroyed(Activity activity) {}
     }

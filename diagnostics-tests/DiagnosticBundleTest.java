@@ -18,6 +18,8 @@ public final class DiagnosticBundleTest {
     private static Context fixture(final File files) {
         final SharedPreferences prefs = (SharedPreferences) Proxy.newProxyInstance(
                 DiagnosticBundleTest.class.getClassLoader(), new Class[]{SharedPreferences.class}, (p,m,args) -> {
+            if (m.getName().equals("getString") && "screen_changes".equals(args[0]))
+                return "2026-12-03 09:00:00 +0900 · 앱 내 조작 미확인 · com.mnsoft.navi";
             if (m.getName().equals("getString") && "mode".equals(args[0])) return SECRET + " host";
             if (m.getName().equals("getBoolean") || m.getName().equals("getInt")) return args[1];
             throw new AssertionError("Read unexpected private preference " + m.getName());
@@ -36,6 +38,21 @@ public final class DiagnosticBundleTest {
     }
 
     public static void main(String[] args) throws Exception {
+        String own = "kr.carrot.tmwidget";
+        check(ScreenTransitions.observedPackage(own, own, OrbitActivity.class.getName()) == null,
+                "outgoing task is inconclusive");
+        check(ScreenTransitions.observedPackage(own, own, own + ".WheelShortcut") == null, "outgoing alias");
+        check(own.equals(ScreenTransitions.observedPackage(own, own, MainActivity.class.getName())), "settings");
+        check("com.mnsoft.navi".equals(ScreenTransitions.observedPackage(own, "com.mnsoft.navi", null)),
+                "stock app package only");
+        check(ScreenTransitions.observedPackage(own, "com.mnsoft.navi/private", "secret") == null, "bad identifier");
+        String history = "";
+        for (int i = 1; i <= 50; i++) {
+            String prior = ScreenTransitions.preceding(history);
+            history = i + (prior.isEmpty() ? "" : "\n" + prior);
+        }
+        check(history.split("\n").length == 30 && history.startsWith("50\n") && history.endsWith("\n21"),
+                "latest 30 transitions survive");
         File work = new File(args[0]), files = new File(work,"app-files"), usb = new File(work,"test-stick");
         check(files.mkdir() && usb.mkdir(), "fixture directories");
         Context app = fixture(files);
@@ -58,7 +75,9 @@ public final class DiagnosticBundleTest {
             DiagnosticBundle.Contents contents = new DiagnosticBundle.Contents(app,"2.11.0 (28)",19,safe,device);
             File result = DiagnosticsZip.save(usb, () -> {}, contents);
             try (ZipFile zip = new ZipFile(result)) {
-                check(zip.size() == 6 && zip.getEntry("crashes/report-1.txt") != null
+                check(new String(read(zip,"screen-transitions.txt"),"UTF-8").contains("com.mnsoft.navi"),
+                        "observed foreground in both export modes");
+                check(zip.size() == 7 && zip.getEntry("crashes/report-1.txt") != null
                         && zip.getEntry("rendering-metrics.txt") != null, "fixed entry set");
                 String metrics = new String(read(zip,"device-metrics.txt"), "UTF-8");
                 check(metrics.contains("widthPixels=1024\n") && metrics.contains("fullscreenWidthPixels=1000\n")
