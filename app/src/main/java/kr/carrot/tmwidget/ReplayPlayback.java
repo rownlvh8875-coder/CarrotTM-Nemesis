@@ -17,6 +17,7 @@ final class ReplayPlayback implements Runnable {
     private ReplayClock clock;
     private RoadFrame published;
     private long publishedTime, sampledTime;
+    private long publishedWallTime = -1, sampledWallTime = -1;
     private volatile String state = "기록 여는 중";
     private static final String RUNNING = "재생 중";
 
@@ -35,10 +36,13 @@ final class ReplayPlayback implements Runnable {
             notifyAll();
         }
         sampledTime = publishedTime;
+        sampledWallTime = publishedWallTime;
         return published;
     }
 
     long sampledTime() { return sampledTime; }
+
+    long sampledWallTime() { return sampledWallTime; }
 
     synchronized void setRate(int selected) {
         if (selected == rate) return;
@@ -83,13 +87,14 @@ final class ReplayPlayback implements Runnable {
                     synchronized (this) {
                         published = next;
                         publishedTime = source.sampledTime();
+                        publishedWallTime = source.sampledWallTime();
                     }
                 }
                 // Hold the final recorded observation with an explicit, stopped display clock.
                 state = "재생 완료";
             }
         } catch (IOException | SecurityException invalid) {
-            synchronized (this) { published = null; publishedTime = -1; }
+            synchronized (this) { published = null; publishedTime = publishedWallTime = -1; }
             state = "기록 읽기 실패";
         } catch (InterruptedException closed) {
             Thread.currentThread().interrupt();

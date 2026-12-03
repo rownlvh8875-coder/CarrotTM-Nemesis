@@ -3,7 +3,8 @@ package kr.carrot.tmwidget;
 import android.content.SharedPreferences;
 
 enum MotionOption {
-    DASHES(1, "motion_dashes", "흐르는 차선 점선 (시각 효과)");
+    DASHES(1, "motion_dashes", "흐르는 차선 점선 (시각 효과)"),
+    POSTS(2, "motion_posts", "길가 반사기둥 (시각 효과)");
 
     final int bit;
     final String key, label;

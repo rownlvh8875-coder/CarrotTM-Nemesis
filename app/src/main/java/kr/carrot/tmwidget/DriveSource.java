@@ -83,6 +83,7 @@ final class DriveSource {
         return simulation() ? this : client;
     }
 
+    long replayWallTime() { return replay == null ? -1 : replay.sampledWallTime(); }
     boolean replaying() { return replay != null; }
     int carSignalStatus() {
         return client == null ? CompactParser.SIGNALS_WAITING : client.carSignalStatus();

@@ -87,6 +87,7 @@ public final class ReplayTest {
             RoadFrame f = reader.frameAt(0);
             check(f.speedKph == 51 && f.carSignals == 31 && f.leadCue == RoadFrame.LEAD_FCW, "batch of simultaneous packets");
             check(reader.frameAt(19).nav == NavInfo.EMPTY, "future GRT unavailable");
+            check(reader.sampledWallTime() == WALL + 19, "sample UTC between recorded packets");
             f = reader.frameAt(20);
             check(f.nav.turnM == 333 && f.nav.source == NavInfo.BRIDGE, "primary GRT with original wall clock");
             f = reader.frameAt(30);
@@ -102,6 +103,7 @@ public final class ReplayTest {
             check(reader.frameAt(7000).nav.turnM == -1, "GRT expires on recorded clock between records");
             check(reader.frameAt(7100).nav.turnM == 222, "fresh GRT reacquired");
             f = reader.frameAt(9000);
+            check(reader.sampledWallTime() == WALL + 7110, "solar UTC clamps at final observation");
             check(reader.ended() && reader.sampledTime() == 7110 && f.nav.source == 0, "GRT reset clears cache and EOF clamps display clock");
         }
 

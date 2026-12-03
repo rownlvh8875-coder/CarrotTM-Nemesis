@@ -32,6 +32,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private final Path pavementPath = new Path(), trackPath = new Path(), centerPath = new Path();
     private final Path trackEdgePath = new Path();
     private final Path cuePath = new Path();
+    private final ReflectorPosts reflectorPosts = new ReflectorPosts();
     private final Path laneCueBand = new Path(), laneCueArrow = new Path();
     private final AdjacentLaneCue adjacentLane = new AdjacentLaneCue();
     private int laneCueDirection, laneCueEnd;
@@ -174,10 +175,14 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         long time = displayTime();
         boolean advanced = motionClock.sample(time, frame == null ? Float.NaN : frame.motionSpeedMps,
                 frame == null ? 0 : frame.motionEpoch);
-        return advanced && (motionMask & MotionOption.DASHES.bit) != 0 && LaneDashes.hasDashes(frame);
+        return advanced && ((motionMask & MotionOption.DASHES.bit) != 0 && LaneDashes.hasDashes(frame)
+                || (motionMask & MotionOption.POSTS.bit) != 0 && ReflectorPosts.eligible(frame));
     }
 
     private long replayTime = -1, lastReplayDraw = -1;
+    private long replayWallTime = -1;
+
+    void setReplayWallTime(long utcMillis) { replayWallTime = utcMillis; }
 
     void setReplayTime(long elapsed) {
         if ((replayTime >= 0) != (elapsed >= 0) || (elapsed >= 0 && elapsed < replayTime)) resetTransitions();
@@ -203,6 +208,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
 
     void resetTransitions() {
         motionClock.reset();
+        reflectorPosts.resetDaylight();
         egoLights.sample(0, 0);
         collision.sample(null, 0);
         leadX = leadY = Float.NaN;
@@ -749,6 +755,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
             fill(theme == SceneTheme.DAY ? 0x643479ad : 0x614a9feb, null);
             c.drawPath(laneCueBand,paint);
         }
+        if ((motionMask & MotionOption.POSTS.bit) != 0) drawReflectorPosts(c, f);
         blindSpotFloor(c, f, true);
         blindSpotFloor(c, f, false);
         if (classic) { fill(0xffffffff,trackEdge); c.drawPath(trackEdgePath,paint); }
@@ -763,6 +770,30 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         if (direction != 0 && adjacentLane.count > 0) {
             fill(theme == SceneTheme.DAY ? 0xff123d62 : 0xffc6e6ff, null);
             c.drawPath(laneCueArrow,paint);
+        }
+    }
+
+    private void drawReflectorPosts(Canvas canvas, RoadFrame frame) {
+        reflectorPosts.sample(frame, motionClock.metres());
+        if (reflectorPosts.count == 0) return;
+        long utc = replayTime >= 0 ? replayWallTime : System.currentTimeMillis();
+        boolean night = reflectorPosts.night(frame.nav, utc);
+        int body = theme == SceneTheme.DAY ? 0xac666f71 : 0xa8838b8c;
+        int cap = night ? 0xe6e6ddbe : theme == SceneTheme.DAY ? 0xb3aab2af : 0xafabb3b1;
+        // Two flat primitives per station follow the same camera and road grade as the lanes.
+        for (int i = reflectorPosts.count - 1; i >= 0; i--) {
+            float x = reflectorPosts.x[i], y = reflectorPosts.y[i];
+            vertex(0, x, y, 0);
+            vertex(1, x, y, .78f);
+            if (pz[0] < NEAR || pz[1] < NEAR) continue;
+            float baseX = screenX(px[0], pz[0]), baseY = screenY(py[0], pz[0]);
+            float topX = screenX(px[1], pz[1]), topY = screenY(py[1], pz[1]);
+            float radius = Math.max(.55f, Math.min(4f, focal * .09f / pz[1]));
+            fill(body, null);
+            paint.setStrokeWidth(1.5f * radius);
+            canvas.drawLine(baseX, baseY, topX, topY, paint);
+            fill(cap, null);
+            canvas.drawCircle(topX, topY, radius, paint);
         }
     }
 
