@@ -10,7 +10,6 @@ import java.util.ArrayList;
 /** Export-only recognizer of the complete dee6cc5 compact wire layouts. Live parsers accept prefixes. */
 final class RecordingRedactor {
     private static final int MAX_BYTES = DriveLog.MAX_PAYLOAD;
-    private static final int MAX_RECORDS = 256;
     private static final Charset UTF8 = Charset.forName("UTF-8");
     private final ArrayList<String> sessionIds = new ArrayList<String>();
     private final ArrayList<String> aliases = new ArrayList<String>();
@@ -47,14 +46,13 @@ final class RecordingRedactor {
     private byte[] compact(int source, byte[] data) {
         Cursor c = new Cursor(data, 0, data.length);
         if (!c.magic('B')) return record(source, c);
-        // Validate the entire batch envelope before using children. Nested batches are flattened
-        // because the production receiver understands only direct CVS1 children of CVB1.
-        ArrayList<Cursor> leaves = new ArrayList<Cursor>();
-        unpack(c, leaves, 0);
+        // Use replay's preflight so both copies have the same record boundaries and order.
+        ArrayList<ByteBuffer> leaves = CompactParser.recordedLeaves(data);
         ArrayList<byte[]> valid = new ArrayList<byte[]>();
-        for (Cursor leaf : leaves) {
+        for (ByteBuffer leaf : leaves) {
             byte[] clean = null;
-            try { clean = record(source, leaf); }
+            int start = leaf.arrayOffset();
+            try { clean = record(source, new Cursor(leaf.array(), start, start + leaf.limit())); }
             catch (BufferUnderflowException malformed) { /* omit this framed record */ }
             if (clean != null) valid.add(clean);
         }
@@ -76,25 +74,6 @@ final class RecordingRedactor {
         return batch.toByteArray();
     }
 
-    private static void unpack(Cursor c, ArrayList<Cursor> leaves, int depth) {
-        require(depth < 4);
-        c.advance(4);
-        int count = c.read(2);
-        require(count > 0 && count <= MAX_RECORDS);
-        for (int i = 0; i < count; i++) {
-            int length = c.read(4);
-            require(length >= 6 && length <= c.end - c.at);
-            Cursor child = new Cursor(c.data, c.at, c.at + length);
-            c.advance(length);
-            if (child.magic('B')) unpack(child, leaves, depth + 1);
-            else {
-                require(leaves.size() < MAX_RECORDS);
-                leaves.add(child);
-            }
-        }
-        require(c.at == c.end);
-    }
-
     private byte[] record(int source, Cursor c) {
         boolean redacted = c.redacted;
         if (!redacted && !c.magic('S')) return null;
@@ -107,6 +86,7 @@ final class RecordingRedactor {
         switch (service) {
             case 1: car(c); break;
             case 5: count = carrotMan(c, redacted ? count : -1); break;
+            case 6: case 7: case 8: case 20: survey(service, c); break;
             case 9: model(c); break;
             case 13: radar(c); break;
             case 21: count = navigation(c, redacted ? count : -1); break;
@@ -142,6 +122,31 @@ final class RecordingRedactor {
         c.blankText(65535); // desiredSource
         c.flag(); c.keep(4); c.flag(); c.flag(); c.keep(4); c.flag(); c.keep(6);
         return points;
+    }
+
+    private static void survey(int service, Cursor c) {
+        require(CompactSurvey.validPayload(service, c.data, c.at, c.end));
+        // Consume only pinned fields even if the live schema later accepts appended bytes.
+        switch (service) {
+            case 6: // selfdriveState
+                c.keep(4); // enabled, personality, alert status and size
+                c.blankText(65535); c.blankText(65535); c.blankText(65535); // type, text 1 and 2
+                break;
+            case 7: // gpsLocationExternal
+                c.zero(16); c.keep(4); c.zero(4); // lat/lon, speed, absolute bearing
+                c.keep(9); // bearing accuracy, speed accuracy, hasFix
+                c.zero(8); c.keep(16); // altitude, horizontal/vertical accuracy, UTC timestamp
+                break;
+            case 8: // longitudinalPlan
+                for (int i = 0; i < 3; i++) c.vector(4, 1); // first acceleration, speed and jerk
+                c.keep(25); // tFollow through cruiseTarget (including one-byte source enum)
+                break;
+            case 20: // livePose
+                c.zero(12); c.keep(13); // absolute NED orientation, its deviations and validity
+                c.keep(75); // velocity, acceleration and angular velocity in the device frame
+                c.keep(11); // health flags and monotonic timestamp
+                break;
+        }
     }
 
     private static void model(Cursor c) {

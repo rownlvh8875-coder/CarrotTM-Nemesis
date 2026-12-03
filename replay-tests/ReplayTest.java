@@ -76,6 +76,10 @@ public final class ReplayTest {
             w.write(0, DriveLog.PRIMARY, model);
             w.write(0, DriveLog.PRIMARY, car);
             w.write(0, DriveLog.PRIMARY, radar);
+            Path survey = repo.resolve("privacy-tests/encoder-fixtures.txt");
+            for (String field : new String[]{"clean_selfdrive", "clean_gps", "plan", "clean_pose"}) {
+                w.write(0, DriveLog.PRIMARY, fixture(survey, field));
+            }
             w.write(20, DriveLog.GRT, grt(20, 333, true));
             w.write(30, DriveLog.NAV, nav);
         }
@@ -106,6 +110,8 @@ public final class ReplayTest {
         String data = csv.toString("UTF-8");
         String[] lines = data.trim().split("\\r?\\n");
         check(lines.length == 12 && lines[1].startsWith("0,1,51,") && lines[4].startsWith("1200,"), "one CSV row per event time");
+        check(lines[1].endsWith(",1,1,3.25,-0.75,2,1,1"), "sanitized survey values usable in PC replay");
+        check(lines[lines.length - 1].endsWith(",,,,,,,"), "no survey values after primary reset");
         check(!data.contains("PRIVATE_STREET") && !data.contains("127.1"), "diagnostic CSV excludes location text/coordinates");
         for (String line : lines) check(line.split(",", -1).length == lines[0].split(",").length, "CSV column count");
         ByteArrayOutputStream repeat = new ByteArrayOutputStream();

@@ -82,6 +82,8 @@ final class DriveSource {
     int carSignalStatus() {
         return client == null ? CompactParser.SIGNALS_WAITING : client.carSignalStatus();
     }
+    String surveyStatus() { return client == null ? CompactSurvey.WAITING : client.surveyStatus(); }
+
     boolean automatic() { return "auto".equals(mode); }
     String address() { return host; }
 

@@ -5,6 +5,7 @@ import sys
 from urllib.parse import parse_qs, urlsplit
 
 from websockets.asyncio.server import serve
+from websockets.exceptions import ConnectionClosed
 from nav_fixture import nav_record
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -23,7 +24,17 @@ def model(y, frame=1):
     return (p('II',frame,frame)+xyz(y)+vec('h',[1400])+p('B',2)+xyz([-1750,-1750])+xyz([1750,1750])
         +vec('f',[.9,.9])+p('B',0)+vec('f',[])+p('Bf',1,.85)+vec('H',[3152])+vec('f',[.75])+vec('f',[10]))
 
-async def run(nav_supported):
+BASE = {'modelV2', 'carState', 'radarState', 'carrotMan'}
+SURVEY = {'selfdriveState', 'gpsLocationExternal', 'longitudinalPlan', 'livePose'}
+
+async def run(nav_supported, legacy=False):
+    refusals = 0
+    def negotiate(connection, request):
+        nonlocal refusals
+        services = set(parse_qs(urlsplit(request.path).query)['services'][0].split(','))
+        if legacy and services == BASE | SURVEY:
+            refusals += 1
+            return connection.respond(404, 'unknown compact state services: livePose')
     session=0
     nav_sessions=0
     async def handler(ws):
@@ -39,7 +50,7 @@ async def run(nav_supported):
             else:
                 await ws.close(code=1008,reason='unknown optional service')
             return
-        assert services=={'modelV2','carState','radarState','carrotMan'}
+        assert services == (BASE if legacy else BASE | SURVEY)
         session+=1
         await ws.send('{"hello":"compact-state"}')
         if session==1:
@@ -59,7 +70,7 @@ async def run(nav_supported):
             # A distinct speed marks arrival of all the repeated stopped frames before teardown.
             await ws.send(packet(model([-200,300], 6), 1))
             await ws.wait_closed()
-    async with serve(handler,'127.0.0.1',0) as server:
+    async with serve(handler,'127.0.0.1',0,process_request=negotiate) as server:
         port=server.sockets[0].getsockname()[1]
         cp=str(ROOT/'live-tests/classes')+':'+str(ROOT/'app/libs/*')
         proc=await asyncio.create_subprocess_exec('java','-cp',cp,'kr.carrot.tmwidget.LiveTest',str(port),str(int(nav_supported)),cwd=ROOT)
@@ -68,7 +79,44 @@ async def run(nav_supported):
             proc.kill()
             await proc.wait()
             raise
-        if rc!=0 or session!=2 or nav_sessions<1:
+        if rc!=0 or session!=2 or nav_sessions<1 or refusals != int(legacy):
             raise SystemExit(f'client={rc}, sessions={session}, optional nav sessions={nav_sessions}')
-asyncio.run(run(True))
-asyncio.run(run(False))
+
+async def survey_watchdog():
+    sessions = 0
+    samples = dict(line.split() for line in (ROOT/'survey-tests/encoder-fixtures.txt').read_text().splitlines() if line and not line.startswith('#'))
+    gps = bytes.fromhex(samples['gps-fix'])
+    async def handler(ws):
+        nonlocal sessions
+        services = parse_qs(urlsplit(ws.request.path).query)['services'][0]
+        if services == 'carrotNavi':
+            await ws.wait_closed()
+            return
+        sessions += 1
+        if sessions == 1:
+            try:
+                while True:
+                    await ws.send(gps)
+                    await asyncio.sleep(.25)
+            except ConnectionClosed:
+                return
+        await ws.send(packet(model([-1000,1000]),54))
+        await ws.wait_closed()
+    async with serve(handler,'127.0.0.1',0) as server:
+        port = server.sockets[0].getsockname()[1]
+        cp = str(ROOT/'live-tests/classes')+':'+str(ROOT/'app/libs/*')
+        proc = await asyncio.create_subprocess_exec('java','-cp',cp,'kr.carrot.tmwidget.SurveyLivenessTest',str(port))
+        try:
+            code = await asyncio.wait_for(proc.wait(), 18)
+        finally:
+            if proc.returncode is None:
+                proc.kill()
+                await proc.wait()
+        if code or sessions != 2:
+            raise SystemExit(f'survey-only recovery: client={code}, primary sessions={sessions}')
+
+if __name__ == '__main__':
+    asyncio.run(run(True))
+    asyncio.run(run(False))
+    asyncio.run(run(True, legacy=True))
+    asyncio.run(survey_watchdog())

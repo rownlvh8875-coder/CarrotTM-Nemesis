@@ -8,6 +8,6 @@ if command -v javac >/dev/null; then set -- javac
 else set -- java -m jdk.compiler/com.sun.tools.javac.Main; fi
 "$@" -source 8 -target 8 -Xlint:-options -d "$out" "$src/NavInfo.java" "$src/Scenery.java" \
     "$src/SceneryProjector.java" "$src/RoadFrame.java" "$src/RadarTargets.java" "$src/MotionFilter.java" \
-    "$src/SimFrames.java" "$src/CompactParser.java" "$src/CompactNavigation.java" "$src/CarrotManNav.java" \
+    "$src/SimFrames.java" "$src/CompactSurvey.java" "$src/CompactParser.java" "$src/CompactNavigation.java" "$src/CarrotManNav.java" \
     car-state-tests/CarStateTest.java
 java -cp "$out" kr.carrot.tmwidget.CarStateTest

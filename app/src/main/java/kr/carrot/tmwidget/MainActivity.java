@@ -332,7 +332,10 @@ public final class MainActivity extends Activity {
             if (!past) {
                 boolean sim = "sim".equals(settings.getString("mode", "auto"));
                 heading = sim ? "시뮬레이션 중 · 실차 기록 제외" : data.live ? "현재 실차 연결" : "실차 연결 대기";
-                if (!sim) appendCarSignals(rows, source.carSignalStatus());
+                if (!sim) {
+                    rows.append("콤마 추가 서비스 수신\n").append(source.surveyStatus()).append("\n\n");
+                    appendCarSignals(rows, source.carSignalStatus());
+                }
                 if (data.live) appendReport(rows, data, data.sessions[0]);
                 else rows.append("실차 연결 후 항목별 수신 여부를 표시합니다.");
             } else if (data.sessions.length == 0) {
