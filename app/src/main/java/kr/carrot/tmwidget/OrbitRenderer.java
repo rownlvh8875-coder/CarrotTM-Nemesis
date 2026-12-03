@@ -34,6 +34,11 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private final RoadPattern routeBands = new RoadPattern();
     private final Path cuePath = new Path();
     private final ReflectorPosts reflectorPosts = new ReflectorPosts();
+    private final Paint postPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final float[] POST_RADII = {.6f, 1.15f, 2.1f, 3.6f};
+    private final float[][] postLines = new float[POST_RADII.length][4 * ReflectorPosts.MAX_POSTS];
+    private final float[][] postHeads = new float[POST_RADII.length][2 * ReflectorPosts.MAX_POSTS];
+    private final int[] postCount = new int[POST_RADII.length];
     private final Path laneCueBand = new Path(), laneCueArrow = new Path();
     private final AdjacentLaneCue adjacentLane = new AdjacentLaneCue();
     private int laneCueDirection, laneCueEnd;
@@ -116,6 +121,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private int previousW, previousH;
 
     public OrbitRenderer() {
+        postPaint.setStrokeCap(Paint.Cap.ROUND);
         for (int i = 0; i < otherLayers.length; i++) {
             otherLayers[i] = new OrbitVehicleLayer(192,160,true);
             otherShadows[i] = new Path[]{new Path(), new Path(), new Path()};
@@ -308,6 +314,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
             cosYaw=(float)Math.cos(y); sinYaw=(float)Math.sin(y);
             cosPitch=(float)Math.cos(p); sinPitch=(float)Math.sin(p);
             distance=8.4f/scale;
+            bodyMotion.setProjection(focal, distance);
             // Close zoom and overhead views pull the pivot back toward screen center.
             float close = clamp((scale-DEFAULT_ZOOM)/.30f,0,1,0);
             float overhead = clamp((pitch-DEFAULT_PITCH)/(72f-DEFAULT_PITCH),0,1,0);
@@ -799,7 +806,9 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         boolean night = reflectorPosts.night(frame.nav, utc);
         int body = theme == SceneTheme.DAY ? 0xac666f71 : 0xa8838b8c;
         int cap = night ? 0xe6e6ddbe : theme == SceneTheme.DAY ? 0xb3aab2af : 0xafabb3b1;
-        // Two flat primitives per station follow the same camera and road grade as the lanes.
+        // Group similarly sized strokes. KitKat Canvas can submit all lines or points
+        // of one width together, including the subpixel strokes at the horizon.
+        java.util.Arrays.fill(postCount, 0);
         for (int i = reflectorPosts.count - 1; i >= 0; i--) {
             float x = reflectorPosts.x[i], y = reflectorPosts.y[i];
             vertex(0, x, y, 0);
@@ -807,12 +816,26 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
             if (pz[0] < NEAR || pz[1] < NEAR) continue;
             float baseX = screenX(px[0], pz[0]), baseY = screenY(py[0], pz[0]);
             float topX = screenX(px[1], pz[1]), topY = screenY(py[1], pz[1]);
-            float radius = Math.max(.55f, Math.min(4f, focal * .09f / pz[1]));
-            fill(body, null);
-            paint.setStrokeWidth(1.5f * radius);
-            canvas.drawLine(baseX, baseY, topX, topY, paint);
-            fill(cap, null);
-            canvas.drawCircle(topX, topY, radius, paint);
+            float radius = focal * .09f / pz[1];
+            int band = radius < .875f ? 0 : radius < 1.625f ? 1 : radius < 2.85f ? 2 : 3;
+            int n = postCount[band]++;
+            float[] lines = postLines[band], heads = postHeads[band];
+            lines[4*n] = baseX;
+            lines[4*n+1] = baseY;
+            lines[4*n+2] = heads[2*n] = topX;
+            lines[4*n+3] = heads[2*n+1] = topY;
+        }
+        postPaint.setColor(body);
+        for (int band = 0; band < POST_RADII.length; band++) {
+            if (postCount[band] == 0) continue;
+            postPaint.setStrokeWidth(1.5f * POST_RADII[band]);
+            canvas.drawLines(postLines[band], 0, 4 * postCount[band], postPaint);
+        }
+        postPaint.setColor(cap);
+        for (int band = 0; band < POST_RADII.length; band++) {
+            if (postCount[band] == 0) continue;
+            postPaint.setStrokeWidth(2 * POST_RADII[band]);
+            canvas.drawPoints(postHeads[band], 0, 2 * postCount[band], postPaint);
         }
     }
 

@@ -11,6 +11,16 @@ final class EgoBodyMotion {
     private float[] pathX, pathY;
     private float curvature;
 
+    private float rasterTolerance = .30f;
+
+    // Called when a camera change already requires the tile to be rasterized.
+    void setProjection(float focal, float distance) {
+        // Convert 0.9 display pixels at the near side of the ego into degree-metres.
+        rasterTolerance = (float)Math.toDegrees(.9f * Math.max(.65f, distance-3f) / focal);
+        pitch = filteredPitch;
+        roll = filteredRoll;
+    }
+
     boolean sample(RoadFrame frame, float speedMps, long time, boolean discontinuity) {
         float oldPitch = pitch, oldRoll = roll;
         long dt = time - lastStep;
@@ -39,8 +49,13 @@ final class EgoBodyMotion {
                 float blend = (float)(1 - Math.exp(-dt / RESPONSE_MS));
                 filteredPitch = approach(filteredPitch, targetPitch, blend);
                 filteredRoll = approach(filteredRoll, targetRoll, blend);
-                pitch = rasterAngle(pitch, filteredPitch);
-                roll = rasterAngle(roll, filteredRoll);
+                // A sprung vertex can be at most 2.95 m from the pitch axis and
+                // 2.05 m from the roll axis. Reuse the tile for subpixel changes.
+                float error = 2.95f*Math.abs(filteredPitch-pitch) + 2.05f*Math.abs(filteredRoll-roll);
+                if (error >= rasterTolerance || boundary(pitch, filteredPitch) || boundary(roll, filteredRoll)) {
+                    pitch = filteredPitch;
+                    roll = filteredRoll;
+                }
             }
         }
         return pitch != oldPitch || roll != oldRoll;
@@ -56,14 +71,15 @@ final class EgoBodyMotion {
         return (float)(12 * (v-u) / Math.sqrt((36+u*u)*(36+v*v)*(144+chord*chord)));
     }
 
-    private static float clamp(float angle) { return Math.max(-2f, Math.min(2f, angle)); }
+    private static float clamp(float angle) {
+        return Math.abs(angle) < .002f ? 0 : Math.max(-2f, Math.min(2f, angle));
+    }
 
     private static float approach(float from, float to, float blend) {
         return Math.abs(to-from) < .002f ? to : from + blend*(to-from);
     }
 
-    // 1/8-degree bins with hysteresis keep small input noise off the CPU raster path.
-    private static float rasterAngle(float current, float measured) {
-        return Math.abs(measured-current) < .10f ? current : Math.round(measured*8f)/8f;
+    private static boolean boundary(float displayed, float filtered) {
+        return displayed != filtered && (filtered == 0 || Math.abs(filtered) == 2f);
     }
 }
