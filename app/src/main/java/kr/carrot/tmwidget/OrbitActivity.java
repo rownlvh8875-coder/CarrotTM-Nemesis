@@ -388,7 +388,8 @@ public final class OrbitActivity extends Activity {
         float steer = vehicleDisplay ? readings.steering : Float.NaN;
         float brake = vehicleDisplay ? readings.brake : Float.NaN;
         if (scene.renderer.setVehicleVisuals(steer,brake)) scene.cameraDirty = true;
-        if (vehicleDisplay && readings.park == 1 && !parkingView) {
+        boolean parked = vehicleDisplay && !simulation && readings.park == 1;
+        if (parked && !parkingView) {
             normalYaw = camera.yaw;
             normalPitch = camera.pitch;
             normalZoom = camera.zoom;
@@ -397,7 +398,7 @@ public final class OrbitActivity extends Activity {
             camera.zoom = OrbitRenderer.DEFAULT_ZOOM;
             parkingView = true;
             scene.cameraDirty = true;
-        } else if (parkingView && (!vehicleDisplay || simulation || readings.park == 0)) {
+        } else if (!parked && parkingView) {
             camera.yaw = normalYaw;
             camera.pitch = normalPitch;
             camera.zoom = normalZoom;
