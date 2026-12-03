@@ -263,7 +263,20 @@ final class SceneryProjector {
         final double[] station;
         final float height;
         final double centerE,centerN,extentE,extentN;
+        final Scenery.PassageInfo info;
+        private Scenery.PassageInfo[] sections;
+        boolean ambiguousStart, ambiguousEnd;
+
+        Scenery.PassageInfo infoAt(int segmentEnd) {
+            return sections == null ? info : sections[segmentEnd - 1];
+        }
+
         Geometry(int kind,float[] east,float[] north,float height) {
+            this(kind, east, north, height, Scenery.PassageInfo.NONE);
+        }
+
+        Geometry(int kind, float[] east, float[] north, float height, Scenery.PassageInfo info) {
+            this.info = info;
             this.kind=kind; this.height=height;
             if(east.length>MAX_RING && !Scenery.isPassage(kind)) {
                 int[] ids=simplify(east,north,MAX_RING);
@@ -316,12 +329,19 @@ final class SceneryProjector {
                     long key=((long)Float.floatToIntBits(g.e[p])<<32) | (Float.floatToIntBits(g.n[p]) & 0xffffffffL);
                     Integer prev=ends.get(key);
                     if (prev==null) ends.put(key,id);
-                    else if (prev>=0) {
-                        if (link[prev]>=0) {
-                            link[link[prev]]=-1; link[prev]=-1; ends.put(key,-1);
-                        } else if (prev/2!=i && all[prev/2].kind==g.kind) {
-                            link[prev]=id; link[id]=prev;
-                        } else ends.put(key,-1);
+                    else if (prev>=0 && link[prev]<0 && prev/2!=i && all[prev/2].kind==g.kind) {
+                        link[prev]=id; link[id]=prev;
+                    } else {
+                        markAmbiguous(all, id);
+                        if (prev>=0) {
+                            markAmbiguous(all, prev);
+                            if (link[prev]>=0) {
+                                markAmbiguous(all, link[prev]);
+                                link[link[prev]]=-1;
+                                link[prev]=-1;
+                            }
+                            ends.put(key,-1);
+                        }
                     }
                 }
             }
@@ -332,20 +352,52 @@ final class SceneryProjector {
                 if (link[2*i]<0 && link[2*i+1]<0) { used[i]=true; out.add(all[i]); continue; }
                 if (link[2*i]>=0 && link[2*i+1]>=0) continue;
                 int start=link[2*i]<0 ? 2*i : 2*i+1, count=1;
-                for (int id=start; id>=0; id=link[id^1]) count+=all[id/2].e.length-1;
+                // A missing tag may inherit a unanimous value. Conflicting sections keep their own tags.
+                String name="";
+                float width=0;
+                int lanes=0, last=start;
+                for (int id=start; id>=0; id=link[id^1]) {
+                    Geometry g=all[id/2];
+                    last=id;
+                    count+=g.e.length-1;
+                    Scenery.PassageInfo info=g.info;
+                    if (name!=null && !info.name.isEmpty()) name=name.isEmpty() || name.equals(info.name) ? info.name : null;
+                    if (info.widthM>0 && width!=info.widthM) width=width==0 ? info.widthM : -1;
+                    if (info.lanes>0 && lanes!=info.lanes) lanes=lanes==0 ? info.lanes : -1;
+                }
+                Scenery.PassageInfo common=new Scenery.PassageInfo(name==null ? "" : name,
+                        lanes<0 ? 0 : Math.max(0,width), Math.max(0,lanes));
                 float[] east=new float[count], north=new float[count];
+                Scenery.PassageInfo[] sections=new Scenery.PassageInfo[count-1];
                 int j=0;
                 for (int id=start; id>=0; id=link[id^1]) {
                     Geometry g=all[id/2]; used[id/2]=true;
+                    Scenery.PassageInfo info=new Scenery.PassageInfo(g.info.name.isEmpty() ? common.name : g.info.name,
+                            g.info.widthM==0 ? common.widthM : g.info.widthM,
+                            g.info.lanes==0 ? common.lanes : g.info.lanes);
                     for (int k=j==0?0:1; k<g.e.length; k++) {
                         int p=(id&1)==0 ? k : g.e.length-1-k;
+                        if (j>0) sections[j-1]=info;
                         east[j]=g.e[p]; north[j++]=g.n[p];
                     }
                 }
-                out.add(new Geometry(all[i].kind,east,north,0));
+                Geometry joined=new Geometry(all[i].kind,east,north,0,common);
+                joined.sections=sections;
+                joined.ambiguousStart=ambiguous(all,start);
+                joined.ambiguousEnd=ambiguous(all,last^1);
+                out.add(joined);
             }
             // Closed tunnel loops have no unambiguous entrance or exit.
             return out.toArray(new Geometry[out.size()]);
+        }
+
+        private static void markAmbiguous(Geometry[] all, int endpoint) {
+            if ((endpoint & 1)==0) all[endpoint/2].ambiguousStart=true;
+            else all[endpoint/2].ambiguousEnd=true;
+        }
+
+        private static boolean ambiguous(Geometry[] all, int endpoint) {
+            return (endpoint & 1)==0 ? all[endpoint/2].ambiguousStart : all[endpoint/2].ambiguousEnd;
         }
 
         private static Geometry convert(Scenery.Area area,Scenery.Feature f) {
@@ -372,7 +424,7 @@ final class SceneryProjector {
             float height=f.height;
             if(!(height>0) || Float.isInfinite(height)) height=f.kind==Scenery.TREE ? 6 : 7;
             height=f.kind==Scenery.WOOD ? 0 : Math.min(height, f.kind==Scenery.TREE ? 45 : 180);
-            return new Geometry(f.kind,e,n,height);
+            return new Geometry(f.kind,e,n,height,f.info);
         }
     }
 

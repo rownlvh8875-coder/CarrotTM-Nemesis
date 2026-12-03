@@ -98,13 +98,36 @@ final class Scenery {
         }
     }
 
+    /** Optional attributes of a mapped road section. Zero means the tag was absent or unusable. */
+    static final class PassageInfo {
+        static final PassageInfo NONE = new PassageInfo("", 0, 0);
+        final String name;
+        final float widthM;
+        final int lanes;
+
+        PassageInfo(String name, float widthM, int lanes) {
+            this.name = name;
+            this.widthM = widthM;
+            this.lanes = lanes;
+        }
+
+        static boolean validWidth(float metres) { return metres >= 2.5f && metres <= 45f; }
+        static boolean validLanes(int count) { return count >= 1 && count <= 12; }
+    }
+
     /** WGS84 point or outer ring. Ownership of the arrays transfers to the area. */
     static final class Feature {
         final int kind;
         final double[] lat, lon;
         final float height;
+        final PassageInfo info;
 
         Feature(int kind, double[] lat, double[] lon, float height) {
+            this(kind, lat, lon, height, PassageInfo.NONE);
+        }
+
+        Feature(int kind, double[] lat, double[] lon, float height, PassageInfo info) {
+            this.info = info;
             this.kind = kind;
             this.lat = lat;
             this.lon = lon;
