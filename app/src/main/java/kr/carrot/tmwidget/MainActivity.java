@@ -136,6 +136,10 @@ public final class MainActivity extends Activity {
         preview.renderer.setMotionMask(MotionOption.mask(settings));
         addDisplayOption(form, "자동 낮·밤 테마", OrbitActivity.DAYLIGHT_SETTING);
         addDisplayOption(form, "조향각·제동압·P단 시점 표시", VehicleReadings.DISPLAY_SETTING);
+        addDisplayOption(form, "다른 화면에서 3D 내비 복귀 버튼 표시", FloatingBar.SETTING);
+        String floatingError = settings.getString(FloatingBar.LAST_ERROR, "");
+        if (!floatingError.isEmpty())
+            form.addView(label("복귀 버튼을 표시하지 못했습니다 (" + floatingError + "). 헤드유닛이 다른 앱 위 창을 막았을 수 있습니다.", 13, MUTED));
         scenery = new ScenerySettings(this, source, settings);
         scenery.addControls(form);
         recording = new RecordingSettings(this, form);
@@ -221,7 +225,7 @@ public final class MainActivity extends Activity {
         choice.setTypeface(UiFont.get(getResources()));
         choice.setMinHeight(dp(44));
         final boolean cameraOption = AutoCamera.SETTING.equals(key);
-        choice.setChecked(settings.getBoolean(key, cameraOption || motionOption));
+        choice.setChecked(settings.getBoolean(key, cameraOption || motionOption || FloatingBar.SETTING.equals(key)));
         choice.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(CompoundButton button, boolean checked) {
                 settings.edit().putBoolean(key, checked).apply();

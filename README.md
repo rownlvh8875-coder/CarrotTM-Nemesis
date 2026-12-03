@@ -29,6 +29,7 @@
 - 주행 중 받은 구역은 헤드유닛의 앱 전용 저장 공간에 최대 256곳·24 MiB까지 보관합니다. 재시작 후에도 최근 7일 안에 받은 구역은 저장본을 씁니다. 7일이 지난 구역은 재방문하면 먼저 표시하고 서버에 갱신을 요청합니다. 용량이나 개수 한도에 닿으면 가장 오래 사용하지 않은 구역부터 정리합니다. 수동·USB 지도 5곳은 별도로 보관합니다. `오프라인 풍경 지도 → 자동 저장 구역 지우기`로 방문 구역을 삭제할 수 있습니다. [차량 지도 설정 화면](docs/previews/2.12/map-cache.png)
 - 기본 지도 서버는 Private.coffee입니다. 응답이 늦으면 핫스팟 공유 앱에서 `dresel 아시아 서버 사용`을 켤 수 있습니다. 차량이 직접 받을 때는 차량의 지도 설정에서 선택합니다. PC 다운로드 도구에는 `--provider dresel-asia`를 지정합니다. 두 서버 모두 OSM 구역 쿼리를 HTTPS POST로 받으며, 검색어나 목적지명은 요청에 포함하지 않습니다. [Private.coffee 운영 정책](https://overpass.private.coffee/) · [OSM 공개 서버 목록](https://wiki.openstreetmap.org/wiki/Overpass_API#Public_Overpass_API_instances)
 - 감지가 끝난 앞차와 지도 표시 범위를 벗어난 개별 건물·나무·숲은 마지막 확인 위치에서 약 0.28초 동안 페이드아웃됩니다. 다시 감지되면 최신 위치로 표시됩니다.
+- 3D 내비 화면을 벗어나 다른 앱이나 순정 화면으로 가면 화면 가장자리에 `3D 내비` 버튼이 떠 있습니다. 누르면 3D 내비로 돌아오고, 끌어서 옮기면 가까운 좌우 가장자리에 붙습니다. 길게 누르면 3D 내비를 다시 열 때까지 숨깁니다. `설정 → 다른 화면에서 3D 내비 복귀 버튼 표시`로 끌 수 있습니다.
 - `설정 → 시뮬레이션 보기`에서는 콤마 연결 없이 약 46초 주기로 곡선, 분기와 추천 차로, 짧은 수신 지연과 복구, 교차로 신호, 경로 이탈, 목적지 접근과 긴 수신 끊김을 확인할 수 있습니다.
 - 오른쪽 표지는 도로 제한속도를 표시합니다. 카메라가 1~300m 앞이면 수신한 단속 제한을 적용합니다. 구간단속 진행이 확인되면 남은 거리와 관계없이 구간 제한을 적용합니다. 301~1,000m 앞의 단속은 왼쪽에 종류·거리·속도로 예고합니다. 표시 속도가 적용 제한보다 1km/h 넘게 높으면 속도 숫자와 표지가 빨강으로 바뀝니다.
 - 46초 시뮬레이션에서 20초 무렵에는 30km/h 단속 구간을 36km/h로 접근하는 장면, 24초에는 노란 앞차, 25.5초에는 빨간 앞차, 약 26초에는 전방 충돌 경고 점멸을 볼 수 있습니다. 28초에는 전방 경고와 과속 표시가 해제됩니다. [과속 표시](docs/previews/2.10/overspeed.png) · [앞차 접근 주의](docs/previews/2.10/closing-yellow.png) · [앞차 접근 경고](docs/previews/2.10/closing-red.png) · [전방 충돌 경고](docs/previews/2.10/fcw.png)
@@ -202,6 +203,7 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
 ./motion-tests/test-cues.sh
 ./carrotman-tests/test-carrotman.sh
 ./radar-tests/test-radar.sh
+./floating-tests/test-floating.sh
 ./car-state-tests/test-car-state.sh
 ./survey-tests/test-survey.sh
 ./motion-tests/test-ego-lights.sh
