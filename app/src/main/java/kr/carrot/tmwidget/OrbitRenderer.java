@@ -31,6 +31,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private float egoDepth;
     private final Path pavementPath = new Path(), trackPath = new Path(), centerPath = new Path();
     private final Path trackEdgePath = new Path();
+    private final RoadPattern routeBands = new RoadPattern();
     private final Path cuePath = new Path();
     private final ReflectorPosts reflectorPosts = new ReflectorPosts();
     private final Paint postPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -111,7 +112,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private boolean moving;
     private SceneTheme theme = SceneTheme.CLASSIC;
     private LinearGradient sky;
-    private LinearGradient pavement, pavementEdge, track, lane;
+    private LinearGradient pavement, pavementEdge, track, lane, routeLight;
     private final LinearGradient trackEdge = groundGradient(0x0040b6aa, 0x7740b6aa);
     private final LinearGradient centerLine = groundGradient(0x00acffe9, 0xdbacffe9);
     private final Matrix materialMatrix = new Matrix();
@@ -138,6 +139,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     }
 
     private void updatePalette() {
+        routeLight = groundGradient(theme.routeLight & 0x00ffffff, theme.routeLight);
         for (int i=0; i<themedLeadColors.length; i++) themedLeadColors[i]=theme.leadColor(generic.colors[i]);
         for (int i=0; i<themedOtherColors.length; i++) themedOtherColors[i]=theme.otherColor(generic.colors[i]);
         if (theme == SceneTheme.DAY) {
@@ -185,7 +187,8 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
                 frame == null ? 0 : frame.motionEpoch);
         boolean bodyChanged = updateBodyMotion(frame, time, motionClock.reanchored());
         return bodyChanged || advanced && ((motionMask & MotionOption.DASHES.bit) != 0 && LaneDashes.hasDashes(frame)
-                || (motionMask & MotionOption.POSTS.bit) != 0 && ReflectorPosts.eligible(frame));
+                || (motionMask & MotionOption.POSTS.bit) != 0 && ReflectorPosts.eligible(frame)
+                || (motionMask & MotionOption.FLOW.bit) != 0 && PathFlow.visible(frame));
     }
 
     private long replayTime = -1, lastReplayDraw = -1;
@@ -480,6 +483,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         pavementEdge.setLocalMatrix(materialMatrix);
         trackEdge.setLocalMatrix(materialMatrix);
         track.setLocalMatrix(materialMatrix);
+        routeLight.setLocalMatrix(materialMatrix);
         lane.setLocalMatrix(materialMatrix); centerLine.setLocalMatrix(materialMatrix);
     }
 
@@ -781,6 +785,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         blindSpotFloor(c, f, false);
         if (classic) { fill(0xffffffff,trackEdge); c.drawPath(trackEdgePath,paint); }
         fill(0xffffffff,track); c.drawPath(trackPath,paint);
+        if ((motionMask & MotionOption.FLOW.bit) != 0 && PathFlow.visible(f)) drawPathFlow(c, f);
         if(theme==SceneTheme.MINIMAL && f.speedKph>0 && f.decelLevel>0) deceleration(c,f);
         if (classic) { fill(0xffffffff,centerLine); c.drawPath(centerPath,paint); }
         for(int i=0;i<lanes;i++) {
@@ -832,6 +837,26 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
             postPaint.setStrokeWidth(2 * POST_RADII[band]);
             canvas.drawPoints(postHeads[band], 0, 2 * postCount[band], postPaint);
         }
+    }
+
+    private void drawPathFlow(Canvas canvas, RoadFrame frame) {
+        // The light shares the ribbon's projection and soft fade at the ego origin.
+        // Clip at its exact contour, including segments dropped at the view horizon.
+        int saved = canvas.save();
+        if (canvas.clipPath(trackPath)) {
+            double start = PathFlow.start(motionClock.metres());
+            float half = .9f * theme.routeHalfWidth;
+            patternRibbon(routeBands, cuePath, frame.pathX, frame.pathY, start,
+                    PathFlow.LENGTH, PathFlow.PERIOD, half, .025f);
+            fill(0x60ffffff, routeLight);
+            canvas.drawPath(cuePath, paint);
+            double core = start + (PathFlow.LENGTH - PathFlow.CORE_LENGTH) * .5f;
+            patternRibbon(routeBands, cuePath, frame.pathX, frame.pathY, core,
+                    PathFlow.CORE_LENGTH, PathFlow.PERIOD, half, .025f);
+            fill(0xffffffff, routeLight);
+            canvas.drawPath(cuePath, paint);
+        }
+        canvas.restoreToCount(saved);
     }
 
     private void blindSpotFloor(Canvas canvas, RoadFrame frame, boolean left) {

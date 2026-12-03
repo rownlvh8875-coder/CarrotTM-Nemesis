@@ -6,6 +6,8 @@
 
 [![2.11.0 주행 기록 재생 화면 (1024×600)](docs/previews/2.11/replay-1x.png)](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.11.0)
 
+**주행감 시험판 rc.7**에서 점선 차선, 길가 반사기둥, 자차 기울기, 경로 위 빛을 개별로 켜고 끌 수 있습니다. [USB 설치본](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.7) · [정차와 30·60·100km/h 비교 영상](docs/previews/2.12/motion/sequence.mp4) · [기능별 FPS와 측정 방법](docs/motion-performance.md)
+
 **실차 수신 시험판 rc.6**은 콤마의 오픈파일럿 상태, 외부 GPS, 종방향 계획, 차량 자세를 구독합니다. 정차 후 **설정 → 내비 수신 기록 → 현재 실차 수신**에서 서비스별 수신 상태와 오픈파일럿 작동 여부, GPS 위치 확정 여부·수평 정확도를 볼 수 있습니다. 원본 기록을 보존한 뒤 위치 제거로 내보내면 PC에서도 한 주행의 값을 확인할 수 있습니다. [시험판 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.6) · [합성 입력 진단 화면](docs/previews/2.12/compact-survey.png) · [송신 형식과 판독 기준](docs/compact-service-survey.md) · [같은 주행에서 측정한 FPS와 수신량](docs/compact-service-benchmark.md)
 
 ## 화면과 데이터
@@ -69,7 +71,7 @@ bash build-apk.sh
 export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 export HMGAPI_SDK=/path/to/unpacked-hmgapi-mod-sdk-1.1.0-rc.10
 sh tools/package-mod.sh build/widget.apk /path/to/author.key build/dist
-sh tools/package-nemesis.sh build/dist/tm-road-view-2.12.0-rc.6.zip build/dist
+sh tools/package-nemesis.sh build/dist/tm-road-view-2.12.0-rc.7.zip build/dist
 # 휴대폰 APK · Android SDK 플랫폼 35 추가 필요
 bash phone/build.sh
 ```
@@ -142,11 +144,13 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
 
 네메시스 앱 설정에서 시각 효과를 개별로 켜고 끌 수 있습니다. 기본값은 켜짐이며 실차·시뮬레이션·기록 재생에 적용됩니다.
 
-- **흐르는 차선 점선**. 양옆 차로의 경계가 확인되면 주행거리만큼 점선이 뒤로 흐릅니다. 도색 길이 3m와 간격 7m는 화면용 값입니다. 차속이 0.3m/s 아래로 내려가면 멈추며, 1초 이상 수신이 끊기거나 재생 시간이 건너뛰면 그 구간의 거리를 더하지 않습니다.
+- **흐르는 차선 점선**　양옆 차로의 경계가 확인되면 주행거리만큼 점선이 뒤로 흐릅니다. 도색 길이 3m와 간격 7m는 화면용 값입니다. 차속이 0.3m/s 아래로 내려가면 멈추며, 1초 이상 수신이 끊기거나 재생 시간이 건너뛰면 그 구간의 거리를 더하지 않습니다.
 
-- **길가 반사기둥**. 콤마가 신뢰도 높게 관측한 도로 가장자리에서 바깥쪽 0.5m에 시각용 기둥을 18m 간격으로 그립니다. 위치와 시각으로 밤을 확인하면 반사부가 밝아집니다.
+- **길가 반사기둥**　콤마가 신뢰도 높게 관측한 도로 가장자리에서 바깥쪽 0.5m에 시각용 기둥을 18m 간격으로 그립니다. 위치와 시각으로 밤을 확인하면 반사부가 밝아집니다.
 
-- **가감속·커브 차체 반응**. 가속할 때 차 앞이 살짝 들리고 제동할 때 숙여집니다. 커브에서는 바깥쪽으로 기울며, 피치와 롤은 각각 최대 2°입니다.
+- **가감속·커브 차체 반응**　가속할 때 차 앞이 살짝 들리고 제동할 때 숙여집니다. 커브에서는 바깥쪽으로 기울며, 피치와 롤은 각각 최대 2°입니다.
+
+- **경로 위 흐르는 빛**　관측된 주행 경로에 옅은 빛줄기가 진행 방향으로 흐릅니다. 정차하면 같은 자리에 머물고 경고 표시와 겹치는 상황에서는 숨깁니다.
 
 ## 검증
 
@@ -186,6 +190,7 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
 ./guidance-tests/test-guidance.sh
 ./camera-tests/test-camera.sh
 ./motion-tests/test-motion.sh
+./motion-tests/test-path-flow.sh
 ./motion-tests/test-posts.sh
 ./motion-tests/test-travel-distance.sh
 ./motion-tests/test-lane-dashes.sh
@@ -233,10 +238,10 @@ python3 live-tests/test-navigation.py
 python3 live-tests/test-live.py
 ```
 
-공개 설치본 검증에는 2.12.0-rc.6 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.12.0-rc.5 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.12.0-rc.6 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.6) · [2.12.0-rc.5 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.5) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
+공개 설치본 검증에는 2.12.0-rc.7 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.12.0-rc.6 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.12.0-rc.7 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.7) · [2.12.0-rc.6 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.6) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
 
 ```sh
-sh nemesis-tests/test-install.sh ./tm-road-view-2.12.0-rc.6-nemesis.zip \
-  ./tm-road-view-2.12.0-rc.6.zip ./tm-road-view-2.12.0-rc.5.zip
+sh nemesis-tests/test-install.sh ./tm-road-view-2.12.0-rc.7-nemesis.zip \
+  ./tm-road-view-2.12.0-rc.7.zip ./tm-road-view-2.12.0-rc.6.zip
 ./nemesis-tests/test-nav-probe.sh
 ```

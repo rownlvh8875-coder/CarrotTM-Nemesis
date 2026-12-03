@@ -1,0 +1,50 @@
+{
+  "apk_sha256": "6a057cc10659d85ffd78d923c3e6f56b669492b6f2af46f341e4275d54d02dcc",
+  "trials": [
+    {
+      "windows": 20,
+      "draws": 261,
+      "intervals": 261,
+      "fps": 12.542,
+      "mean_draw_ms": 40.772,
+      "median_window_p95_draw_ms": 58.663,
+      "mean_road_ms": 22.702,
+      "mean_vehicle_ms": 3.313,
+      "primary_messages": 1885,
+      "navigation_messages": 58,
+      "receiver_span_ms": 28996,
+      "config": "off",
+      "round": 1
+    },
+    {
+      "windows": 20,
+      "draws": 204,
+      "intervals": 204,
+      "fps": 9.603,
+      "mean_draw_ms": 62.135,
+      "median_window_p95_draw_ms": 105.335,
+      "mean_road_ms": 23.719,
+      "mean_vehicle_ms": 22.387,
+      "primary_messages": 1885,
+      "navigation_messages": 58,
+      "receiver_span_ms": 28991,
+      "config": "body",
+      "round": 1
+    },
+    {
+      "windows": 20,
+      "draws": 197,
+      "intervals": 197,
+      "fps": 9.419,
+      "mean_draw_ms": 64.903,
+      "median_window_p95_draw_ms": 105.969,
+      "mean_road_ms": 28.879,
+      "mean_vehicle_ms": 20.838,
+      "primary_messages": 1885,
+      "navigation_messages": 58,
+      "receiver_span_ms": 28992,
+      "config": "all",
+      "round": 1
+    }
+  ]
+}
