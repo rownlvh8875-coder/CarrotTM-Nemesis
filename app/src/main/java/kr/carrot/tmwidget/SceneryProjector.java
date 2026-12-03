@@ -3,7 +3,7 @@ package kr.carrot.tmwidget;
 import java.util.Arrays;
 import java.util.Comparator;
 
-/** Projects only nearby saved features. No pose estimation or network access lives here. */
+/** Projects only nearby saved features. A retained track can reproject the same map at a new station. */
 final class SceneryProjector {
     static final int MAX_RING = 64;
     private static final double BACK = -42, FRONT = 125, SIDE = 62;
@@ -13,7 +13,10 @@ final class SceneryProjector {
     private final float[][] scratchY = {new float[MAX_RING * 16], new float[MAX_RING * 16]};
     private final Selection buildings = new Selection(18), trees = new Selection(14), woods = new Selection(4);
     private Index previousIndex;
-    private double bestScore;
+    private double bestScore, nextScore;
+    private boolean locked;
+    private int segment, direction;
+    private double station, lateral;
     private Geometry matched;
     private float entryM, exitM;
     private double egoE, egoN, cos, sin, heading;
@@ -32,6 +35,18 @@ final class SceneryProjector {
     Scenery local(Index index, double east, double north, double degrees, boolean osm) {
         if (previousIndex == index && egoE == east && egoN == north && heading == degrees) return previous;
         previousIndex = index;
+        previous = render(index, east, north, degrees, osm, null, false);
+        return previous;
+    }
+
+    Scenery along(Track track, boolean recovering) {
+        previousIndex = null;
+        return render(track.index, track.east(), track.north(), track.mapBearing()+track.headingBias,
+                true, track, recovering);
+    }
+
+    private Scenery render(Index index, double east, double north, double degrees, boolean osm,
+                           Track track, boolean recovering) {
         egoE = east;
         egoN = north;
         heading = degrees;
@@ -39,8 +54,11 @@ final class SceneryProjector {
         sin = Math.sin(angle);
         cos = Math.cos(angle);
         buildings.count = trees.count = woods.count = 0;
-        bestScore = Double.POSITIVE_INFINITY;
-        matched = null;
+        bestScore = nextScore = Double.POSITIVE_INFINITY;
+        locked = track != null;
+        matched = locked ? track.line : null;
+        if (locked) select(track.line, track.segment, track.station, track.direction, track.lateral);
+
         // Axis-aligned envelope of the rotated ego window. The BVH rejects distant subtrees.
         double mid = (FRONT + BACK)*.5, len = (FRONT - BACK)*.5;
         double centerE = east + mid*sin, centerN = north + mid*cos;
@@ -51,10 +69,15 @@ final class SceneryProjector {
         int used = emit(woods, items, 0);
         used = emit(buildings, items, used);
         used = emit(trees, items, used);
-        Scenery.Passage passage = projectedPassage();
-        previous = used == 0 && passage == null ? Scenery.EMPTY
+        if (!locked && osm && matched!=null && nextScore>5.1
+                && !(direction>0 ? matched.ambiguousEnd : matched.ambiguousStart)
+                && !overlappingStation()) {
+            Track aligned=new Track(index,matched,station,direction,segment,lateral,0);
+            track=aligned.at(station,lateral,angleDifference(heading-aligned.mapBearing()));
+        }
+        Scenery.Passage passage = projectedPassage(track, locked, recovering);
+        return used == 0 && passage == null ? Scenery.EMPTY
                 : new Scenery(used == items.length ? items : Arrays.copyOf(items, used), osm, passage);
-        return previous;
     }
 
     private void query(Index index, Node node, double left, double bottom, double right, double top) {
@@ -72,7 +95,7 @@ final class SceneryProjector {
             double ey = Math.abs(cos)*g.extentE + Math.abs(sin)*g.extentN;
             if (x+ex < BACK || x-ex > FRONT || Math.abs(y)-ey > SIDE) continue;
             if (Scenery.isPassage(g.kind)) {
-                matchPassage(g);
+                if (!locked) matchPassage(g);
                 continue;
             }
             double nearestX = Math.max(0, Math.abs(x)-ex), nearestY = Math.max(0, Math.abs(y)-ey);
@@ -114,20 +137,49 @@ final class SceneryProjector {
             if (Math.abs(-cos*(g.e[portal]-egoE)+sin*(g.n[portal]-egoN))>5) return;
         }
         double score=Math.sqrt(bestD2)+8*(1-Math.abs(alignment));
-        if (score>=bestScore) return;
+        if (score>=bestScore) { nextScore=Math.min(nextScore,score); return; }
+        nextScore=bestScore;
         bestScore=score;
-        matched=g; entryM=(float)entry; exitM=(float)exit;
+        int direction=alignment>0 ? 1 : -1;
+        double left=direction*(-dn*(egoE-g.e[best-1])+de*(egoN-g.n[best-1]));
+        select(g,best,station,direction,left);
     }
 
-    private Scenery.Passage projectedPassage() {
+    private void select(Geometry way, int leg, double along, int dir, double left) {
+        matched=way; segment=leg; station=along; direction=dir; lateral=left;
+        double length=way.station[way.station.length-1];
+        entryM=(float)(dir>0 ? -along : along-length);
+        exitM=(float)(dir>0 ? length-along : along);
+    }
+
+    // A folded way can put two physically distinct stations alongside the same observed pose.
+    private boolean overlappingStation() {
+        Geometry g=matched;
+        for (int i=1;i<g.e.length;i++) {
+            if (i==segment) continue;
+            double length=g.station[i]-g.station[i-1];
+            if (length<.05) continue;
+            double de=(g.e[i]-g.e[i-1])/length, dn=(g.n[i]-g.n[i-1])/length;
+            if (Math.abs(sin*de+cos*dn)<.93) continue;
+            double e=egoE-g.e[i-1], n=egoN-g.n[i-1];
+            double along=Math.max(0,Math.min(length,e*de+n*dn));
+            if (Math.abs(g.station[i-1]+along-station)>12 && Math.hypot(e-along*de,n-along*dn)<=4.5)
+                return true;
+        }
+        return false;
+    }
+
+    private Scenery.Passage projectedPassage(Track track, boolean estimated, boolean recovering) {
         if (matched==null) return null;
-        Scenery.Passage p=new Scenery.Passage(matched.kind,entryM,exitM);
+        Scenery.Passage p=new Scenery.Passage(matched.kind,entryM,exitM,matched.infoAt(segment),
+                track,estimated,false,recovering,new float[20]);
         Arrays.fill(p.center,Float.NaN);
         double prevX=0,prevY=0;
-        for (int k=0;k<matched.e.length;k++) {
+        int begin=Track.segmentAt(matched,station-225)-1, end=Track.segmentAt(matched,station+225);
+        for (int k=begin;k<=end;k++) {
             double e=matched.e[k]-egoE,n=matched.n[k]-egoN;
             double x=e*sin+n*cos,y=-e*cos+n*sin;
-            if (k>0 && Math.abs(x-prevX)>.01) {
+            if (k>begin && Math.abs(x-prevX)>.01) {
                 int first=Math.max(0,(int)Math.ceil((Math.min(x,prevX)+24)/8));
                 int last=Math.min(p.center.length-1,(int)Math.floor((Math.max(x,prevX)+24)/8));
                 for (int i=first;i<=last;i++) {
@@ -141,13 +193,74 @@ final class SceneryProjector {
         while (first<p.center.length && Float.isNaN(p.center[first])) first++;
         if (first==p.center.length) {
             // Very short underpasses may fall entirely between samples.
-            double e=matched.e[0]-egoE,n=matched.n[0]-egoN;
+            double e=matched.e[segment-1]-egoE,n=matched.n[segment-1]-egoN;
             Arrays.fill(p.center,(float)(-e*cos+n*sin));
         } else {
             Arrays.fill(p.center,0,first,p.center[first]);
             for (int i=first+1;i<p.center.length;i++) if (Float.isNaN(p.center[i])) p.center[i]=p.center[i-1];
         }
         return p;
+    }
+
+    static double angleDifference(double degrees) {
+        return ((degrees+540)%360)-180;
+    }
+
+    /** Pose on one immutable local map, measured in OSM vertex order, in either driving direction. */
+    static final class Track {
+        final Index index;
+        final Geometry line;
+        final int direction, segment;
+        final double station, lateral, headingBias;
+
+        private Track(Index index, Geometry line, double station, int direction, int segment,
+                      double lateral, double headingBias) {
+            this.index=index; this.line=line; this.station=station; this.direction=direction;
+            this.segment=segment; this.lateral=lateral; this.headingBias=headingBias;
+        }
+
+        boolean sameRoad(Track other) {
+            return other!=null && index==other.index && line==other.line && direction==other.direction;
+        }
+
+        Track at(double along, double left, double bias) {
+            return new Track(index,line,along,direction,segmentAt(line,along),left,bias);
+        }
+
+        // Permit extension on the portal tangent. The gap tracker bounds that extension to 50 m.
+        static int segmentAt(Geometry g, double along) {
+            int end=g.station.length-1, lo=1, hi=end;
+            while (lo<hi) {
+                int mid=(lo+hi)>>>1;
+                if (g.station[mid]<along) lo=mid+1; else hi=mid;
+            }
+            while (lo<end && g.station[lo]<=g.station[lo-1]) lo++;
+            while (lo>1 && g.station[lo]<=g.station[lo-1]) lo--;
+            return lo;
+        }
+
+        private double coordinate(float[] values, int leg, double along) {
+            double start=line.station[leg-1], length=line.station[leg]-start;
+            return values[leg-1]+(values[leg]-values[leg-1])*(along-start)/length;
+        }
+
+        double mapBearing() {
+            // A short symmetric chord turns continuously at OSM vertices, in both directions.
+            int a=segmentAt(line,station-4), b=segmentAt(line,station+4);
+            double e=coordinate(line.e,b,station+4)-coordinate(line.e,a,station-4);
+            double n=coordinate(line.n,b,station+4)-coordinate(line.n,a,station-4);
+            return Math.toDegrees(Math.atan2(direction*e,direction*n));
+        }
+
+        double east() {
+            double length=line.station[segment]-line.station[segment-1];
+            return coordinate(line.e,segment,station)-lateral*direction*(line.n[segment]-line.n[segment-1])/length;
+        }
+
+        double north() {
+            double length=line.station[segment]-line.station[segment-1];
+            return coordinate(line.n,segment,station)+lateral*direction*(line.e[segment]-line.e[segment-1])/length;
+        }
     }
 
     private int emit(Selection picked, Scenery.Item[] items, int used) {
