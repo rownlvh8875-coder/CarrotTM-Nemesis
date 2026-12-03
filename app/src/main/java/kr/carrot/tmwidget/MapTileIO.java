@@ -104,6 +104,15 @@ final class MapTileIO {
     private Box declared;
 
     static Tile read(InputStream stream, Box requested) throws IOException {
+        return read(stream, requested, false);
+    }
+
+    static Tile readLive(InputStream stream, Box requested) throws IOException {
+        if (requested == null || !requested.valid()) throw new IOException("지도 구역을 확인하세요.");
+        return read(stream, requested, true);
+    }
+
+    private static Tile read(InputStream stream, Box requested, boolean allowEmpty) throws IOException {
         try {
             MapTileIO parser=new MapTileIO();
             JsonReader json=new JsonReader(new InputStreamReader(new Limited(stream),"UTF-8"));
@@ -128,7 +137,7 @@ final class MapTileIO {
             json.endObject();
             if(json.peek()!=JsonToken.END_DOCUMENT || !parser.sawElements)
                 throw new IOException("Overpass JSON의 elements 배열을 확인하세요.");
-            return parser.result(requested);
+            return parser.result(requested, allowEmpty);
         } catch(IllegalStateException | NumberFormatException malformed) {
             throw new IOException("Overpass JSON 형식을 확인하세요.", malformed);
         }
@@ -252,7 +261,7 @@ final class MapTileIO {
         r.endArray(); return members;
     }
 
-    private Tile result(Box requested) throws IOException {
+    private Tile result(Box requested, boolean allowEmpty) throws IOException {
         Box bounds=requested!=null?requested:declared;
         Box extent=new Box();
         List<Scenery.Feature> features=new ArrayList<Scenery.Feature>();
@@ -272,7 +281,7 @@ final class MapTileIO {
                 for(Member m:e.members) append(features,extent,bounds,e,m.geometry);
             }
         }
-        if(features.isEmpty()) throw new IOException("저장할 건물·나무·숲이 없습니다.");
+        if(features.isEmpty() && !allowEmpty) throw new IOException("저장할 건물·나무·숲이 없습니다.");
         if(bounds==null) {
             // Imported plain Overpass JSON has no query rectangle. Limit inferred coverage to its data.
             double margin=.00001;

@@ -15,6 +15,8 @@ final class DriveSource {
     private LiveClient client;
     private final DriveFrames frames = new DriveFrames();
     private final Context context;
+    private final boolean drivesMap;
+    private boolean streaming;
     private ReplayPlayback replay;
     private String session = "";
     private int replayStart;
@@ -26,11 +28,18 @@ final class DriveSource {
     private NavInfo recordedRich, recordedBridge, recordedMan;
     private long nextHistoryUpdate;
 
-    DriveSource(Context context) { this.context = context; }
+    DriveSource(Context context, boolean drivesMap) {
+        this.context = context;
+        this.drivesMap = drivesMap;
+    }
 
     void update(SharedPreferences prefs) {
         settings = prefs;
         String selected = prefs.getString("mode", "auto");
+        boolean enable = !"sim".equals(selected) && prefs.getBoolean("scenery_enabled", true)
+                && prefs.getBoolean(DrivingScenery.OPTION, false);
+        if (streaming && !enable && drivesMap) DrivingScenery.shared.pause();
+        streaming = enable;
         // A 1.0 live configuration keeps its manual settings for the direct-connect button.
         if (!"manual".equals(selected) && !"sim".equals(selected)) selected = "auto";
         if (!mode.equals(selected)) {
@@ -116,8 +125,14 @@ final class DriveSource {
         } else {
             recordedNav = recordedRich = recordedBridge = recordedMan = null;
         }
+        if (streaming && drivesMap) {
+            DrivingScenery.shared.update(context, combined, raw == null ? -1 : raw.speedKph, now);
+        }
         Scenery.Area area = sceneryOn && combined.position && !Float.isNaN(combined.headingDeg)
                 ? SceneryStore.areaAt(combined.latitude, combined.longitude) : null;
+        if (area == null && streaming && combined.position && !Float.isNaN(combined.headingDeg)) {
+            area = DrivingScenery.shared.areaAt(combined.latitude, combined.longitude);
+        }
         if (area != null && projector == null) projector = new SceneryProjector();
         Scenery scenery = projector == null ? Scenery.EMPTY
                 : projector.project(area, combined.latitude, combined.longitude, combined.headingDeg);
@@ -160,6 +175,8 @@ final class DriveSource {
 
     private void close(boolean handoff) {
         if (settings != null) NavHistory.flush(settings);
+        if (drivesMap && streaming) DrivingScenery.shared.pause();
+        streaming = false;
         settings = null;
         closeReplay();
         final LiveClient previous = client;

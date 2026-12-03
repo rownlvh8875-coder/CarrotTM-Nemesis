@@ -12,7 +12,9 @@ printf '%s  %s\n' 5c68ab0a11d6f46e303505e75da62215f45b6a46ff7877441a31d527899359
 if command -v javac >/dev/null; then compiler=(javac); else compiler=(java -m jdk.compiler/com.sun.tools.javac.Main); fi
 src=app/src/main/java/kr/carrot/tmwidget
 cp="$runtime"; for dep in app/libs/*.jar; do cp="$cp:$dep"; done
-"${compiler[@]}" -source 8 -target 8 -Xlint:-options -classpath "$cp" -d "$out" "$src"/{Scenery,SceneryProjector,MapTileIO,SceneryStore,MapHttp,ParkedRefreshGate}.java map-io-tests/{MapIOTest,ParkedRefreshTest}.java
+"${compiler[@]}" -source 8 -target 8 -Xlint:-options -classpath "$cp" -d "$out" "$src"/../maplink/MapGrid.java "$src"/{Scenery,SceneryProjector,MapTileIO,SceneryStore,SceneryWindow,MapHttp,ParkedRefreshGate}.java phone/src/main/java/kr/carrot/mapshare/MapRelay.java map-io-tests/{MapIOTest,ParkedRefreshTest,DrivingSceneryTest,MapRelayTest}.java
 java -cp "$out:$cp" kr.carrot.tmwidget.MapIOTest "$out" "$@"
 java -cp "$out:$cp" kr.carrot.tmwidget.ParkedRefreshTest
+java -cp "$out:$cp" kr.carrot.tmwidget.DrivingSceneryTest
+java -cp "$out:$cp" kr.carrot.mapshare.MapRelayTest
 python3 map-io-tests/test-downloader.py

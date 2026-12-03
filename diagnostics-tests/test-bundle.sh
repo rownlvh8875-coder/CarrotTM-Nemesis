@@ -11,5 +11,5 @@ printf '%s  %s\n' 5c68ab0a11d6f46e303505e75da62215f45b6a46ff7877441a31d527899359
 cp="$runtime"; for dep in app/libs/*.jar; do cp="$cp:$dep"; done
 if command -v javac >/dev/null; then compiler=(javac); else compiler=(java -m jdk.compiler/com.sun.tools.javac.Main); fi
 "${compiler[@]}" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -cp "$cp" -d "$out" \
-  app/src/main/java/kr/carrot/tmwidget/*.java diagnostics-tests/DiagnosticBundleTest.java
+  -sourcepath app/src/main/java app/src/main/java/kr/carrot/tmwidget/*.java diagnostics-tests/DiagnosticBundleTest.java
 java -cp "$out:$cp" kr.carrot.tmwidget.DiagnosticBundleTest "$out"

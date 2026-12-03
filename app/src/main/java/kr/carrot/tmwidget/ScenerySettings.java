@@ -41,7 +41,7 @@ final class ScenerySettings implements Runnable {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final SimpleDateFormat date = new SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.KOREA);
     private AlertDialog dialog, usbChooser;
-    private TextView count, location, feedback, autoStatus;
+    private TextView count, location, feedback, autoStatus, drivingStatus;
     private EditText lat, lon;
     private LinearLayout manual;
     private Button current, saveManual, pick, usb;
@@ -116,6 +116,27 @@ final class ScenerySettings implements Runnable {
         location.setPadding(0, activity.dp(8), 0, 0);
         box.addView(location);
         box.addView(activity.label("저장을 누르면 선택한 좌표 주변 약 600 m 범위를 공개 Overpass 아시아 지도 서버에 전송합니다.", 13, MUTED));
+        CheckBox driving = new CheckBox(activity);
+        driving.setText("주행 중 풍경 지도 자동 받기");
+        driving.setTextColor(INK);
+        driving.setTypeface(UiFont.get(activity.getResources()));
+        driving.setChecked(prefs.getBoolean(DrivingScenery.OPTION, false));
+        box.addView(driving);
+        box.addView(activity.label("전체화면에서 현재·전방 구역을 미리 받습니다. 휴대폰 연결 코드를 저장하면 핫스팟으로 요청하며, 코드가 비어 있으면 Wi-Fi로 Overpass에 구역 범위를 전송합니다.", 13, MUTED));
+        Button phone = activity.button("휴대폰 지도 공급 연결");
+        phone.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { editPhone(driving); }
+        });
+        box.addView(phone);
+        drivingStatus = activity.label("", 14, ACCENT);
+        box.addView(drivingStatus);
+        driving.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton b, boolean checked) {
+                prefs.edit().putBoolean(DrivingScenery.OPTION, checked).apply();
+                if (!checked) DrivingScenery.shared.clear();
+                run();
+            }
+        });
         current = activity.button("현재 위치 주변 저장");
         current.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -196,6 +217,43 @@ final class ScenerySettings implements Runnable {
         dialog.getButton(DialogInterface.BUTTON_POSITIVE).setTypeface(UiFont.get(activity.getResources()));
         lastSummaryCount = -1;
         run();
+    }
+
+    private void editPhone(final CheckBox driving) {
+        LinearLayout fields = new LinearLayout(activity);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        fields.setPadding(activity.dp(16), 0, activity.dp(16), 0);
+        fields.addView(activity.label("휴대폰에서 지도 공유를 시작하고 연결 코드를 입력하세요. 주소를 비우면 핫스팟 게이트웨이를 사용합니다.", 14, INK));
+        final EditText host = new EditText(activity);
+        host.setSingleLine();
+        host.setHint("휴대폰 핫스팟 주소 (자동)");
+        host.setText(prefs.getString(DrivingScenery.PHONE, ""));
+        fields.addView(host);
+        final EditText code = new EditText(activity);
+        code.setHint("휴대폰 연결 코드 8자리");
+        code.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        code.setText(prefs.getString(DrivingScenery.CODE, ""));
+        fields.addView(code);
+        final AlertDialog edit = new AlertDialog.Builder(activity).setTitle("휴대폰 지도 공급 연결")
+                .setView(fields).setPositiveButton("저장", null).setNegativeButton("취소", null).create();
+        edit.show();
+        edit.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                String ip = host.getText().toString().trim(), pin = code.getText().toString().trim();
+                if (!ip.isEmpty() && !kr.carrot.maplink.MapGrid.privateHost(ip)) {
+                    host.setError("휴대폰에 표시된 핫스팟 IPv4 주소를 입력하세요."); return;
+                }
+                if ((!pin.isEmpty() || !ip.isEmpty()) && !pin.matches("[0-9]{8}")) {
+                    code.setError("연결 코드 8자리를 입력하세요."); return;
+                }
+                prefs.edit().putString(DrivingScenery.PHONE, ip).putString(DrivingScenery.CODE, pin).apply();
+                DrivingScenery.shared.clear();
+                if (!pin.isEmpty()) driving.setChecked(true);
+                edit.dismiss();
+                notice = pin.isEmpty() ? "Wi-Fi 직접 수신 설정 저장" : "휴대폰 지도 공급 설정 저장";
+                run();
+            }
+        });
     }
 
     private EditText coord(LinearLayout row, String label) {
@@ -325,11 +383,17 @@ final class ScenerySettings implements Runnable {
         if (fix.position) {
             lastLocation = String.format(Locale.US, "%.5f, %.5f", fix.latitude, fix.longitude);
             set(location, "현재 위치  " + lastLocation + (!saved.ready ? ""
-                    : saved.covers(fix.latitude, fix.longitude) ? " · 저장 구역 안" : " · 저장 구역 밖")
+                    : saved.covers(fix.latitude, fix.longitude) ? " · 저장 구역 안"
+                    : prefs.getBoolean(DrivingScenery.OPTION, false) && DrivingScenery.shared.areaAt(fix.latitude, fix.longitude) != null
+                            ? " · 주행 캐시 안" : " · 저장 구역 밖")
                     + (Float.isNaN(fix.headingDeg) ? " · 진행 방향 대기" : ""));
         } else if (sim) set(location, "시뮬레이션 중 · 실차 위치 대기");
         else set(location, lastLocation.isEmpty() ? "현재 위치 수신 대기"
                 : "현재 위치 수신 대기 · 마지막 확인 " + lastLocation);
+        boolean driving = prefs.getBoolean(DrivingScenery.OPTION, false);
+        drivingStatus.setVisibility(driving ? View.VISIBLE : View.GONE);
+        if (driving) set(drivingStatus, prefs.getBoolean("scenery_enabled", true)
+                ? DrivingScenery.shared.status() : "주변 풍경 표시 꺼짐");
         boolean auto = prefs.getBoolean(SceneryRefreshService.OPT_IN, false);
         autoStatus.setVisibility(auto ? View.VISIBLE : View.GONE);
         if (auto) set(autoStatus, SceneryRefreshService.status(prefs));

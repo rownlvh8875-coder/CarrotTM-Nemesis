@@ -143,6 +143,10 @@ final class SceneryStore {
     }
 
     static MapTileIO.Tile fetch(Call call, MapTileIO.Box box) throws IOException {
+        return fetch(call, box, false);
+    }
+
+    static MapTileIO.Tile fetch(Call call, MapTileIO.Box box, boolean driving) throws IOException {
         Response received;
         try { received=call.execute(); } catch (IOException e) { throw new ServerUnavailable(e); }
         try(Response response=received) {
@@ -150,7 +154,8 @@ final class SceneryStore {
                 throw new ServerUnavailable("지도 서버 응답 " + response.code());
             }
             if(response.body().contentLength()>MapTileIO.MAX_BYTES) throw new IOException("지도 응답이 너무 큽니다.");
-            return MapTileIO.read(response.body().byteStream(),box);
+            InputStream data = response.body().byteStream();
+            return driving ? MapTileIO.readLive(data, box) : MapTileIO.read(data, box);
         }
     }
 

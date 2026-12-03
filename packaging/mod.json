@@ -1,7 +1,7 @@
 {
   "id": "tm-road-view",
   "name": "당근 TM 3D 내비",
-  "version": "2.11.0",
+  "version": "2.12.0-rc.1",
   "hmgapi": ">=1.1.0-rc.10",
   "description": "순정 내비 안내와 콤마 주행 정보를 전체화면 3D로 표시합니다.",
   "live": true,

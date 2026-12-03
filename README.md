@@ -19,6 +19,7 @@
 - CarrotNavi 자동 연결은 GRT 브리지에서 콤마 주소를 가져옵니다. 수동 연결에서도 GRT 브리지가 최신 순정 내비 패킷을 쓰면 안내를 보완합니다. `설정 → 내비 수신 기록`에서 최근 수신 항목을 볼 수 있습니다. 기록에는 수신 여부와 시각이 저장됩니다.
 - GRT 1.3.7은 두 방면 이름 필드를 빈 값으로 초기화해 내보냅니다. 앱은 이름이 들어온 경우에 표시합니다. 브리지는 다다음 방향을 OSRM으로 추정하기도 하므로 `이후 참고`로 표시합니다. 유형 `51`의 표기는 `다음 안내`입니다. 다다음 회전 종류와 거리를 우선 표시하며, 장소 이름은 한 줄에 들어갈 때 표시합니다. 브리지 상태 파일의 전체 경로 정보는 점 개수와 상태입니다. [GRT 1.3.7 브리지 소스](https://github.com/GRT47/HKG_5W_CarrotNavi/blob/41d793699f306be79659ffb47e8042b7af973b3c/package_carrotnavi_bridge/src_java/com/hkg/carrotbridge/CarrotBridgeMain.java)
 - `주변 풍경 표시`를 켜면 저장한 OpenStreetMap 구역의 건물, 나무, 숲을 현재 위치·방향에 맞춰 표시합니다. 한 번에 약 600 × 600m, 최근 5곳을 저장합니다. 서울시청 예제는 USB의 `HMGAPI/maps/`에서 선택한 후 해당 구역에서 사용할 수 있습니다. [지도 저작권·라이선스](https://www.openstreetmap.org/copyright)
+- 주행 중 자동으로 풍경을 받으려면 Android 8 이상 휴대폰에서 핫스팟과 `당근 TM 풍경 공유 → 지도 공유 시작`을 켭니다. 차량의 `설정 → 오프라인 풍경 지도 → 휴대폰 지도 공급 연결`에서 8자리 코드를 저장하면 자동 수신이 켜집니다. 차량과 콤마를 같은 핫스팟에 연결합니다. 자동 주소가 맞지 않으면 휴대폰에 표시된 핫스팟 IPv4 주소를 입력합니다. [설치와 확인](docs/작업순서.md#주행-중-풍경-지도)
 - 감지가 끝난 앞차와 지도 표시 범위를 벗어난 개별 건물·나무·숲은 마지막 확인 위치에서 약 0.28초 동안 페이드아웃됩니다. 다시 감지되면 최신 위치로 표시됩니다.
 - `설정 → 시뮬레이션 보기`에서는 콤마 연결 없이 약 46초 주기로 곡선, 분기와 추천 차로, 짧은 수신 지연과 복구, 교차로 신호, 경로 이탈, 목적지 접근과 긴 수신 끊김을 확인할 수 있습니다.
 - 오른쪽 표지는 도로 제한속도를 표시합니다. 카메라가 1~300m 앞이면 수신한 단속 제한을 적용합니다. 구간단속 진행이 확인되면 남은 거리와 관계없이 구간 제한을 적용합니다. 301~1,000m 앞의 단속은 왼쪽에 종류·거리·속도로 예고합니다. 표시 속도가 적용 제한보다 1km/h 넘게 높으면 속도 숫자와 표지가 빨강으로 바뀝니다.
@@ -46,7 +47,9 @@ bash build-apk.sh
 export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 export HMGAPI_SDK=/path/to/unpacked-hmgapi-mod-sdk-1.1.0-rc.10
 sh tools/package-mod.sh build/widget.apk /path/to/author.key build/dist
-sh tools/package-nemesis.sh build/dist/tm-road-view-2.11.0.zip build/dist
+sh tools/package-nemesis.sh build/dist/tm-road-view-2.12.0-rc.1.zip build/dist
+# 휴대폰 APK · Android SDK 플랫폼 35 추가 필요
+bash phone/build.sh
 ```
 
 `tools/package-nemesis.sh`에 세 번째 인수로 Overpass JSON 파일을 주면 USB 이미지의 `HMGAPI/maps/`에 포함합니다. 다운로드가 어려운 단말에서는 PC에서 `python3 tools/download-scenery.py 37.5664 126.9781 -o seoul-city-hall.json`으로 공개 예제 구역을 받을 수 있습니다. 다운로드할 때 선택한 구역의 범위가 공개 Overpass 서버로 전송됩니다. 지도 저장 시각과 OSM 원본 기준 시각은 앱에서 볼 수 있습니다.
@@ -194,10 +197,10 @@ python3 live-tests/test-navigation.py
 python3 live-tests/test-live.py
 ```
 
-공개 설치본 검증에는 2.11.0 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.9.0 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.11.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.11.0) · [2.9.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.9.0) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
+공개 설치본 검증에는 2.12.0-rc.1 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.11.0 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.12.0-rc.1 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.1) · [2.11.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.11.0) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
 
 ```sh
-sh nemesis-tests/test-install.sh ./tm-road-view-2.11.0-nemesis.zip \
-  ./tm-road-view-2.11.0.zip ./tm-road-view-2.9.0.zip
+sh nemesis-tests/test-install.sh ./tm-road-view-2.12.0-rc.1-nemesis.zip \
+  ./tm-road-view-2.12.0-rc.1.zip ./tm-road-view-2.11.0.zip
 ./nemesis-tests/test-nav-probe.sh
 ```
