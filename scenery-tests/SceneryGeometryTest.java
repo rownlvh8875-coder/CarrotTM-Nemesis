@@ -224,12 +224,35 @@ public class SceneryGeometryTest {
                 tile(main,mapped(Scenery.TUNNEL,0,50,-10,80),mapped(Scenery.TUNNEL,0,50,10,80)),
                 tile(mapped(Scenery.TUNNEL,0,10,0,80)),tile(mapped(Scenery.CUTTING,0,-10,0,80))};
         SceneryProjector projector=new SceneryProjector();
-        for (Scenery.Area a:bad) {
+        for (int i=0;i<bad.length;i++) {
             Scenery.PassageGap gap=new Scenery.PassageGap();
-            gap.update(projector.project(a,LAT,LON,0),true,36,1000);
+            Scenery fixed=projector.project(bad[i],LAT,LON,0);
+            if (i<2) need(fixed.passage==null,"ambiguous passage cannot identify one name or distance");
+            if (i==2) need(fixed.passage!=null,"unambiguous approach to a later fork is observable");
+            gap.update(fixed,true,36,1000);
             need(gap.update(Scenery.EMPTY,false,36,1500)==Scenery.EMPTY,
                     "overlap, fold, branch, approach, or open cut must not start dead reckoning");
         }
+    }
+
+    private static void ambiguousPortals() {
+        Scenery.Area a=tile(mapped(Scenery.TUNNEL,0,40,0,120),mapped(Scenery.TUNNEL,4,40,4,120),
+                mapped(Scenery.TREE,8,20));
+        Scenery current=new SceneryProjector().project(a,LAT,LON,0);
+        need(current.passage==null && current.items.length==1,
+                "equally plausible upcoming portals leave the unambiguous roadside visible");
+    }
+
+    private static void offsetCorner() {
+        Scenery.Area a=tile(mapped(Scenery.TUNNEL,0,-100,0,0,100,0));
+        Scenery initial=new SceneryProjector().project(a,latitude(-5),longitude(-3),0);
+        Scenery.PassageGap gap=new Scenery.PassageGap();
+        gap.update(initial,true,0,0);
+        Scenery before=gap.update(Scenery.EMPTY,false,4.5f,Float.NaN,1000);
+        Scenery after=gap.update(Scenery.EMPTY,false,1f,Float.NaN,2000);
+        double de=after.passage.track.east()-before.passage.track.east();
+        double dn=after.passage.track.north()-before.passage.track.north();
+        need(Math.hypot(de,dn)<2,"observed lane offset rotates continuously around an OSM corner");
     }
 
     private static void gyro() {
@@ -320,7 +343,7 @@ public class SceneryGeometryTest {
     }
 
     public static void main(String[] a) {
-        poses(); bounds(); simulation(); appearances(); longGap(false); longGap(true); passages(); capsAndClocks(); correction(); ambiguousAndUnconfirmed(); gyro();
+        poses(); bounds(); simulation(); appearances(); longGap(false); longGap(true); passages(); capsAndClocks(); correction(); ambiguousAndUnconfirmed(); ambiguousPortals(); offsetCorner(); gyro();
         System.out.println("PASS WGS84 headings, freshness invalidation and re-entry, bounded map selection, simulator motion, directional tunnel matching, joined ways, underground ramps, long curved gaps in both directions, capped holds, gyro and GPS recovery");
     }
 }

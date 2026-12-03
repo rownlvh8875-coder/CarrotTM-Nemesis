@@ -90,7 +90,7 @@ final class Scenery {
                 }
                 if (!held) {
                     if (anchor==EMPTY) return EMPTY;
-                    mapBearing=anchor.passage.track.mapBearing();
+                    mapBearing=anchor.passage.track.bearing;
                     lost=true;
                 }
             }
@@ -106,8 +106,8 @@ final class Scenery {
             travel=Math.min(limit,travel+speedMps*dt*.001);
             SceneryProjector.Track base=p.track;
             double station=base.station+base.direction*travel;
-            SceneryProjector.Track pose=base.at(station,base.lateral,base.headingBias);
-            double bearing=pose.mapBearing(), oldOffset=yawOffset;
+            SceneryProjector.Track pose=base.at(station,base.lateral,base.forward,base.headingBias);
+            double bearing=pose.bearing, oldOffset=yawOffset;
             if (speedMps>0 && Math.abs(yawRate)<=1f) {
                 double mapTurn=SceneryProjector.angleDifference(bearing-mapBearing);
                 double delta=Math.toDegrees(yawRate)*dt*.001-mapTurn;
@@ -118,7 +118,8 @@ final class Scenery {
             if (firstLoss || travel-drawnTravel>=.5 || travel>=limit
                     || Math.abs(yawOffset-(shown.passage.track.headingBias-base.headingBias))>=.15
                     || (yawOffset==0 && oldOffset!=0)) {
-                shown=project(pose.at(station,base.lateral,base.headingBias+yawOffset),false);
+                if (yawOffset!=0) pose=base.at(station,base.lateral,base.forward,base.headingBias+yawOffset);
+                shown=project(pose,false);
                 drawnTravel=travel;
             }
             return travel>=limit ? hold() : shown;
@@ -171,8 +172,9 @@ final class Scenery {
             if (a!=null && a.sameRoad(b)) {
                 double station=a.station+(b.station-a.station)*t;
                 double left=a.lateral+(b.lateral-a.lateral)*t;
+                double forward=a.forward+(b.forward-a.forward)*t;
                 double bias=a.headingBias+SceneryProjector.angleDifference(b.headingBias-a.headingBias)*t;
-                Scenery corrected=project(a.at(station,left,bias),true);
+                Scenery corrected=project(a.at(station,left,forward,bias),true);
                 return corrected.opacity(from.alpha+(1-from.alpha)*t);
             }
             // Unrelated geometry has no common station; change maps only while fully transparent.

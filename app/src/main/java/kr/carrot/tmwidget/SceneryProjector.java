@@ -16,7 +16,7 @@ final class SceneryProjector {
     private double bestScore, nextScore;
     private boolean locked;
     private int segment, direction;
-    private double station, lateral;
+    private double station;
     private Geometry matched;
     private float entryM, exitM;
     private double egoE, egoN, cos, sin, heading;
@@ -41,7 +41,7 @@ final class SceneryProjector {
 
     Scenery along(Track track, boolean recovering) {
         previousIndex = null;
-        return render(track.index, track.east(), track.north(), track.mapBearing()+track.headingBias,
+        return render(track.index, track.east(), track.north(), track.bearing+track.headingBias,
                 true, track, recovering);
     }
 
@@ -57,7 +57,7 @@ final class SceneryProjector {
         bestScore = nextScore = Double.POSITIVE_INFINITY;
         locked = track != null;
         matched = locked ? track.line : null;
-        if (locked) select(track.line, track.segment, track.station, track.direction, track.lateral);
+        if (locked) select(track.line, track.segment, track.station, track.direction);
 
         // Axis-aligned envelope of the rotated ego window. The BVH rejects distant subtrees.
         double mid = (FRONT + BACK)*.5, len = (FRONT - BACK)*.5;
@@ -69,11 +69,16 @@ final class SceneryProjector {
         int used = emit(woods, items, 0);
         used = emit(buildings, items, used);
         used = emit(trees, items, used);
-        if (!locked && osm && matched!=null && nextScore>5.1
-                && !(direction>0 ? matched.ambiguousEnd : matched.ambiguousStart)
-                && !overlappingStation()) {
-            Track aligned=new Track(index,matched,station,direction,segment,lateral,0);
-            track=aligned.at(station,lateral,angleDifference(heading-aligned.mapBearing()));
+        if (!locked && osm && matched!=null) {
+            // A second way within the lateral match window plus heading penalty is plausible too.
+            if (nextScore<=5.1 || nextScore-bestScore<=2 || overlappingStation()) {
+                matched=null;
+            } else if (!(direction>0 ? matched.ambiguousEnd : matched.ambiguousStart)) {
+                Track aligned=new Track(index,matched,station,direction,segment,0,0,0);
+                double e=egoE-aligned.east(), n=egoN-aligned.north();
+                double left=-e*aligned.cos+n*aligned.sin, forward=e*aligned.sin+n*aligned.cos;
+                track=aligned.at(station,left,forward,angleDifference(heading-aligned.bearing));
+            }
         }
         Scenery.Passage passage = projectedPassage(track, locked, recovering);
         return used == 0 && passage == null ? Scenery.EMPTY
@@ -141,12 +146,11 @@ final class SceneryProjector {
         nextScore=bestScore;
         bestScore=score;
         int direction=alignment>0 ? 1 : -1;
-        double left=direction*(-dn*(egoE-g.e[best-1])+de*(egoN-g.n[best-1]));
-        select(g,best,station,direction,left);
+        select(g,best,station,direction);
     }
 
-    private void select(Geometry way, int leg, double along, int dir, double left) {
-        matched=way; segment=leg; station=along; direction=dir; lateral=left;
+    private void select(Geometry way, int leg, double along, int dir) {
+        matched=way; segment=leg; station=along; direction=dir;
         double length=way.station[way.station.length-1];
         entryM=(float)(dir>0 ? -along : along-length);
         exitM=(float)(dir>0 ? length-along : along);
@@ -211,20 +215,30 @@ final class SceneryProjector {
         final Index index;
         final Geometry line;
         final int direction, segment;
-        final double station, lateral, headingBias;
+        final double station, lateral, forward, headingBias;
+        final double bearing, sin, cos;
 
         private Track(Index index, Geometry line, double station, int direction, int segment,
-                      double lateral, double headingBias) {
+                      double lateral, double forward, double headingBias) {
             this.index=index; this.line=line; this.station=station; this.direction=direction;
-            this.segment=segment; this.lateral=lateral; this.headingBias=headingBias;
+            this.segment=segment; this.lateral=lateral; this.forward=forward; this.headingBias=headingBias;
+            // Turn both the heading and the vehicle's observed displacement continuously at vertices.
+            int a=segmentAt(line,station-4), b=segmentAt(line,station+4);
+            double e=coordinate(line.e,b,station+4)-coordinate(line.e,a,station-4);
+            double n=coordinate(line.n,b,station+4)-coordinate(line.n,a,station-4);
+            if (Math.hypot(e,n)<.05) {
+                e=line.e[segment]-line.e[segment-1]; n=line.n[segment]-line.n[segment-1];
+            }
+            double angle=Math.atan2(direction*e,direction*n);
+            bearing=Math.toDegrees(angle); sin=Math.sin(angle); cos=Math.cos(angle);
         }
 
         boolean sameRoad(Track other) {
             return other!=null && index==other.index && line==other.line && direction==other.direction;
         }
 
-        Track at(double along, double left, double bias) {
-            return new Track(index,line,along,direction,segmentAt(line,along),left,bias);
+        Track at(double along, double left, double forward, double bias) {
+            return new Track(index,line,along,direction,segmentAt(line,along),left,forward,bias);
         }
 
         // Permit extension on the portal tangent. The gap tracker bounds that extension to 50 m.
@@ -244,22 +258,12 @@ final class SceneryProjector {
             return values[leg-1]+(values[leg]-values[leg-1])*(along-start)/length;
         }
 
-        double mapBearing() {
-            // A short symmetric chord turns continuously at OSM vertices, in both directions.
-            int a=segmentAt(line,station-4), b=segmentAt(line,station+4);
-            double e=coordinate(line.e,b,station+4)-coordinate(line.e,a,station-4);
-            double n=coordinate(line.n,b,station+4)-coordinate(line.n,a,station-4);
-            return Math.toDegrees(Math.atan2(direction*e,direction*n));
-        }
-
         double east() {
-            double length=line.station[segment]-line.station[segment-1];
-            return coordinate(line.e,segment,station)-lateral*direction*(line.n[segment]-line.n[segment-1])/length;
+            return coordinate(line.e,segment,station)+forward*sin-lateral*cos;
         }
 
         double north() {
-            double length=line.station[segment]-line.station[segment-1];
-            return coordinate(line.n,segment,station)+lateral*direction*(line.e[segment]-line.e[segment-1])/length;
+            return coordinate(line.n,segment,station)+forward*cos+lateral*sin;
         }
     }
 
