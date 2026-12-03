@@ -134,7 +134,7 @@ MOCK
     fi
     hook preinstall
     hook postinstall
-    assert_mod 2.12.0-rc.2
+    assert_mod 2.12.0-rc.3
     assert_controls on
     mkdir -p "$ROOT/data/hmgapi/settings"
     printf '%s\n' '{"controls_enabled":false}' > "$ROOT/data/hmgapi/settings/tm-road-view.json"

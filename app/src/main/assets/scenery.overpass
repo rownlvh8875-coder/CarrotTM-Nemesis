@@ -1,5 +1,7 @@
 [out:json][timeout:20];
 (
+  way["highway"]["tunnel"~"^(yes|building_passage)$"]({bbox});
+  way["highway"]["cutting"="yes"]({bbox});
   node["natural"="tree"]({bbox});
   way["building"]({bbox});
   relation["type"="multipolygon"]["building"]({bbox});

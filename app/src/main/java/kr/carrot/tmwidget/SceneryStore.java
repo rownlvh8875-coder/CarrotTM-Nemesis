@@ -261,8 +261,8 @@ final class SceneryStore {
                 Scenery.Feature[] fs=new Scenery.Feature[featureCount];
                 for(int j=0;j<featureCount;j++) {
                     int kind=d.readUnsignedByte(); float height=d.readFloat(); int points=d.readInt();
-                    if(kind!=Scenery.BUILDING && kind!=Scenery.TREE && kind!=Scenery.WOOD) throw invalid();
-                    if(points<1 || points>8192 || (kind==Scenery.TREE?points!=1:points<4)
+                    if(kind!=Scenery.BUILDING && kind!=Scenery.TREE && kind!=Scenery.WOOD && !Scenery.isPassage(kind)) throw invalid();
+                    if(points<1 || points>8192 || (kind==Scenery.TREE ? points!=1 : points<(Scenery.isPassage(kind)?2:4))
                             || !(height>=0 && height<=500) || (total+=points)>MapTileIO.MAX_POINTS) throw invalid();
                     double[] la=new double[points],lo=new double[points];
                     for(int p=0;p<points;p++) {

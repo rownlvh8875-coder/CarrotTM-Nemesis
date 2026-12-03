@@ -13,6 +13,9 @@ final class SceneryProjector {
     private final float[][] scratchY = {new float[MAX_RING * 16], new float[MAX_RING * 16]};
     private final Selection buildings = new Selection(18), trees = new Selection(14), woods = new Selection(4);
     private Index previousIndex;
+    private double bestScore;
+    private Geometry matched;
+    private float entryM, exitM;
     private double egoE, egoN, cos, sin, heading;
     private Scenery previous = Scenery.EMPTY;
 
@@ -36,6 +39,8 @@ final class SceneryProjector {
         sin = Math.sin(angle);
         cos = Math.cos(angle);
         buildings.count = trees.count = woods.count = 0;
+        bestScore = Double.POSITIVE_INFINITY;
+        matched = null;
         // Axis-aligned envelope of the rotated ego window. The BVH rejects distant subtrees.
         double mid = (FRONT + BACK)*.5, len = (FRONT - BACK)*.5;
         double centerE = east + mid*sin, centerN = north + mid*cos;
@@ -46,7 +51,9 @@ final class SceneryProjector {
         int used = emit(woods, items, 0);
         used = emit(buildings, items, used);
         used = emit(trees, items, used);
-        previous = used == 0 ? Scenery.EMPTY : new Scenery(used == items.length ? items : Arrays.copyOf(items, used), osm);
+        Scenery.Passage passage = projectedPassage();
+        previous = used == 0 && passage == null ? Scenery.EMPTY
+                : new Scenery(used == items.length ? items : Arrays.copyOf(items, used), osm, passage);
         return previous;
     }
 
@@ -64,10 +71,83 @@ final class SceneryProjector {
             double ex = Math.abs(sin)*g.extentE + Math.abs(cos)*g.extentN;
             double ey = Math.abs(cos)*g.extentE + Math.abs(sin)*g.extentN;
             if (x+ex < BACK || x-ex > FRONT || Math.abs(y)-ey > SIDE) continue;
+            if (Scenery.isPassage(g.kind)) {
+                matchPassage(g);
+                continue;
+            }
             double nearestX = Math.max(0, Math.abs(x)-ex), nearestY = Math.max(0, Math.abs(y)-ey);
             Selection pick = g.kind == Scenery.BUILDING ? buildings : g.kind == Scenery.TREE ? trees : woods;
             pick.add(g, nearestX*nearestX + nearestY*nearestY);
         }
+    }
+
+    // Use the closest part of the way, then test its heading. A distant aligned segment
+    // of a bending or crossing road cannot override its nearer, transverse segment.
+    private void matchPassage(Geometry g) {
+        int best = -1;
+        double bestD2 = Double.POSITIVE_INFINITY, offset = 0;
+        for (int i=1; i<g.e.length; i++) {
+            double len = g.station[i]-g.station[i-1];
+            if (len < .05) continue;
+            double e = egoE-g.e[i-1], n = egoN-g.n[i-1];
+            double de = g.e[i]-g.e[i-1], dn = g.n[i]-g.n[i-1];
+            double along = (e*de+n*dn)/len;
+            double t = Math.max(0, Math.min(1, along/len));
+            double a = e-de*t, b = n-dn*t, d2 = a*a+b*b;
+            if (d2 < bestD2) { bestD2=d2; best=i; offset=along; }
+        }
+        if (best < 0) return;
+        double len=g.station[best]-g.station[best-1];
+        double de=(g.e[best]-g.e[best-1])/len, dn=(g.n[best]-g.n[best-1])/len;
+        double alignment=sin*de+cos*dn;
+        if (Math.abs(alignment)<.93) return;
+        if (offset < 0 && best!=1 || offset > len && best!=g.e.length-1) return;
+        double lateral=Math.abs((egoE-g.e[best-1])*dn - (egoN-g.n[best-1])*de);
+        if (lateral>4.5) return;
+        double station=g.station[best-1]+offset, length=g.station[g.station.length-1];
+        double entry=alignment>0 ? -station : station-length;
+        double exit=alignment>0 ? length-station : station;
+        if (entry>75 || exit< -35) return;
+        // For approach previews, require the entrance to lie close to the current heading ray too.
+        if (entry>0) {
+            int portal=alignment>0 ? 0 : g.e.length-1;
+            if (Math.abs(-cos*(g.e[portal]-egoE)+sin*(g.n[portal]-egoN))>5) return;
+        }
+        double score=Math.sqrt(bestD2)+8*(1-Math.abs(alignment));
+        if (score>=bestScore) return;
+        bestScore=score;
+        matched=g; entryM=(float)entry; exitM=(float)exit;
+    }
+
+    private Scenery.Passage projectedPassage() {
+        if (matched==null) return null;
+        Scenery.Passage p=new Scenery.Passage(matched.kind,entryM,exitM);
+        Arrays.fill(p.center,Float.NaN);
+        double prevX=0,prevY=0;
+        for (int k=0;k<matched.e.length;k++) {
+            double e=matched.e[k]-egoE,n=matched.n[k]-egoN;
+            double x=e*sin+n*cos,y=-e*cos+n*sin;
+            if (k>0 && Math.abs(x-prevX)>.01) {
+                int first=Math.max(0,(int)Math.ceil((Math.min(x,prevX)+24)/8));
+                int last=Math.min(p.center.length-1,(int)Math.floor((Math.max(x,prevX)+24)/8));
+                for (int i=first;i<=last;i++) {
+                    float lateral=(float)(prevY+(y-prevY)*(8*i-24-prevX)/(x-prevX));
+                    if (Float.isNaN(p.center[i]) || Math.abs(lateral)<Math.abs(p.center[i])) p.center[i]=lateral;
+                }
+            }
+            prevX=x; prevY=y;
+        }
+        int first=0;
+        while (first<p.center.length && Float.isNaN(p.center[first])) first++;
+        if (first==p.center.length) {
+            // Very short underpasses may fall entirely between samples.
+            double e=matched.e[0]-egoE,n=matched.n[0]-egoN;
+            Arrays.fill(p.center,(float)(-e*cos+n*sin));
+        } else {
+            Arrays.fill(p.center,0,first,p.center[first]);
+            for (int i=first+1;i<p.center.length;i++) if (Float.isNaN(p.center[i])) p.center[i]=p.center[i-1];
+        }
+        return p;
     }
 
     private int emit(Selection picked, Scenery.Item[] items, int used) {
@@ -180,15 +260,19 @@ final class SceneryProjector {
     static final class Geometry {
         final int kind;
         final float[] e,n;
+        final double[] station;
         final float height;
         final double centerE,centerN,extentE,extentN;
         Geometry(int kind,float[] east,float[] north,float height) {
             this.kind=kind; this.height=height;
-            if(east.length>MAX_RING) {
+            if(east.length>MAX_RING && !Scenery.isPassage(kind)) {
                 int[] ids=simplify(east,north,MAX_RING);
                 east=gather(east,ids); north=gather(north,ids);
             }
             e=east; n=north;
+            station=Scenery.isPassage(kind) ? new double[e.length] : null;
+            if (station!=null) for (int i=1;i<e.length;i++)
+                station[i]=station[i-1]+Math.hypot(e[i]-e[i-1],n[i]-n[i-1]);
             float minE=e[0],maxE=e[0],minN=n[0],maxN=n[0];
             for(int i=1;i<e.length;i++) {
                 minE=Math.min(minE,e[i]); maxE=Math.max(maxE,e[i]);
@@ -209,8 +293,8 @@ final class SceneryProjector {
                 Geometry g=convert(area,f);
                 if(g!=null) valid[used++]=g;
             }
-            features=Arrays.copyOf(valid,used);
-            root=used==0?null:new Node(features,0,used);
+            features=joinPassages(Arrays.copyOf(valid,used));
+            root=features.length==0?null:new Node(features,0,features.length);
         }
 
         Index(Geometry[] local) {
@@ -218,11 +302,59 @@ final class SceneryProjector {
             root=local.length==0?null:new Node(local,0,local.length);
         }
 
+        // OSM frequently splits a tunnel at speed/lanes changes. Stitch only unbranched
+        // same-kind endpoints, before spatial indexing, so these seams never become portals.
+        private static Geometry[] joinPassages(Geometry[] all) {
+            java.util.HashMap<Long,Integer> ends = new java.util.HashMap<Long,Integer>();
+            int[] link = new int[2*all.length];
+            Arrays.fill(link,-1);
+            for (int i=0; i<all.length; i++) {
+                Geometry g=all[i];
+                if (g.station==null) continue;
+                for (int end=0; end<2; end++) {
+                    int p=end==0 ? 0 : g.e.length-1, id=2*i+end;
+                    long key=((long)Float.floatToIntBits(g.e[p])<<32) | (Float.floatToIntBits(g.n[p]) & 0xffffffffL);
+                    Integer prev=ends.get(key);
+                    if (prev==null) ends.put(key,id);
+                    else if (prev>=0) {
+                        if (link[prev]>=0) {
+                            link[link[prev]]=-1; link[prev]=-1; ends.put(key,-1);
+                        } else if (prev/2!=i && all[prev/2].kind==g.kind) {
+                            link[prev]=id; link[id]=prev;
+                        } else ends.put(key,-1);
+                    }
+                }
+            }
+            boolean[] used=new boolean[all.length];
+            java.util.ArrayList<Geometry> out=new java.util.ArrayList<Geometry>();
+            for (int i=0; i<all.length; i++) {
+                if (used[i]) continue;
+                if (link[2*i]<0 && link[2*i+1]<0) { used[i]=true; out.add(all[i]); continue; }
+                if (link[2*i]>=0 && link[2*i+1]>=0) continue;
+                int start=link[2*i]<0 ? 2*i : 2*i+1, count=1;
+                for (int id=start; id>=0; id=link[id^1]) count+=all[id/2].e.length-1;
+                float[] east=new float[count], north=new float[count];
+                int j=0;
+                for (int id=start; id>=0; id=link[id^1]) {
+                    Geometry g=all[id/2]; used[id/2]=true;
+                    for (int k=j==0?0:1; k<g.e.length; k++) {
+                        int p=(id&1)==0 ? k : g.e.length-1-k;
+                        east[j]=g.e[p]; north[j++]=g.n[p];
+                    }
+                }
+                out.add(new Geometry(all[i].kind,east,north,0));
+            }
+            // Closed tunnel loops have no unambiguous entrance or exit.
+            return out.toArray(new Geometry[out.size()]);
+        }
+
         private static Geometry convert(Scenery.Area area,Scenery.Feature f) {
             if(f==null || f.lat==null || f.lon==null || f.lat.length!=f.lon.length) return null;
             int count=f.lat.length;
             if(f.kind==Scenery.TREE) {
                 if(count!=1) return null;
+            } else if (Scenery.isPassage(f.kind)) {
+                if (count<2) return null;
             } else {
                 if(f.kind!=Scenery.BUILDING && f.kind!=Scenery.WOOD || count<3) return null;
                 if(f.lat[0]==f.lat[count-1] && f.lon[0]==f.lon[count-1]) count--;
@@ -236,7 +368,7 @@ final class SceneryProjector {
                 n[i]=(float)((f.lat[i]-area.centerLat)*area.metresLat);
                 if(i>=2) twiceArea+=(e[i-1]-e[0])*(double)(n[i]-n[0])-(e[i]-e[0])*(double)(n[i-1]-n[0]);
             }
-            if(count>1 && Math.abs(twiceArea)<.01) return null;
+            if(count>1 && !Scenery.isPassage(f.kind) && Math.abs(twiceArea)<.01) return null;
             float height=f.height;
             if(!(height>0) || Float.isInfinite(height)) height=f.kind==Scenery.TREE ? 6 : 7;
             height=f.kind==Scenery.WOOD ? 0 : Math.min(height, f.kind==Scenery.TREE ? 45 : 180);

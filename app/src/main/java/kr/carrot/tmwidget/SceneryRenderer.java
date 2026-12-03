@@ -84,7 +84,11 @@ final class SceneryRenderer {
                     y += item.y[j];
                 }
                 if (!finite(x) || !finite(y) || !finite(item.height)) continue;
-                camera.sceneryVertex(x / vertices, y / vertices, 0, polygon, 0);
+                float centerX=x/vertices;
+                Scenery.Passage passage=scene.passage;
+                if (passage!=null && passage.kind!=Scenery.CUTTING && passage.entry<=0 && passage.exit>0
+                        && centerX>passage.entry && centerX<passage.exit) continue;
+                camera.sceneryVertex(centerX, y / vertices, 0, polygon, 0);
                 float key = polygon[2];
                 if (item.kind == Scenery.WOOD) key += 10000;
                 int at = count;

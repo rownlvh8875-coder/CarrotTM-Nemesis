@@ -39,7 +39,7 @@ final class SimScenery {
             }
         }
         lastMap = scene;
-        lastView = kept == null ? scene : new Scenery(Arrays.copyOf(kept, count), false);
+        lastView = kept == null ? scene : new Scenery(Arrays.copyOf(kept, count), false, scene.passage);
         return lastView;
     }
 
@@ -131,7 +131,19 @@ final class SimScenery {
             grove(items,i*LAP+77,42);
             grove(items,i*LAP+245,-46);
         }
+        passage(items, Scenery.TUNNEL, 16, 63);
+        passage(items, Scenery.UNDERPASS, 145, 191);
         return new SceneryProjector.Index(items.toArray(new SceneryProjector.Geometry[items.size()]));
+    }
+
+    private static void passage(ArrayList<SceneryProjector.Geometry> items,int kind,int start,int end) {
+        int count=(end-start+4)/5+1;
+        float[] e=new float[count], n=new float[count];
+        for (int i=0;i<count;i++) {
+            int s=Math.min(end,start+5*i);
+            e[i]=(float)sample(east,s); n[i]=(float)sample(north,s);
+        }
+        items.add(new SceneryProjector.Geometry(kind,e,n,0));
     }
 
     private static void building(ArrayList<SceneryProjector.Geometry> items,double station,double left,
