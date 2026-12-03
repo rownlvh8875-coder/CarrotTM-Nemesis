@@ -46,6 +46,7 @@ jobs:
       - name: Check tag matches app and mod versions
         run: |
           version=${TAG#v}
+          echo "RELEASE_VERSION=$version" >> "$GITHUB_ENV"
           mod=$(python3 -c 'import json; print(json.load(open("packaging/mod.json"))["version"])')
           name=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' app/src/main/AndroidManifest.xml)
           echo "tag=$version mod=$mod manifest=$name"
@@ -62,26 +63,6 @@ jobs:
           "$sdkmanager" --install "platforms;android-19" "platforms;android-35" "build-tools;35.0.0" >/dev/null
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_BUILD_TOOLS=$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_ENV"
-
-      - name: Restore signing keys
-        env:
-          P12: ${{ secrets.TM_WIDGET_P12_B64 }}
-          PASS: ${{ secrets.TM_WIDGET_PASSWORD }}
-          AUTHOR: ${{ secrets.HMG_AUTHOR_KEY_B64 }}
-        run: |
-          # Never let build-apk.sh mint a new key: a different key cannot
-          # update the installed app.
-          if [ -z "$P12" ] || [ -z "$PASS" ] || [ -z "$AUTHOR" ]; then
-            echo "Signing secrets are missing; refusing to build with a new key." >&2
-            exit 1
-          fi
-          umask 077
-          dir="$RUNNER_TEMP/signing"
-          mkdir -p "$dir"
-          printf '%s' "$P12" | base64 -d > "$dir/widget.p12"
-          printf '%s' "$PASS" > "$dir/password"
-          printf '%s' "$AUTHOR" | base64 -d > "$dir/author.key"
-          echo "TM_WIDGET_SIGNING_DIR=$dir" >> "$GITHUB_ENV"
 
       - name: Run JDK tests
         run: |
@@ -122,6 +103,26 @@ jobs:
           ./privacy-tests/test-privacy.sh
           ./diagnostics-tests/test-bundle.sh
 
+      - name: Restore signing keys
+        env:
+          P12: ${{ secrets.TM_WIDGET_P12_B64 }}
+          PASS: ${{ secrets.TM_WIDGET_PASSWORD }}
+          AUTHOR: ${{ secrets.HMG_AUTHOR_KEY_B64 }}
+        run: |
+          # Never let build-apk.sh mint a new key: a different key cannot
+          # update the installed app.
+          if [ -z "$P12" ] || [ -z "$PASS" ] || [ -z "$AUTHOR" ]; then
+            echo "Signing secrets are missing; refusing to build with a new key." >&2
+            exit 1
+          fi
+          umask 077
+          dir="$RUNNER_TEMP/signing"
+          mkdir -p "$dir"
+          printf '%s' "$P12" | base64 -d > "$dir/widget.p12"
+          printf '%s' "$PASS" > "$dir/password"
+          printf '%s' "$AUTHOR" | base64 -d > "$dir/author.key"
+          echo "TM_WIDGET_SIGNING_DIR=$dir" >> "$GITHUB_ENV"
+
       - name: Build and sign APK
         run: |
           bash build-apk.sh
@@ -158,7 +159,7 @@ jobs:
           usb="build/dist/tm-road-view-$version-nemesis.zip"
           unzip -l "$usb" | grep -q ' NEMESIS.data$'
           unzip -l "$usb" | grep -q ' packages/'
-          (cd build/dist && sha256sum *.zip *.apk | tee SHA256SUMS.txt)
+          (cd build/dist && sha256sum "tm-road-view-$version-nemesis.zip" "tm-road-view-$version.zip" tm-map-share.apk > SHA256SUMS.txt)
 
       - name: Remove signing keys
         if: always()
@@ -168,7 +169,8 @@ jobs:
         with:
           name: tm-road-view-${{ env.TAG }}
           path: |
-            build/dist/*.zip
+            build/dist/tm-road-view-*-nemesis.zip
+            build/dist/tm-road-view-${{ env.RELEASE_VERSION }}.zip
             build/dist/tm-map-share.apk
             build/dist/SHA256SUMS.txt
 
@@ -187,6 +189,7 @@ jobs:
             echo
             echo "- [네메시스 USB 설치 ZIP](https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$usb)을 USB 최상위에 풉니다. USB를 열면 NEMESIS.data와 packages/가 보입니다."
             echo "- [HMG-API 업데이트 ZIP](https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/tm-road-view-$version.zip)"
+            echo "- [설치 및 업데이트 안내](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/작업순서.md)"
             echo "- [갤럭시용 풍경 공유 APK](https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/tm-map-share.apk)"
             echo
             echo '```'
@@ -204,4 +207,4 @@ jobs:
           flags=()
           if [[ "$version" == *-* ]]; then flags+=(--prerelease --latest=false); fi
           gh release create "$TAG" "${flags[@]}" --verify-tag --title "$version" --notes-file "$RUNNER_TEMP/notes.md" \
-            build/dist/*.zip build/dist/tm-map-share.apk build/dist/SHA256SUMS.txt
+            "build/dist/$usb" "build/dist/tm-road-view-$version.zip" build/dist/tm-map-share.apk build/dist/SHA256SUMS.txt
