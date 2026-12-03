@@ -19,7 +19,12 @@ final class CompactParser {
     private boolean checkGeometry;
     private int speed = -1, roadLimit = -1;
     private int decelLevel;
-    private boolean radarClosing;
+    static final int SIGNALS_WAITING = -1, SIGNALS_UNSUPPORTED = -2, SIGNALS_STALE = -3;
+    static final int CAR_STATE_PAYLOAD_BYTES = 67;
+    private static final long SIGNAL_AGE_MS = 1000;
+    private long signalTime = -1;
+    private int signals = SIGNALS_WAITING;
+    private final RadarTargets.LeadInfo radarLead = new RadarTargets.LeadInfo();
     private static final long MOTION_CUE_AGE_MS = 600;
     private long modelFrameId = -1, observedModelAt = -1;
     private float radarX = Float.NaN, radarY = Float.NaN;
@@ -28,12 +33,18 @@ final class CompactParser {
     synchronized void clear() {
         model = published = null;
         modelTime = speedTime = limitTime = radarTime = -1;
+        signalTime = -1;
+        signals = SIGNALS_WAITING;
         modelFrameId = observedModelAt = -1;
         navigation.suspended();
         carrotMan.clear();
     }
 
     synchronized NavInfo navigation(long now) { return navigation.get(now); }
+    synchronized int carSignalStatus(long now) {
+        if (signalTime < 0) return SIGNALS_WAITING;
+        return fresh(signalTime, now, SIGNAL_AGE_MS) ? signals : SIGNALS_STALE;
+    }
     synchronized NavInfo carrotMan(long now) { return carrotMan.get(now); }
     synchronized void suspendNavigation() { navigation.suspended(); }
     synchronized long modelSample(long now) {
@@ -48,17 +59,20 @@ final class CompactParser {
     synchronized RoadFrame snapshot(long now) {
         if (!hasRoad(now)) return null;
         int currentSpeed = fresh(speedTime, now, 2000) ? speed : -1;
+        int currentSignals = Math.max(0, carSignalStatus(now));
         int deceleration = currentSpeed > 0 && fresh(speedTime,now,MOTION_CUE_AGE_MS) ? decelLevel : 0;
         int currentLimit = fresh(limitTime, now, 5000) ? roadLimit : -1;
         boolean radarFresh = fresh(radarTime, now, 1000);
         float x = radarFresh ? radarX : model.leadX;
         float y = radarFresh ? radarY : model.leadY;
         int source = Float.isNaN(x) ? RoadFrame.NONE : (radarFresh ? RoadFrame.RADAR : RoadFrame.MODEL);
-        boolean closing = source == RoadFrame.RADAR && radarClosing && fresh(radarTime,now,MOTION_CUE_AGE_MS);
+        int trackId = source == RoadFrame.RADAR ? radarLead.trackId : -1;
+        int cue = source == RoadFrame.RADAR && fresh(radarTime,now,MOTION_CUE_AGE_MS) ? radarLead.cue : 0;
         float[] others = radarFresh ? radarOthers : RadarTargets.NONE;
 
         boolean same = published != null && published.speedKph == currentSpeed
-                && published.decelLevel == deceleration && published.leadClosing == closing
+                && published.carSignals == currentSignals
+                && published.decelLevel == deceleration && published.leadCue == cue && published.leadTrackId == trackId
                 && published.limitKph == currentLimit && published.leadSource == source
                 && (source == RoadFrame.NONE || (published.leadX == x && published.leadY == y))
                 && java.util.Arrays.equals(published.others, others)
@@ -76,8 +90,10 @@ final class CompactParser {
         out.edgeY = model.edgeY;
         out.edgeStd = model.edgeStd;
         out.speedKph = currentSpeed;
+        out.carSignals = currentSignals;
         out.decelLevel = deceleration;
-        out.leadClosing = closing;
+        out.leadCue = cue;
+        out.leadTrackId = trackId;
         out.limitKph = currentLimit;
         out.leadSource = source;
         out.leadX = x;
@@ -100,7 +116,7 @@ final class CompactParser {
     }
 
     private boolean accept(byte[] bytes, long now, boolean navigationOnly) {
-        if (bytes.length < 6 || bytes.length > MAX_MESSAGE) return false;
+        if (bytes.length < 5 || bytes.length > MAX_MESSAGE) return false;
         ByteBuffer packet = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         try {
             if (hasMagic(packet, 'S')) return readRecord(packet, now, navigationOnly);
@@ -133,13 +149,19 @@ final class CompactParser {
     }
 
     private boolean readRecord(ByteBuffer in, long now, boolean navigationOnly) {
-        if (in.remaining() < 8 || !hasMagic(in, 'S')) return false;
+        if (!hasMagic(in, 'S') || in.remaining() < 5) return false;
         int service = in.get(4) & 255;
+        if (in.remaining() < 8) {
+            if (service == 13 && !navigationOnly) radarTime = -1;
+            return false;
+        }
         ((Buffer) in).position(8);
         if (service == 21) return navigation.read(in, now);
         if (navigationOnly) return false;
         switch (service) {
             case 1: { // carState: vEgo, aEgo, vEgoCluster, ...
+                signals = readCarSignals(in);
+                signalTime = now;
                 float current = in.getFloat();
                 float acceleration = in.remaining() >= 4 ? in.getFloat() : Float.NaN;
                 if(in.remaining()>0 && in.remaining()<4) acceleration=Float.NaN;
@@ -173,21 +195,20 @@ final class CompactParser {
                 checkGeometry = true;
                 return true;
             }
-            case 13: { // First radar lead contains ten floats, then fcw and status.
-                int leadStart = in.position();
-                float x = in.getFloat();
-                float y = in.getFloat();
-                float relativeSpeed = in.getFloat();
-                skip(in, 7 * 4 + 1);
-                boolean present = in.get() == 1;
-                boolean valid = present && validLead(x, y);
-                // Newer records identify a radar-backed lead after aLeadTau and modelProb.
-                boolean radarBacked = in.remaining() >= 9 && in.get(in.position()+8) == 1;
-                radarClosing = valid && radarBacked && relativeSpeed >= -100f && relativeSpeed <= -2f;
+            case 13: {
+                // The first 42 bytes are also present on older senders. Keep their position,
+                // but trust FCW, TTC and track ID only after validating the entire newer layout.
+                if (in.remaining() < 42) {
+                    radarTime = -1;
+                    radarLead.clear();
+                    return false;
+                }
+                int start = in.position();
+                float x = in.getFloat(start), y = in.getFloat(start + 4);
+                boolean valid = in.get(start + 41) == 1 && validLead(x, y);
                 radarX = valid ? x : Float.NaN;
                 radarY = valid ? y : Float.NaN;
-                ((Buffer) in).position(leadStart);
-                float[] others = RadarTargets.others(in, radarX, radarY);
+                float[] others = RadarTargets.others(in, radarX, radarY, radarLead);
                 if (!java.util.Arrays.equals(others, radarOthers)) radarOthers = others;
                 radarTime = now;
                 return true;
@@ -195,6 +216,22 @@ final class CompactParser {
             default:
                 return false;
         }
+    }
+
+    // Offsets from the first payload byte, excluding the 8-byte CVS1 header.
+    // docs/car-state.md pins the writer. Absolute reads preserve the legacy speed cursor.
+    private static int readCarSignals(ByteBuffer in) {
+        if (in.remaining() != CAR_STATE_PAYLOAD_BYTES) return SIGNALS_UNSUPPORTED;
+        int start = in.position();
+        int brake = in.get(start + 31) & 0xff;
+        int blindLeft = in.get(start + 32) & 0xff;
+        int blindRight = in.get(start + 33) & 0xff;
+        int blinkLeft = in.get(start + 39) & 0xff;
+        int blinkRight = in.get(start + 40) & 0xff;
+        if ((brake | blindLeft | blindRight | blinkLeft | blinkRight) > 1) return SIGNALS_UNSUPPORTED;
+        return brake * RoadFrame.BRAKE_LIGHTS | blindLeft * RoadFrame.BLIND_LEFT
+                | blindRight * RoadFrame.BLIND_RIGHT | blinkLeft * RoadFrame.BLINK_LEFT
+                | blinkRight * RoadFrame.BLINK_RIGHT;
     }
 
     private static RoadFrame readModel(ByteBuffer in, RoadFrame previous) {

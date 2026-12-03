@@ -14,39 +14,46 @@ import java.util.Comparator;
  * fcw, status (bool), aLeadTau, modelProb (f32), radar (bool), radarTrackId (i32), jLead, score (f32).
  *
  * The lists are only trusted when the whole record parses to its exact end with that layout.
- * A build with a different struct leaves the other vehicles empty; leadOne is parsed elsewhere.
+ * A build with a different struct leaves other vehicles and lead warning metadata empty.
+ * The legacy leadOne position prefix is parsed separately.
  * Selection follows the Carrot Vision 3D viewer: skip invalid entries and the synthetic on-path
  * SCC copy, merge entries that share a track ID or sit within 2.5 m / 1 m of each other.
  */
 final class RadarTargets {
     static final int MAX = 6;
     static final float[] NONE = new float[0];
-    private static final int STRUCT = 63, SINGLES = 4, LISTS = 6;
+    static final int STRUCT = 63;
+    private static final int SINGLES = 4, LISTS = 6;
     private static final float MIN_X = -10f, MAX_X = 120f, MAX_Y = 12f;
     // Lists are usually a few entries; later ones are still parsed for layout validation.
     private static final int CANDIDATES = 64;
 
     private RadarTargets() {}
 
+    static final class LeadInfo {
+        int cue, trackId = -1;
+
+        void clear() {
+            cue = 0;
+            trackId = -1;
+        }
+    }
+
     /**
      * Returns packed {x0, y0, x1, y1, ...} metres (x forward, y left), nearest first,
      * excluding the displayed lead at (leadX, leadY). {@code record} must be positioned at the
      * first byte of leadOne; its position is not changed.
      */
-    static float[] others(ByteBuffer record, float leadX, float leadY) {
+    static float[] others(ByteBuffer record, float leadX, float leadY, LeadInfo lead) {
+        lead.clear();
         ByteBuffer in = record.duplicate().order(record.order());
         float[] xs = new float[CANDIDATES], ys = new float[CANDIDATES];
         int[] ids = new int[CANDIDATES];
-        int count = 0, leadId = -1;
+        int count = 0;
+        Target first;
         try {
-            for (int slot = 0; slot < SINGLES; slot++) {
-                Target t = read(in);
-                if (slot == 0) {
-                    leadId = t.status ? t.trackId : -1;
-                    continue;
-                }
-                count = add(t, xs, ys, ids, count);
-            }
+            first = read(in);
+            for (int slot = 1; slot < SINGLES; slot++) count = add(read(in), xs, ys, ids, count);
             for (int list = 0; list < LISTS; list++) {
                 int entries = in.get() & 255;
                 if ((long) entries * STRUCT > in.remaining()) return NONE;
@@ -57,7 +64,12 @@ final class RadarTargets {
         }
         if (in.hasRemaining()) return NONE;
 
+        int leadId = first.status && first.trackId >= 0 ? first.trackId : -1;
         boolean haveLead = finite(leadX) && finite(leadY);
+        if (haveLead && first.status) {
+            lead.cue = first.fcw ? RoadFrame.LEAD_FCW : RoadFrame.approachCue(first.x, first.relativeSpeed);
+            lead.trackId = leadId;
+        }
         int kept = 0;
         int[] order = new int[count];
         for (int i = 0; i < count; i++) {
@@ -104,10 +116,12 @@ final class RadarTargets {
         Target t = new Target();
         t.x = in.getFloat();
         t.y = in.getFloat();
-        skip(in, 4 * 4); // vRel, aRel, vLead, aLead
+        t.relativeSpeed = in.getFloat();
+        skip(in, 3 * 4); // aRel, vLead, aLead
         t.dPath = in.getFloat();
         t.vLat = in.getFloat();
-        skip(in, 2 * 4 + 1); // vLeadK, aLeadK, fcw
+        skip(in, 2 * 4); // vLeadK, aLeadK
+        t.fcw = flag(in);
         t.status = flag(in);
         skip(in, 2 * 4); // aLeadTau, modelProb
         t.radar = flag(in);
@@ -117,8 +131,8 @@ final class RadarTargets {
     }
 
     private static final class Target {
-        float x, y, dPath, vLat;
-        boolean status, radar;
+        float x, y, dPath, vLat, relativeSpeed;
+        boolean status, radar, fcw;
         int trackId;
     }
 

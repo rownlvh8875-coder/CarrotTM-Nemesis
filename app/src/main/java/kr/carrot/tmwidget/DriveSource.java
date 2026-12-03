@@ -13,20 +13,20 @@ final class DriveSource {
     private String host = "";
     private int port;
     private LiveClient client;
-    private final MotionFilter motion = new MotionFilter();
-
-    private final LaneEstimator lanes = new LaneEstimator();
-    private final SceneryProjector projector = new SceneryProjector();
+    private final DriveFrames frames = new DriveFrames();
+    private final Context context;
+    private ReplayPlayback replay;
+    private String session = "";
+    private int replayStart;
+    private SceneryProjector projector;
     private SimScenery demo;
     private SharedPreferences settings;
-    private RoadFrame lastRoad, lastScene;
-    private NavInfo lastRich, lastBridge, combined = NavInfo.EMPTY;
-    private NavInfo relayBridge, relayMan, relayed = NavInfo.EMPTY;
+    private NavInfo combined = NavInfo.EMPTY;
     private NavInfo recordedNav;
     private NavInfo recordedRich, recordedBridge, recordedMan;
     private long nextHistoryUpdate;
-    private final TurnCountdown countdown = new TurnCountdown();
-    private final GuidanceDisplay guidance = new GuidanceDisplay();
+
+    DriveSource(Context context) { this.context = context; }
 
     void update(SharedPreferences prefs) {
         settings = prefs;
@@ -34,8 +34,7 @@ final class DriveSource {
         // A 1.0 live configuration keeps its manual settings for the direct-connect button.
         if (!"manual".equals(selected) && !"sim".equals(selected)) selected = "auto";
         if (!mode.equals(selected)) {
-            countdown.reset();
-            guidance.reset();
+            closeReplay();
             releaseClient();
             host = "";
             port = 0;
@@ -53,9 +52,25 @@ final class DriveSource {
             port = selectedPort;
             if (!host.isEmpty() && port > 0 && port <= 65535) client = LivePool.acquire(host, port);
         }
+        String choice = simulation() ? prefs.getString("replay_session", "") : "";
+        int start = prefs.getInt("replay_start", 0);
+        int rate = prefs.getInt("replay_rate", 1);
+        if (!session.equals(choice) || start != replayStart) {
+            closeReplay();
+            frames.reset();
+            session = choice;
+            replayStart = start;
+            if (!choice.isEmpty()) replay = new ReplayPlayback(context, choice, rate);
+        }
+        if (replay != null) replay.setRate(rate);
     }
 
     boolean simulation() { return "sim".equals(mode); }
+    long replayTime() { return replay == null ? -1 : replay.sampledTime(); }
+    boolean replaying() { return replay != null; }
+    int carSignalStatus() {
+        return client == null ? CompactParser.SIGNALS_WAITING : client.carSignalStatus();
+    }
     boolean automatic() { return "auto".equals(mode); }
     String address() { return host; }
 
@@ -64,13 +79,12 @@ final class DriveSource {
     RoadFrame frame() {
         boolean sceneryOn = settings != null && settings.getBoolean("scenery_enabled", true);
         long now = SystemClock.elapsedRealtime();
+        if (replay != null) return replay.frame();
         if (simulation()) {
             double seconds = SimClock.seconds();
             RoadFrame road = SimFrames.at(seconds);
-            int state = guidance.update(road.nav, -1, now);
-            if (!sceneryOn) return compose(road, road.nav, Scenery.EMPTY, -1, state);
-            if (demo == null) demo = new SimScenery();
-            return compose(road, road.nav, demo.at(seconds), -1, state);
+            if (sceneryOn && demo == null) demo = new SimScenery();
+            return frames.simulation(road, sceneryOn ? demo.at(seconds) : Scenery.EMPTY, now);
         }
         NavInfo rich = NavInfo.EMPTY, man = NavInfo.EMPTY;
         RoadFrame raw = null;
@@ -86,8 +100,7 @@ final class DriveSource {
             }
         }
         NavInfo bridge = usesBridge() ? BridgeAddress.navigation() : NavInfo.EMPTY;
-        NavInfo grtView = relay(bridge, man);
-        merge(rich, grtView);
+        combined = frames.navigation(rich, bridge, man);
         // The display may now run several times per telemetry packet. Publish each
         // navigation change to diagnostics at once, and a heartbeat when unchanged.
         if (connected || combined.source != 0) {
@@ -103,16 +116,12 @@ final class DriveSource {
         } else {
             recordedNav = recordedRich = recordedBridge = recordedMan = null;
         }
-        NavInfo nav = lanes.update(raw, combined, now, modelSample);
-        RoadFrame road = motion.update(raw, now, modelSample);
         Scenery.Area area = sceneryOn && combined.position && !Float.isNaN(combined.headingDeg)
                 ? SceneryStore.areaAt(combined.latitude, combined.longitude) : null;
-        Scenery scenery = projector.project(area, combined.latitude, combined.longitude, combined.headingDeg);
-        NavInfo timing = rich.turn.isEmpty() ? grtView : rich;
-        int displayed = countdown.sample(!nav.suppressManeuver && nav.turnM == timing.turnM && nav.turn.equals(timing.turn)
-                ? timing : NavInfo.EMPTY, road == null ? -1 : road.speedKph, now);
-        int displayTurn = displayed == nav.turnM ? -1 : displayed;
-        return compose(road, nav, scenery, displayTurn, guidance.update(nav, displayTurn, now));
+        if (area != null && projector == null) projector = new SceneryProjector();
+        Scenery scenery = projector == null ? Scenery.EMPTY
+                : projector.project(area, combined.latitude, combined.longitude, combined.headingDeg);
+        return frames.frame(raw, modelSample, rich, scenery, now);
     }
 
     /** Read the pose at button-press time, including the original providers' expiry checks. */
@@ -121,52 +130,21 @@ final class DriveSource {
         NavInfo rich = client != null ? client.navigation() : NavInfo.EMPTY;
         NavInfo man = client != null ? client.carrotManNavigation() : NavInfo.EMPTY;
         NavInfo bridge = usesBridge() ? BridgeAddress.navigation() : NavInfo.EMPTY;
-        return merge(rich, relay(bridge, man));
-    }
-
-    private NavInfo relay(NavInfo bridge, NavInfo man) {
-        if (bridge != relayBridge || man != relayMan) {
-            relayed = NavInfo.relay(bridge, man);
-            relayBridge = bridge;
-            relayMan = man;
-        }
-        return relayed;
-    }
-
-    private NavInfo merge(NavInfo rich, NavInfo bridge) {
-        if (rich != lastRich || bridge != lastBridge) {
-            combined = NavInfo.combine(rich, bridge);
-            lastRich = rich;
-            lastBridge = bridge;
-        }
-        return combined;
-    }
-
-    private RoadFrame compose(RoadFrame road, NavInfo nav, Scenery scenery, int displayedTurn, int state) {
-        NavInfo heldCard = guidance.heldCard();
-        if (state == GuidanceDisplay.HOLD) displayedTurn = guidance.heldTurnM();
-        if (state == GuidanceDisplay.WAITING && displayedTurn < 0 && scenery == Scenery.EMPTY && ((road != null && road.nav == nav)
-                || (!nav.hasDisplay() && !nav.position))) {
-            lastRoad = lastScene = null;
-            return road;
-        }
-        if (lastScene != null && lastRoad == road && lastScene.scenery == scenery && lastScene.displayTurnM == displayedTurn
-                && lastScene.guidanceState == state && lastScene.heldCard == heldCard && lastScene.nav.same(nav)) return lastScene;
-        lastRoad = road;
-        lastScene = road == null ? new RoadFrame() : new RoadFrame(road);
-        lastScene.nav = nav;
-        lastScene.scenery = scenery;
-        lastScene.displayTurnM = displayedTurn;
-        lastScene.guidanceState = state;
-        lastScene.heldCard = heldCard;
-        return lastScene;
+        return frames.navigation(rich, bridge, man);
     }
 
     String status() {
+        if (replay != null) return replay.status();
         if (simulation()) return "시뮬레이션";
         if (client != null) return client.status();
         if (usesBridge() && combined.hasDisplay()) return "순정 내비 수신 · 콤마 대기";
         return automatic() ? "CarrotNavi 주소 대기" : "콤마 주소 필요";
+    }
+
+    void trimScenery() {
+        projector = null;
+        demo = null;
+        frames.trimScenery();
     }
 
     void close() { close(false); }
@@ -183,7 +161,7 @@ final class DriveSource {
     private void close(boolean handoff) {
         if (settings != null) NavHistory.flush(settings);
         settings = null;
-        countdown.reset();
+        closeReplay();
         final LiveClient previous = client;
         final boolean bridgeLease = usesBridge();
         client = null;
@@ -208,13 +186,16 @@ final class DriveSource {
         if (bridgeLease) BridgeAddress.release();
     }
 
+    private void closeReplay() {
+        if (replay != null) replay.close();
+        replay = null;
+        session = "";
+    }
+
     private void releaseClient() {
-        motion.reset();
-        lanes.reset();
-        lastRich = lastBridge = recordedNav = null;
-        relayBridge = relayMan = null;
-        combined = relayed = NavInfo.EMPTY;
-        lastRoad = lastScene = null;
+        frames.reset();
+        combined = NavInfo.EMPTY;
+        recordedNav = null;
         if (client != null) {
             LivePool.release(client);
             client = null;

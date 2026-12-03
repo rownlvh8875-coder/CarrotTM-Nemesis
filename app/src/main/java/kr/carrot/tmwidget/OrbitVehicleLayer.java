@@ -2,6 +2,7 @@ package kr.carrot.tmwidget;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -22,6 +23,8 @@ final class OrbitVehicleLayer {
     private float[] zBuffer;
     private Bitmap tile;
     private float[] previousVertices;
+    private byte[] lampFaces;
+    private int litLamps;
     private float previousX=Float.NaN,previousY=Float.NaN;
     private float rasterScale;
     private boolean moving;
@@ -32,6 +35,25 @@ final class OrbitVehicleLayer {
         this.maxW=maxW; this.maxH=maxH; this.translateLead=translateLead;
     }
     void invalidate() { previousVertices = null; }
+
+    void trimCache() {
+        // A hardware Canvas can retain the last display list on KitKat. Let its Bitmap die
+        // with that reference instead of recycling pixels it may still draw.
+        tile = null;
+        pixels = null;
+        zBuffer = null;
+        cameraX = cameraY = depth = sx = sy = inverse = new float[0];
+        source.setEmpty();
+        invalidate();
+    }
+
+    void setLamps(byte[] faces, int lit) {
+        if (lampFaces != faces || litLamps != lit) {
+            lampFaces = faces;
+            litLamps = lit;
+            invalidate();
+        }
+    }
 
     void setMotion(boolean active) {
         if (moving != active) {
@@ -77,6 +99,11 @@ final class OrbitVehicleLayer {
         }
         shifted.set(dx+k*target.left,dy+k*target.top,dx+k*target.right,dy+k*target.bottom);
         return true;
+    }
+
+    /** Apply a side warning when compositing the tile so a color change can reuse its depth buffer. */
+    void setTint(ColorFilter tint) {
+        if (filter.getColorFilter() != tint) filter.setColorFilter(tint);
     }
 
     private void prepare(OrbitRenderer view,float[] xyz,int[] faces,int[] colors,float x0,float y0) {
@@ -130,10 +157,11 @@ final class OrbitVehicleLayer {
         }
         for (int n=0;n<colors.length;n++) {
             int offset=n*3,a=faces[offset],bb=faces[offset+1],c=faces[offset+2];
+            int color = litLamps == 0 ? colors[n] : EgoLights.color(colors[n], lampFaces[n], litLamps);
             if (depth[a]>=OrbitRenderer.near() && depth[bb]>=OrbitRenderer.near() && depth[c]>=OrbitRenderer.near()) {
-                triangle(sx[a],sy[a],inverse[a],sx[bb],sy[bb],inverse[bb],sx[c],sy[c],inverse[c],colors[n]);
+                triangle(sx[a],sy[a],inverse[a],sx[bb],sy[bb],inverse[bb],sx[c],sy[c],inverse[c],color);
             } else if (depth[a]>=OrbitRenderer.near() || depth[bb]>=OrbitRenderer.near() || depth[c]>=OrbitRenderer.near()) {
-                clipped(view,a,bb,c,colors[n]);
+                clipped(view,a,bb,c,color);
             }
         }
         tile.setPixels(pixels,0,stride,0,0,stride,uploadHeight);

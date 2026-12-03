@@ -121,7 +121,7 @@ public final class FloatingBar extends Service {
         pill.setBackground(shape);
 
         ImageView icon = new ImageView(this);
-        icon.setImageResource(R.drawable.tm_nav_icon);
+        icon.setImageResource(getApplicationInfo().icon);
         pill.addView(icon, new LinearLayout.LayoutParams(dp(36), dp(36)));
 
         TextView label = new TextView(this);

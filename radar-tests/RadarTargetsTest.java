@@ -17,6 +17,7 @@ public final class RadarTargetsTest {
         "43565331090001000100000001000000020098008004020000000000020000000000010078050202009800800402002af92af90200000000000200980080040200d606d60602000000000002006666663f6666663f000000019a99593f0100500c01000000403f010000002041";
 
     private static int failures;
+    private static final RadarTargets.LeadInfo lead = new RadarTargets.LeadInfo();
 
     public static void main(String[] args) {
         selectsAndOrders();
@@ -29,7 +30,7 @@ public final class RadarTargetsTest {
     }
 
     private static void selectsAndOrders() {
-        float[] o = RadarTargets.others(body(RADAR_FULL), 30f, .2f);
+        float[] o = RadarTargets.others(body(RADAR_FULL), 30f, .2f, lead);
         // Unique: tracks 13, 7, 17, 15, 9, 11, 19; capped at six, nearest first.
         float[] expected = {-5f, -3.5f, 12f, 3.4f, 18f, 1.8f, 20f, 7.1f, 25f, -3.6f, 40f, 3.5f};
         check("count", o.length == expected.length);
@@ -41,31 +42,31 @@ public final class RadarTargetsTest {
             check("range " + i, o[i] <= 120f && Math.abs(o[i + 1]) <= 12f);
         }
         // Without a displayed lead the track-ID rule still drops leadOne's own entries.
-        float[] noLead = RadarTargets.others(body(RADAR_FULL), Float.NaN, Float.NaN);
+        float[] noLead = RadarTargets.others(body(RADAR_FULL), Float.NaN, Float.NaN, lead);
         check("lead track id excluded", noLead.length == 12 && noLead[0] == -5f);
         // The synthetic on-path SCC copy (yRel, dPath, vLat all zero) must not appear on its own.
         check("synthetic copy skipped", java.util.Arrays.equals(noLead, expected));
     }
 
     private static void leadOnlyRecord() {
-        check("lead only", RadarTargets.others(body(RADAR_LEAD_ONLY), 30f, .2f) == RadarTargets.NONE);
+        check("lead only", RadarTargets.others(body(RADAR_LEAD_ONLY), 30f, .2f, lead) == RadarTargets.NONE);
     }
 
     private static void rejectsOtherLayouts() {
         byte[] whole = hex(RADAR_FULL);
         byte[] shorter = new byte[whole.length - 1];
         System.arraycopy(whole, 0, shorter, 0, shorter.length);
-        check("truncated", RadarTargets.others(slice(shorter), 30f, .2f) == RadarTargets.NONE);
+        check("truncated", RadarTargets.others(slice(shorter), 30f, .2f, lead) == RadarTargets.NONE);
         byte[] longer = new byte[whole.length + 1];
         System.arraycopy(whole, 0, longer, 0, whole.length);
-        check("trailing byte", RadarTargets.others(slice(longer), 30f, .2f) == RadarTargets.NONE);
+        check("trailing byte", RadarTargets.others(slice(longer), 30f, .2f, lead) == RadarTargets.NONE);
         // A lead struct without the newer jLead/score tail (55 bytes) must not be misread.
         byte[] old = new byte[8 + 4 * 55 + 6];
         System.arraycopy(whole, 0, old, 0, 8);
-        check("older struct", RadarTargets.others(slice(old), 30f, .2f) == RadarTargets.NONE);
+        check("older struct", RadarTargets.others(slice(old), 30f, .2f, lead) == RadarTargets.NONE);
         ByteBuffer positioned = body(RADAR_FULL);
         int before = positioned.position();
-        RadarTargets.others(positioned, 30f, .2f);
+        RadarTargets.others(positioned, 30f, .2f, lead);
         check("position preserved", positioned.position() == before);
     }
 

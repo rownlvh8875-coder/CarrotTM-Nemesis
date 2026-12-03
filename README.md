@@ -4,11 +4,12 @@
 
 [최신 버전과 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/latest) · [설치·조작·실차 검증 순서](docs/작업순서.md) · [변경 이력](CHANGELOG.md)
 
-[![2.7.0 주변 차량 시뮬레이션 화면 (1024×600)](https://raw.githubusercontent.com/rownlvh8875-coder/CarrotTM-Nemesis/downloads/v2.7.0/tm-road-view-2.7.0-simulation.png)](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.7.0)
+[![2.11.0 주행 기록 재생 화면 (1024×600)](docs/previews/2.11/replay-1x.png)](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.11.0)
 
 ## 화면과 데이터
 
 - 앱 메뉴의 `당근 TM 3D 내비`에서 전체화면이 바로 열립니다. 한 손가락으로 회전하고 두 손가락으로 확대·축소합니다. `기본 시점`에서는 내 차가 화면 아래쪽에 배치되어 전방 도로가 넓게 보입니다. 확대하거나 위에서 보는 각도에서는 화면 중앙 쪽으로 시점을 옮깁니다. 하단 버튼과 도움말은 입력이 없으면 5초 뒤 숨고, 화면을 누르면 다시 나타납니다.
+- `설정 → 자동 시점`은 기본으로 켜져 있습니다. 30km/h 이하에서는 낮고 가까운 시점, 80km/h 이상에서는 높고 먼 시점을 사용하며 그 사이에서는 5km/h 간격으로 목표 시점을 바꾸고 부드럽게 이동합니다. 다음 구간의 중심 속도에 닿을 때까지 목표를 유지하므로 정속 주행 중의 작은 차속 변동에는 시점이 흔들리지 않습니다. 300m 이내에 좌우 회전·분기 안내가 있으면 남은 거리에 따라 카메라를 서서히 낮추고 안내 방향으로 돌립니다. 20m 이내에서 최대 하향 각도는 8°, 회전 각도는 15°입니다. 회전을 지나거나 안내가 끊기면 5초 안에 속도에 맞는 시점으로 돌아옵니다. 드래그·핀치를 마치거나 TUNE 노브로 시점을 바꾸면 수동 시점을 10초간 유지합니다.
 - 왼쪽 카드에서 다음 회전과 거리를 크게 표시합니다. 회전 거리와 5m 이내로 겹치는 교차로·신호 거리는 한 번만 표시합니다. 첫 회전이 300m 이내면 거리 막대와 다다음 안내가 표시됩니다. 다다음 거리는 첫 회전 이후 기준입니다. 콤마의 관측 경로가 회전 지점까지 이어지면 그 위에 3D 화살표를 표시합니다.
 - 차로 정보가 있으면 한 줄의 차로 그림을 표시합니다. 강조된 칸은 추천 차로이고 점은 관측으로 확인한 내 차로 추정치입니다. 안내 차로 수와 현 도로 차로 수가 맞아야 같은 그림에 점을 표시합니다.
 - 내 차로와 바로 옆 추천 차로의 경계가 확인되면, 그 차로를 도로 위에서 옅은 파란색과 방향 화살표로 표시합니다. 두 차로 이상 떨어진 추천이나 경계가 불확실한 경우에는 카드의 차로 그림으로 안내합니다.
@@ -21,13 +22,15 @@
 - 감지가 끝난 앞차와 지도 표시 범위를 벗어난 개별 건물·나무·숲은 마지막 확인 위치에서 약 0.28초 동안 페이드아웃됩니다. 다시 감지되면 최신 위치로 표시됩니다.
 - 3D 내비 화면을 벗어나 다른 앱이나 순정 화면으로 가면 화면 가장자리에 `3D 내비` 버튼이 떠 있습니다. 누르면 3D 내비로 돌아오고, 끌어서 옮기면 가까운 좌우 가장자리에 붙습니다. 길게 누르면 3D 내비를 다시 열 때까지 숨깁니다. `설정 → 다른 화면에서 3D 내비 복귀 버튼 표시`로 끌 수 있습니다.
 - `설정 → 시뮬레이션 보기`에서는 콤마 연결 없이 약 46초 주기로 곡선, 분기와 추천 차로, 짧은 수신 지연과 복구, 교차로 신호, 경로 이탈, 목적지 접근과 긴 수신 끊김을 확인할 수 있습니다.
+- 오른쪽 표지는 도로 제한속도를 표시합니다. 카메라가 1~300m 앞이면 수신한 단속 제한을 적용합니다. 구간단속 진행이 확인되면 남은 거리와 관계없이 구간 제한을 적용합니다. 301~1,000m 앞의 단속은 왼쪽에 종류·거리·속도로 예고합니다. 표시 속도가 적용 제한보다 1km/h 넘게 높으면 속도 숫자와 표지가 빨강으로 바뀝니다.
+- 46초 시뮬레이션에서 20초 무렵에는 30km/h 단속 구간을 36km/h로 접근하는 장면, 24초에는 노란 앞차, 25.5초에는 빨간 앞차, 약 26초에는 전방 충돌 경고 점멸을 볼 수 있습니다. 28초에는 전방 경고와 과속 표시가 해제됩니다. [과속 표시](docs/previews/2.10/overspeed.png) · [앞차 접근 주의](docs/previews/2.10/closing-yellow.png) · [앞차 접근 경고](docs/previews/2.10/closing-red.png) · [전방 충돌 경고](docs/previews/2.10/fcw.png)
 
 ## HMG-API와 화면 설정
 
 - HMG-API **1.1.0-rc.10 이상**이 필요합니다. 핸들 ★를 길게 누르면 앱을 열고, 당근 TM 전체화면에서 한 번 더 누르면 이전 화면으로 돌아갑니다. 내비 버튼을 길게 눌러도 앱을 열 수 있습니다. 짧게 누르면 순정 동작을 합니다. 두 길게 누르기는 HMG-API의 모드 설정에서 끌 수 있습니다.
 - TUNE 노브 입력을 차량이 당근 TM 전체화면에 전달하면 돌려서 확대·축소하고, 길게 눌러 기본 시점으로 돌아갈 수 있습니다. 키 전달과 화면 복귀는 차량 펌웨어에 따라 확인합니다.
 - `설정 → 자동 낮·밤 테마`를 켜면 실차 위치와 시각에서 일출·일몰을 계산합니다. 낮에는 밝은 테마, 밤에는 설정한 클래식 또는 미니멀을 사용합니다. `조향각·제동압·P단 시점 표시`를 켜면 HMG의 읽기 값을 표시하고 P단에서 위에서 내려다보는 시점으로 전환합니다. 콤마 차속이 없으면 현재 HMG 차속을 사용할 수 있습니다.
-- 미니멀에서 콤마의 측정 가속도로 감속 쉐브론을 표시합니다. 레이더의 상대속도로 앞차 접근 표시를 그립니다. 두 데이터가 만료되면 표시가 사라집니다. 읽어온 차량 수치에는 조향각과 제동압 원값이 포함됩니다.
+- 미니멀에서 콤마의 측정 가속도로 감속 쉐브론을 표시합니다. 유효한 레이더 앞차가 3m/s보다 빠르게 가까워질 때, 같은 속도로 접근한다고 가정한 시간이 4초 미만이면 앞차를 노랑, 2초 미만이면 빨강으로 표시합니다. 콤마가 전방 충돌 경고(FCW)를 보내면 앞차와 그 사이 노면이 0.5초 주기로 함께 빨갛게 점멸합니다. 두 데이터가 만료되면 표시가 사라집니다. 읽어온 차량 수치에는 조향각과 제동압 원값이 포함됩니다.
 - `오프라인 풍경 지도 → 주차 후 홈 Wi-Fi에서 자동 갱신`은 기본값이 꺼짐입니다. 켜면 HMG가 주차 상태와 홈 Wi-Fi 연결을 확인한 뒤 7일 지난 저장 구역을 갱신합니다. 현재 차량 위치를 서버에 요청하지 않으며, 출차·연결 종료 시 이전 저장본을 사용할 수 있습니다.
 - 순정 내비는 GRT 브리지 상태 파일과 콤마로 받습니다. GRT 단독 구성에서 콤마 쪽 안내는 `carrotMan`(GRT가 UDP 7706으로 보낸 패킷의 중계)으로 들어오며, `carrotNavi`는 TCP 7714로 별도 안내가 들어올 때만 채워집니다. 두 출처의 회전 종류가 같을 때 회전 거리와 남은 거리·시간은 더 자주 갱신되는 `carrotMan` 값을 씁니다. 차로 정보는 `carrotNavi`에서만 받으므로 GRT 단독 구성에서는 표시되지 않습니다. 회전 좌표는 유효한 위치·진행 방향과 관측 경로가 일치할 때 마커에 추가로 반영합니다. 도로 제한속도의 원형 표지는 콤마 안내에서 유효 표시를 받은 값에 사용합니다.
 - 공식 rc.10 TMFL 맵에서 순정 내비 호출 프로세스를 특정할 정보는 확인되지 않았습니다. `내비 수신 기록`에서 GRT·콤마별 수신 항목과 마지막 확인 시각을 확인할 수 있습니다. [rc.10 모드 API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0-rc.10/docs/mod-reference.md) · [TMFL 맵](https://github.com/Open-HMG/HMG-API/blob/v1.1.0-rc.10/maps/hyundai/hmc/kor/260902/car.json)
@@ -44,7 +47,7 @@ bash build-apk.sh
 export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 export HMGAPI_SDK=/path/to/unpacked-hmgapi-mod-sdk-1.1.0-rc.10
 sh tools/package-mod.sh build/widget.apk /path/to/author.key build/dist
-sh tools/package-nemesis.sh build/dist/tm-road-view-2.7.0.zip build/dist
+sh tools/package-nemesis.sh build/dist/tm-road-view-2.11.0.zip build/dist
 ```
 
 `tools/package-nemesis.sh`에 세 번째 인수로 Overpass JSON 파일을 주면 USB 이미지의 `HMGAPI/maps/`에 포함합니다. 다운로드가 어려운 단말에서는 PC에서 `python3 tools/download-scenery.py 37.5664 126.9781 -o seoul-city-hall.json`으로 공개 예제 구역을 받을 수 있습니다. 다운로드할 때 선택한 구역의 범위가 공개 Overpass 서버로 전송됩니다. 지도 저장 시각과 OSM 원본 기준 시각은 앱에서 볼 수 있습니다.
@@ -107,13 +110,47 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
   --forward +z --up +y --map tools/vehicle-maps/santafe-tm-2021.json --wheel-wells --motion
 ```
 
+설정에서 주행 기록을 켜고 보존하면 시뮬레이션에서 1배·4배속으로 재생하거나 USB로 위치 제거 사본을 내보낼 수 있습니다. [사용법·1분 기록량](docs/drive-recordings.md) · [1배 재생 화면](docs/previews/2.11/replay-1x.png) · [4배 재생 화면](docs/previews/2.11/replay-4x.png)
+
+전체 화면과 설정 미리보기의 성능 진단 열과 측정 방법은 [렌더링 성능 진단](docs/render-performance.md)에 있습니다.
+
 ## 검증
 
-차로·모션·풍경 테스트는 JDK로 실행합니다.
+자동 시점 테스트는 저속·고속 경계, 보간 속도 제한, 좌우 회전 방향, 10초 수동 유지와 5초 이내 복귀를 확인합니다. 시뮬레이션에서는 첫 우측 분기를 지나 직진 안내로 바뀔 때의 시점과 드래그 후 자동 복귀를 확인할 수 있습니다.
+
+정속 주행 재현은 OpenJDK 21.0.13에서 같은 입력을 100ms마다 60초 동안 넣습니다. 중심 차속에 `0, +2, -1, +1, -2, 0, -1, +2, -2, +1`km/h를 반복해 더합니다. 피치·회전각·줌 중 하나가 바뀐 구간의 시간과, 렌더러가 저해상도 차량 모델을 선택한 시간을 각각 합산합니다.
+
+| 재현 조건 | 수정 전 시점 이동 | 수정 후 시점 이동 | 수정 전 저해상도 모델 | 수정 후 저해상도 모델 |
+| --- | ---: | ---: | ---: | ---: |
+| 60±2km/h, 시작 포함 60초 | 100.00% | 3.33% | 90.33% | 0.00% |
+| 60±2km/h, 시작 5초 이후 | 100.00% | 0.00% | 90.00% | 0.00% |
+| 구간 경계를 넘나드는 63±2km/h, 시작 포함 60초 | 100.00% | 3.83% | 90.33% | 0.00% |
+
+정지 상태에서 50km/h로 즉시 올리면 수정 전후 모두 2.1초 뒤 시점이 안정됩니다. 5초 동안 균일하게 가속하면 50km/h에 도달한 뒤 수정 전 1.5초, 수정 후 1.7초가 걸립니다. 자동으로 시점이 변하는 동안 차량은 기본 모델로 표시되며, 드래그·핀치 중에는 가벼운 모델로 전환됩니다.
+
+```sh
+./camera-tests/test-camera.sh --measure 16af5c2
+./camera-tests/test-camera.sh
+```
+
+후측방 신호가 켜지면 경고 쪽 노면과 인접 구역의 관측 차량이 반투명 빨강으로 표시됩니다. 같은 쪽 방향지시등이 켜지면 더 진해집니다. 경고가 켜진 쪽의 노면 추천 화살표는 경고가 풀리면 다시 표시되며 안내 카드에서는 계속 추천 차로를 확인할 수 있습니다. 경고 신호에는 트랙 ID가 없어 어느 차량이 센서를 작동시켰는지는 식별할 수 없습니다. 시뮬레이션의 9~11초에는 오른쪽 경고와 방향지시등이 함께 켜지고 26~32초에는 제동 중 왼쪽 경고를 볼 수 있습니다. [우측 분기 화면](docs/previews/2.9/right-indicator.png) · [교차로 감속 화면](docs/previews/2.9/left-warning-brake.png)
+
+좌우 방향지시등과 제동등은 차량 신호가 1초 미만일 때 표시합니다. 시뮬레이션에서는 6~14초에 오른쪽, 17~23초에 왼쪽 방향지시등을 볼 수 있고 22~36초에는 제동등이 켜집니다.
+
+콤마 차량 신호의 송신 브랜치, 필드별 바이트 위치와 수신 상태 확인 방법은 [carState 레코드](docs/car-state.md)에 있습니다.
+
+### 단속 제한과 구간단속 확인
+
+- CarrotPilot의 SDI 코드 2는 구간 시작, 3은 끝, 4는 구간단속 안내입니다. 순정 내비 스트림(`carrotNavi`)은 `sectionPresent`와 `sectionActive`가 모두 켜지고 일시중지·구간 이탈·경로 이탈이 없을 때 `sectionSpeedLimitKph`를 사용합니다. [SDI 유형](https://github.com/rownlvh8875-coder/carrotpilot-autotune/blob/dee6cc5dc86fd98b9d8fe76fdba9d154c2ecc056/openpilot/selfdrive/carrot/carrot_serv.py#L719-L735) · [구간 진행 조건](https://github.com/rownlvh8875-coder/carrotpilot-autotune/blob/dee6cc5dc86fd98b9d8fe76fdba9d154c2ecc056/openpilot/selfdrive/carrot/carrot_navi_control.py#L230-L248)
+- GRT 1.3.7은 시작점에 접근할 때도 `nSdiType=4`, `nSdiBlockType=2`를 보냅니다. 이 경로에서는 같은 패킷에 유효한 구간 평균속도(1~254km/h)까지 들어올 때만 300m 밖에서 구간 제한을 적용합니다. `carrotMan.xSpdLimit`만 수신하면 콤마의 보정된 감속 목표이므로 알림에 ‘목표’로 표시하고, 오른쪽 표지는 도로 제한을 따릅니다. [GRT 패킷 생성](https://github.com/GRT47/HKG_5W_CarrotNavi/blob/41d793699f306be79659ffb47e8042b7af973b3c/package_carrotnavi_bridge/src_java/com/hkg/carrotbridge/CarrotBridgeMain.java#L2350-L2408) · [콤마 속도 보정](https://github.com/rownlvh8875-coder/carrotpilot-autotune/blob/dee6cc5dc86fd98b9d8fe76fdba9d154c2ecc056/openpilot/selfdrive/carrot/carrot_serv.py#L944-L965)
+- Android 4.4 에뮬레이터에 도로 60km/h, 단속 30km/h, 차속 55km/h를 같은 값으로 보내고 카메라 거리만 바꾼 화면입니다. [800m 전 예고](docs/previews/2.10/camera-800m.png) · [250m 전 과속 표시](docs/previews/2.10/camera-250m.png)
+
+아래 테스트는 JDK로 실행합니다.
 
 ```sh
 ./lane-tests/test-lanes.sh
 ./guidance-tests/test-guidance.sh
+./camera-tests/test-camera.sh
 ./motion-tests/test-motion.sh
 ./scenery-tests/test-geometry.sh
 ./scenery-tests/test-daylight.sh
@@ -122,6 +159,15 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
 ./carrotman-tests/test-carrotman.sh
 ./radar-tests/test-radar.sh
 ./floating-tests/test-floating.sh
+./car-state-tests/test-car-state.sh
+./motion-tests/test-ego-lights.sh
+./radar-tests/test-blindspot.sh
+./radar-tests/test-lead-cues.sh
+./guidance-tests/test-speed-readout.sh
+./recording-tests/test-recording.sh
+./replay-tests/test-replay.sh
+./performance-tests/test-performance.sh
+./diagnostics-tests/test-storage.sh
 cadence_classes=$(mktemp -d)
 javac -d "$cadence_classes" app/src/main/java/kr/carrot/tmwidget/UiCadence.java pacing-tests/UiCadenceTest.java
 java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest
@@ -133,6 +179,8 @@ java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest
 ./bridge-tests/test-bridge.sh
 ./bridge-tests/test-nav-history.sh
 ./map-io-tests/test-maps.sh
+./privacy-tests/test-privacy.sh
+./diagnostics-tests/test-bundle.sh
 ```
 
 수신 파싱과 WebSocket 연결 테스트는 Python 3과 `websockets` 13 이상을 사용합니다.
@@ -140,7 +188,7 @@ java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest
 ```bash
 src=app/src/main/java/kr/carrot/tmwidget
 javac -cp 'app/libs/*' -d live-tests/classes \
-  "$src"/{NavInfo,Scenery,SceneryProjector,RoadFrame,RadarTargets,CarrotManNav,CompactNavigation,CompactParser,LiveClient}.java \
+  "$src"/{NavInfo,Scenery,SceneryProjector,RoadFrame,RadarTargets,CarrotManNav,CompactNavigation,CompactParser,DriveLog,DriveCapture,LiveClient}.java \
   live-tests/*Test.java
 java -cp live-tests/classes kr.carrot.tmwidget.CombinationTest
 java -cp live-tests/classes kr.carrot.tmwidget.FrameIdentityTest
@@ -148,10 +196,10 @@ python3 live-tests/test-navigation.py
 python3 live-tests/test-live.py
 ```
 
-공개 설치본 검증에는 2.7.0 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.6.0 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.7.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.7.0) · [2.6.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.6.0) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
+공개 설치본 검증에는 2.11.0 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.9.0 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.11.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.11.0) · [2.9.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.9.0) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
 
 ```sh
-sh nemesis-tests/test-install.sh ./tm-road-view-2.7.0-nemesis.zip \
-  ./tm-road-view-2.7.0.zip ./tm-road-view-2.6.0.zip
+sh nemesis-tests/test-install.sh ./tm-road-view-2.11.0-nemesis.zip \
+  ./tm-road-view-2.11.0.zip ./tm-road-view-2.9.0.zip
 ./nemesis-tests/test-nav-probe.sh
 ```

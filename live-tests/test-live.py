@@ -43,6 +43,8 @@ async def run(nav_supported):
         session+=1
         await ws.send('{"hello":"compact-state"}')
         if session==1:
+            # The recorder also retains an original batch that the parser must reject.
+            await ws.send(b"CVB1" + p("HI",1,0xffffffff))
             await ws.send(packet(model([-1000,1000]),54,True,80))
             await asyncio.sleep(2.4)
             await ws.send(rec(9,model([1500,1000])))

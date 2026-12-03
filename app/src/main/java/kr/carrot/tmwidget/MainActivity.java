@@ -39,13 +39,25 @@ public final class MainActivity extends Activity {
     private SharedPreferences settings;
     private EditText hostInput, portInput;
     private Preview preview;
-    private TextView activeMode;
-    private final DriveSource source = new DriveSource();
+    private String displayedReplayStatus;
+    private final DriveSource source = new DriveSource(this);
+    private TextView activeMode, performanceText;
+    private final Runnable refreshPerformance = new Runnable() {
+        @Override public void run() {
+            handler.removeCallbacks(this);
+            if (!resumed || performanceText.getVisibility() != View.VISIBLE) return;
+            String text = RenderDiagnostics.display();
+            if (!android.text.TextUtils.equals(performanceText.getText(), text)) performanceText.setText(text);
+            handler.postDelayed(this, 1000);
+        }
+    };
     private String displayedAddress;
     private boolean displayedSimulation, displayedAutomatic;
-    private boolean resumed;
+    private boolean resumed, automaticCamera;
     private HistoryDialog history;
     private ScenerySettings scenery;
+    private RecordingSettings recording;
+    private DiagnosticsSettings diagnosticExport;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -88,6 +100,18 @@ public final class MainActivity extends Activity {
         diagnostics.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { openHistory(false, 0); }
         });
+        Button performance = button("렌더링 성능 진단");
+        form.addView(performance);
+        performanceText = label("", 14, INK);
+        form.addView(performanceText);
+        performanceText.setVisibility(View.GONE);
+        performance.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                performanceText.setVisibility(performanceText.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+                refreshPerformance.run();
+            }
+        });
+        diagnosticExport = new DiagnosticsSettings(this, form);
         CheckBox minimalTheme = new CheckBox(this);
         minimalTheme.setText("미니멀 테마");
         minimalTheme.setTextSize(14);
@@ -106,14 +130,17 @@ public final class MainActivity extends Activity {
             }
         });
         form.addView(minimalTheme);
+        automaticCamera = settings.getBoolean(AutoCamera.SETTING, true);
+        addDisplayOption(form, "자동 시점", AutoCamera.SETTING);
         addDisplayOption(form, "자동 낮·밤 테마", OrbitActivity.DAYLIGHT_SETTING);
         addDisplayOption(form, "조향각·제동압·P단 시점 표시", VehicleReadings.DISPLAY_SETTING);
-        addDisplayOption(form, "다른 화면에서 3D 내비 복귀 버튼 표시", FloatingBar.SETTING, true);
+        addDisplayOption(form, "다른 화면에서 3D 내비 복귀 버튼 표시", FloatingBar.SETTING);
         String floatingError = settings.getString(FloatingBar.LAST_ERROR, "");
         if (!floatingError.isEmpty())
             form.addView(label("복귀 버튼을 표시하지 못했습니다 (" + floatingError + "). 헤드유닛이 다른 앱 위 창을 막았을 수 있습니다.", 13, MUTED));
         scenery = new ScenerySettings(this, source, settings);
         scenery.addControls(form);
+        recording = new RecordingSettings(this, form);
         form.addView(label("CarrotNavi에서 콤마 IP를 자동으로 읽습니다.", 14, MUTED));
         Button automatic = button("자동 연결 사용");
         form.addView(automatic);
@@ -129,8 +156,18 @@ public final class MainActivity extends Activity {
         form.addView(sim);
         sim.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                settings.edit().putString("mode", "sim").apply();
+                settings.edit().putString("mode", "sim").remove("replay_session").apply();
                 applyMode();
+            }
+        });
+
+        Button replay = button("저장된 주행 기록 재생");
+        form.addView(replay);
+        replay.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                ReplayPicker.show(MainActivity.this, settings, new Runnable() {
+                    @Override public void run() { finish(); }
+                });
             }
         });
 
@@ -175,20 +212,22 @@ public final class MainActivity extends Activity {
     }
 
     private void addDisplayOption(LinearLayout form, String title, final String key) {
-        addDisplayOption(form, title, key, false);
-    }
-
-    private void addDisplayOption(LinearLayout form, String title, final String key, boolean byDefault) {
         CheckBox choice = new CheckBox(this);
         choice.setText(title);
         choice.setTextSize(14);
         choice.setTextColor(INK);
         choice.setTypeface(UiFont.get(getResources()));
         choice.setMinHeight(dp(44));
-        choice.setChecked(settings.getBoolean(key, byDefault));
+        final boolean cameraOption = AutoCamera.SETTING.equals(key);
+        choice.setChecked(settings.getBoolean(key, cameraOption || FloatingBar.SETTING.equals(key)));
         choice.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(CompoundButton button, boolean checked) {
                 settings.edit().putBoolean(key, checked).apply();
+                if (cameraOption) {
+                    automaticCamera = checked;
+                    if (!checked) preview.camera = new AutoCamera();
+                    restartPreview();
+                }
             }
         });
         form.addView(choice);
@@ -297,6 +336,7 @@ public final class MainActivity extends Activity {
             if (!past) {
                 boolean sim = "sim".equals(settings.getString("mode", "auto"));
                 heading = sim ? "시뮬레이션 중 · 실차 기록 제외" : data.live ? "현재 실차 연결" : "실차 연결 대기";
+                if (!sim) appendCarSignals(rows, source.carSignalStatus());
                 if (data.live) appendReport(rows, data, data.sessions[0]);
                 else rows.append("실차 연결 후 항목별 수신 여부를 표시합니다.");
             } else if (data.sessions.length == 0) {
@@ -312,6 +352,27 @@ public final class MainActivity extends Activity {
             updateText(summary, heading);
             updateText(fields, rows.toString());
             if (resumed) handler.postDelayed(this, 1000);
+        }
+
+        private void appendCarSignals(StringBuilder rows, int status) {
+            rows.append("콤마 carState · 차량 신호   ");
+            if (status < 0) {
+                String reason = status == CompactParser.SIGNALS_UNSUPPORTED ? "지원하지 않는 레코드"
+                        : status == CompactParser.SIGNALS_STALE ? "수신 지연 (1초 이상)" : "미수신";
+                rows.append(reason).append('\n');
+            } else {
+                rows.append("수신\n");
+                appendSignal(rows, "제동등", status, RoadFrame.BRAKE_LIGHTS);
+                appendSignal(rows, "좌측 방향지시등", status, RoadFrame.BLINK_LEFT);
+                appendSignal(rows, "우측 방향지시등", status, RoadFrame.BLINK_RIGHT);
+                appendSignal(rows, "좌측 후측방", status, RoadFrame.BLIND_LEFT);
+                appendSignal(rows, "우측 후측방", status, RoadFrame.BLIND_RIGHT);
+            }
+            rows.append('\n');
+        }
+
+        private void appendSignal(StringBuilder rows, String name, int status, int bit) {
+            rows.append(name).append((status & bit) != 0 ? "   켜짐\n" : "   꺼짐\n");
         }
 
         private void appendReport(StringBuilder rows, NavHistory.Snapshot data, NavHistory.Session session) {
@@ -416,23 +477,27 @@ public final class MainActivity extends Activity {
 
     private void restartPreview() {
         preview.hasContent = false;
+        preview.camera.pause(SystemClock.elapsedRealtime());
         preview.renderer.resetTransitions();
         if (resumed && preview.getWindowVisibility() == View.VISIBLE) frames.start();
     }
 
-    private final UiFrameLoop frames = new UiFrameLoop() {
+    private final UiFrameLoop frames = new UiFrameLoop(RenderDiagnostics.PREVIEW) {
         @Override int sample() {
             source.update(settings);
             boolean simulation = source.simulation();
             boolean automatic = source.automatic();
             String address = source.address();
-            if (simulation != displayedSimulation || automatic != displayedAutomatic
+            String replayStatus = source.replaying() ? source.status() : "";
+            if (!replayStatus.equals(displayedReplayStatus) || simulation != displayedSimulation || automatic != displayedAutomatic
                     || !address.equals(displayedAddress)) {
                 String label;
-                if (simulation) label = "시뮬레이션 모드";
+                if (source.replaying()) label = "주행 기록 · " + replayStatus;
+                else if (simulation) label = "시뮬레이션 모드";
                 else if (automatic) label = address.isEmpty() ? "자동 연결 · 콤마 IP 대기" : "자동 연결 · " + address;
                 else label = "수동 연결 · " + address;
                 activeMode.setText(label);
+                displayedReplayStatus = replayStatus;
                 displayedAddress = address;
                 displayedSimulation = simulation;
                 displayedAutomatic = automatic;
@@ -443,6 +508,7 @@ public final class MainActivity extends Activity {
             }
             if (preview.getWidth() <= 0 || preview.getHeight() <= 0) return UiCadence.EMPTY;
             RoadFrame frame = source.frame();
+            preview.renderer.setReplayTime(source.replayTime());
             if (preview.show(frame)) return UiCadence.CHANGED;
             return frame == null ? UiCadence.EMPTY : UiCadence.UNCHANGED;
         }
@@ -450,6 +516,7 @@ public final class MainActivity extends Activity {
 
     private final class Preview extends View {
         private RoadFrame frame;
+        private AutoCamera camera = new AutoCamera();
         private final OrbitRenderer renderer = new OrbitRenderer();
         private boolean hasContent;
         private int width, height;
@@ -457,7 +524,9 @@ public final class MainActivity extends Activity {
         Preview() { super(MainActivity.this); }
 
         boolean show(RoadFrame next) {
-            if (hasContent && next == frame && width == getWidth() && height == getHeight()
+            boolean moved = camera.sample(automaticCamera, next, -1, SystemClock.elapsedRealtime());
+            renderer.setCameraInMotion(camera.manualGestureActive());
+            if (!moved && hasContent && next == frame && width == getWidth() && height == getHeight()
                     && !renderer.animating()) return false;
             frame = next;
             width = getWidth();
@@ -478,10 +547,10 @@ public final class MainActivity extends Activity {
                 int logicalHeight = Math.max(1, Math.round(viewHeight * scale));
                 int save = canvas.save();
                 canvas.scale((float) viewWidth / logicalWidth, (float) viewHeight / logicalHeight);
-                renderer.draw(canvas, logicalWidth, logicalHeight, frame, 0, OrbitRenderer.DEFAULT_PITCH, OrbitRenderer.DEFAULT_ZOOM, getResources());
+                renderer.draw(canvas, logicalWidth, logicalHeight, frame, camera.yaw, camera.pitch, camera.zoom, getResources());
                 canvas.restoreToCount(save);
+                frames.drawn(started, renderer.stages);
             }
-            frames.drawn(started);
         }
 
         @Override protected void onWindowVisibilityChanged(int visibility) {
@@ -492,18 +561,34 @@ public final class MainActivity extends Activity {
         }
     }
 
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_LOW && preview != null) {
+            source.trimScenery();
+            preview.renderer.trimCaches();
+            preview.frame = null;
+            preview.hasContent = false;
+        }
+    }
+
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
         applyMode();
         if (history != null) history.run();
         scenery.resume();
+        recording.run();
+        refreshPerformance.run();
+        diagnosticExport.resume();
     }
 
     @Override protected void onPause() {
         resumed = false;
         if (history != null) handler.removeCallbacks(history);
         scenery.pause();
+        recording.pause();
+        handler.removeCallbacks(refreshPerformance);
+        diagnosticExport.pause();
         releasePreview();
         super.onPause();
     }

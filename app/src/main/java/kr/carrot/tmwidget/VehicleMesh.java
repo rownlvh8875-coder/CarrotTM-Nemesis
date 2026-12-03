@@ -10,6 +10,7 @@ final class VehicleMesh {
     final float[] xyz;
     final int[] indices;
     final int[] colors;
+    final byte[] lampFaces;
     private static final String[] ASSETS = {"santafe.tm3", "santafe-motion.tm3"};
     private static final VehicleMesh[] cached = new VehicleMesh[ASSETS.length];
     private static final boolean[] attempted = new boolean[ASSETS.length];
@@ -34,6 +35,7 @@ final class VehicleMesh {
             colors[i] = in.readInt();
         }
         if (in.read() != -1) throw new IOException("Vehicle mesh length");
+        lampFaces = EgoLights.classify(xyz, indices, colors);
     }
 
     static VehicleMesh get(Resources res) {

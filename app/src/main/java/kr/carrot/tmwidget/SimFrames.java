@@ -52,27 +52,37 @@ public final class SimFrames {
         double shift = smooth((t - 10)/4) - smooth((t - 19)/4);
         double curve = -.0027 * pulse(t, 4, 17) + .0016 * pulse(t, 19, 13);
         int speedKph = (int) Math.round(speed * 3.6);
-        float leadX;
-        if (t < 18) leadX = 36;
-        else if (t < 36) leadX = (float) (8 + 28 * (signalDistance - 14) / 90);
-        else leadX = (float) (8 + 28 * smooth((t-36) / 10));
+        int signals = t >= 22 && t < 36 ? RoadFrame.BRAKE_LIGHTS : 0;
+        if (t >= 6 && t < 14) signals |= RoadFrame.BLINK_RIGHT;
+        // Scripted detector flags accompany, but do not generate, the two radar tracks.
+        if (t >= 7 && t < 9 || t >= 26 && t < 32) signals |= RoadFrame.BLIND_LEFT;
+        if (t >= 8.5 && t < 11.5) signals |= RoadFrame.BLIND_RIGHT;
+        if (t >= 17 && t < 23) signals |= RoadFrame.BLINK_LEFT;
+        // From 22 s the observed lead closes at 7 m/s, then matches ego speed at an 8 m gap.
+        double closing = Math.max(0, Math.min(3.5, t - 22));
+        double recovery = Math.max(0, Math.min(1, t - 25.5));
+        float leadX = (float) (36 - 7*closing - 7*recovery + 3.5*recovery*recovery);
+        float relativeSpeed = t >= 22 && t < 26.5 ? (float) (-7*(1 - recovery)) : 0;
+        if (t >= 36) leadX = (float) (8 + 28 * smooth((t-36) / 10));
         if (t >= 13 && t < 14.6) leadX = Float.NaN;
         NavInfo nav = navigation(t, shift, signalDistance);
         float[] others = others(t, shift, curve);
         boolean samePath = previous != null && curve == lastCurve;
         boolean sameLanes = samePath && shift == lastShift;
         lastTime = t;
-        // From 18–32 s the range derivative is -28/90 times ego speed.
-        boolean closing = t>=18 && t<32 && 28*speed/90>=2;
         int leadSource = Float.isNaN(leadX) ? RoadFrame.NONE : t>=18 && t<32 ? RoadFrame.RADAR : RoadFrame.MODEL;
+        int cue = t >= 25.65 && t < 26.65 ? RoadFrame.LEAD_FCW : RoadFrame.approachCue(leadX, relativeSpeed);
         if (sameLanes && Float.compare(previous.leadX, leadX) == 0 && previous.speedKph == speedKph
-                && previous.decelLevel == decel && previous.leadClosing == closing && previous.leadSource == leadSource
+                && previous.carSignals == signals
+                && previous.decelLevel == decel && previous.leadCue == cue && previous.leadSource == leadSource
                 && previous.nav == nav && java.util.Arrays.equals(previous.others, others)) return previous;
 
         RoadFrame f = new RoadFrame();
         f.speedKph = speedKph;
+        f.carSignals = signals;
         f.decelLevel = decel;
-        f.leadClosing = closing;
+        f.leadCue = cue;
+        f.leadTrackId = leadSource == RoadFrame.RADAR ? 5 : -1;
         f.limitKph = 50;
         f.pathX = DISTANCES;
         if (samePath) {
@@ -111,7 +121,7 @@ public final class SimFrames {
     private static float[] others(double t, double shift, double curve) {
         double left = Double.NaN, right = Double.NaN;
         if (t < 14) left = 22 - 1.6 * t;
-        if (t < 12) right = 30;
+        if (t < 12) right = Math.max(6, 30 - 2.4 * t);
         if (t >= 26) {
             double go = smooth((t - 36) / 10);
             left = 7 + 20 * go;
@@ -143,11 +153,14 @@ public final class SimFrames {
         int remainingM = 12400 - 10 * (int) t;
         int remainingSec = 1120 - (int) t;
         int bumpM = t<7 ? Math.max(1,(int)Math.round(10*(7-t))) : -1;
+        // A 30 km/h camera sits 20 m before the signal on the 50 km/h road.
+        int cameraM = fork ? -1 : (int)Math.round(signalDistance - 20);
+        int sdiM = cameraM > 0 ? cameraM : bumpM;
         if (previous != null) {
             NavInfo nav = previous.nav;
             if (nav.egoLane == egoLane && nav.guideCount == (fork ? 3 : 0)
                     && nav.turnM == distance && nav.lampMask == lamp && nav.remainingM == remainingM
-                    && nav.sdiM == bumpM) return nav;
+                    && nav.sdiM == sdiM) return nav;
         }
 
         NavInfo.Builder nav = new NavInfo.Builder();
@@ -156,10 +169,11 @@ public final class SimFrames {
         nav.remainingSec = remainingSec;
         nav.roadCount = 3;
         nav.roadLimitKph = 50;
-        if(bumpM>0) {
+        if (sdiM > 0) {
             nav.sdiPresent = true;
-            nav.sdiType = 22; // Hyundai/CarrotNavi speed-bump code.
-            nav.sdiM = bumpM;
+            nav.sdiType = cameraM > 0 ? 1 : 22; // Speed camera or speed bump.
+            nav.sdiLimitKph = cameraM > 0 ? 30 : -1;
+            nav.sdiM = sdiM;
         }
         nav.egoLane = egoLane;
         if (fork) {

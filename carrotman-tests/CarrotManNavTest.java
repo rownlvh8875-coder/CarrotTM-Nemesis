@@ -46,7 +46,7 @@ public final class CarrotManNavTest {
         check("fork distance", n.turnM == 120);
         check("fork road", n.road.equals("세종대로"));
         check("fork limit field", n.roadLimitKph == 50);
-        check("fork sdi", n.sdiPresent && n.sdiType == 22 && n.sdiM == 70 && n.sdiLimitKph == 30);
+        check("fork sdi", n.sdiPresent && n.sdiType == 22 && n.sdiControlTarget && n.sdiM == 70 && n.sdiLimitKph == 30);
         check("fork totals", n.remainingM == 12300 && n.remainingSec == 1140);
         check("fork route points", n.routePointCount == 3);
         check("fork pose", n.position && Math.abs(n.latitude - 37.5665) < 1e-4 && Math.abs(n.longitude - 126.978) < 1e-4);
@@ -144,7 +144,7 @@ public final class CarrotManNavTest {
         check("fresher distance", merged.turnM == 120);
         check("fresher totals", merged.remainingM == 12300 && merged.remainingSec == 1140);
         check("fills limit", merged.roadLimitKph == 50);
-        check("fills sdi", merged.sdiPresent && merged.sdiType == 22);
+        check("fills sdi", merged.sdiPresent && merged.sdiType == 22 && merged.sdiControlTarget);
         check("fills route", merged.routePointCount == 3);
         check("combine passthrough", NavInfo.combine(NavInfo.EMPTY, merged) == merged);
     }
