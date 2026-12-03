@@ -172,16 +172,16 @@ async def stock_bridge(device, start):
             await asyncio.sleep(max(0, start + t - loop.time()))
             fixed = not LOSS_START <= t < LOSS_END
             pose = point(station(t))
-            packet = dict(epochTime="EPOCH", vpPosPointLat=pose["lat"] if fixed else 0,
+            epoch = int(await asyncio.to_thread(device.run, "shell", "date", "+%s"))
+            packet = dict(epochTime=epoch, vpPosPointLat=pose["lat"] if fixed else 0,
                           vpPosPointLon=pose["lon"] if fixed else 0, nPosAngle=90 if fixed else 0,
                           nPosSpeed=SPEED_MPS * 3.6)
-            status = dict(timestampMs="MILLIS", commaTxEnabled=True, commaAlive=True,
+            status = dict(timestampMs=epoch * 1000, commaTxEnabled=True, commaAlive=True,
                           discoveredCarrotIp="10.0.2.2", lastPacket=packet)
-            # JSON remains constant shell data; the two numeric fields are printf arguments.
-            template = json.dumps(status, separators=(",", ":")).replace('"MILLIS"', "%s000").replace('"EPOCH"', "%s")
-            command = ('epoch=$(date +%s) && printf ' + shlex.quote(template)
-                       + f' "$epoch" "$epoch" > {temporary} && chmod 644 {temporary} && mv {temporary} {path}')
-            await asyncio.to_thread(device.run, "shell", command)
+            payload = shlex.quote(json.dumps(status, separators=(",", ":")))
+            command = f"echo {payload} > {temporary} && chmod 644 {temporary} && mv {temporary} {path} && echo ok"
+            if await asyncio.to_thread(device.run, "shell", command) != "ok":
+                raise RuntimeError("Could not publish the synthetic stock-position status")
     finally:
         await asyncio.to_thread(device.run, "shell", "rm", "-f", temporary, path)
 
