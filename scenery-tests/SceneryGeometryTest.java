@@ -283,6 +283,24 @@ public class SceneryGeometryTest {
                 "equally plausible upcoming portals leave the unambiguous roadside visible");
     }
 
+    private static void liveFixAtOutsideBend() {
+        // The lane is 3 m outside a north-to-northeast bend. Both segments end closest at the bend itself.
+        Scenery.Area road=tile(mapped(Scenery.TUNNEL,0,-100,0,0,60,80));
+        SceneryProjector projector=new SceneryProjector();
+        for (int heading : new int[]{0,37,180,217}) {
+            Scenery fixed=projector.project(road,latitude(1),longitude(-3),heading);
+            need(fixed.passage!=null && fixed.passage.track!=null,
+                    "map match survives a live lane offset at an internal bend in direction "+heading);
+            close(fixed.passage.exit,100,.05,"station stays at the closest vertex");
+            Scenery.PassageGap gap=new Scenery.PassageGap();
+            gap.update(fixed,true,36,0);
+            Scenery moved=gap.update(Scenery.EMPTY,false,36,1000);
+            close(moved.passage.exit,90,.05,"GPS loss at a bend retains a confirmed station");
+        }
+        need(projector.project(road,latitude(2),longitude(-6),37).passage==null,
+                "the same bend still rejects fixes beyond the match radius");
+    }
+
     private static void offsetCorner() {
         Scenery.Area a=tile(mapped(Scenery.TUNNEL,0,-100,0,0,100,0));
         Scenery initial=new SceneryProjector().project(a,latitude(-5),longitude(-3),0);
@@ -383,7 +401,7 @@ public class SceneryGeometryTest {
     }
 
     public static void main(String[] a) {
-        poses(); bounds(); simulation(); appearances(); longGap(false); longGap(true); nearExitAfterNinetySeconds(false); nearExitAfterNinetySeconds(true); passages(); capsAndClocks(); correction(); ambiguousAndUnconfirmed(); ambiguousPortals(); cuttingAtPortal(); offsetCorner(); gyro();
+        poses(); bounds(); simulation(); appearances(); longGap(false); longGap(true); nearExitAfterNinetySeconds(false); nearExitAfterNinetySeconds(true); passages(); capsAndClocks(); correction(); ambiguousAndUnconfirmed(); ambiguousPortals(); cuttingAtPortal(); liveFixAtOutsideBend(); offsetCorner(); gyro();
         System.out.println("PASS WGS84 headings, freshness invalidation and re-entry, bounded map selection, simulator motion, directional tunnel matching, joined ways, underground ramps, long curved gaps in both directions, capped holds, gyro and GPS recovery");
     }
 }

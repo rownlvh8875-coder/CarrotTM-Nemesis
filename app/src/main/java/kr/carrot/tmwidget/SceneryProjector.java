@@ -118,7 +118,7 @@ final class SceneryProjector {
     // of a bending or crossing road cannot override its nearer, transverse segment.
     private void matchPassage(Geometry g) {
         int best = -1;
-        double bestD2 = Double.POSITIVE_INFINITY, offset = 0;
+        double bestD2 = Double.POSITIVE_INFINITY, offset = 0, alignment = 0;
         for (int i=1; i<g.e.length; i++) {
             double len = g.station[i]-g.station[i-1];
             if (len < .05) continue;
@@ -127,14 +127,22 @@ final class SceneryProjector {
             double along = (e*de+n*dn)/len;
             double t = Math.max(0, Math.min(1, along/len));
             double a = e-de*t, b = n-dn*t, d2 = a*a+b*b;
-            if (d2 < bestD2) { bestD2=d2; best=i; offset=along; }
+            if (d2>bestD2+1e-6) continue;
+            // Adjacent segments may have the same closest vertex. Use the heading to select the leg.
+            double candidateAlignment=(sin*de+cos*dn)/len;
+            if (d2<bestD2-1e-6 || Math.abs(candidateAlignment)>Math.abs(alignment)) {
+                bestD2=d2; best=i; offset=along; alignment=candidateAlignment;
+            }
         }
         if (best < 0) return;
         double len=g.station[best]-g.station[best-1];
         double de=(g.e[best]-g.e[best-1])/len, dn=(g.n[best]-g.n[best-1])/len;
-        double alignment=sin*de+cos*dn;
         if (Math.abs(alignment)<.93) return;
-        if (offset < 0 && best!=1 || offset > len && best!=g.e.length-1) return;
+        if (offset < 0 && best!=1 || offset > len && best!=g.e.length-1) {
+            // An outside lane on a bend projects onto the shared vertex, between the two tangents.
+            if (bestD2>4.5*4.5) return;
+            offset=Math.max(0,Math.min(len,offset));
+        }
         double lateral=Math.abs((egoE-g.e[best-1])*dn - (egoN-g.n[best-1])*de);
         if (lateral>4.5) return;
         double station=g.station[best-1]+offset, length=g.station[g.station.length-1];
