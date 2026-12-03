@@ -228,7 +228,9 @@ public class RecordingRedactorTest {
         try (DriveLog.Writer writer = new DriveLog.Writer(new FileOutputStream(raw), "2.11.1", 10000, 50)) {
             writer.write(0, DriveLog.PRIMARY, batch(fixture.get("model"), fixture.get("man"),
                     fixture.get("selfdrive"), gpsWithShortSiblings(), fixture.get("plan"), fixture.get("pose")));
+            writer.write(0, DriveLog.TUNNEL_SIGNAL, new byte[]{1,0,0,0,0});
             writer.write(100, DriveLog.NAV, fixture.get("nav"));
+            writer.write(100, DriveLog.TUNNEL_SIGNAL, new byte[]{2,87,0,0,0});
             writer.write(200, DriveLog.NAV_RESET, new byte[0]);
             writer.write(300, DriveLog.PRIMARY_RESET, new byte[0]);
         }
@@ -248,6 +250,14 @@ public class RecordingRedactorTest {
             check(index >= 0 && rows.length == 5, "CSV route_points");
             for (int i = 0; i < expected.length; i++)
                 check(Integer.parseInt(rows[i+1].split(",", -1)[index]) == expected[i], "CSV count/reset " + i);
+            int state = columns.indexOf("tunnel_loss_state"), loss = columns.indexOf("tunnel_loss_ms");
+            check(state >= 0 && loss >= 0, "CSV tunnel measurement columns");
+            check("checkpoint".equals(rows[1].split(",", -1)[state]) && "0".equals(rows[1].split(",", -1)[loss]),
+                    "raw/exported zero is measured");
+            check("complete".equals(rows[2].split(",", -1)[state]) && "87".equals(rows[2].split(",", -1)[loss]),
+                    "raw/exported duration matches");
+            check(rows[3].split(",", -1)[state].isEmpty() && rows[3].split(",", -1)[loss].isEmpty(),
+                    "events do not repeat on unrelated rows");
             String[] first = rows[1].split(",", -1);
             for (String[] pair : new String[][]{{"selfdrive_enabled", "1"}, {"selfdrive_alert_status", "1"},
                     {"gps_has_fix", "1"}, {"gps_horizontal_accuracy_m", "3.25"}, {"plan_accel_mps2", "-0.75"},
@@ -309,6 +319,12 @@ public class RecordingRedactorTest {
             check(RecordingRedactor.redact(channel,good) == null, "reset payload");
         }
         check(RecordingRedactor.redact(999,good) == null, "unknown source");
+        byte[] interrupted = {3, 4, 3, 2, 1};
+        equal(interrupted, RecordingRedactor.redact(DriveLog.TUNNEL_SIGNAL, interrupted), "duration-only tunnel status");
+        for (byte[] bad : new byte[][]{new byte[4], new byte[5], new byte[]{4,0,0,0,0},
+                concat(interrupted, "PRIVATE".getBytes(StandardCharsets.UTF_8))}) {
+            check(RecordingRedactor.redact(DriveLog.TUNNEL_SIGNAL, bad) == null, "reject unknown status or trailing data");
+        }
     }
 
     static void segment(File dir, byte[] grt) throws Exception {

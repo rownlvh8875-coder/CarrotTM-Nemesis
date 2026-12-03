@@ -27,6 +27,10 @@ final class RecordingRedactor {
                 switch (source) {
                     case DriveLog.PRIMARY: case DriveLog.NAV:
                         clean = compact(source, payload); break;
+                    case DriveLog.TUNNEL_SIGNAL:
+                        long loss = TunnelSignalDiagnostics.decode(payload);
+                        if (loss >= 0) clean = TunnelSignalDiagnostics.encode(payload[0], loss);
+                        break;
                     case DriveLog.PERF: clean = performance(payload); break;
                     case DriveLog.PRIMARY_RESET: case DriveLog.NAV_RESET: case DriveLog.GRT_RESET:
                         if (payload.length == 0) clean = new byte[0];

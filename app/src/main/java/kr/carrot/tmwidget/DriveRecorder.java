@@ -50,7 +50,7 @@ public final class DriveRecorder implements Runnable {
 
     synchronized void enable(boolean on) {
         inbox.enable(on);
-        DriveCapture.sink = on ? inbox : null;
+        DriveCapture.setSink(on ? inbox : null);
         preferences.edit().putBoolean(ENABLE, on).apply();
     }
     void cap(int mib) {
@@ -94,7 +94,7 @@ public final class DriveRecorder implements Runnable {
             limit = bounded(preferences.getInt(LIMIT, DEFAULT_MIB));
             boolean enabled = preferences.getBoolean(ENABLE, false);
             inbox.enable(enabled);
-            DriveCapture.sink = enabled ? inbox : null;
+            DriveCapture.setSink(enabled ? inbox : null);
             loaded = true;
         }
         String version = version();

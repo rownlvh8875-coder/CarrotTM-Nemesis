@@ -13,6 +13,6 @@ printf '%s  %s\n' dfb7bae2f404cfe0b72b4d23944698cb716b7665171812a0a4d0f5926c0fac
 if command -v javac >/dev/null; then compiler=(javac)
 else compiler=(java -m jdk.compiler/com.sun.tools.javac.Main); fi
 src="$root/app/src/main/java/kr/carrot/tmwidget"
-"${compiler[@]}" -source 8 -target 8 -Xlint:-options -bootclasspath "$api" -d "$scratch" "$src/NavInfo.java" "$src/NavHistory.java"
+"${compiler[@]}" -source 8 -target 8 -Xlint:-options -bootclasspath "$api" -sourcepath "$root/app/src/main/java" -d "$scratch" "$src/NavInfo.java" "$src/NavHistory.java"
 "${compiler[@]}" -cp "$scratch:$json:$api" -d "$scratch" "$root/bridge-tests/NavHistoryTest.java"
 java -cp "$scratch:$json:$api" kr.carrot.tmwidget.NavHistoryTest

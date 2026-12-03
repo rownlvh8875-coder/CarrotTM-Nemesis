@@ -344,6 +344,7 @@ public final class MainActivity extends Activity {
                 boolean sim = "sim".equals(settings.getString("mode", "auto"));
                 heading = sim ? "시뮬레이션 중 · 실차 기록 제외" : data.live ? "현재 실차 연결" : "실차 연결 대기";
                 if (!sim) {
+                    appendTunnelLoss(rows, data.sessions.length == 0 ? null : data.sessions[0]);
                     rows.append("콤마 추가 서비스 수신\n").append(source.surveyStatus()).append("\n\n");
                     appendCarSignals(rows, source.carSignalStatus());
                 }
@@ -355,6 +356,7 @@ public final class MainActivity extends Activity {
                 index = Math.min(index, data.sessions.length - 1);
                 NavHistory.Session session = data.sessions[index];
                 heading = time.format(new Date(session.start)) + " – " + time.format(new Date(session.end));
+                appendTunnelLoss(rows, session);
                 appendReport(rows, data, session);
                 newer.setEnabled(index > 0);
                 older.setEnabled(index + 1 < data.sessions.length);
@@ -362,6 +364,19 @@ public final class MainActivity extends Activity {
             updateText(summary, heading);
             updateText(fields, rows.toString());
             if (resumed) handler.postDelayed(this, 1000);
+        }
+
+        private void appendTunnelLoss(StringBuilder rows, NavHistory.Session session) {
+            rows.append("터널 안 위치 손실 시간 · GRT 순정 내비\n");
+            if (session == null || session.tunnelState == 0) {
+                rows.append("관측 기록 없음");
+            } else {
+                String status = session.tunnelState == TunnelSignalDiagnostics.COMPLETE ? "관측 완료"
+                        : session.tunnelState == TunnelSignalDiagnostics.INTERRUPTED ? "관측 중단" : "중간 기록";
+                rows.append("최근 구간 ").append(String.format(java.util.Locale.KOREA, "%.2f초", session.tunnelLossMs / 1000.0))
+                        .append(" · ").append(status);
+            }
+            rows.append("\nGRT 패킷의 유효한 위치를 받지 못한 시간의 합계\n\n");
         }
 
         private void appendCarSignals(StringBuilder rows, int status) {

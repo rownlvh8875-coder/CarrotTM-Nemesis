@@ -102,6 +102,8 @@ public final class NavHistoryTest {
         check(cleared.sessions[0].sourceSeen(NavHistory.COMMA) == START + 1000 &&
               cleared.sessions[0].sourceSeen(NavHistory.GRT) == START + 800, "source-specific last confirmation");
 
+        NavHistory.recordTunnelLoss(p, TunnelSignalDiagnostics.CHECKPOINT, 8500);
+        NavHistory.recordTunnelLoss(p, TunnelSignalDiagnostics.INTERRUPTED, 9000);
         NavHistory.recordFrameAt(p, 30, 0, TICK + 1001);
         NavHistory.recordFrameAt(p, 20, 50_000_000L, TICK + 1051);
         NavHistory.recordFrameAt(p, 15, 70_000_000L, TICK + 1121);
@@ -124,6 +126,9 @@ public final class NavHistoryTest {
         }
         SharedPreferences restarted = store.open();
         NavHistory.Snapshot loaded = NavHistory.snapshot(restarted, TICK + 5000);
+        check(loaded.sessions[0].tunnelState == TunnelSignalDiagnostics.INTERRUPTED
+                && loaded.sessions[0].tunnelLossMs == 9000, "tunnel duration and interruption survive restart");
+        check(old.sessions[0].tunnelState == 0, "old sessions have no tunnel measurement");
         check(loaded.sessions[0].tracksSources, "updated session supports expanded coverage");
         check(!loaded.live && loaded.sessions[0].gaps == 2 && loaded.sessions[0].totalGapUs == 120000, "counters survive restart");
         check(loaded.sessions[0].sourceSeen(NavHistory.GRT) == START + 800 &&
