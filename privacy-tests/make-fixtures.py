@@ -48,6 +48,24 @@ model = N(frameId=7, position=xyz, velocity=N(x=[2.4]), laneLines=[xyz, xyz], la
 target = N(dRel=15.5, yRel=.25, vRel=-3.3, radarTrackId=3, status=True, fcw=True, radar=True)
 radar = N(leadOne=target, leadsLeft2=[target], leadsCutIn=[target])
 car = N(vEgo=15.5, vEgoCluster=15.5, brakeLights=True, leftBlindspot=True, rightBlinker=True)
+selfdrive = N(enabled=True, personality="relaxed", alertStatus="userPrompt", alertSize="mid",
+              alertType=sensitive + "/alerts", alertText1=sensitive + "주행", alertText2=sensitive + "경로")
+clean_selfdrive = copy.copy(selfdrive)
+clean_selfdrive.alertType = clean_selfdrive.alertText1 = clean_selfdrive.alertText2 = ""
+gps = N(latitude=point.latitude, longitude=point.longitude, altitude=413.75, speed=12.25,
+        bearingDeg=243.5, bearingAccuracyDeg=1.75, speedAccuracy=.5, hasFix=True,
+        horizontalAccuracy=3.25, verticalAccuracy=4.75, unixTimestampMillis=1700000000123)
+clean_gps = copy.copy(gps)
+clean_gps.latitude = clean_gps.longitude = clean_gps.altitude = clean_gps.bearingDeg = 0
+plan = N(accels=[-.75], speeds=[12.25], jerks=[], tFollow=1.5, desiredDistance=23.5,
+         myDrivingMode=1, xState=3, trafficState=2, longitudinalPlanSource="lead1", cruiseTarget=55)
+pose = N(orientationNED=N(x=.125, y=-.25, z=1.75, xStd=.01, yStd=.02, zStd=.03, valid=True),
+         velocityDevice=N(x=10, y=.5, z=-.25, xStd=.1, valid=True),
+         accelerationDevice=N(x=-1, y=.25, z=.1, yStd=.2, valid=True),
+         angularVelocityDevice=N(x=.01, y=-.2, z=.3, zStd=.3, valid=True),
+         inputsOK=True, posenetOK=False, sensorsOK=True, timestamp=1001234567890)
+clean_pose = copy.deepcopy(pose)
+clean_pose.orientationNED.x = clean_pose.orientationNED.y = clean_pose.orientationNED.z = 0
 clean_nav = copy.deepcopy(nav)
 clean_nav.sessionId = "1"
 clean_nav.vehicle.latitude = clean_nav.vehicle.longitude = clean_nav.vehicle.headingDeg = 0
@@ -65,7 +83,10 @@ for k in man_texts:
 cases = {"car": ("carState", car), "radar": ("radarState", radar), "model": ("modelV2", model),
          "man": ("carrotMan", man), "nav": ("carrotNavi", nav),
          "legacy_man": ("carrotMan", clean_man), "legacy_nav": ("carrotNavi", legacy_nav),
-         "clean_man": ("carrotMan", clean_man), "clean_nav": ("carrotNavi", clean_nav)}
+         "clean_man": ("carrotMan", clean_man), "clean_nav": ("carrotNavi", clean_nav),
+         "selfdrive": ("selfdriveState", selfdrive), "clean_selfdrive": ("selfdriveState", clean_selfdrive),
+         "gps": ("gpsLocationExternal", gps), "clean_gps": ("gpsLocationExternal", clean_gps),
+         "plan": ("longitudinalPlan", plan), "pose": ("livePose", pose), "clean_pose": ("livePose", clean_pose)}
 output = Path(__file__).with_name("encoder-fixtures.txt")
 with output.open("w") as output_file:
     for name, (service, obj) in cases.items():

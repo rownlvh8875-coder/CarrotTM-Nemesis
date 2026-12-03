@@ -12,6 +12,7 @@ final class CompactParser {
     private static final float RADAR_TO_CAMERA = 1.52f;
     private long modelTime = -1, speedTime = -1, limitTime = -1, radarTime = -1;
     private static final RoadFrame EMPTY = new RoadFrame();
+    private final CompactSurvey survey = new CompactSurvey();
     private final CompactNavigation navigation = new CompactNavigation();
     private final CarrotManNav carrotMan = new CarrotManNav();
     private RoadFrame model;
@@ -38,9 +39,12 @@ final class CompactParser {
         modelFrameId = observedModelAt = -1;
         navigation.suspended();
         carrotMan.clear();
+        survey.clear();
     }
 
     synchronized NavInfo navigation(long now) { return navigation.get(now); }
+    synchronized String surveyStatus(long now) { return survey.status(now); }
+    synchronized void appendSurveyCsv(StringBuilder row, long now) { survey.appendCsv(row, now); }
     synchronized int carSignalStatus(long now) {
         if (signalTime < 0) return SIGNALS_WAITING;
         return fresh(signalTime, now, SIGNAL_AGE_MS) ? signals : SIGNALS_STALE;
@@ -139,7 +143,7 @@ final class CompactParser {
             int records = packet.position();
             for (int i = 0; i < count; i++) {
                 int length = packet.getInt();
-                if (length < 8 || length > packet.remaining()) return false;
+                if (length < 0 || length > packet.remaining()) return false;
                 skip(packet, length);
             }
             if (packet.hasRemaining()) return false;
@@ -147,10 +151,15 @@ final class CompactParser {
             boolean recognised = false;
             for (int i = 0; i < count; i++) {
                 int length = packet.getInt();
-                if (length < 8 || length > packet.remaining()) return false;
-                ByteBuffer record = packet.slice().order(ByteOrder.LITTLE_ENDIAN);
-                ((Buffer) record).limit(length);
-                recognised |= readRecord(record, now, navigationOnly, recording);
+                if (length >= 8) {
+                    ByteBuffer record = packet.slice().order(ByteOrder.LITTLE_ENDIAN);
+                    ((Buffer) record).limit(length);
+                    try {
+                        recognised |= readRecord(record, now, navigationOnly, recording);
+                    } catch (BufferUnderflowException malformedRecord) {
+                        // This record's boundary was checked above. Continue with the next service.
+                    }
+                }
                 skip(packet, length);
             }
             return recognised && !packet.hasRemaining();
@@ -193,6 +202,8 @@ final class CompactParser {
                 limitTime = now;
                 return true;
             }
+            case 6: case 7: case 8: case 20:
+                return in.get(5) == 0 && survey.observe(service, in, now);
             case 9: {
                 if (in.remaining() < 8) throw new BufferUnderflowException();
                 long frameId = in.getInt(in.position()) & 0xffffffffL;

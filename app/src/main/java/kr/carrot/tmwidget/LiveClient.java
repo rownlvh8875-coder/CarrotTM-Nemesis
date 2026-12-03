@@ -15,7 +15,8 @@ import okio.ByteString;
 /** Subscribes to the same read-only compact-state stream as the Android phone viewer. */
 public final class LiveClient {
     private static final String CONNECTED = "콤마 연결됨";
-    private static final String SERVICES = "carState,carrotMan,modelV2,radarState";
+    private static final String ROAD_SERVICES = "carState,carrotMan,modelV2,radarState";
+    private static final String SURVEY_SERVICES = "selfdriveState,gpsLocationExternal,longitudinalPlan,livePose";
     private static final long NO_DATA_TIMEOUT_MS = 10000;
     private static final int MAX_MESSAGE = 512 * 1024;
     private static final OkHttpClient HTTP = new OkHttpClient.Builder()
@@ -26,6 +27,8 @@ public final class LiveClient {
     private final CompactParser parser = new CompactParser();
     private final Request request;
     private final Request navRequest;
+    private final Request legacyRequest;
+    private boolean surveyUnavailable;
     private ScheduledExecutorService worker;
     private WebSocket socket, navSocket;
     private boolean primaryOpen, primaryObserved, navObserved;
@@ -42,13 +45,15 @@ public final class LiveClient {
             try {
                 HttpUrl url = new HttpUrl.Builder().scheme("http").host(host.trim()).port(port)
                         .addPathSegment("ws").addPathSegment("compact_state")
-                        .addQueryParameter("services", SERVICES).build();
+                        .addQueryParameter("services", ROAD_SERVICES + "," + SURVEY_SERVICES).build();
                 built = new Request.Builder().url(url).build();
             } catch (IllegalArgumentException invalidHost) {
                 // Leave the client idle until the user supplies a valid host.
             }
         }
         request = built;
+        legacyRequest = built == null ? null : new Request.Builder().url(built.url().newBuilder()
+                .setQueryParameter("services", ROAD_SERVICES).build()).build();
         navRequest = built == null ? null : new Request.Builder().url(built.url().newBuilder()
                 .setQueryParameter("services", "carrotNavi").build()).build();
         if (request == null) state = "콤마 주소 확인";
@@ -63,6 +68,7 @@ public final class LiveClient {
                 return thread;
             }
         });
+        surveyUnavailable = false;
         nextAttempt = nextNavAttempt = 0;
         failures = navFailures = 0;
         state = "콤마 연결 중";
@@ -90,6 +96,11 @@ public final class LiveClient {
 
     public synchronized NavInfo navigation() { return parser.navigation(now()); }
     synchronized int carSignalStatus() { return parser.carSignalStatus(now()); }
+    synchronized String surveyStatus() {
+        if (surveyUnavailable) return "콤마가 확장 구독을 지원하지 않아 기본 주행 데이터만 수신합니다.";
+        return parser.surveyStatus(now());
+    }
+
     /** GRT guidance relayed by the comma's carrotMan; arrives on the primary telemetry socket. */
     public synchronized NavInfo carrotManNavigation() { return parser.carrotMan(now()); }
 
@@ -116,7 +127,7 @@ public final class LiveClient {
         if (time < nextAttempt) return;
         state = "콤마 연결 중";
         lastPacket = time;
-        socket = HTTP.newWebSocket(request, new Listener());
+        socket = HTTP.newWebSocket(surveyUnavailable ? legacyRequest : request, new Listener());
     }
 
     private synchronized void disconnect(WebSocket source) {
@@ -219,7 +230,17 @@ public final class LiveClient {
         }
 
         @Override public void onFailure(WebSocket connected, Throwable cause, Response response) {
-            disconnect(connected);
+            synchronized (LiveClient.this) {
+                if (connected != socket) return;
+                // The sender rejects the whole subscription (HTTP 404) for one unknown name.
+                boolean retryRoadOnly = !surveyUnavailable && !primaryOpen
+                        && response != null && response.code() == 404;
+                disconnect(connected);
+                if (retryRoadOnly) {
+                    surveyUnavailable = true;
+                    nextAttempt = now();
+                }
+            }
         }
     }
 }

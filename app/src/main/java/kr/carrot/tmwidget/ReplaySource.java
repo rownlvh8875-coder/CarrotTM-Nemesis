@@ -49,6 +49,7 @@ final class ReplaySource implements Closeable {
     boolean ended() { return next == null; }
     long sampledTime() { return sampledTime; }
     int signalStatus() { return signalStatus; }
+    void appendSurveyCsv(StringBuilder row) { parser.appendSurveyCsv(row, origin + sampledTime); }
     long nextTimeMs() { return nextAt - origin; }
 
     /** The display samples between packets as well. Age road, radar, signals and guidance on recorded time. */

@@ -26,7 +26,7 @@ public class RecordingRedactorTest {
     }
 
     static void compact() {
-        for (String name : new String[]{"car", "model", "radar", "man", "nav"}) {
+        for (String name : new String[]{"car", "model", "radar", "man", "nav", "selfdrive", "gps", "plan", "pose"}) {
             byte[] raw = fixture.get(name), saved = raw.clone();
             int source = name.equals("nav") ? 2 : 1;
             byte[] expected = fixture.containsKey("clean_"+name) ? fixture.get("clean_"+name) : raw;
@@ -40,7 +40,7 @@ public class RecordingRedactorTest {
         }
         byte[] nav = fixture.get("nav"), car = fixture.get("car"), radar = fixture.get("radar");
         byte[] future = nav.clone(); future[8] = 2;
-        byte[] unknown = nav.clone(); unknown[4] = 7;
+        byte[] unknown = nav.clone(); unknown[4] = (byte)250;
         byte[] badCar = car.clone(); badCar[8+32] = 2;
         byte[] flags = car.clone(); flags[5] = 8;
         byte[] huge = nav.clone(); huge[18] = -1; huge[19] = -1;
@@ -75,6 +75,39 @@ public class RecordingRedactorTest {
         RoadFrame road = parser.snapshot(5000);
         check(road != null && road.speedKph == 56 && road.leadTrackId == 3 && road.pathX.length == 3,
                 "speed, radar and model survive");
+    }
+
+    static void invalidSurveyField(String name, int offset, int value) {
+        byte[] bad = fixture.get(name).clone();
+        bad[offset] = (byte)value;
+        check(RecordingRedactor.redact(DriveLog.PRIMARY, bad) == null, name + " invalid field at " + offset);
+    }
+
+    static void survey() {
+        for (String name : new String[]{"selfdrive", "gps", "plan", "pose"}) {
+            check(RecordingRedactor.redact(DriveLog.NAV, fixture.get(name)) == null, name + " on nav-only input");
+            invalidSurveyField(name, 5, 1); // reserved header byte
+            invalidSurveyField(name, 2, 'R'); // CVR1 is reserved for navigation count metadata
+        }
+        invalidSurveyField("selfdrive", 8, 2); // enabled
+        invalidSurveyField("selfdrive", 9, 4); // personality
+        invalidSurveyField("selfdrive", 10, 3); // alertStatus
+        invalidSurveyField("selfdrive", 11, 4); // alertSize
+        invalidSurveyField("selfdrive", 13, 255); // alertType length
+        invalidSurveyField("gps", 40, 2); // hasFix
+        invalidSurveyField("plan", 8, 2); // f32_first_list count > 1
+        invalidSurveyField("plan", fixture.get("plan").length - 5, 5); // longitudinalPlanSource
+        for (int offset : new int[]{32, 57, 82, 107, 108, 109, 110})
+            invalidSurveyField("pose", offset, 5); // four measurement-valid and three health flags
+        byte[] badGps = fixture.get("gps").clone(), badPose = fixture.get("pose").clone();
+        ByteBuffer.wrap(badGps).order(ByteOrder.LITTLE_ENDIAN).putDouble(8, Double.NaN);
+        ByteBuffer.wrap(badPose).order(ByteOrder.LITTLE_ENDIAN).putFloat(33, Float.POSITIVE_INFINITY);
+        check(RecordingRedactor.redact(DriveLog.PRIMARY, badGps) == null, "malformed scrubbed GPS coordinate");
+        check(RecordingRedactor.redact(DriveLog.PRIMARY, badPose) == null, "malformed retained pose velocity");
+
+        byte[] noFix = fixture.get("gps").clone(), cleanNoFix = fixture.get("clean_gps").clone();
+        noFix[40] = cleanNoFix[40] = 0;
+        equal(cleanNoFix, RecordingRedactor.redact(DriveLog.PRIMARY, noFix), "GPS no-fix and accuracy survive");
     }
 
     static byte[] route(int count) {
@@ -171,7 +204,8 @@ public class RecordingRedactorTest {
     static void csv(File dir) throws Exception {
         File raw = new File(dir, "raw-navigation.tmr"), clean = new File(dir, "export-navigation.tmr");
         try (DriveLog.Writer writer = new DriveLog.Writer(new FileOutputStream(raw), "2.11.1", 10000, 50)) {
-            writer.write(0, DriveLog.PRIMARY, batch(fixture.get("model"), fixture.get("man")));
+            writer.write(0, DriveLog.PRIMARY, batch(fixture.get("model"), fixture.get("man"),
+                    fixture.get("selfdrive"), fixture.get("gps"), fixture.get("plan"), fixture.get("pose")));
             writer.write(100, DriveLog.NAV, fixture.get("nav"));
             writer.write(200, DriveLog.NAV_RESET, new byte[0]);
             writer.write(300, DriveLog.PRIMARY_RESET, new byte[0]);
@@ -186,11 +220,19 @@ public class RecordingRedactorTest {
             ByteArrayOutputStream csv = new ByteArrayOutputStream();
             try (PrintStream out = new PrintStream(csv, true, "UTF-8")) { ReplayCsv.write(file, out); }
             String[] rows = csv.toString("UTF-8").trim().split("\\r?\\n");
-            int index = Arrays.asList(rows[0].split(",")).indexOf("route_points");
+            List<String> columns = Arrays.asList(rows[0].split(","));
+            int index = columns.indexOf("route_points");
             int[] expected = {2, 3, 2, 0};
             check(index >= 0 && rows.length == 5, "CSV route_points");
             for (int i = 0; i < expected.length; i++)
                 check(Integer.parseInt(rows[i+1].split(",", -1)[index]) == expected[i], "CSV count/reset " + i);
+            String[] first = rows[1].split(",", -1);
+            for (String[] pair : new String[][]{{"selfdrive_enabled", "1"}, {"selfdrive_alert_status", "1"},
+                    {"gps_has_fix", "1"}, {"gps_horizontal_accuracy_m", "3.25"}, {"plan_accel_mps2", "-0.75"},
+                    {"plan_source", "2"}, {"live_pose_received", "1"}}) {
+                check(columns.contains(pair[0]) && first[columns.indexOf(pair[0])].equals(pair[1]),
+                        "raw/exported CSV " + pair[0]);
+            }
         }
     }
 
@@ -255,13 +297,16 @@ public class RecordingRedactorTest {
             writer.write(2,6,grt);
             writer.write(3,1,new byte[]{'n','o'});
             writer.write(4,4,new byte[0]);
+            byte[] futureGps = concat(fixture.get("gps"), "PRIVATE_SUFFIX".getBytes(StandardCharsets.UTF_8));
+            writer.write(15, DriveLog.PRIMARY, batch(fixture.get("selfdrive"), batch(fixture.get("gps"), futureGps),
+                    fixture.get("plan"), fixture.get("pose")));
         }
         byte[] original = Files.readAllBytes(source.toPath());
         final boolean[] closed = {false};
         ByteArrayOutputStream safe = new ByteArrayOutputStream() {
             @Override public void close() { closed[0] = true; }
         };
-        check(DriveLogPrivacy.write(source,safe) == 1 && !closed[0], "stream ownership and omissions");
+        check(DriveLogPrivacy.write(source,safe) == 2 && !closed[0], "stream ownership and omissions");
         check(!new String(safe.toByteArray(),StandardCharsets.ISO_8859_1).contains("PRIVATE"), "source isolation");
         equal(original,Files.readAllBytes(source.toPath()),"preserved original");
         try (DriveLog.Reader r = new DriveLog.Reader(new ByteArrayInputStream(safe.toByteArray()))) {
@@ -270,8 +315,18 @@ public class RecordingRedactorTest {
             equal(fixture.get("car"),r.next().payload,"container car");
             DriveLog.Record nav = r.next(); check(nav.source == 2 && nav.deltaMs == 1, "nav timing");
             equal(fixture.get("clean_nav"),nav.payload,"container nav");
-            check(r.next().source == 6 && r.next().source == 4 && r.next() == null, "closure");
+            check(r.next().source == 6 && r.next().source == 4, "GRT and reset");
+            DriveLog.Record survey = r.next();
+            check(survey.source == DriveLog.PRIMARY && survey.deltaMs == 15, "survey status timing");
+            equal(batch(fixture.get("clean_selfdrive"), fixture.get("clean_gps"), fixture.get("plan"),
+                    fixture.get("clean_pose")), survey.payload, "known nested survey frames flattened and scrubbed");
+            check(r.next() == null, "closure");
         }
+        File exported = new File(dir, "export-survey.tmr");
+        Files.write(exported.toPath(), safe.toByteArray());
+        ByteArrayOutputStream repeated = new ByteArrayOutputStream();
+        check(DriveLogPrivacy.write(exported, repeated) == 0, "re-export survey segment");
+        equal(safe.toByteArray(), repeated.toByteArray(), "idempotent survey segment");
         for (int fieldOffset : new int[]{24, 26}) {
             byte[] changed = original.clone();
             changed[fieldOffset]++;
@@ -294,7 +349,7 @@ public class RecordingRedactorTest {
             for (int i=0;i<bytes.length;i++) bytes[i] = (byte)Integer.parseInt(parts[1].substring(i*2,i*2+2),16);
             fixture.put(parts[0],bytes);
         }
-        compact(); routeCounts(); performance(); byte[] grt = grt(); segment(new File(args[1]),grt);
+        compact(); survey(); routeCounts(); performance(); byte[] grt = grt(); segment(new File(args[1]),grt);
         csv(new File(args[1]));
         // Captured directly from GRT 41d7936 CarrotPacket.toJson() + buildStatusJsonString
         // with synthetic fields. Only the wall timestamp was frozen for this fixture.

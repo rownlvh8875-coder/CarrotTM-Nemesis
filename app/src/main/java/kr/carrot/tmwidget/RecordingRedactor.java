@@ -107,6 +107,7 @@ final class RecordingRedactor {
         switch (service) {
             case 1: car(c); break;
             case 5: count = carrotMan(c, redacted ? count : -1); break;
+            case 6: case 7: case 8: case 20: survey(service, c); break;
             case 9: model(c); break;
             case 13: radar(c); break;
             case 21: count = navigation(c, redacted ? count : -1); break;
@@ -142,6 +143,31 @@ final class RecordingRedactor {
         c.blankText(65535); // desiredSource
         c.flag(); c.keep(4); c.flag(); c.flag(); c.keep(4); c.flag(); c.keep(6);
         return points;
+    }
+
+    private static void survey(int service, Cursor c) {
+        require(CompactSurvey.validPayload(service, c.data, c.at, c.end));
+        // Consume only pinned fields even if the live schema later accepts appended bytes.
+        switch (service) {
+            case 6: // selfdriveState
+                c.keep(4); // enabled, personality, alert status and size
+                c.blankText(65535); c.blankText(65535); c.blankText(65535); // type, text 1 and 2
+                break;
+            case 7: // gpsLocationExternal
+                c.zero(16); c.keep(4); c.zero(4); // lat/lon, speed, absolute bearing
+                c.keep(9); // bearing accuracy, speed accuracy, hasFix
+                c.zero(8); c.keep(16); // altitude, horizontal/vertical accuracy, UTC timestamp
+                break;
+            case 8: // longitudinalPlan
+                for (int i = 0; i < 3; i++) c.vector(4, 1); // first acceleration, speed and jerk
+                c.keep(25); // tFollow through cruiseTarget (including one-byte source enum)
+                break;
+            case 20: // livePose
+                c.zero(12); c.keep(13); // absolute NED orientation, its deviations and validity
+                c.keep(75); // velocity, acceleration and angular velocity in the device frame
+                c.keep(11); // health flags and monotonic timestamp
+                break;
+        }
     }
 
     private static void model(Cursor c) {
