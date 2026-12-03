@@ -2,12 +2,51 @@ package kr.carrot.mapshare;
 
 import java.io.*;
 import java.net.Socket;
+import java.net.InetAddress;
+import java.util.LinkedHashMap;
+import java.util.concurrent.TimeUnit;
 import java.security.MessageDigest;
 import kr.carrot.maplink.MapGrid;
 
 /** A single authenticated tile resource on the tether interface. One request per connection. */
 final class MapRelay {
     interface Source { byte[] get(long key) throws IOException; }
+    // MapService serves peers sequentially. Attempts and cooldowns live only for this sharing session.
+    static final class PairingAttempts {
+        private static final long WINDOW = TimeUnit.SECONDS.toNanos(60);
+        private static final int LIMIT = 5, MAX_PEERS = 32;
+        private final LinkedHashMap<InetAddress, Failure> peers = new LinkedHashMap<>(8, 0.75f, true);
+
+        private static final class Failure {
+            int count;
+            long started;
+            Failure(long now) { started = now; }
+        }
+
+        boolean blocked(InetAddress peer, long now) {
+            Failure failure = peers.get(peer);
+            if (failure == null) return false;
+            if (now - failure.started >= WINDOW) {
+                peers.remove(peer);
+                return false;
+            }
+            return failure.count >= LIMIT;
+        }
+
+        void failed(InetAddress peer, long now) {
+            Failure failure = peers.get(peer);
+            if (failure == null || now - failure.started >= WINDOW) {
+                if (failure == null && peers.size() == MAX_PEERS) peers.remove(peers.keySet().iterator().next());
+                failure = new Failure(now);
+                peers.put(peer, failure);
+            }
+            if (++failure.count == LIMIT) failure.started = now;
+        }
+
+        void accepted(InetAddress peer) { peers.remove(peer); }
+    }
+
+    private final PairingAttempts attempts = new PairingAttempts();
     private final Source source;
     private final byte[] code;
     private long lastKey = MapGrid.NONE, nextFetch;
@@ -44,10 +83,18 @@ final class MapRelay {
                     pin = lines[i].substring(split + 1).trim();
                 }
             }
+            InetAddress address = peer.getInetAddress();
+            long checkedAt = System.nanoTime();
+            if (attempts.blocked(address, checkedAt)) {
+                send(peer, "429 Too Many Requests", null);
+                return;
+            }
             if (!MessageDigest.isEqual(code, pin.getBytes("US-ASCII"))) {
+                attempts.failed(address, checkedAt);
                 send(peer, "403 Forbidden", null);
                 return;
             }
+            attempts.accepted(address);
             if (!lines[0].matches("GET /tile/[0-9]{1,18} HTTP/1[.][01]")) {
                 send(peer, "400 Bad Request", null); return;
             }

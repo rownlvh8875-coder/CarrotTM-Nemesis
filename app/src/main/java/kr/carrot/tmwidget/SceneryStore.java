@@ -197,9 +197,7 @@ final class SceneryStore {
         synchronized (DISK) {
             for (int i=0; i<catalog.entries.length; i++) {
                 if (catalog.entries[i] != previous) continue;
-                boolean olderSource = previous.tile.osmBase.length() >= 19 && (tile.osmBase.length() < 19
-                        || previous.tile.osmBase.substring(0,19).compareTo(tile.osmBase.substring(0,19)) > 0);
-                if (olderSource) throw new IOException("기존 지도보다 오래된 자료입니다.");
+                if (olderSource(previous.tile, tile)) throw new IOException("기존 지도보다 오래된 자료입니다.");
                 Entry[] entries = catalog.entries.clone();
                 // Keep overlapping regions and manual-eviction priority in their existing order.
                 entries[i] = new Entry(now,tile);
@@ -208,6 +206,11 @@ final class SceneryStore {
             }
             return false;
         }
+    }
+
+    static boolean olderSource(MapTileIO.Tile previous, MapTileIO.Tile next) {
+        return previous.osmBase.length() >= 19 && (next.osmBase.length() < 19
+                || previous.osmBase.substring(0, 19).compareTo(next.osmBase.substring(0, 19)) > 0);
     }
 
     private static void writeCatalog(File file, Entry[] entries, RefreshGuard guard) throws IOException {
@@ -232,7 +235,7 @@ final class SceneryStore {
         return lat*lon>=.90*Math.max(sizeA,sizeB);
     }
 
-    private static void write(DataOutputStream d,Entry e) throws IOException {
+    static void write(DataOutputStream d,Entry e) throws IOException {
         d.writeLong(e.saved); d.writeUTF(e.tile.osmBase);
         Scenery.Area a=e.tile.area;
         d.writeDouble(a.south); d.writeDouble(a.west); d.writeDouble(a.north); d.writeDouble(a.east);
@@ -253,29 +256,32 @@ final class SceneryStore {
             if(count<0||count>LIMIT) throw invalid();
             Entry[] entries=new Entry[count];
             for(int i=0;i<count;i++) {
-                long saved=d.readLong(); String base=d.readUTF();
-                MapTileIO.Box b=new MapTileIO.Box(d.readDouble(),d.readDouble(),d.readDouble(),d.readDouble());
-                if(!b.valid() || saved<0 || base.length()>40) throw invalid();
-                int featureCount=d.readInt(), total=0;
-                if(featureCount<1||featureCount>MapTileIO.MAX_FEATURES) throw invalid();
-                Scenery.Feature[] fs=new Scenery.Feature[featureCount];
-                for(int j=0;j<featureCount;j++) {
-                    int kind=d.readUnsignedByte(); float height=d.readFloat(); int points=d.readInt();
-                    if(kind!=Scenery.BUILDING && kind!=Scenery.TREE && kind!=Scenery.WOOD && !Scenery.isPassage(kind)) throw invalid();
-                    if(points<1 || points>8192 || (kind==Scenery.TREE ? points!=1 : points<(Scenery.isPassage(kind)?2:4))
-                            || !(height>=0 && height<=500) || (total+=points)>MapTileIO.MAX_POINTS) throw invalid();
-                    double[] la=new double[points],lo=new double[points];
-                    for(int p=0;p<points;p++) {
-                        la[p]=d.readDouble(); lo[p]=d.readDouble();
-                        if(!MapTileIO.coordinate(la[p],lo[p])) throw invalid();
-                    }
-                    fs[j]=new Scenery.Feature(kind,la,lo,height);
-                }
-                entries[i]=new Entry(saved,new MapTileIO.Tile(new Scenery.Area(b.south,b.west,b.north,b.east,fs),base));
+                entries[i]=readEntry(d,false);
             }
             if(d.read()!=-1) throw invalid();
             return new Status(true,entries);
         }
+    }
+    static Entry readEntry(DataInputStream d, boolean allowEmpty) throws IOException {
+        long saved=d.readLong(); String base=d.readUTF();
+        MapTileIO.Box b=new MapTileIO.Box(d.readDouble(),d.readDouble(),d.readDouble(),d.readDouble());
+        if(!b.valid() || saved<0 || base.length()>40) throw invalid();
+        int featureCount=d.readInt(), total=0;
+        if(featureCount<(allowEmpty?0:1)||featureCount>MapTileIO.MAX_FEATURES) throw invalid();
+        Scenery.Feature[] fs=new Scenery.Feature[featureCount];
+        for(int j=0;j<featureCount;j++) {
+            int kind=d.readUnsignedByte(); float height=d.readFloat(); int points=d.readInt();
+            if(kind!=Scenery.BUILDING && kind!=Scenery.TREE && kind!=Scenery.WOOD && !Scenery.isPassage(kind)) throw invalid();
+            if(points<1 || points>8192 || (kind==Scenery.TREE ? points!=1 : points<(Scenery.isPassage(kind)?2:4))
+                    || !(height>=0 && height<=500) || (total+=points)>MapTileIO.MAX_POINTS) throw invalid();
+            double[] la=new double[points],lo=new double[points];
+            for(int p=0;p<points;p++) {
+                la[p]=d.readDouble(); lo[p]=d.readDouble();
+                if(!MapTileIO.coordinate(la[p],lo[p])) throw invalid();
+            }
+            fs[j]=new Scenery.Feature(kind,la,lo,height);
+        }
+        return new Entry(saved,new MapTileIO.Tile(new Scenery.Area(b.south,b.west,b.north,b.east,fs),base));
     }
     private static IOException invalid() { return new IOException("저장한 지도 파일 형식을 확인하세요."); }
 }

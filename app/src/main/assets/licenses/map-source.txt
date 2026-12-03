@@ -1,7 +1,10 @@
 Map data: © OpenStreetMap contributors. https://www.openstreetmap.org/copyright
 Open Database License 1.0: https://opendatacommons.org/licenses/odbl/1-0/
-User-requested area downloads use the regional Overpass API interpreter at
-https://ovp.dresel.systems/api-as/interpreter
+Area downloads use the Private.coffee Overpass API.
+Endpoint https://overpass.private.coffee/api/interpreter
+Operator, terms and privacy policy https://overpass.private.coffee/
+Optional regional provider https://ovp.dresel.systems/api-as/interpreter
+Provider directory and terms https://wiki.openstreetmap.org/wiki/Overpass_API#Public_Overpass_API_instances
 
 On Android 4.4 the dedicated HTTPS client supplements the system trust store
 with Internet Security Research Group's public ISRG Root X1 / X2 certificates.

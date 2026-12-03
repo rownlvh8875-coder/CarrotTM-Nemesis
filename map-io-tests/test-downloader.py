@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from xml.etree import ElementTree
+from urllib.parse import parse_qs
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,8 +20,11 @@ class DownloaderTest(unittest.TestCase):
         reply = io.BytesIO(b'{"elements":[{"type":"node","id":7}]}')
         with patch.object(downloader, "urlopen", return_value=reply) as request:
             downloader.download(37.57, 126.98, folder / "map.json")
-        headers = request.call_args.args[0].headers
-        self.assertEqual(headers["User-agent"], expected)
+        sent = request.call_args.args[0]
+        self.assertEqual(sent.full_url, "https://overpass.private.coffee/api/interpreter")
+        self.assertEqual(sent.get_method(), "POST")
+        self.assertEqual(parse_qs(sent.data.decode())["data"], [downloader.query(downloader.area_bounds(37.57, 126.98))])
+        self.assertEqual(sent.headers["User-agent"], expected + " (+https://github.com/rownlvh8875-coder/CarrotTM-Nemesis)")
 
     def test_identifies_source_version(self):
         manifest = ElementTree.parse(ROOT / "app/src/main/AndroidManifest.xml")

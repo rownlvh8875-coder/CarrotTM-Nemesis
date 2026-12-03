@@ -60,7 +60,13 @@ public final class MapService extends Service {
 
     private void listen(String host, String pin, int id) {
         try (ServerSocket server = new ServerSocket()) {
-            OverpassSource maps = new OverpassSource(getAssets().open("scenery.overpass"));
+            String version = null;
+            try {
+                version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            } catch (android.content.pm.PackageManager.NameNotFoundException unavailable) {
+                // The service still identifies the application and project contact.
+            }
+            OverpassSource maps = new OverpassSource(getAssets().open("scenery.overpass"), version, getSharedPreferences("map", MODE_PRIVATE));
             MapRelay link = new MapRelay(pin, maps);
             synchronized (this) {
                 if (stopping) return;

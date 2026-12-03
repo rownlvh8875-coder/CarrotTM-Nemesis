@@ -12,7 +12,10 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
-ENDPOINT = "https://ovp.dresel.systems/api-as/interpreter"
+PROVIDERS = {
+    "private-coffee": "https://overpass.private.coffee/api/interpreter",
+    "dresel-asia": "https://ovp.dresel.systems/api-as/interpreter",
+}
 MAX_BYTES = 2 * 1024 * 1024
 
 
@@ -48,10 +51,11 @@ def user_agent():
     return f"TM-Road-View/{version}" if version else "TM-Road-View"
 
 
-def download(lat, lon, destination):
+def download(lat, lon, destination, provider="private-coffee"):
     bounds = area_bounds(lat, lon)
-    request = Request(ENDPOINT + "?" + urlencode({"data": query(bounds)}),
-                      headers={"Accept": "application/json", "User-Agent": user_agent()})
+    agent = user_agent() + " (+https://github.com/rownlvh8875-coder/CarrotTM-Nemesis)"
+    request = Request(PROVIDERS[provider], data=urlencode({"data": query(bounds)}).encode("ascii"),
+                      headers={"Accept": "application/json", "User-Agent": agent})
     with urlopen(request, timeout=35) as response:
         raw = response.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
@@ -82,9 +86,10 @@ def main():
     parser.add_argument("latitude", type=float, metavar="위도")
     parser.add_argument("longitude", type=float, metavar="경도")
     parser.add_argument("-o", "--output", type=Path, default=Path("tm-scenery.json"))
+    parser.add_argument("--provider", choices=PROVIDERS, default="private-coffee", help="구역 범위를 전송할 지도 서버")
     args = parser.parse_args()
     try:
-        count, timestamp = download(args.latitude, args.longitude, args.output)
+        count, timestamp = download(args.latitude, args.longitude, args.output, args.provider)
     except (OSError, ValueError) as error:
         sys.exit(f"지도 저장 실패 — {error}")
     print(f"{args.output} · 지도 요소 {count}개 · OSM 기준 {timestamp}")

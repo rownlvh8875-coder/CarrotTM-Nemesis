@@ -41,10 +41,10 @@ final class ScenerySettings implements Runnable {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final SimpleDateFormat date = new SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.KOREA);
     private AlertDialog dialog, usbChooser;
-    private TextView count, location, feedback, autoStatus, drivingStatus;
+    private TextView count, location, feedback, autoStatus, drivingStatus, cacheStatus;
     private EditText lat, lon;
     private LinearLayout manual;
-    private Button current, saveManual, pick, usb;
+    private Button current, saveManual, pick, usb, clearCache;
     private boolean active, scanning;
     private String notice = "", lastLocation = "";
     private long lastSummaryMs = -1;
@@ -115,7 +115,17 @@ final class ScenerySettings implements Runnable {
         location = activity.label("", 15, INK);
         location.setPadding(0, activity.dp(8), 0, 0);
         box.addView(location);
-        box.addView(activity.label("저장을 누르면 선택한 좌표 주변 약 600 m 범위를 공개 Overpass 아시아 지도 서버에 전송합니다.", 13, MUTED));
+        box.addView(activity.label("차량에서 직접 받을 때 선택한 지도 서버로 구역 범위를 전송합니다. 기본은 Private.coffee입니다. 핫스팟 공유 중에는 휴대폰에서 서버를 선택합니다.", 13, MUTED));
+        CheckBox asia = new CheckBox(activity);
+        asia.setText("차량 직접 받기 · dresel 아시아 서버 사용");
+        asia.setTextColor(INK);
+        asia.setChecked(prefs.getBoolean(kr.carrot.maplink.PublicOverpass.USE_ASIA, false));
+        asia.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton button, boolean checked) {
+                prefs.edit().putBoolean(kr.carrot.maplink.PublicOverpass.USE_ASIA, checked).apply();
+            }
+        });
+        box.addView(asia);
         CheckBox driving = new CheckBox(activity);
         driving.setText("주행 중 풍경 지도 자동 받기");
         driving.setTextColor(INK);
@@ -130,6 +140,18 @@ final class ScenerySettings implements Runnable {
         box.addView(phone);
         drivingStatus = activity.label("", 14, ACCENT);
         box.addView(drivingStatus);
+        cacheStatus = activity.label("", 14, MUTED);
+        box.addView(cacheStatus);
+        box.addView(activity.label("주행 중 받은 구역은 차량에 최대 256곳·24 MiB까지 보관합니다. 7일이 지나면 다시 방문할 때 갱신합니다.", 13, MUTED));
+        clearCache = activity.button("자동 저장 구역 지우기");
+        clearCache.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                DrivingScenery.shared.clearDisk(activity);
+                run();
+            }
+        });
+        box.addView(clearCache);
+        DrivingScenery.shared.inspectCache(activity);
         driving.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(CompoundButton b, boolean checked) {
                 prefs.edit().putBoolean(DrivingScenery.OPTION, checked).apply();
@@ -394,6 +416,9 @@ final class ScenerySettings implements Runnable {
         drivingStatus.setVisibility(driving ? View.VISIBLE : View.GONE);
         if (driving) set(drivingStatus, prefs.getBoolean("scenery_enabled", true)
                 ? DrivingScenery.shared.status() : "주변 풍경 표시 꺼짐");
+        boolean clearing = DrivingScenery.shared.clearingDisk();
+        set(cacheStatus, clearing ? "자동 저장 구역 삭제 중…" : DrivingScenery.shared.cacheSummary());
+        clearCache.setEnabled(!clearing);
         boolean auto = prefs.getBoolean(SceneryRefreshService.OPT_IN, false);
         autoStatus.setVisibility(auto ? View.VISIBLE : View.GONE);
         if (auto) set(autoStatus, SceneryRefreshService.status(prefs));

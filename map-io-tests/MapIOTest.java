@@ -31,10 +31,15 @@ public final class MapIOTest {
     static void ok(boolean condition,String msg) { if(!condition) throw new AssertionError(msg); }
 
     public static void main(String[] args) throws Exception {
-        ok("TM-Road-View/4.1.2".equals(MapHttp.request("[out:json];", "4.1.2").header("User-Agent")),
+        String contact = " (+https://github.com/rownlvh8875-coder/CarrotTM-Nemesis)";
+        okhttp3.Request request = MapHttp.request("[out:json];", "4.1.2", false);
+        ok(request.method().equals("POST") && request.url().toString().equals("https://overpass.private.coffee/api/interpreter")
+                && ((okhttp3.FormBody)request.body()).value(0).equals("[out:json];"), "POST form sent to published endpoint");
+        ok(("TM-Road-View/4.1.2" + contact).equals(MapHttp.request("[out:json];", "4.1.2", false).header("User-Agent")),
                 "map request identifies the installed app version");
-        ok("TM-Road-View".equals(MapHttp.request("[out:json];", null).header("User-Agent")),
+        ok(("TM-Road-View" + contact).equals(MapHttp.request("[out:json];", null, false).header("User-Agent")),
                 "map request keeps a product identifier when version information is unavailable");
+        ok(MapHttp.request("query", null, true).url().toString().equals("https://ovp.dresel.systems/api-as/interpreter"), "selected Asia provider");
         String building=way(12,"\"building\":\"yes\",\"height\":\"13 m\"");
         String line="[{\"lat\":37.568,\"lon\":126.98},{\"lat\":37.572,\"lon\":126.98}]";
         String tunnel=way(88,"\"highway\":\"primary\",\"tunnel\":\"yes\"").replace(RING,line);
