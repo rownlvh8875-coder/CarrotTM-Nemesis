@@ -5,12 +5,18 @@ final class AutoCamera {
     static final String SETTING = "automatic_camera";
     static final float DEFAULT_PITCH = 38f, DEFAULT_ZOOM = .41f;
     private static final int LOW_KPH = 30, HIGH_KPH = 80, SPEED_STEP_KPH = 5;
-    private static final float LOW_PITCH = 31f, HIGH_PITCH = 49f;
-    private static final float LOW_ZOOM = .51f, HIGH_ZOOM = .34f;
-    private static final float TURN_LOWER_DEG = 8f, TURN_YAW_DEG = 15f;
+    // Chase view: the camera drops toward the road as speed rises so more of the road ahead and
+    // the horizon stream past, instead of rising into a map-like overhead view.
+    private static final float LOW_PITCH = 30f, HIGH_PITCH = 21f, MIN_PITCH = 16f;
+    private static final float LOW_ZOOM = .51f, HIGH_ZOOM = .36f;
+    private static final float TURN_LOWER_DEG = 5f, TURN_YAW_DEG = 22f;
+    // Look into observed bends: degrees of yaw per m/s^2 of lateral acceleration, capped.
+    private static final float CURVE_YAW_PER_MPS2 = 3f, CURVE_YAW_MAX = 9f, CURVE_DEADBAND = .6f, CURVE_STEP = 1.5f;
+    // Camera lags on acceleration (car pulls away) and closes in under braking.
+    private static final float SURGE_PER_MPS2 = .03f, SURGE_MAX = .07f, SURGE_DEADBAND = .5f, SURGE_STEP = .5f;
     private static final int FULL_TURN_M = 20;
     private static final float TURN_ENTRY_FRACTION = .08f;
-    static final float PITCH_PER_SEC = 8f, YAW_PER_SEC = 12f, ZOOM_PER_SEC = .13f;
+    static final float PITCH_PER_SEC = 12f, YAW_PER_SEC = 16f, ZOOM_PER_SEC = .13f;
     // Reproject at most 12.5 times per second. Reuse cached layers between steps.
     static final long STEP_MS = 80;
     private static final long MAX_STEP_MS = 300, MANUAL_HOLD_MS = 10000;
@@ -21,6 +27,8 @@ final class AutoCamera {
     private long lastStep = -1;
     private boolean touching;
     private int speedBandKph = -1;
+    private float[] curvePathX, curvePathY;
+    private float pathCurvature = Float.NaN;
 
     void manualInput(long now, boolean gesture) {
         if (gesture) touching = true;
@@ -66,16 +74,49 @@ final class AutoCamera {
         // Positive yaw therefore centers a point to the vehicle's right.
         float targetYaw = turn * TURN_YAW_DEG;
         targetPitch -= Math.abs(turn) * TURN_LOWER_DEG;
+        if (speed >= 0) {
+            targetYaw = Math.max(-TURN_YAW_DEG, Math.min(TURN_YAW_DEG, targetYaw + curveYaw(frame)));
+            targetZoom *= 1f - surge(frame);
+            targetPitch = Math.max(MIN_PITCH, targetPitch);
+        }
         if (pitch == targetPitch && zoom == targetZoom && yaw == targetYaw) return false;
 
         float seconds = Math.min(elapsed, MAX_STEP_MS) / 1000f;
         float blend = (float) (1 - Math.exp(-seconds / RESPONSE_SECONDS));
         // Choose the shortest arc from any manually selected orbit angle.
         float fromYaw = targetYaw + ((yaw - targetYaw + 540f) % 360f) - 180f;
-        yaw = approach(fromYaw, targetYaw, YAW_PER_SEC * seconds, blend, .04f);
+        yaw = approach(fromYaw, targetYaw, YAW_PER_SEC * seconds, blend, .08f);
         pitch = approach(pitch, targetPitch, PITCH_PER_SEC * seconds, blend, .04f);
         zoom = approach(zoom, targetZoom, ZOOM_PER_SEC * seconds, blend, .0004f);
         return true;
+    }
+
+    /** Quantized look-into-bend yaw; zero without fresh vision so steady cruising stays still. */
+    private float curveYaw(RoadFrame frame) {
+        if (frame == null || !frame.freshVision || !(frame.motionSpeedMps > 3f)) return 0;
+        if (curvePathX != frame.pathX || curvePathY != frame.pathY) {
+            curvePathX = frame.pathX;
+            curvePathY = frame.pathY;
+            pathCurvature = EgoBodyMotion.curvature(curvePathX, curvePathY);
+        }
+        if (Float.isNaN(pathCurvature)) return 0;
+        // Y is left, so a right bend has negative curvature; positive yaw looks right.
+        float lateral = pathCurvature * frame.motionSpeedMps * frame.motionSpeedMps;
+        return quantize(-lateral * CURVE_YAW_PER_MPS2, CURVE_DEADBAND * CURVE_YAW_PER_MPS2, CURVE_STEP, CURVE_YAW_MAX);
+    }
+
+    /** Fraction the camera falls back (positive) or closes in (negative) with carState.aEgo. */
+    private static float surge(RoadFrame frame) {
+        if (frame == null || !(frame.motionAccelMps2 >= -15f && frame.motionAccelMps2 <= 15f)) return 0;
+        float accel = quantize(frame.motionAccelMps2, SURGE_DEADBAND, SURGE_STEP, SURGE_MAX / SURGE_PER_MPS2);
+        return accel * SURGE_PER_MPS2;
+    }
+
+    // Deadband, then whole steps, so sensor noise does not keep the pose (and the car tile) redrawing.
+    private static float quantize(float value, float deadband, float step, float max) {
+        if (Math.abs(value) < deadband) return 0;
+        float stepped = Math.round(value / step) * step;
+        return Math.max(-max, Math.min(max, stepped));
     }
 
     private int speedBand(int measuredKph) {

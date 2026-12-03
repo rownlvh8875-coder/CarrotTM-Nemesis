@@ -18,6 +18,7 @@ import java.util.Comparator;
  * The legacy leadOne position prefix is parsed separately.
  * Selection follows the Carrot Vision 3D viewer: skip invalid entries and the synthetic on-path
  * SCC copy, merge entries that share a track ID or sit within 2.5 m / 1 m of each other.
+ * Stationary unconfirmed returns beside the ego lane are dropped (see {@link #roadsideStill}).
  */
 final class RadarTargets {
     static final int MAX = 6;
@@ -25,6 +26,10 @@ final class RadarTargets {
     static final int STRUCT = 63;
     private static final int SINGLES = 4, LISTS = 6;
     private static final float MIN_X = -10f, MAX_X = 120f, MAX_Y = 12f;
+    // Radar also tracks guardrails, poles, signs and parked cars beside the road. Outside the
+    // ego lane, a return that is not moving over ground while we close on it at least this fast,
+    // and that vision has not confirmed, is drawn as nothing rather than as a car.
+    private static final float STILL_MPS = 1.5f, CLOSING_MPS = 3f, EGO_LANE_Y = 1.8f, VISION_PROB = .5f;
     // Lists are usually a few entries; later ones are still parsed for layout validation.
     private static final int CANDIDATES = 64;
 
@@ -106,10 +111,18 @@ final class RadarTargets {
         if (!t.status || !finite(t.x) || !finite(t.y) || t.x < MIN_X || t.x > MAX_X || Math.abs(t.y) > MAX_Y) return count;
         // carrot radard republishes the SCC lead centred on the path; the measured twin is kept.
         if (t.radar && t.y == 0f && t.dPath == 0f && t.vLat == 0f) return count;
+        if (roadsideStill(t)) return count;
         xs[count] = t.x;
         ys[count] = t.y;
         ids[count] = t.trackId >= 0 ? t.trackId : -1;
         return count + 1;
+    }
+
+    static boolean roadsideStill(Target t) {
+        // dPath is radard's lateral distance from the planned path: a stopped car in our lane on a
+        // curve has a large yRel but a small dPath, and must stay visible.
+        return Math.abs(t.y) > EGO_LANE_Y && !(Math.abs(t.dPath) <= EGO_LANE_Y) && finite(t.vLead) && Math.abs(t.vLead) < STILL_MPS
+                && t.relativeSpeed < -CLOSING_MPS && !(t.modelProb >= VISION_PROB);
     }
 
     private static Target read(ByteBuffer in) {
@@ -117,21 +130,24 @@ final class RadarTargets {
         t.x = in.getFloat();
         t.y = in.getFloat();
         t.relativeSpeed = in.getFloat();
-        skip(in, 3 * 4); // aRel, vLead, aLead
+        skip(in, 4); // aRel
+        t.vLead = in.getFloat();
+        skip(in, 4); // aLead
         t.dPath = in.getFloat();
         t.vLat = in.getFloat();
         skip(in, 2 * 4); // vLeadK, aLeadK
         t.fcw = flag(in);
         t.status = flag(in);
-        skip(in, 2 * 4); // aLeadTau, modelProb
+        skip(in, 4); // aLeadTau
+        t.modelProb = in.getFloat();
         t.radar = flag(in);
         t.trackId = in.getInt();
         skip(in, 2 * 4); // jLead, score
         return t;
     }
 
-    private static final class Target {
-        float x, y, dPath, vLat, relativeSpeed;
+    static final class Target {
+        float x, y, dPath, vLat, relativeSpeed, vLead = Float.NaN, modelProb = Float.NaN;
         boolean status, radar, fcw;
         int trackId;
     }

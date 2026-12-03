@@ -57,8 +57,8 @@ public final class CameraCruiseTest {
             c.sample(true, f, -1, t);
             if (oldPitch != c.pitch || oldZoom != c.zoom) lastChange = t;
         }
-        // At 50 the original smoothstep(0.4) pitch and zoom targets must be reached.
-        if (c.pitch <= parkedPitch || Math.abs(c.pitch - 37.336f) > .0001f || Math.abs(c.zoom - .45016f) > .0001f)
+        // At 50 the smoothstep(0.4) chase pitch and zoom targets must be reached.
+        if (Math.abs(c.pitch - 26.832f) > .0001f || Math.abs(c.zoom - .4572f) > .0001f)
             throw new AssertionError("50 km/h pitch/zoom target was never reached");
         int settleMs = lastChange - plateau;
         System.out.println((ramp ? "5 s ramp" : "step") + " 0 → 50 km/h: settled " + settleMs + " ms after reaching 50");

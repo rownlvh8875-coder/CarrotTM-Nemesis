@@ -34,7 +34,7 @@ if command -v javac >/dev/null; then set -- javac
 else set -- java -m jdk.compiler/com.sun.tools.javac.Main; fi
 "$@" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -d "$out" "$src/AutoCamera.java" \
     "$src/GuidanceDisplay.java" "$src/NavInfo.java" "$src/RoadFrame.java" "$src/RadarTargets.java" \
-    "$src/Scenery.java" "$src/SceneryProjector.java" "$src/SimFrames.java" "$out/CameraMeshChoice.java" \
+    "$src/Scenery.java" "$src/SceneryProjector.java" "$src/EgoBodyMotion.java" "$src/LaneEstimator.java" "$src/SimFrames.java" "$out/CameraMeshChoice.java" \
     camera-tests/AutoCameraTest.java camera-tests/CameraCruiseTest.java
 if [ "$mode" = --measure ]; then
     java -cp "$out" kr.carrot.tmwidget.CameraCruiseTest --measure

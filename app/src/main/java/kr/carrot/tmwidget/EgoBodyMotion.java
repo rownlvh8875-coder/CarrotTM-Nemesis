@@ -63,7 +63,7 @@ final class EgoBodyMotion {
 
     // Signed curvature of the circle through three measured near-field points.
     // Off-centre and angled straight paths yield zero. Missing coverage yields NaN.
-    private static float curvature(float[] x, float[] y) {
+    static float curvature(float[] x, float[] y) {
         float a = LaneEstimator.at(x, y, 3f, 10f);
         float b = LaneEstimator.at(x, y, 9f, 10f);
         float c = LaneEstimator.at(x, y, 15f, 10f);
