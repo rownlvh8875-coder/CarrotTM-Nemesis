@@ -48,6 +48,17 @@ final class Scenery {
         float relativeZ(float x) { return depthAt(0) - depthAt(x); }
     }
 
+    /** Physical speed and integrated metres for one uninterrupted carState stream. */
+    static final class Odometry {
+        final int epoch;
+        final float speedMps;
+        final double metres;
+
+        Odometry(int epoch, float speedMps, double metres) {
+            this.epoch=epoch; this.speedMps=speedMps; this.metres=metres;
+        }
+    }
+
     /** Display-only distance since a confirmed pose inside a specific mapped, covered passage. */
     static final class PassageGap {
         private static final long CORRECT_MS=500;
@@ -57,9 +68,11 @@ final class Scenery {
         private long fixAt, tickAt, lossMs, correctionAt;
         private double travel, drawnTravel, yawOffset, mapBearing;
         private boolean lost, held;
+        private Odometry previousMotion;
 
         void reset() {
             anchor=shown=EMPTY;
+            previousMotion=null;
             correctionFrom=correctionTarget=null;
             projector=null;
             lost=held=false;
@@ -74,6 +87,23 @@ final class Scenery {
         }
 
         Scenery update(Scenery observed, boolean hasPose, float speedMps, float yawRate, long now) {
+            previousMotion=null;
+            long dt=now-tickAt;
+            double step=dt>=0 && dt<=1000 ? speedMps*dt*.001 : Double.NaN;
+            return update(observed,hasPose,speedMps,yawRate,now,step);
+        }
+
+        Scenery update(Scenery observed, boolean hasPose, Odometry motion, float yawRate, long now) {
+            double step=Double.NaN;
+            if (motion!=null && previousMotion!=null && motion.epoch==previousMotion.epoch) {
+                step=motion.metres-previousMotion.metres;
+            }
+            previousMotion=motion;
+            return update(observed,hasPose,motion==null ? Float.NaN : motion.speedMps,yawRate,now,step);
+        }
+
+        private Scenery update(Scenery observed, boolean hasPose, float speedMps, float yawRate,
+                               long now, double step) {
             if (hasPose) return observe(observed,now);
             boolean firstLoss=!lost;
             if (firstLoss) {
@@ -98,17 +128,16 @@ final class Scenery {
             long dt=now-tickAt;
             tickAt=now;
             if (held) return shown;
-            if (dt<0 || dt>1000 || !(speedMps>=0 && speedMps<=50)) return hold();
-
-            if (!firstLoss && speedMps==0 && yawOffset==0) return shown;
+            if (dt<0 || !(step>=0) || !(speedMps>=0 && speedMps<=50)) return hold();
+            if (!firstLoss && step==0 && yawOffset==0 && (speedMps==0 || !(Math.abs(yawRate)<=1f))) return shown;
             Passage p=anchor.passage;
             double limit=p.exit+50.0;
-            travel=Math.min(limit,travel+speedMps*dt*.001);
+            travel=Math.min(limit,travel+step);
             SceneryProjector.Track base=p.track;
             double station=base.station+base.direction*travel;
             SceneryProjector.Track pose=base.at(station,base.lateral,base.forward,base.headingBias);
             double bearing=pose.bearing, oldOffset=yawOffset;
-            if (speedMps>0 && Math.abs(yawRate)<=1f) {
+            if (dt<=1000 && speedMps>0 && Math.abs(yawRate)<=1f) {
                 double mapTurn=SceneryProjector.angleDifference(bearing-mapBearing);
                 double delta=Math.toDegrees(yawRate)*dt*.001-mapTurn;
                 yawOffset=Math.max(-4,Math.min(4,yawOffset*Math.exp(-dt*.002)+delta));

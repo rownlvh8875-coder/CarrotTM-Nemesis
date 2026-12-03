@@ -96,7 +96,7 @@ public final class LiveClient {
 
     public synchronized NavInfo navigation() { return parser.navigation(now()); }
     synchronized int carSignalStatus() { return parser.carSignalStatus(now()); }
-    synchronized float tunnelSpeedMps() { return parser.tunnelSpeedMps(now()); }
+    synchronized Scenery.Odometry tunnelMotion() { return parser.tunnelMotion(now()); }
     synchronized float tunnelYawRate() { return parser.tunnelYawRate(now()); }
 
     synchronized String surveyStatus() {

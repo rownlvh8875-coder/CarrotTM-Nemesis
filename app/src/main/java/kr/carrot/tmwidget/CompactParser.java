@@ -24,6 +24,7 @@ final class CompactParser {
     private int speed = -1, roadLimit = -1;
     private float physicalSpeed = Float.NaN;
     private int motionEpoch;
+    private Scenery.Odometry tunnelMotion;
     private int decelLevel;
     private float accelMps2 = Float.NaN;
     static final int SIGNALS_WAITING = -1, SIGNALS_UNSUPPORTED = -2, SIGNALS_STALE = -3;
@@ -39,6 +40,7 @@ final class CompactParser {
 
     synchronized void clear() {
         model = published = null;
+        tunnelMotion = null;
         modelTime = speedTime = limitTime = radarTime = -1;
         accelMps2 = Float.NaN;
         signalTime = -1;
@@ -52,6 +54,9 @@ final class CompactParser {
     synchronized NavInfo navigation(long now) { return navigation.get(now); }
     synchronized float tunnelSpeedMps(long now) {
         return fresh(speedTime, now, 1000) ? physicalSpeed : Float.NaN;
+    }
+    synchronized Scenery.Odometry tunnelMotion(long now) {
+        return fresh(speedTime, now, 1000) ? tunnelMotion : null;
     }
     synchronized float tunnelYawRate(long now) { return survey.tunnelYawRate(now); }
 
@@ -261,7 +266,16 @@ final class CompactParser {
                 signalTime = now;
                 accelMps2 = Float.NaN;
                 float current = in.getFloat();
-                if (!fresh(speedTime, now, 1000) || !validSpeed(physicalSpeed)) motionEpoch++;
+                boolean continuous = fresh(speedTime, now, 1000) && validSpeed(physicalSpeed);
+                boolean tunnelSpeed = current >= 0 && current <= 50;
+                if (!continuous || (tunnelSpeed && physicalSpeed > 50)) motionEpoch++;
+                if (tunnelSpeed) {
+                    // Both endpoints are received carState measurements. A late display frame can
+                    // consume the entire interval without projecting the last speed through a gap.
+                    double metres = continuous && tunnelMotion != null
+                            ? tunnelMotion.metres + (physicalSpeed + current) * .0005 * (now-speedTime) : 0;
+                    tunnelMotion = new Scenery.Odometry(motionEpoch, current, metres);
+                } else tunnelMotion = null;
                 physicalSpeed = validSpeed(current) ? current : Float.NaN;
                 float acceleration = in.remaining() >= 4 ? in.getFloat() : Float.NaN;
                 if(in.remaining()>0 && in.remaining()<4) acceleration=Float.NaN;

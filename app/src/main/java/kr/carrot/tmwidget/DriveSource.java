@@ -110,14 +110,15 @@ final class DriveSource {
         NavInfo rich = NavInfo.EMPTY, man = NavInfo.EMPTY;
         RoadFrame raw = null;
         long modelSample = 0;
-        float speedMps = Float.NaN, yawRate = Float.NaN;
+        Scenery.Odometry tunnelMotion = null;
+        float yawRate = Float.NaN;
         boolean connected = false;
         if (client != null) {
             synchronized (client) {
                 raw = client.snapshot();
                 modelSample = client.modelSample();
                 if (sceneryOn) {
-                    speedMps = client.tunnelSpeedMps();
+                    tunnelMotion = client.tunnelMotion();
                     yawRate = client.tunnelYawRate();
                 }
                 rich = client.navigation();
@@ -159,7 +160,7 @@ final class DriveSource {
                 independentTunnelAnchor = combined.positionSource != NavInfo.CARROTMAN && trackedInterior(scenery.passage);
             }
             if (drivesMap) observeTunnelSignal(scenery, hasPose, area != null, now);
-            scenery = passageGap.update(scenery, hasPose, speedMps, yawRate, now);
+            scenery = passageGap.update(scenery, hasPose, tunnelMotion, yawRate, now);
         } else {
             resetPassage();
         }
