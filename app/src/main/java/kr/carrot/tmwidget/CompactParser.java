@@ -110,19 +110,28 @@ final class CompactParser {
     }
 
     synchronized boolean accept(byte[] bytes, long now) {
-        return accept(bytes, now, false);
+        return accept(bytes, now, false, false);
     }
 
     synchronized boolean acceptNavigation(byte[] bytes, long now) {
-        return accept(bytes, now, true);
+        return accept(bytes, now, true, false);
     }
 
-    private boolean accept(byte[] bytes, long now, boolean navigationOnly) {
+    synchronized boolean acceptRecording(byte[] bytes, long now, boolean navigationOnly) {
+        return accept(bytes, now, navigationOnly, true);
+    }
+
+    // CVR1 is a TMR export format. Only its two navigation services carry a bounded count.
+    static boolean validRecordedCount(int service, int count) {
+        return (service == 5 || service == 21) && count != 1
+                && count >= 0 && count <= (service == 21 ? CompactNavigation.MAX_ROUTE_POINTS : 255);
+    }
+
+    private boolean accept(byte[] bytes, long now, boolean navigationOnly, boolean recording) {
         if (bytes.length < 5 || bytes.length > MAX_MESSAGE) return false;
         ByteBuffer packet = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         try {
-            if (hasMagic(packet, 'S')) return readRecord(packet, now, navigationOnly);
-            if (!hasMagic(packet, 'B')) return false;
+            if (!hasMagic(packet, 'B')) return readRecord(packet, now, navigationOnly, recording);
             ((Buffer) packet).position(4);
             int count = unsignedShort(packet);
             if (count > 256) return false;
@@ -141,7 +150,7 @@ final class CompactParser {
                 if (length < 8 || length > packet.remaining()) return false;
                 ByteBuffer record = packet.slice().order(ByteOrder.LITTLE_ENDIAN);
                 ((Buffer) record).limit(length);
-                recognised |= readRecord(record, now, navigationOnly);
+                recognised |= readRecord(record, now, navigationOnly, recording);
                 skip(packet, length);
             }
             return recognised && !packet.hasRemaining();
@@ -150,15 +159,18 @@ final class CompactParser {
         }
     }
 
-    private boolean readRecord(ByteBuffer in, long now, boolean navigationOnly) {
-        if (!hasMagic(in, 'S') || in.remaining() < 5) return false;
+    private boolean readRecord(ByteBuffer in, long now, boolean navigationOnly, boolean recording) {
+        boolean redacted = recording && hasMagic(in, 'R');
+        if ((!redacted && !hasMagic(in, 'S')) || in.remaining() < 5) return false;
         int service = in.get(4) & 255;
         if (in.remaining() < 8) {
             if (service == 13 && !navigationOnly) radarTime = -1;
             return false;
         }
+        int recordedCount = redacted ? in.get(5) & 255 : -1;
+        if (redacted && !validRecordedCount(service, recordedCount)) return false;
         ((Buffer) in).position(8);
-        if (service == 21) return navigation.read(in, now);
+        if (service == 21) return navigation.read(in, now, recordedCount);
         if (navigationOnly) return false;
         switch (service) {
             case 1: { // carState: vEgo, aEgo, vEgoCluster, ...
@@ -177,7 +189,7 @@ final class CompactParser {
                 return true;
             }
             case 5: { // carrotMan: activeCarrot, nRoadLimitSpeed, GRT guidance relay, ...
-                roadLimit = carrotMan.read(in, now);
+                roadLimit = carrotMan.read(in, now, recordedCount);
                 limitTime = now;
                 return true;
             }

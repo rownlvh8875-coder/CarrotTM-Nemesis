@@ -55,14 +55,22 @@ clean_nav.vehicle.roadName = ""
 for guide in [clean_nav.guidanceCurrent, clean_nav.guidanceNext]:
     guide.latitude = guide.longitude = 0
     guide.roadName = guide.mainText = ""
-clean_nav.route.polyline = [N(latitude=0., longitude=0.) for p in nav.route.polyline]
+legacy_nav = copy.deepcopy(clean_nav)
+legacy_nav.route.polyline = [N(latitude=0., longitude=0.) for p in nav.route.polyline]
+clean_nav.route.polyline = []
 clean_man = copy.deepcopy(man)
 clean_man.xPosLat = clean_man.xPosLon = clean_man.xPosAngle = 0
 for k in man_texts:
     setattr(clean_man, k, "")
 cases = {"car": ("carState", car), "radar": ("radarState", radar), "model": ("modelV2", model),
          "man": ("carrotMan", man), "nav": ("carrotNavi", nav),
+         "legacy_man": ("carrotMan", clean_man), "legacy_nav": ("carrotNavi", legacy_nav),
          "clean_man": ("carrotMan", clean_man), "clean_nav": ("carrotNavi", clean_nav)}
 output = Path(__file__).with_name("encoder-fixtures.txt")
-output.write_text("".join(name + " " + sender.encode_carrot_state_frame(service, obj, 0x1234).hex() + "\n"
-                          for name, (service, obj) in cases.items()))
+with output.open("w") as output_file:
+    for name, (service, obj) in cases.items():
+        frame = bytearray(sender.encode_carrot_state_frame(service, obj, 0x1234))
+        if name in ("clean_man", "clean_nav"):
+            frame[2] = ord("R")
+            frame[5] = 2 if name == "clean_man" else 3
+        output_file.write(name + " " + frame.hex() + "\n")

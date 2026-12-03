@@ -11,6 +11,8 @@ final class CompactNavigation {
     private static final int[] LAMPS = {NavInfo.RED, NavInfo.LEFT, NavInfo.GREEN, NavInfo.RIGHT, NavInfo.UTURN};
     private static final long FRESH_MS = 1500;
 
+    static final int MAX_ROUTE_POINTS = 64; // pinned sender's ROUTE_POLYLINE_LIMIT
+
     private String session;
     private long generation = -1, publishNanos = -1, clockOffset;
     private NavInfo observation = NavInfo.EMPTY, lastRaw = NavInfo.EMPTY;
@@ -49,7 +51,7 @@ final class CompactNavigation {
         return at >= 0 && now >= at && now - at < FRESH_MS;
     }
 
-    boolean read(ByteBuffer in, long now) {
+    boolean read(ByteBuffer in, long now, int recordedCount) {
         if ((in.getShort() & 65535) != 1) return false;
         long gen = in.getLong();
         String id = text(in, 128);
@@ -70,13 +72,14 @@ final class CompactNavigation {
         double lat = in.getDouble(), lon = in.getDouble();
         float heading = in.getFloat(), speedKph = in.getFloat();
         String road = text(in, 1024);
+        if (recordedCount >= 0 && (lat != 0 || lon != 0 || heading != 0 || !road.isEmpty())) return false;
         if (vehicle) {
             b.setPose(lat, lon, heading, speedKph);
             b.road = road;
         }
 
-        guidance(in, b, true);
-        guidance(in, b, false);
+        guidance(in, b, true, recordedCount >= 0);
+        guidance(in, b, false, recordedCount >= 0);
         boolean currentLane = lane(in, b, true, true);
         int ahead = in.get() & 255;
         for (int i = 0; i < ahead; i++) lane(in, b, !currentLane, false);
@@ -102,7 +105,9 @@ final class CompactNavigation {
         boolean routeIndicated = flag(in);
         int remainingM = in.getInt(), remainingSec = in.getInt();
         skip(in, 8); // moved and total distance
-        int points = routePoints(in);
+        int count = in.get() & 255;
+        if (recordedCount >= 0 && count != 0) return false;
+        int points = recordedCount >= 0 ? recordedCount : routePoints(in, count);
         boolean guidance = flag(in), offRoute = flag(in);
         boolean routePresent = flag(in);
         b.routeConflict = routeIndicated != routePresent;
@@ -165,15 +170,17 @@ final class CompactNavigation {
         return true;
     }
 
-    private static void guidance(ByteBuffer in, NavInfo.Builder b, boolean current) {
+    private static void guidance(ByteBuffer in, NavInfo.Builder b, boolean current, boolean redacted) {
         boolean present = flag(in);
         int metres = in.getInt();
         in.getInt(); // estimated time
         int type = in.getInt();
-        text(in, 1024); // next road; never substitute it for the current road
+        String road = text(in, 1024); // next road; never substitute it for the current road
         String label = text(in, 2048);
         boolean pointValid = flag(in);
         double latitude = in.getDouble(), longitude = in.getDouble();
+        if (redacted && (!road.isEmpty() || !label.isEmpty() || latitude != 0 || longitude != 0))
+            throw new BufferUnderflowException();
         if (!present) return;
         if (current && pointValid && NavInfo.usableFix(latitude, longitude)) {
             b.turnLatitude = latitude;
@@ -213,8 +220,7 @@ final class CompactNavigation {
         }
     }
 
-    private static int routePoints(ByteBuffer in) {
-        int count = in.get() & 255;
+    static int routePoints(ByteBuffer in, int count) {
         if (count == 0) return 0;
         double latitude = in.getDouble(), longitude = in.getDouble();
         boolean valid = NavInfo.usableFix(latitude, longitude), distinct = false;
