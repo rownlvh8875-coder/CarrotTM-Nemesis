@@ -2,14 +2,14 @@
 
 2021년형 더 뉴 싼타페 TM의 네메시스용 전체화면 내비 표시 앱입니다. 순정 내비에서 설정한 목적지의 다음 회전, 거리와 추천 차로를 3D 주행 장면 위에서 확인할 수 있습니다. CarrotNavi로 들어온 내비 안내와 콤마의 도로 관측 데이터를 사용합니다.
 
-**현재 정식판은 2.12.2입니다.** 릴리스 상단의 네메시스 USB 설치 ZIP을 USB 최상위에 풀어 설치하세요. 2.12.1을 쓰고 있다면 같은 방법으로 바로 업데이트할 수 있습니다. [정식 릴리스 및 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/latest) · [설치·조작 안내](docs/작업순서.md) · [변경 이력](CHANGELOG.md)
+**현재 정식판은 2.12.3입니다.** 릴리스 상단의 네메시스 USB 설치 ZIP을 USB 최상위에 풀어 설치하세요. 2.12.2을 쓰고 있다면 같은 방법으로 바로 업데이트할 수 있습니다. [정식 릴리스 및 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/latest) · [설치·조작 안내](docs/작업순서.md) · [변경 이력](CHANGELOG.md)
 
 주행 중 휴대폰 핫스팟으로 앞쪽 구역 지도를 받아 재사용하고, 지도에서 확인한 터널·지하차도와 주변 풍경을 표시합니다. 순정 안내의 현재 지명·목적지, 복귀 버튼, 주행감 효과와 실차 진단을 함께 제공합니다. [터널 표시와 수신 진단](docs/tunnel-position.md) · [주행감 비교 영상](docs/previews/2.12/motion/sequence.mp4) · [렌더링 진단 화면](docs/previews/2.12/device-diagnostics.png) · [2시간 측정 결과](docs/validation/rc9-soak.md)
 
 ## 화면과 데이터
 
 - 앱 메뉴의 `당근 TM 3D 내비`에서 전체화면이 바로 열립니다. 한 손가락으로 회전하고 두 손가락으로 확대·축소합니다. `기본 시점`에서는 내 차가 화면 아래쪽에 배치되어 전방 도로가 넓게 보입니다. 확대하거나 위에서 보는 각도에서는 화면 중앙 쪽으로 시점을 옮깁니다. 하단 버튼과 도움말은 입력이 없으면 5초 뒤 숨고, 화면을 누르면 다시 나타납니다.
-- `설정 → 자동 시점`은 기본으로 켜져 있습니다. 30km/h 이하에서는 낮고 가까운 시점, 80km/h 이상에서는 높고 먼 시점을 사용하며 그 사이에서는 5km/h 간격으로 목표 시점을 바꾸고 부드럽게 이동합니다. 다음 구간의 중심 속도에 닿을 때까지 목표를 유지하므로 정속 주행 중의 작은 차속 변동에는 시점이 흔들리지 않습니다. 300m 이내에 좌우 회전·분기 안내가 있으면 남은 거리에 따라 카메라를 서서히 낮추고 안내 방향으로 돌립니다. 20m 이내에서 최대 하향 각도는 8°, 회전 각도는 15°입니다. 회전을 지나거나 안내가 끊기면 5초 안에 속도에 맞는 시점으로 돌아옵니다. 드래그·핀치를 마치거나 TUNE 노브로 시점을 바꾸면 수동 시점을 10초간 유지합니다.
+- `설정 → 자동 시점`은 기본으로 켜져 있습니다. 30km/h 이하에서는 30°, 80km/h 이상에서는 21°로 더 낮게 앞길을 바라보며 그 사이에서는 5km/h 간격으로 목표 시점을 바꾸고 부드럽게 이동합니다. 다음 구간의 중심 속도에 닿을 때까지 목표를 유지하므로 정속 주행 중의 작은 차속 변동에는 시점이 흔들리지 않습니다. 300m 이내에 좌우 회전·분기 안내가 있으면 남은 거리에 따라 카메라를 서서히 낮추고 안내 방향으로 돌립니다. 20m 이내에서 안내에 따른 하향 조정은 최대 5°, 회전 각도는 최대 22°입니다. 콤마가 관측한 커브 방향으로 최대 9° 바라보고, 가속·제동에 따라 확대율을 최대 7% 조정합니다. 회전을 지나거나 안내가 끊기면 5초 안에 속도에 맞는 시점으로 돌아옵니다. 드래그·핀치를 마치거나 TUNE 노브로 시점을 바꾸면 수동 시점을 10초간 유지합니다.
 - 왼쪽 카드에서 다음 회전과 거리를 크게 표시합니다. 회전 거리와 5m 이내로 겹치는 교차로·신호 거리는 한 번만 표시합니다. 첫 회전이 300m 이내면 거리 막대와 다다음 안내가 표시됩니다. 다다음 거리는 첫 회전 이후 기준입니다. 콤마의 관측 경로가 회전 지점까지 이어지면 그 위에 3D 화살표를 표시합니다.
 - 차로 정보가 있으면 한 줄의 차로 그림을 표시합니다. 강조된 칸은 추천 차로이고 점은 관측으로 확인한 내 차로 추정치입니다. 안내 차로 수와 현 도로 차로 수가 맞아야 같은 그림에 점을 표시합니다.
 - 내 차로와 바로 옆 추천 차로의 경계가 확인되면, 그 차로를 도로 위에서 옅은 파란색과 방향 화살표로 표시합니다. 두 차로 이상 떨어진 추천이나 경계가 불확실한 경우에는 카드의 차로 그림으로 안내합니다.
@@ -68,7 +68,7 @@ bash build-apk.sh
 export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 export HMGAPI_SDK=/path/to/unpacked-hmgapi-mod-sdk-1.1.0-rc.10
 sh tools/package-mod.sh build/widget.apk /path/to/author.key build/dist
-sh tools/package-nemesis.sh build/dist/tm-road-view-2.12.2.zip build/dist
+sh tools/package-nemesis.sh build/dist/tm-road-view-2.12.3.zip build/dist
 # 휴대폰 APK · Android SDK 플랫폼 35 추가 필요
 bash phone/build.sh
 ```
@@ -155,7 +155,7 @@ Android 4.4 에뮬레이터에서 차량 비트맵과 캐시 회수를 검증하
 
 자동 시점 테스트는 저속·고속 경계, 보간 속도 제한, 좌우 회전 방향, 10초 수동 유지와 5초 이내 복귀를 확인합니다. 시뮬레이션에서는 첫 우측 분기를 지나 직진 안내로 바뀔 때의 시점과 드래그 후 자동 복귀를 확인할 수 있습니다.
 
-정속 주행 재현은 OpenJDK 21.0.13에서 같은 입력을 100ms마다 60초 동안 넣습니다. 중심 차속에 `0, +2, -1, +1, -2, 0, -1, +2, -2, +1`km/h를 반복해 더합니다. 피치·회전각·줌 중 하나가 바뀐 구간의 시간과, 렌더러가 저해상도 차량 모델을 선택한 시간을 각각 합산합니다.
+아래 표는 2.9.0 시점 보완 당시의 측정입니다. 정속 주행 재현은 OpenJDK 21.0.13에서 같은 입력을 100ms마다 60초 동안 넣습니다. 중심 차속에 `0, +2, -1, +1, -2, 0, -1, +2, -2, +1`km/h를 반복해 더합니다. 피치·회전각·줌 중 하나가 바뀐 구간의 시간과, 렌더러가 저해상도 차량 모델을 선택한 시간을 각각 합산합니다.
 
 | 재현 조건 | 수정 전 시점 이동 | 수정 후 시점 이동 | 수정 전 저해상도 모델 | 수정 후 저해상도 모델 |
 | --- | ---: | ---: | ---: | ---: |
@@ -166,7 +166,12 @@ Android 4.4 에뮬레이터에서 차량 비트맵과 캐시 회수를 검증하
 정지 상태에서 50km/h로 즉시 올리면 수정 전후 모두 2.1초 뒤 시점이 안정됩니다. 5초 동안 균일하게 가속하면 50km/h에 도달한 뒤 수정 전 1.5초, 수정 후 1.7초가 걸립니다. 자동으로 시점이 변하는 동안 차량은 기본 모델로 표시되며, 드래그·핀치 중에는 가벼운 모델로 전환됩니다.
 
 ```sh
-./camera-tests/test-camera.sh --measure 16af5c2
+# 당시 소스와 호환되는 측정 도구로 2.9.0 전후 비교
+baseline_dir=$(mktemp -d)
+git worktree add --detach "$baseline_dir" v2.12.2
+(cd "$baseline_dir" && ./camera-tests/test-camera.sh --measure 16af5c2 && ./camera-tests/test-camera.sh)
+git worktree remove "$baseline_dir"
+# 현재 추격 시점의 경계·복귀·정속 시험
 ./camera-tests/test-camera.sh
 ```
 
@@ -238,10 +243,10 @@ python3 live-tests/test-navigation.py
 python3 live-tests/test-live.py
 ```
 
-공개 설치본 검증에는 2.12.2 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.12.1 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.12.2 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.2) · [2.12.1 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.1) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
+공개 설치본 검증에는 2.12.3 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.12.2 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.12.3 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.3) · [2.12.2 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.2) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
 
 ```sh
-sh nemesis-tests/test-install.sh ./tm-road-view-2.12.2-nemesis.zip \
-  ./tm-road-view-2.12.2.zip ./tm-road-view-2.12.1.zip
+sh nemesis-tests/test-install.sh ./tm-road-view-2.12.3-nemesis.zip \
+  ./tm-road-view-2.12.3.zip ./tm-road-view-2.12.2.zip
 ./nemesis-tests/test-nav-probe.sh
 ```
