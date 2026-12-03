@@ -61,6 +61,66 @@ public final class EgoBodyMotionTest {
         check(!body.sample(null, 30, 101, false), "disabled pose already neutral");
     }
 
+    private static int trial(float zoom) {
+        float distance = 8.4f / zoom, focal = 696f; // 1024 × 600 default fullscreen camera
+        EgoBodyMotion body = new EgoBodyMotion();
+        body.setProjection(focal, distance);
+        EgoBodyMesh exact = new EgoBodyMesh(), rendered = new EgoBodyMesh();
+        float[] corners = new float[24];
+        for (int i = 0; i < 8; i++) {
+            corners[3*i] = (i & 1) == 0 ? -2.39f : 2.39f;
+            corners[3*i+1] = (i & 2) == 0 ? -1.13f : 1.13f;
+            corners[3*i+2] = (i & 4) == 0 ? .3f : 1.71f;
+        }
+        int[] faces = {0,1,2, 2,3,4, 4,5,6, 6,7,0};
+        float pitch = 0, roll = 0;
+        double worstError = 0;
+        int updates = 0;
+        RoadFrame f = new RoadFrame();
+        f.freshVision = true;
+        f.pathX = new float[33];
+        for (int i = 0; i < 33; i++) f.pathX[i] = (float)(110 * Math.pow(i/32.0, 1.6)) - 1.52f;
+        for (int ms = 0; ms < 29000; ms += 80) {
+            double t = ms/1000.0, bend = -.0022*Math.sin(t*.39);
+            float speed = (float)((68 + 26*Math.sin(t*.26)) / 3.6);
+            f.motionAccelMps2 = (float)(26*.26*Math.cos(t*.26) / 3.6);
+            f.pathY = new float[33];
+            for (int i = 0; i < 33; i++) {
+                double x = f.pathX[i] + 1.52;
+                f.pathY[i] = (float)(bend*x*x);
+            }
+            if (body.sample(f, speed, ms, false)) updates++;
+            if (ms > 0) {
+                double blend = 1 - Math.exp(-80/220.0);
+                float targetPitch = .7f*f.motionAccelMps2;
+                double slope = 2*bend*(9+1.52);
+                double curvature = 2*bend/Math.pow(1+slope*slope, 1.5);
+                double targetRoll = Math.max(-2, Math.min(2, .65*curvature*speed*speed));
+                pitch += blend*(targetPitch-pitch);
+                roll += blend*(targetRoll-roll);
+            }
+            float[] wanted = exact.vertices(corners, faces, pitch, roll);
+            float[] shown = rendered.vertices(corners, faces, body.pitch, body.roll);
+            for (int i = 0; i < corners.length; i += 3) {
+                // Project in the fixed rear view using the documented 38-degree camera.
+                double y0 = .61566*wanted[i] + .78801*(wanted[i+2]-.72);
+                double y1 = .61566*shown[i] + .78801*(shown[i+2]-.72);
+                double d0 = distance + .78801*wanted[i] - .61566*(wanted[i+2]-.72);
+                double d1 = distance + .78801*shown[i] - .61566*(shown[i+2]-.72);
+                double dx = focal*(shown[i+1]/d1-wanted[i+1]/d0);
+                double dy = focal*(y1/d1-y0/d0);
+                worstError = Math.max(worstError, Math.hypot(dx, dy));
+            }
+        }
+        System.out.printf("29s body trial at zoom %.2f: %d raster invalidations, %.3f px max corner error%n",
+                zoom, updates, worstError);
+        check(worstError < 1.0, "subpixel pose error");
+        check(body.sample(f, 0, 29000, false) && body.pitch == 0 && body.roll == 0,
+                "stop repaints exact neutral once");
+        check(!body.sample(f, 0, 29080, false), "reuse parked tile");
+        return updates;
+    }
+
     private static void geometry() throws Exception {
         for (String name : new String[]{"santafe", "santafe-motion"}) {
             try (DataInputStream in = new DataInputStream(new FileInputStream("app/src/main/assets/"+name+".tm3"))) {
@@ -106,6 +166,9 @@ public final class EgoBodyMotionTest {
     public static void main(String[] args) throws Exception {
         sampling();
         geometry();
+        int normal = trial(.41f), close = trial(.9f);
+        check(normal > 6 && normal <= 30, "rebuild at most 30 ego tiles in default 29-second trial");
+        check(close > normal, "close zoom resolves smaller changes");
         System.out.println("Ego acceleration, cornering, replay time and both vehicle meshes verified");
     }
 }

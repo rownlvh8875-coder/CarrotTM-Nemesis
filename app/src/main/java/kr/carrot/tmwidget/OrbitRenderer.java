@@ -305,6 +305,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
             cosYaw=(float)Math.cos(y); sinYaw=(float)Math.sin(y);
             cosPitch=(float)Math.cos(p); sinPitch=(float)Math.sin(p);
             distance=8.4f/scale;
+            bodyMotion.setProjection(focal, distance);
             // Close zoom and overhead views pull the pivot back toward screen center.
             float close = clamp((scale-DEFAULT_ZOOM)/.30f,0,1,0);
             float overhead = clamp((pitch-DEFAULT_PITCH)/(72f-DEFAULT_PITCH),0,1,0);
