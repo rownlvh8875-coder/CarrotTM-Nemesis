@@ -6,6 +6,8 @@
 
 [![2.11.0 주행 기록 재생 화면 (1024×600)](docs/previews/2.11/replay-1x.png)](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.11.0)
 
+**실차 수신 시험판 rc.6**은 콤마의 오픈파일럿 상태, 외부 GPS, 종방향 계획, 차량 자세를 구독합니다. 정차 후 **설정 → 내비 수신 기록 → 현재 실차 수신**에서 서비스별 수신 상태와 오픈파일럿 작동 여부, GPS 위치 확정 여부·수평 정확도를 볼 수 있습니다. 원본 기록을 보존한 뒤 위치 제거로 내보내면 PC에서도 한 주행의 값을 확인할 수 있습니다. [시험판 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.6) · [합성 입력 진단 화면](docs/previews/2.12/compact-survey.png) · [송신 형식과 판독 기준](docs/compact-service-survey.md) · [같은 주행에서 측정한 FPS와 수신량](docs/compact-service-benchmark.md)
+
 ## 화면과 데이터
 
 - 앱 메뉴의 `당근 TM 3D 내비`에서 전체화면이 바로 열립니다. 한 손가락으로 회전하고 두 손가락으로 확대·축소합니다. `기본 시점`에서는 내 차가 화면 아래쪽에 배치되어 전방 도로가 넓게 보입니다. 확대하거나 위에서 보는 각도에서는 화면 중앙 쪽으로 시점을 옮깁니다. 하단 버튼과 도움말은 입력이 없으면 5초 뒤 숨고, 화면을 누르면 다시 나타납니다.
@@ -67,7 +69,7 @@ bash build-apk.sh
 export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 export HMGAPI_SDK=/path/to/unpacked-hmgapi-mod-sdk-1.1.0-rc.10
 sh tools/package-mod.sh build/widget.apk /path/to/author.key build/dist
-sh tools/package-nemesis.sh build/dist/tm-road-view-2.12.0-rc.5.zip build/dist
+sh tools/package-nemesis.sh build/dist/tm-road-view-2.12.0-rc.6.zip build/dist
 # 휴대폰 APK · Android SDK 플랫폼 35 추가 필요
 bash phone/build.sh
 ```
@@ -181,6 +183,7 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
 ./carrotman-tests/test-carrotman.sh
 ./radar-tests/test-radar.sh
 ./car-state-tests/test-car-state.sh
+./survey-tests/test-survey.sh
 ./motion-tests/test-ego-lights.sh
 ./radar-tests/test-blindspot.sh
 ./radar-tests/test-lead-cues.sh
@@ -209,7 +212,7 @@ java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest
 ```bash
 src=app/src/main/java/kr/carrot/tmwidget
 javac -cp 'app/libs/*' -d live-tests/classes \
-  "$src"/{NavInfo,Scenery,SceneryProjector,RoadFrame,RadarTargets,CarrotManNav,CompactNavigation,CompactParser,DriveLog,DriveCapture,LiveClient}.java \
+  "$src"/{NavInfo,Scenery,SceneryProjector,RoadFrame,RadarTargets,CarrotManNav,CompactNavigation,CompactSurvey,CompactParser,DriveLog,DriveCapture,LiveClient}.java \
   live-tests/*Test.java
 java -cp live-tests/classes kr.carrot.tmwidget.CombinationTest
 java -cp live-tests/classes kr.carrot.tmwidget.FrameIdentityTest
@@ -217,10 +220,10 @@ python3 live-tests/test-navigation.py
 python3 live-tests/test-live.py
 ```
 
-공개 설치본 검증에는 2.12.0-rc.5 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.12.0-rc.4 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.12.0-rc.5 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.5) · [2.12.0-rc.4 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.4) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
+공개 설치본 검증에는 2.12.0-rc.6 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.12.0-rc.5 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.12.0-rc.6 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.6) · [2.12.0-rc.5 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.5) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
 
 ```sh
-sh nemesis-tests/test-install.sh ./tm-road-view-2.12.0-rc.5-nemesis.zip \
-  ./tm-road-view-2.12.0-rc.5.zip ./tm-road-view-2.12.0-rc.4.zip
+sh nemesis-tests/test-install.sh ./tm-road-view-2.12.0-rc.6-nemesis.zip \
+  ./tm-road-view-2.12.0-rc.6.zip ./tm-road-view-2.12.0-rc.5.zip
 ./nemesis-tests/test-nav-probe.sh
 ```

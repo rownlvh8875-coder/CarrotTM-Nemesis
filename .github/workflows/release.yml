@@ -96,6 +96,7 @@ jobs:
           ./carrotman-tests/test-carrotman.sh
           ./radar-tests/test-radar.sh
           ./car-state-tests/test-car-state.sh
+          ./survey-tests/test-survey.sh
           ./motion-tests/test-ego-lights.sh
           ./radar-tests/test-blindspot.sh
           ./radar-tests/test-lead-cues.sh
