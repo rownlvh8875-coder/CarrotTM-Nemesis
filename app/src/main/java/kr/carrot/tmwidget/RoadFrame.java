@@ -13,6 +13,9 @@ public final class RoadFrame {
     int carSignals;
 
     public int speedKph = -1;
+    // Unrounded physical vEgo for display motion; absent after one second without a sample.
+    float motionSpeedMps = Float.NaN;
+    int motionEpoch;
     public int limitKph = -1;
     // Display bands from observed longitudinal acceleration, never a brake or engagement signal.
     int decelLevel;
@@ -43,6 +46,8 @@ public final class RoadFrame {
 
     RoadFrame(RoadFrame original) {
         speedKph = original.speedKph;
+        motionSpeedMps = original.motionSpeedMps;
+        motionEpoch = original.motionEpoch;
         carSignals = original.carSignals;
         limitKph = original.limitKph;
         decelLevel = original.decelLevel;

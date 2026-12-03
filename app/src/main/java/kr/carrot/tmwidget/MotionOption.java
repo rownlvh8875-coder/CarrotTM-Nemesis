@@ -1,0 +1,23 @@
+package kr.carrot.tmwidget;
+
+import android.content.SharedPreferences;
+
+enum MotionOption {
+    DASHES(1, "motion_dashes", "흐르는 차선 점선 (시각 효과)");
+
+    final int bit;
+    final String key, label;
+    MotionOption(int bit, String key, String label) {
+        this.bit = bit;
+        this.key = key;
+        this.label = label;
+    }
+
+    static int mask(SharedPreferences prefs) {
+        int mask = 0;
+        for (MotionOption effect : values()) {
+            if (prefs.getBoolean(effect.key, true)) mask |= effect.bit;
+        }
+        return mask;
+    }
+}

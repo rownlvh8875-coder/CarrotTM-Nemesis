@@ -22,6 +22,8 @@ final class CompactParser {
     private RoadFrame published;
     private boolean checkGeometry;
     private int speed = -1, roadLimit = -1;
+    private float physicalSpeed = Float.NaN;
+    private int motionEpoch;
     private int decelLevel;
     static final int SIGNALS_WAITING = -1, SIGNALS_UNSUPPORTED = -2, SIGNALS_STALE = -3;
     static final int CAR_STATE_PAYLOAD_BYTES = 67;
@@ -66,6 +68,7 @@ final class CompactParser {
     synchronized RoadFrame snapshot(long now) {
         if (!hasRoad(now)) return null;
         int currentSpeed = fresh(speedTime, now, 2000) ? speed : -1;
+        float motionSpeed = fresh(speedTime, now, 1000) ? physicalSpeed : Float.NaN;
         int currentSignals = Math.max(0, carSignalStatus(now));
         int deceleration = currentSpeed > 0 && fresh(speedTime,now,MOTION_CUE_AGE_MS) ? decelLevel : 0;
         int currentLimit = fresh(limitTime, now, 5000) ? roadLimit : -1;
@@ -79,6 +82,7 @@ final class CompactParser {
         float[] others = radarFresh ? radarOthers : RadarTargets.NONE;
 
         boolean same = published != null && published.speedKph == currentSpeed
+                && Float.compare(motionSpeed, published.motionSpeedMps) == 0 && motionEpoch == published.motionEpoch
                 && published.carSignals == currentSignals && published.freshVision == freshVision
                 && published.decelLevel == deceleration && published.leadCue == cue && published.leadTrackId == trackId
                 && published.limitKph == currentLimit && published.leadSource == source
@@ -99,6 +103,8 @@ final class CompactParser {
         out.edgeStd = model.edgeStd;
         out.freshVision = freshVision;
         out.speedKph = currentSpeed;
+        out.motionSpeedMps = motionSpeed;
+        out.motionEpoch = motionEpoch;
         out.carSignals = currentSignals;
         out.decelLevel = deceleration;
         out.leadCue = cue;
@@ -244,6 +250,8 @@ final class CompactParser {
                 signals = readCarSignals(in);
                 signalTime = now;
                 float current = in.getFloat();
+                if (!fresh(speedTime, now, 1000) || !validSpeed(physicalSpeed)) motionEpoch++;
+                physicalSpeed = validSpeed(current) ? current : Float.NaN;
                 float acceleration = in.remaining() >= 4 ? in.getFloat() : Float.NaN;
                 if(in.remaining()>0 && in.remaining()<4) acceleration=Float.NaN;
                 if (in.remaining() >= 4) {

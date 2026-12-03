@@ -132,6 +132,8 @@ public final class MainActivity extends Activity {
         form.addView(minimalTheme);
         automaticCamera = settings.getBoolean(AutoCamera.SETTING, true);
         addDisplayOption(form, "자동 시점", AutoCamera.SETTING);
+        for (MotionOption effect : MotionOption.values()) addDisplayOption(form, effect.label, effect.key, true);
+        preview.renderer.setMotionMask(MotionOption.mask(settings));
         addDisplayOption(form, "자동 낮·밤 테마", OrbitActivity.DAYLIGHT_SETTING);
         addDisplayOption(form, "조향각·제동압·P단 시점 표시", VehicleReadings.DISPLAY_SETTING);
         scenery = new ScenerySettings(this, source, settings);
@@ -208,6 +210,10 @@ public final class MainActivity extends Activity {
     }
 
     private void addDisplayOption(LinearLayout form, String title, final String key) {
+        addDisplayOption(form, title, key, false);
+    }
+
+    private void addDisplayOption(LinearLayout form, String title, final String key, final boolean motionOption) {
         CheckBox choice = new CheckBox(this);
         choice.setText(title);
         choice.setTextSize(14);
@@ -215,10 +221,15 @@ public final class MainActivity extends Activity {
         choice.setTypeface(UiFont.get(getResources()));
         choice.setMinHeight(dp(44));
         final boolean cameraOption = AutoCamera.SETTING.equals(key);
-        choice.setChecked(settings.getBoolean(key, cameraOption));
+        choice.setChecked(settings.getBoolean(key, cameraOption || motionOption));
         choice.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(CompoundButton button, boolean checked) {
                 settings.edit().putBoolean(key, checked).apply();
+                if (motionOption) {
+                    preview.renderer.setMotionMask(MotionOption.mask(settings));
+                    preview.hasContent = false;
+                    frames.wake();
+                }
                 if (cameraOption) {
                     automaticCamera = checked;
                     if (!checked) preview.camera = new AutoCamera();
@@ -525,7 +536,8 @@ public final class MainActivity extends Activity {
         boolean show(RoadFrame next) {
             boolean moved = camera.sample(automaticCamera, next, -1, SystemClock.elapsedRealtime());
             renderer.setCameraInMotion(camera.manualGestureActive());
-            if (!moved && hasContent && next == frame && width == getWidth() && height == getHeight()
+            boolean motionChanged = renderer.sampleMotion(next, source.motionSource());
+            if (!motionChanged && !moved && hasContent && next == frame && width == getWidth() && height == getHeight()
                     && !renderer.animating()) return false;
             frame = next;
             width = getWidth();

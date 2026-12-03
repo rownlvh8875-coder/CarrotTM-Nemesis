@@ -75,12 +75,13 @@ public final class SimFrames {
         int leadSource = Float.isNaN(leadX) ? RoadFrame.NONE : t>=18 && t<32 ? RoadFrame.RADAR : RoadFrame.MODEL;
         int cue = t >= 25.65 && t < 26.65 ? RoadFrame.LEAD_FCW : RoadFrame.approachCue(leadX, relativeSpeed);
         if (sameLanes && Float.compare(previous.leadX, leadX) == 0 && previous.speedKph == speedKph
-                && previous.carSignals == signals
+                && Float.compare(previous.motionSpeedMps, (float)speed) == 0 && previous.carSignals == signals
                 && previous.decelLevel == decel && previous.leadCue == cue && previous.leadSource == leadSource
                 && previous.nav == nav && java.util.Arrays.equals(previous.others, others)) return previous;
 
         RoadFrame f = new RoadFrame();
         f.speedKph = speedKph;
+        f.motionSpeedMps = (float)speed;
         f.carSignals = signals;
         f.decelLevel = decel;
         f.leadCue = cue;
