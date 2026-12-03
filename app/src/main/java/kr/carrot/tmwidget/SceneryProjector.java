@@ -429,7 +429,7 @@ final class SceneryProjector {
         }
 
         // OSM frequently splits a tunnel at speed/lanes changes. Stitch only unbranched
-        // same-kind endpoints, before spatial indexing, so these seams never become portals.
+        // compatible endpoints, before spatial indexing, so these seams never become portals.
         private static Geometry[] joinPassages(Geometry[] all) {
             java.util.HashMap<Long,Integer> ends = new java.util.HashMap<Long,Integer>();
             int[] link = new int[2*all.length];
@@ -442,7 +442,8 @@ final class SceneryProjector {
                     long key=((long)Float.floatToIntBits(g.e[p])<<32) | (Float.floatToIntBits(g.n[p]) & 0xffffffffL);
                     Integer prev=ends.get(key);
                     if (prev==null) ends.put(key,id);
-                    else if (prev>=0 && link[prev]<0 && prev/2!=i && all[prev/2].kind==g.kind) {
+                    else if (prev>=0 && link[prev]<0 && prev/2!=i
+                            && (all[prev/2].kind==Scenery.CUTTING)==(g.kind==Scenery.CUTTING)) {
                         link[prev]=id; link[id]=prev;
                     } else {
                         markAmbiguous(all, id);
@@ -458,6 +459,31 @@ final class SceneryProjector {
                     }
                 }
             }
+            // An unnamed covered continuation is parsed as TUNNEL even when it belongs to a
+            // named underpass. Extend that identity only on a chain with no contrary named type.
+            boolean[] inspected=new boolean[all.length];
+            for (int i=0; i<all.length; i++) {
+                boolean openStart=link[2*i]<0, openEnd=link[2*i+1]<0;
+                if (inspected[i] || openStart==openEnd) continue;
+                int start=openStart ? 2*i : 2*i+1;
+                boolean underpass=false, namedTunnel=false;
+                for (int id=start; id>=0; id=link[id^1]) {
+                    Geometry g=all[id/2];
+                    inspected[id/2]=true;
+                    underpass |= g.kind==Scenery.UNDERPASS;
+                    namedTunnel |= g.kind==Scenery.TUNNEL && !g.info.name.isEmpty();
+                }
+                if (!underpass || !namedTunnel) continue;
+                for (int id=start; id>=0;) {
+                    int next=link[id^1];
+                    if (next>=0 && all[id/2].kind!=all[next/2].kind) {
+                        link[id^1]=link[next]=-1;
+                        markAmbiguous(all,id^1);
+                        markAmbiguous(all,next);
+                    }
+                    id=next;
+                }
+            }
             boolean[] used=new boolean[all.length];
             java.util.ArrayList<Geometry> out=new java.util.ArrayList<Geometry>();
             for (int i=0; i<all.length; i++) {
@@ -468,10 +494,11 @@ final class SceneryProjector {
                 // A missing tag may inherit a unanimous value. Conflicting sections keep their own tags.
                 String name="";
                 float width=0;
-                int lanes=0, last=start;
+                int lanes=0, last=start, kind=all[i].kind;
                 for (int id=start; id>=0; id=link[id^1]) {
                     Geometry g=all[id/2];
                     last=id;
+                    if (g.kind==Scenery.UNDERPASS) kind=Scenery.UNDERPASS;
                     count+=g.e.length-1;
                     Scenery.PassageInfo info=g.info;
                     if (name!=null && !info.name.isEmpty()) name=name.isEmpty() || name.equals(info.name) ? info.name : null;
@@ -494,7 +521,7 @@ final class SceneryProjector {
                         east[j]=g.e[p]; north[j++]=g.n[p];
                     }
                 }
-                Geometry joined=new Geometry(all[i].kind,east,north,0,common);
+                Geometry joined=new Geometry(kind,east,north,0,common);
                 joined.sections=sections;
                 joined.ambiguousStart=ambiguous(all,start);
                 joined.ambiguousEnd=ambiguous(all,last^1);

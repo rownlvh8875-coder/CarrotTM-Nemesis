@@ -57,6 +57,14 @@ final class PassageDisplayTest {
         Scenery.PassageInfo ambiguous = whole.infoAt(2);
         check(ambiguous.name.isEmpty() && ambiguous.widthM == 0 && ambiguous.lanes == 0,
                 "unknown local section cannot acquire conflicting tags");
+        Scenery.Feature underpass = new Scenery.Feature(Scenery.UNDERPASS, first.lat, first.lon, 0,
+                new Scenery.PassageInfo("솔지하차도", 0, 2));
+        SceneryProjector.Geometry[] covered=indexed(middle, underpass);
+        check(covered.length==1 && covered[0].kind==Scenery.UNDERPASS && covered[0].infoAt(1).name.equals("솔지하차도")
+                        && indexed(underpass,middle)[0].kind==Scenery.UNDERPASS,
+                "unnamed continuation belongs to the same named underpass in either input order");
+        covered=indexed(middle, underpass, section(37.002,37.003,127,"다른터널",8,2));
+        check(covered.length==2, "mixed named passage types cannot extend one underpass across the chain");
         SceneryProjector.Geometry[] fork = indexed(first, middle, section(37.001, 37.002, 127.001, "", 0, 0));
         check(fork.length == 3, "fork has independent geometries");
         for (SceneryProjector.Geometry g : fork)
