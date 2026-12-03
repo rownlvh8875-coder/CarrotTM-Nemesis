@@ -213,7 +213,7 @@ public final class LiveClient {
                 byte[] raw = message.toByteArray();
                 primaryObserved = true;
                 DriveCapture.offer(DriveLog.PRIMARY, time, raw);
-                if (parser.accept(raw, time)) {
+                if (parser.acceptPrimary(raw, time)) {
                     lastPacket = time;
                     failures = 0;
                     state = CONNECTED;

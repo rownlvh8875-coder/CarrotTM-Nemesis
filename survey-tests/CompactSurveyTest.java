@@ -145,11 +145,50 @@ public final class CompactSurveyTest {
         check(p.snapshot(4000) == null && line(p, "livePose", 4000).contains("3건"), "envelope rejection is atomic");
     }
 
+    private static void primaryConnectionWatchdog() {
+        CompactParser p = new CompactParser();
+        byte[] gps = fixtures.get("gps-fix"), pose = fixtures.get("pose"), model = fixtures.get("model");
+        check(!p.acceptPrimary(pose, 1000), "survey alone cannot reset primary watchdog");
+        check(!p.acceptPrimary(batch(gps, pose), 1010), "survey-only batch cannot reset primary watchdog");
+        check(row(p, 1010).equals("road,,1,2.25,,,1,") && line(p, "livePose", 1010).contains("2건"),
+                "watchdog routing still collects each survey once");
+        check(p.acceptPrimary(batch(gps, model), 1020) && p.snapshot(1020) != null,
+                "mixed survey and road refresh watchdog");
+    }
+
+    private static void nestedRecordings() {
+        byte[] gps = fixtures.get("gps-fix"), noFix = fixtures.get("gps-no-fix");
+        CompactParser p = new CompactParser();
+        byte[] shorts = batch(new byte[0], Arrays.copyOf(gps, 4), Arrays.copyOf(gps, 7));
+        byte[] nested = batch(noFix, batch(shorts, batch(batch(gps))), fixtures.get("pose"));
+        check(p.acceptRecording(nested, 1000, false) && row(p, 1000).equals("road,,1,2.25,,,1,"),
+                "four nested recording levels preserve order and valid siblings");
+        check(line(p, "gpsLocationExternal", 1000).contains("2건"), "nested GPS counted once");
+        check(!p.acceptRecording(nested, 1100, true), "navigation-only nested recording ignores survey");
+
+        byte[][] leaves = new byte[255][];
+        Arrays.fill(leaves, new byte[0]);
+        check(p.acceptRecording(batch(batch(leaves), noFix), 1200, false),
+                "256 total recorded leaves including zero-byte siblings");
+        String before = p.surveyStatus(1300);
+        byte[] extraLevel = batch(batch(batch(batch(batch(gps)))));
+        byte[] incomplete = batch(gps);
+        incomplete = Arrays.copyOf(incomplete, incomplete.length - 1);
+        for (byte[] invalid : new byte[][]{batch(gps, batch(leaves), noFix), extraLevel, batch(gps, incomplete),
+                batch(gps, batch()), batch(gps, new byte[]{'C', 'V', 'B', '1'}),
+                batch(gps, Arrays.copyOf(batch(noFix), batch(noFix).length + 1))}) {
+            check(!p.acceptRecording(invalid, 1300, false), "malformed nested envelope or bounds");
+            check(p.surveyStatus(1300).equals(before), "no partial recording updates on bad nested envelope");
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         loadFixtures();
         checkRecordBounds();
         statusAndReplay();
         mixedBatchesAndRoadFreshness();
+        nestedRecordings();
+        primaryConnectionWatchdog();
         System.out.println("PASS pinned compact survey fixtures, bounds, status, CSV, batch isolation and road expiry");
     }
 }

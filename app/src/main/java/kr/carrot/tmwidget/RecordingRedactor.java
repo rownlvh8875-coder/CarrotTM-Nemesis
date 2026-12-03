@@ -10,7 +10,6 @@ import java.util.ArrayList;
 /** Export-only recognizer of the complete dee6cc5 compact wire layouts. Live parsers accept prefixes. */
 final class RecordingRedactor {
     private static final int MAX_BYTES = DriveLog.MAX_PAYLOAD;
-    private static final int MAX_RECORDS = 256;
     private static final Charset UTF8 = Charset.forName("UTF-8");
     private final ArrayList<String> sessionIds = new ArrayList<String>();
     private final ArrayList<String> aliases = new ArrayList<String>();
@@ -47,14 +46,13 @@ final class RecordingRedactor {
     private byte[] compact(int source, byte[] data) {
         Cursor c = new Cursor(data, 0, data.length);
         if (!c.magic('B')) return record(source, c);
-        // Validate the entire batch envelope before using children. Nested batches are flattened
-        // because the production receiver understands only direct CVS1 children of CVB1.
-        ArrayList<Cursor> leaves = new ArrayList<Cursor>();
-        unpack(c, leaves, 0);
+        // Use replay's preflight so both copies have the same record boundaries and order.
+        ArrayList<ByteBuffer> leaves = CompactParser.recordedLeaves(data);
         ArrayList<byte[]> valid = new ArrayList<byte[]>();
-        for (Cursor leaf : leaves) {
+        for (ByteBuffer leaf : leaves) {
             byte[] clean = null;
-            try { clean = record(source, leaf); }
+            int start = leaf.arrayOffset();
+            try { clean = record(source, new Cursor(leaf.array(), start, start + leaf.limit())); }
             catch (BufferUnderflowException malformed) { /* omit this framed record */ }
             if (clean != null) valid.add(clean);
         }
@@ -74,25 +72,6 @@ final class RecordingRedactor {
             batch.write(item, 0, item.length);
         }
         return batch.toByteArray();
-    }
-
-    private static void unpack(Cursor c, ArrayList<Cursor> leaves, int depth) {
-        require(depth < 4);
-        c.advance(4);
-        int count = c.read(2);
-        require(count > 0 && count <= MAX_RECORDS);
-        for (int i = 0; i < count; i++) {
-            int length = c.read(4);
-            require(length >= 6 && length <= c.end - c.at);
-            Cursor child = new Cursor(c.data, c.at, c.at + length);
-            c.advance(length);
-            if (child.magic('B')) unpack(child, leaves, depth + 1);
-            else {
-                require(leaves.size() < MAX_RECORDS);
-                leaves.add(child);
-            }
-        }
-        require(c.at == c.end);
     }
 
     private byte[] record(int source, Cursor c) {

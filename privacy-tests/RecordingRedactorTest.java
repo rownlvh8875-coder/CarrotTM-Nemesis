@@ -25,6 +25,14 @@ public class RecordingRedactorTest {
         return out.array();
     }
 
+    static byte[] gpsWithShortSiblings() {
+        byte[] gps = fixture.get("gps");
+        byte[][] children = new byte[9][];
+        for (int i = 0; i < 8; i++) children[i] = Arrays.copyOf(gps, i);
+        children[8] = gps;
+        return batch(children);
+    }
+
     static void compact() {
         for (String name : new String[]{"car", "model", "radar", "man", "nav", "selfdrive", "gps", "plan", "pose"}) {
             byte[] raw = fixture.get(name), saved = raw.clone();
@@ -54,6 +62,10 @@ public class RecordingRedactorTest {
         RecordingRedactor redactor = new RecordingRedactor();
         equal(good, redactor.packet(1, batch(car, batch(future, nav, unknown), badCar, radar)), "mixed nested");
         check(redactor.dropped == 3, "omitted batch children");
+        RecordingRedactor shortSiblings = new RecordingRedactor();
+        equal(batch(fixture.get("clean_gps")), shortSiblings.packet(DriveLog.PRIMARY, batch(gpsWithShortSiblings())),
+                "nested GPS survives individually framed 0–7 byte siblings");
+        check(shortSiblings.dropped == 8, "each short leaf is counted");
         check(RecordingRedactor.redact(1, batch(future, unknown)) == null, "all unsupported");
         check(RecordingRedactor.redact(1, batch(car, batch(car, batch(car, batch(car, batch(car)))))) == null,
                 "depth bound");
@@ -64,6 +76,16 @@ public class RecordingRedactorTest {
         byte[][] many = new byte[257][];
         Arrays.fill(many, car);
         check(RecordingRedactor.redact(1, batch(many)) == null, "batch count");
+        byte[][] empty = new byte[256][];
+        Arrays.fill(empty, new byte[0]);
+        RecordingRedactor overflow = new RecordingRedactor();
+        check(overflow.packet(1, batch(car, batch(empty))) == null && overflow.dropped == 1,
+                "nested short leaves still count toward the 256-leaf limit");
+        RecordingRedactor allShort = new RecordingRedactor();
+        check(allShort.packet(1, batch(empty)) == null && allShort.dropped == 256, "all short leaves omitted");
+        byte[] negative = batch(new byte[0]);
+        ByteBuffer.wrap(negative).order(ByteOrder.LITTLE_ENDIAN).putInt(6, -1);
+        check(RecordingRedactor.redact(1, batch(car, negative)) == null, "negative nested length is unframed");
         CompactParser parser = new CompactParser();
         byte[] all = batch(fixture.get("model"), car, radar, fixture.get("man"), nav);
         check(parser.acceptRecording(RecordingRedactor.redact(1, all), 5000, false), "replay parser");
@@ -205,13 +227,13 @@ public class RecordingRedactorTest {
         File raw = new File(dir, "raw-navigation.tmr"), clean = new File(dir, "export-navigation.tmr");
         try (DriveLog.Writer writer = new DriveLog.Writer(new FileOutputStream(raw), "2.11.1", 10000, 50)) {
             writer.write(0, DriveLog.PRIMARY, batch(fixture.get("model"), fixture.get("man"),
-                    fixture.get("selfdrive"), fixture.get("gps"), fixture.get("plan"), fixture.get("pose")));
+                    fixture.get("selfdrive"), gpsWithShortSiblings(), fixture.get("plan"), fixture.get("pose")));
             writer.write(100, DriveLog.NAV, fixture.get("nav"));
             writer.write(200, DriveLog.NAV_RESET, new byte[0]);
             writer.write(300, DriveLog.PRIMARY_RESET, new byte[0]);
         }
         try (OutputStream out = new FileOutputStream(clean)) {
-            check(DriveLogPrivacy.write(raw, out) == 0, "TMR/count export");
+            check(DriveLogPrivacy.write(raw, out) == 8, "TMR/count export omits only the eight short leaves");
         }
         ByteArrayOutputStream second = new ByteArrayOutputStream();
         check(DriveLogPrivacy.write(clean, second) == 0, "repeat TMR export");

@@ -4,11 +4,14 @@ import java.nio.Buffer;
 import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.ArrayList;
 
 /** Read-only subset of CarrotVisionCompact's CVS1 records and CVB1 batches. */
 final class CompactParser {
     private static final int MAX_MESSAGE = 512 * 1024;
     private static final int MAX_POINTS = 512;
+    private static final int MAX_BATCH_RECORDS = 256;
+    private static final int MAX_RECORDED_BATCH_DEPTH = 4;
     private static final float RADAR_TO_CAMERA = 1.52f;
     private long modelTime = -1, speedTime = -1, limitTime = -1, radarTime = -1;
     private static final RoadFrame EMPTY = new RoadFrame();
@@ -113,16 +116,28 @@ final class CompactParser {
         return time >= 0 && now >= time && now - time < maxAge;
     }
 
+    private enum Input {
+        LIVE, PRIMARY_WATCHDOG, NAVIGATION, RECORDED_PRIMARY, RECORDED_NAVIGATION;
+
+        boolean recording() { return this == RECORDED_PRIMARY || this == RECORDED_NAVIGATION; }
+        boolean navigationOnly() { return this == NAVIGATION || this == RECORDED_NAVIGATION; }
+    }
+
     synchronized boolean accept(byte[] bytes, long now) {
-        return accept(bytes, now, false, false);
+        return accept(bytes, now, Input.LIVE);
+    }
+
+    // Survey-only traffic is observed even though it cannot extend the road connection watchdog.
+    synchronized boolean acceptPrimary(byte[] bytes, long now) {
+        return accept(bytes, now, Input.PRIMARY_WATCHDOG);
     }
 
     synchronized boolean acceptNavigation(byte[] bytes, long now) {
-        return accept(bytes, now, true, false);
+        return accept(bytes, now, Input.NAVIGATION);
     }
 
     synchronized boolean acceptRecording(byte[] bytes, long now, boolean navigationOnly) {
-        return accept(bytes, now, navigationOnly, true);
+        return accept(bytes, now, navigationOnly ? Input.RECORDED_NAVIGATION : Input.RECORDED_PRIMARY);
     }
 
     // CVR1 is a TMR export format. Only its two navigation services carry a bounded count.
@@ -131,14 +146,21 @@ final class CompactParser {
                 && count >= 0 && count <= (service == 21 ? CompactNavigation.MAX_ROUTE_POINTS : 255);
     }
 
-    private boolean accept(byte[] bytes, long now, boolean navigationOnly, boolean recording) {
+    private boolean accept(byte[] bytes, long now, Input input) {
         if (bytes.length < 5 || bytes.length > MAX_MESSAGE) return false;
         ByteBuffer packet = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         try {
-            if (!hasMagic(packet, 'B')) return readRecord(packet, now, navigationOnly, recording);
+            if (!hasMagic(packet, 'B')) return readRecord(packet, now, input);
+            if (input.recording()) {
+                boolean recognised = false;
+                for (ByteBuffer record : recordedLeaves(bytes)) {
+                    recognised |= readFramedRecord(record, now, input);
+                }
+                return recognised;
+            }
             ((Buffer) packet).position(4);
             int count = unsignedShort(packet);
-            if (count > 256) return false;
+            if (count > MAX_BATCH_RECORDS) return false;
             // Validate the complete envelope before applying any observations.
             int records = packet.position();
             for (int i = 0; i < count; i++) {
@@ -154,11 +176,7 @@ final class CompactParser {
                 if (length >= 8) {
                     ByteBuffer record = packet.slice().order(ByteOrder.LITTLE_ENDIAN);
                     ((Buffer) record).limit(length);
-                    try {
-                        recognised |= readRecord(record, now, navigationOnly, recording);
-                    } catch (BufferUnderflowException malformedRecord) {
-                        // This record's boundary was checked above. Continue with the next service.
-                    }
+                    recognised |= readFramedRecord(record, now, input);
                 }
                 skip(packet, length);
             }
@@ -168,19 +186,59 @@ final class CompactParser {
         }
     }
 
-    private boolean readRecord(ByteBuffer in, long now, boolean navigationOnly, boolean recording) {
-        boolean redacted = recording && hasMagic(in, 'R');
+    private boolean readFramedRecord(ByteBuffer record, long now, Input input) {
+        if (record.remaining() < 8) return false;
+        try {
+            return readRecord(record, now, input);
+        } catch (BufferUnderflowException malformedRecord) {
+            // The envelope established this boundary, so siblings are still independently readable.
+            return false;
+        }
+    }
+
+    /** Replay and privacy export use the same leaf order, scope and atomic envelope validation. */
+    static ArrayList<ByteBuffer> recordedLeaves(byte[] bytes) {
+        ByteBuffer batch = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        if (bytes.length > MAX_MESSAGE || !hasMagic(batch, 'B')) throw new BufferUnderflowException();
+        ArrayList<ByteBuffer> leaves = new ArrayList<ByteBuffer>();
+        collectRecordedLeaves(batch, leaves, 1);
+        return leaves;
+    }
+
+    private static void collectRecordedLeaves(ByteBuffer batch, ArrayList<ByteBuffer> leaves, int depth) {
+        if (depth > MAX_RECORDED_BATCH_DEPTH || batch.remaining() < 6) throw new BufferUnderflowException();
+        ((Buffer) batch).position(4);
+        int count = unsignedShort(batch);
+        if (count == 0 || count > MAX_BATCH_RECORDS) throw new BufferUnderflowException();
+        for (int i = 0; i < count; i++) {
+            int length = batch.getInt();
+            if (length < 0 || length > batch.remaining()) throw new BufferUnderflowException();
+            ByteBuffer child = batch.slice().order(ByteOrder.LITTLE_ENDIAN);
+            ((Buffer) child).limit(length);
+            skip(batch, length);
+            if (hasMagic(child, 'B')) {
+                collectRecordedLeaves(child, leaves, depth + 1);
+            } else {
+                if (leaves.size() == MAX_BATCH_RECORDS) throw new BufferUnderflowException();
+                leaves.add(child);
+            }
+        }
+        if (batch.hasRemaining()) throw new BufferUnderflowException();
+    }
+
+    private boolean readRecord(ByteBuffer in, long now, Input input) {
+        boolean redacted = input.recording() && hasMagic(in, 'R');
         if ((!redacted && !hasMagic(in, 'S')) || in.remaining() < 5) return false;
         int service = in.get(4) & 255;
         if (in.remaining() < 8) {
-            if (service == 13 && !navigationOnly) radarTime = -1;
+            if (service == 13 && !input.navigationOnly()) radarTime = -1;
             return false;
         }
         int recordedCount = redacted ? in.get(5) & 255 : -1;
         if (redacted && !validRecordedCount(service, recordedCount)) return false;
         ((Buffer) in).position(8);
         if (service == 21) return navigation.read(in, now, recordedCount);
-        if (navigationOnly) return false;
+        if (input.navigationOnly()) return false;
         switch (service) {
             case 1: { // carState: vEgo, aEgo, vEgoCluster, ...
                 signals = readCarSignals(in);
@@ -203,7 +261,7 @@ final class CompactParser {
                 return true;
             }
             case 6: case 7: case 8: case 20:
-                return in.get(5) == 0 && survey.observe(service, in, now);
+                return in.get(5) == 0 && survey.observe(service, in, now) && input != Input.PRIMARY_WATCHDOG;
             case 9: {
                 if (in.remaining() < 8) throw new BufferUnderflowException();
                 long frameId = in.getInt(in.position()) & 0xffffffffL;

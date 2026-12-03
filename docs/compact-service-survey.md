@@ -19,6 +19,8 @@
 
 모든 수치는 리틀엔디언입니다. 단일 프레임의 헤더는 ASCII `CVS1` 4바이트, 서비스 번호 u8, 예약값 0 u8, 시퀀스 u16입니다. 배치는 ASCII `CVB1`, 레코드 수 u16, 이어서 각 레코드의 전체 길이 u32와 해당 바이트입니다. 아래 오프셋은 8바이트 CVS1 헤더 직후부터 셉니다. bool은 u8 0/1입니다. 앱은 유한한 실수, 정의된 열거값과 필드 끝을 검사한 뒤 한 건을 반영합니다. 알 수 없는 꼬리나 잘린 페이로드를 받은 서비스는 이전 수신 시점을 유지합니다. [기본 자료형·목록 직렬화](https://github.com/rownlvh8875-coder/carrotpilot-autotune/blob/dee6cc5dc86fd98b9d8fe76fdba9d154c2ecc056/openpilot/selfdrive/carrot/realtime/compact_state.py#L539-L597) · [프레임·배치 헤더](https://github.com/rownlvh8875-coder/carrotpilot-autotune/blob/dee6cc5dc86fd98b9d8fe76fdba9d154c2ecc056/openpilot/selfdrive/carrot/realtime/compact_state.py#L642-L657)
 
+주행 기록 재생과 위치 제거 내보내기는 중첩된 CVB1 배치를 같은 순서로 읽습니다. 한 메시지에서 최대 4단계, 개별 레코드 합계 256개까지 허용합니다. 배치의 길이·개수가 깨지면 메시지 전체를 건너뛰고, 경계가 온전한 배치 안에서 잘린 서비스 레코드는 그 항목만 건너뜁니다. 추가 서비스만 계속 들어오는 경우에도 기존 주행 데이터의 연결 재시도 기준은 유지됩니다.
+
 ### 6 · selfdriveState
 
 | 오프셋 | 필드 | 형식 또는 값 |
