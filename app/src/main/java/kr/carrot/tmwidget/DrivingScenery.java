@@ -53,6 +53,12 @@ final class DrivingScenery {
     DrivingScenery(TileRequests requests, Clock clock) { this.requests = requests; this.clock = clock; }
 
     synchronized Scenery.Area areaAt(double lat, double lon) { return window.areaAt(lat, lon); }
+    synchronized void measureGeometry(CacheFootprint.Payload out) { window.measureGeometry(out); }
+
+    long diskBytes(java.io.File filesDir) throws IOException {
+        synchronized (disk) { return new DrivingTileCache(filesDir).usage().bytes; }
+    }
+
     synchronized String status() { return status; }
 
     synchronized void update(Context context, NavInfo fix, int speed, long now) {

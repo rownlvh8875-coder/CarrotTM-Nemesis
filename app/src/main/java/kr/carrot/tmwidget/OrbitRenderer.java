@@ -14,7 +14,7 @@ import android.graphics.Shader;
 import android.os.SystemClock;
 
 /** All geometry shares the observation axes: X forward, Y left, Z up, in metres. */
-public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.Camera {
+public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.Camera, CacheFootprint.Renderer {
     static final float MIN_ZOOM = .28f;
     static final float DEFAULT_PITCH = AutoCamera.DEFAULT_PITCH;
     static final float DEFAULT_ZOOM = AutoCamera.DEFAULT_ZOOM;
@@ -132,6 +132,14 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
             otherShadowX[i] = otherShadowY[i] = Float.NaN;
         }
         updatePalette();
+        CacheFootprint.register(this);
+    }
+
+    @Override public void measure(CacheFootprint.RenderBuffers out) {
+        if (sceneryRenderer != null) sceneryRenderer.measure(out);
+        ego.measure(out);
+        lead.measure(out);
+        for (OrbitVehicleLayer layer : otherLayers) layer.measure(out);
     }
 
     void setTheme(SceneTheme next) {

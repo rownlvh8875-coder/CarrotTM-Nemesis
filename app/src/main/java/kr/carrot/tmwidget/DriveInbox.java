@@ -21,6 +21,7 @@ final class DriveInbox implements DriveCapture.Sink {
     private final int maxItems, maxBytes;
     private int bytes;
     private long acceptedSince, lastAt, minuteStart = -1, currentBytes, lastMinute = -1, dropped;
+    private long lastDeviceMetrics = -1, recordingPeriod;
     private boolean gapQueued, saveQueued, accepting;
 
     DriveInbox(int maxItems, int maxBytes) { this.maxItems = maxItems; this.maxBytes = maxBytes; }
@@ -28,6 +29,8 @@ final class DriveInbox implements DriveCapture.Sink {
     synchronized void enable(boolean enabled) {
         if (enabled == accepting) return;
         accepting = enabled;
+        recordingPeriod++;
+        lastDeviceMetrics = -1;
         minuteStart = -1;
         currentBytes = 0;
         long at = now();
@@ -77,6 +80,19 @@ final class DriveInbox implements DriveCapture.Sink {
         if (!saveQueued) queue.add(new Event(replace ? REPLACE : SAVE, now(), System.currentTimeMillis(), DriveCapture.EMPTY));
         saveQueued = true;
         notifyAll();
+    }
+
+    synchronized long claimDeviceMetrics(long mono) {
+        if (!accepting || (lastDeviceMetrics >= 0 && mono - lastDeviceMetrics < 60000)) return 0;
+        lastDeviceMetrics = mono;
+        return recordingPeriod;
+    }
+
+    synchronized void offerDeviceMetrics(long period, byte[] payload) {
+        if (!accepting || period != recordingPeriod) return;
+        // Measure both receipt clocks together after the worker finishes. A past wall time paired
+        // with a newer clamped monotonic time would rotate the ring at a spurious clock change.
+        offer(DriveLog.DEVICE_METRICS, now(), System.currentTimeMillis(), payload);
     }
 
     synchronized boolean saving() { return saveQueued; }

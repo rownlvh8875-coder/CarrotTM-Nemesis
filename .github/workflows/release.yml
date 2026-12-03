@@ -194,6 +194,12 @@ jobs:
             echo '```'
             echo
             awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {f=1; next} f && /^## /{exit} f' CHANGELOG.md
+            if [[ "$version" == *-* ]]; then
+              echo
+              echo '## 정식판으로 되돌리기'
+              echo
+              echo "먼저 보존할 주행과 진단 묶음을 USB로 내보내세요. 사용한 설치 경로와 설정 보존 범위는 [되돌리기 안내](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/rollback.md)에서 확인할 수 있습니다. [정식판 설치 파일](https://github.com/$GITHUB_REPOSITORY/releases/latest)"
+            fi
           } > "$RUNNER_TEMP/notes.md"
           flags=()
           if [[ "$version" == *-* ]]; then flags+=(--prerelease --latest=false); fi

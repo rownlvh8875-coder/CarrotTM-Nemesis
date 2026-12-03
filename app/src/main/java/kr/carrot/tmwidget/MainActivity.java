@@ -42,15 +42,39 @@ public final class MainActivity extends Activity {
     private String displayedReplayStatus;
     private final DriveSource source = new DriveSource(this, false);
     private TextView activeMode, performanceText;
+    private long nextDeviceSample;
+    private boolean samplingDevice;
+    private String deviceStatus = "기기 상태 측정 중…";
     private final Runnable refreshPerformance = new Runnable() {
         @Override public void run() {
             handler.removeCallbacks(this);
             if (!resumed || performanceText.getVisibility() != View.VISIBLE) return;
-            String text = RenderDiagnostics.display();
+            if (!samplingDevice && SystemClock.elapsedRealtime() >= nextDeviceSample) sampleDevice();
+            String text = deviceStatus + "\n\n" + RenderDiagnostics.display();
             if (!android.text.TextUtils.equals(performanceText.getText(), text)) performanceText.setText(text);
             handler.postDelayed(this, 1000);
         }
     };
+    private void sampleDevice() {
+        samplingDevice = true;
+        nextDeviceSample = SystemClock.elapsedRealtime() + 60000;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                String result;
+                try { result = DeviceDiagnostics.measure(getApplicationContext()).display(); }
+                catch (RuntimeException unavailable) { result = "기기 상태를 읽을 수 없습니다."; }
+                final String text = result;
+                handler.post(new Runnable() {
+                    @Override public void run() {
+                        samplingDevice = false;
+                        deviceStatus = text;
+                        refreshPerformance.run();
+                    }
+                });
+            }
+        }, "tm-device-display").start();
+    }
+
     private String displayedAddress;
     private boolean displayedSimulation, displayedAutomatic;
     private boolean resumed, automaticCamera;
@@ -107,6 +131,7 @@ public final class MainActivity extends Activity {
         performanceText.setVisibility(View.GONE);
         performance.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
+                nextDeviceSample = 0;
                 performanceText.setVisibility(performanceText.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
                 refreshPerformance.run();
             }
@@ -553,6 +578,12 @@ public final class MainActivity extends Activity {
 
         Preview() { super(MainActivity.this); }
 
+        @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            DeviceDiagnostics.rememberView(settings, true, w, h);
+            nextDeviceSample = 0;
+        }
+
         boolean show(RoadFrame next) {
             boolean moved = camera.sample(automaticCamera, next, -1, SystemClock.elapsedRealtime());
             renderer.setCameraInMotion(camera.manualGestureActive());
@@ -609,6 +640,7 @@ public final class MainActivity extends Activity {
         if (history != null) history.run();
         scenery.resume();
         recording.run();
+        nextDeviceSample = 0;
         refreshPerformance.run();
         diagnosticExport.resume();
     }

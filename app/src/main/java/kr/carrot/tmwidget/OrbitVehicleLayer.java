@@ -36,6 +36,19 @@ final class OrbitVehicleLayer {
     }
     void invalidate() { previousVertices = null; }
 
+    /** Tile bitmap, colour/depth backing arrays and cached vertex projections; no static input mesh. */
+    void measure(CacheFootprint.RenderBuffers out) {
+        out.bitmap(tile);
+        out.vehicle.add(pixels);
+        out.vehicle.add(zBuffer);
+        out.vehicle.add(cameraX);
+        out.vehicle.add(cameraY);
+        out.vehicle.add(depth);
+        out.vehicle.add(sx);
+        out.vehicle.add(sy);
+        out.vehicle.add(inverse);
+    }
+
     void trimCache() {
         // A hardware Canvas can retain the last display list on KitKat. Let its Bitmap die
         // with that reference instead of recycling pixels it may still draw.

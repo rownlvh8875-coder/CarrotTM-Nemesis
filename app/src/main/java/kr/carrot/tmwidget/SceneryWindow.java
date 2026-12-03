@@ -72,6 +72,10 @@ final class SceneryWindow {
         entries[0] = entry;
     }
 
+    void measureGeometry(CacheFootprint.Payload out) {
+        for (int i = 0; i < size; i++) entries[i].measureGeometry(out);
+    }
+
     int size() { return size; }
 
     void clear() {

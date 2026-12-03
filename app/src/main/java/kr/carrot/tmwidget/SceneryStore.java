@@ -17,7 +17,24 @@ final class SceneryStore {
     static final class Entry {
         final long saved;
         final MapTileIO.Tile tile;
-        Entry(long saved, MapTileIO.Tile tile) { this.saved=saved; this.tile=tile; }
+        // Calculated on the map worker while publishing an immutable entry, never on a frame or sample.
+        final long geometryBytes;
+        Entry(long saved, MapTileIO.Tile tile) {
+            this.saved=saved;
+            this.tile=tile;
+            CacheFootprint.Payload coords = new CacheFootprint.Payload();
+            for (Scenery.Feature f : tile.area.features) {
+                coords.add(f.lat);
+                coords.add(f.lon);
+            }
+            for (SceneryProjector.Geometry g : tile.area.index.features) {
+                coords.add(g.e);
+                coords.add(g.n);
+                coords.add(g.station);
+            }
+            geometryBytes = coords.bytes;
+        }
+        void measureGeometry(CacheFootprint.Payload out) { out.add(tile.area, geometryBytes); }
         MapTileIO.Box bounds() {
             Scenery.Area a=tile.area;
             return new MapTileIO.Box(a.south,a.west,a.north,a.east);
@@ -115,6 +132,17 @@ final class SceneryStore {
         }
         return catalog;
     }
+    static void measureGeometry(CacheFootprint.Payload out) {
+        for (Entry entry : catalog.entries) entry.measureGeometry(out);
+    }
+
+    static long diskBytes(File filesDir) throws IOException {
+        File file = new File(filesDir, NAME);
+        if (!file.exists()) return 0;
+        if (!file.isFile() || !file.canRead()) throw new IOException("Unreadable scenery catalogue");
+        return file.length();
+    }
+
     private static File file(Context c) { return new File(c.getFilesDir(),NAME); }
 
     static void importJson(Context ctx,InputStream in) throws IOException {

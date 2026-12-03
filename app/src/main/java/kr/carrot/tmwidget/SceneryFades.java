@@ -6,7 +6,7 @@ final class SceneryFades {
     final Scenery.Item[] items = new Scenery.Item[LIMIT];
     final long[] lostAt = new long[LIMIT];
     final float[] initialAlpha = new float[LIMIT];
-    private final boolean[] osm = new boolean[LIMIT];
+    final boolean[] osm = new boolean[LIMIT];
     private Scenery previous = Scenery.EMPTY;
     int count;
 
@@ -37,6 +37,8 @@ final class SceneryFades {
         }
         return changed;
     }
+
+    Scenery current() { return previous; }
 
     boolean hasOsm() {
         if (previous.osm) return true;

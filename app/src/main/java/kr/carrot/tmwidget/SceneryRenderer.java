@@ -54,6 +54,29 @@ final class SceneryRenderer {
     private float initialAlpha;
     private SceneTheme theme = SceneTheme.CLASSIC;
 
+    /** Payload of Java draw commands, projection scratch, and the current/fading coordinates.
+     * Android does not expose allocated bytes for a Path. */
+    void measure(CacheFootprint.RenderBuffers out) {
+        CacheFootprint.Payload p = out.scenery;
+        p.add(colors);
+        p.add(commandLostAt);
+        p.add(commandInitialAlpha);
+        p.add(ring);
+        p.add(polygon);
+        p.add(dx);
+        p.add(dy);
+        p.add(order);
+        p.add(depth);
+        p.add(facets);
+        p.add(fades.lostAt);
+        p.add(fades.initialAlpha);
+        p.add(fades.osm, fades.osm.length); // Dalvik boolean[] payload, one byte per flag
+        Scenery scene = fades.current();
+        if (scene.passage != null) p.add(scene.passage.center);
+        for (Scenery.Item item : scene.items) out.item(item);
+        for (int i = 0; i < fades.count; i++) out.item(fades.items[i]);
+    }
+
     boolean animating() { return fades.count > 0; }
     boolean hasOsm() { return fades.hasOsm(); }
     void reset() {

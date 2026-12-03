@@ -9,6 +9,8 @@ import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
 
 public final class ReplayTest {
     private static final long WALL = 1_680_000_000_000L, MONO = 84_000L;
@@ -112,8 +114,14 @@ public final class ReplayTest {
         String data = csv.toString("UTF-8");
         String[] lines = data.trim().split("\\r?\\n");
         check(lines.length == 12 && lines[1].startsWith("0,1,51,") && lines[4].startsWith("1200,"), "one CSV row per event time");
-        check(lines[1].endsWith(",1,1,3.25,-0.75,2,1,1,,"), "sanitized survey values usable in PC replay");
-        check(lines[lines.length - 1].endsWith(",,,,,,,,,"), "no survey values after primary reset");
+        List<String> columns = Arrays.asList(lines[0].split(","));
+        int survey = columns.indexOf("selfdrive_enabled"), device = columns.indexOf("widthPixels");
+        check(String.join(",", Arrays.copyOfRange(lines[1].split(",", -1), survey, device))
+                .equals("1,1,3.25,-0.75,2,1,1,,"), "sanitized survey values usable in PC replay");
+        for (String cell : Arrays.copyOfRange(lines[1].split(",", -1), device, columns.size()))
+            check(cell.isEmpty(), "legacy recording leaves device columns empty");
+        for (String cell : Arrays.copyOfRange(lines[lines.length-1].split(",", -1), survey, columns.size()))
+            check(cell.isEmpty(), "no survey values after primary reset");
         check(!data.contains("PRIVATE_STREET") && !data.contains("127.1"), "diagnostic CSV excludes location text/coordinates");
         for (String line : lines) check(line.split(",", -1).length == lines[0].split(",").length, "CSV column count");
         ByteArrayOutputStream repeat = new ByteArrayOutputStream();

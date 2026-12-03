@@ -6,6 +6,8 @@
 
 [![2.11.0 주행 기록 재생 화면 (1024×600)](docs/previews/2.11/replay-1x.png)](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.11.0)
 
+**실차 진단 시험판 rc.9**은 화면과 3D 뷰의 픽셀 크기, 밀도, 메모리와 캐시 사용량을 설정에서 확인하고 USB 진단 묶음에 담을 수 있습니다. [시험판 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.9) · [2시간 주행 결과](docs/validation/rc9-soak.md) · [정식판으로 되돌리기](docs/rollback.md)
+
 **긴 터널 시험판 rc.8**은 터널 안에서 순정 내비 위치 수신이 끊긴 시간을 기록합니다. [시험판 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.8) · [터널 표시와 실차 확인 방법](docs/tunnel-position.md)
 
 **주행감 시험판 rc.7**에서 점선 차선, 길가 반사기둥, 자차 기울기, 경로 위 빛을 개별로 켜고 끌 수 있습니다. [USB 설치본](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.7) · [정차와 30·60·100km/h 비교 영상](docs/previews/2.12/motion/sequence.mp4) · [기능별 FPS와 측정 방법](docs/motion-performance.md)
@@ -74,7 +76,7 @@ bash build-apk.sh
 export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 export HMGAPI_SDK=/path/to/unpacked-hmgapi-mod-sdk-1.1.0-rc.10
 sh tools/package-mod.sh build/widget.apk /path/to/author.key build/dist
-sh tools/package-nemesis.sh build/dist/tm-road-view-2.12.0-rc.8.zip build/dist
+sh tools/package-nemesis.sh build/dist/tm-road-view-2.12.0-rc.9.zip build/dist
 # 휴대폰 APK · Android SDK 플랫폼 35 추가 필요
 bash phone/build.sh
 ```
@@ -156,6 +158,8 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
 - **경로 위 흐르는 빛**　관측된 주행 경로에 옅은 빛줄기가 진행 방향으로 흐릅니다. 정차하면 같은 자리에 머물고 경고 표시와 겹치는 상황에서는 숨깁니다.
 
 ## 검증
+
+Android 4.4 에뮬레이터에서 차량 비트맵과 캐시 회수를 검증하려면 Android SDK 경로를 지정한 뒤 `ANDROID_SERIAL=emulator-5582 ./performance-tests/test-cache-android.sh`를 실행합니다. 기기 번호는 `adb devices`에서 확인한 값으로 바꿉니다. [장시간 시험 재현](docs/soak-test.md) · [공식 SDK로 복귀 시험 재현](docs/rollback.md)
 
 자동 시점 테스트는 저속·고속 경계, 보간 속도 제한, 좌우 회전 방향, 10초 수동 유지와 5초 이내 복귀를 확인합니다. 시뮬레이션에서는 첫 우측 분기를 지나 직진 안내로 바뀔 때의 시점과 드래그 후 자동 복귀를 확인할 수 있습니다.
 
@@ -242,10 +246,10 @@ python3 live-tests/test-navigation.py
 python3 live-tests/test-live.py
 ```
 
-공개 설치본 검증에는 2.12.0-rc.8 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.12.0-rc.7 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.12.0-rc.8 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.8) · [2.12.0-rc.7 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.7) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
+공개 설치본 검증에는 2.12.0-rc.9 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.12.0-rc.8 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.12.0-rc.9 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.9) · [2.12.0-rc.8 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.8) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
 
 ```sh
-sh nemesis-tests/test-install.sh ./tm-road-view-2.12.0-rc.8-nemesis.zip \
-  ./tm-road-view-2.12.0-rc.8.zip ./tm-road-view-2.12.0-rc.7.zip
+sh nemesis-tests/test-install.sh ./tm-road-view-2.12.0-rc.9-nemesis.zip \
+  ./tm-road-view-2.12.0-rc.9.zip ./tm-road-view-2.12.0-rc.8.zip
 ./nemesis-tests/test-nav-probe.sh
 ```

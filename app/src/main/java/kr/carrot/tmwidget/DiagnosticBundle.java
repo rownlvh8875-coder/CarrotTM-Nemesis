@@ -25,7 +25,8 @@ final class DiagnosticBundle {
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
-                    final Contents contents = new Contents(app, app.version(), Build.VERSION.SDK_INT, removeLocation);
+                    final Contents contents = new Contents(app, app.version(), Build.VERSION.SDK_INT,
+                            removeLocation, DeviceDiagnostics.measure(app));
                     File saved = DiagnosticsZip.save(usb.root, new DiagnosticsZip.MountCheck() {
                         @Override public void check() throws IOException { usb.requireMounted(); }
                     }, contents);
@@ -45,14 +46,16 @@ final class DiagnosticBundle {
         final String version;
         final int androidApi;
         final boolean removeLocation;
+        final DeviceMetrics metrics;
         int sessions, segments;
         long dropped;
 
-        Contents(Context app, String version, int androidApi, boolean removeLocation) {
+        Contents(Context app, String version, int androidApi, boolean removeLocation, DeviceMetrics metrics) {
             this.app = app;
             this.version = version;
             this.androidApi = androidApi;
             this.removeLocation = removeLocation;
+            this.metrics = metrics;
         }
 
         @Override public void write(ZipOutputStream zip) throws IOException {
@@ -78,6 +81,7 @@ final class DiagnosticBundle {
                     }
                 }
             }
+            DiagnosticsZip.text(zip, "device-metrics.txt", metrics.exportText());
             DiagnosticsZip.text(zip, "rendering-metrics.txt", RenderDiagnostics.exportText());
             List<String> crashes = CrashJournal.reports(app.getFilesDir());
             for (int i = 0; i < crashes.size(); i++)

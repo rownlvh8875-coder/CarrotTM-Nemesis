@@ -21,6 +21,7 @@ public final class DriveRecorder implements Runnable {
     private volatile Stats stats = new Stats(0, 0, 0, -1, 0);
     private SharedPreferences preferences;
     private boolean loaded;
+    private volatile boolean measuringDevice;
 
     static final class Stats {
         final long bytes, durationMs, savedBytes, minuteBytes, drops;
@@ -94,6 +95,23 @@ public final class DriveRecorder implements Runnable {
         ring.append(event.mono, event.wall, DriveLog.GRT_RESET, DriveCapture.EMPTY, cap);
     }
 
+    private void recordDeviceIfDue(final long mono) {
+        if (measuringDevice) return;
+        final long period = inbox.claimDeviceMetrics(mono);
+        if (period == 0) return;
+        measuringDevice = true;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    byte[] sample = DeviceDiagnostics.measure(context).encode();
+                    inbox.offerDeviceMetrics(period, sample);
+                } catch (RuntimeException unavailable) {
+                    message = "기기 진단 표본을 읽을 수 없습니다.";
+                } finally { measuringDevice = false; }
+            }
+        }, "tm-device-record").start();
+    }
+
     @Override public void run() {
         preferences = context.getSharedPreferences("widget", Context.MODE_PRIVATE);
         synchronized (this) {
@@ -163,6 +181,7 @@ public final class DriveRecorder implements Runnable {
                 }
                 long now = DriveInbox.now();
                 if (lastStatus < 0 || now - lastStatus >= 1000) {
+                    recordDeviceIfDue(now);
                     ring.trim(now, cap);
                     stats = new Stats(ring.bytes(), ring.durationMs(), savedBytes, inbox.latestMinute(now), inbox.dropped());
                     lastStatus = now;

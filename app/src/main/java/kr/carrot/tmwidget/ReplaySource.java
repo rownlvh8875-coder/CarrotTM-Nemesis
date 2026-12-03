@@ -21,6 +21,8 @@ final class ReplaySource implements Closeable {
     private long sampledTime, sampledWallTime = -1;
     private long tunnelEventAt = -1, tunnelLossMs;
     private int tunnelState;
+    private long deviceSampleAt = -1;
+    private DeviceMetrics deviceSample;
     private long origin = -1, nextAt, lastAt, wallAtLast, lastSample = -1;
 
     ReplaySource(File input) throws IOException {
@@ -61,6 +63,9 @@ final class ReplaySource implements Closeable {
             row.append(',').append(tunnelLossMs);
         } else row.append(',');
     }
+    void appendDeviceCsv(StringBuilder row) {
+        DeviceMetrics.appendCsv(row, deviceSampleAt == origin + sampledTime ? deviceSample : null);
+    }
     long nextTimeMs() { return nextAt - origin; }
 
     /** The display samples between packets as well. Age road, radar, signals and guidance on recorded time. */
@@ -84,6 +89,10 @@ final class ReplaySource implements Closeable {
                     break;
                 case DriveLog.GRT_FALLBACK:
                     bridge.update(null, BridgeStatus.parse(next.payload), wallAtLast, lastAt);
+                    break;
+                case DriveLog.DEVICE_METRICS:
+                    deviceSample = DeviceMetrics.decode(next.payload);
+                    deviceSampleAt = lastAt;
                     break;
                 case DriveLog.TUNNEL_SIGNAL:
                     long duration = TunnelSignalDiagnostics.decode(next.payload);
