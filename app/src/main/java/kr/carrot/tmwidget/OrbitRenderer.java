@@ -82,6 +82,8 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private final PorterDuffColorFilter approachYellow = new PorterDuffColorFilter(0xc9ffcb24, PorterDuff.Mode.SRC_ATOP);
     private final PorterDuffColorFilter approachRed = new PorterDuffColorFilter(0xd8fb3433, PorterDuff.Mode.SRC_ATOP);
     private final EgoLights egoLights = new EgoLights();
+    private final EgoBodyMotion bodyMotion = new EgoBodyMotion();
+    private final EgoBodyMesh bodyMesh = new EgoBodyMesh();
     private final OrbitVehicleLayer ego = new OrbitVehicleLayer(352,320);
     private final OrbitVehicleLayer lead = new OrbitVehicleLayer(192,160,true);
     private final OrbitVehicleLayer.Generic generic = new OrbitVehicleLayer.Generic();
@@ -171,11 +173,12 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
             resetTransitions();
             motionSource = source;
         }
-        if (motionMask == 0) return false;
+        if (motionMask == 0) return updateBodyMotion(null, displayTime(), true);
         long time = displayTime();
         boolean advanced = motionClock.sample(time, frame == null ? Float.NaN : frame.motionSpeedMps,
                 frame == null ? 0 : frame.motionEpoch);
-        return advanced && ((motionMask & MotionOption.DASHES.bit) != 0 && LaneDashes.hasDashes(frame)
+        boolean bodyChanged = updateBodyMotion(frame, time, motionClock.reanchored());
+        return bodyChanged || advanced && ((motionMask & MotionOption.DASHES.bit) != 0 && LaneDashes.hasDashes(frame)
                 || (motionMask & MotionOption.POSTS.bit) != 0 && ReflectorPosts.eligible(frame));
     }
 
@@ -195,6 +198,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         sceneryRenderer = null; // its cached Paths, projected features and fades
         roadFrame = null;
         ego.trimCache();
+        bodyMesh.clear();
         lead.trimCache();
         for (OrbitVehicleLayer other : otherLayers) other.trimCache();
     }
@@ -215,6 +219,14 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         setVehicleVisuals(Float.NaN, Float.NaN);
         leadLostAt = -1;
         if (sceneryRenderer != null) sceneryRenderer.reset();
+    }
+
+    boolean updateBodyMotion(RoadFrame frame, long time, boolean discontinuity) {
+        RoadFrame bodyFrame = (motionMask & MotionOption.BODY.bit) != 0 ? frame : null;
+        float speed = bodyFrame == null ? Float.NaN : bodyFrame.motionSpeedMps;
+        if (!bodyMotion.sample(bodyFrame, speed, time, discontinuity)) return false;
+        ego.invalidate();
+        return true;
     }
 
     /** HMG reports steering in degrees (left negative) and cylinder pressure in raw units. */
@@ -364,8 +376,10 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         long rasterStart = System.nanoTime();
         for (int k = 0; k < items; k++) {
             int item = drawItem[k];
-            if (item == DRAW_EGO) ego.draw(canvas,this,xyz,indices,colors,0,0,carDirty,255);
-            else if (item == DRAW_LEAD) {
+            if (item == DRAW_EGO) {
+                float[] body = bodyMesh.vertices(xyz, indices, bodyMotion.pitch, bodyMotion.roll);
+                ego.draw(canvas,this,body,indices,colors,0,0,carDirty,255);
+            } else if (item == DRAW_LEAD) {
                 int[] leadColors = theme == SceneTheme.CLASSIC ? generic.colors : themedLeadColors;
                 drawTarget(canvas, lead, leadRoadside, leadColors, leadX, leadY, leadAlpha);
             }
