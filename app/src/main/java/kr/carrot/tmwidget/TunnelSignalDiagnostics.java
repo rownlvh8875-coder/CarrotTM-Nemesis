@@ -4,35 +4,42 @@ package kr.carrot.tmwidget;
 final class TunnelSignalDiagnostics implements DriveCapture.RecordingBoundary {
     static final int CHECKPOINT = 1, COMPLETE = 2, INTERRUPTED = 3;
     private static final long CHECKPOINT_MS = 10000;
-    // A paused display cannot tell when either provider expired or resumed.
-    private static final long MAX_SAMPLE_INTERVAL_MS = 1500;
     static final long MAX_LOSS_MS = 0xffffffffL;
 
-    private boolean active, missing;
+    private boolean active;
+    private StockPositionClock source;
+    private long sourceMissingMs, sourceGeneration;
     private long lastAt, lossMs, reportedAt, reportedLoss;
     private int state;
     private boolean recording;
     private long recordingBaseline;
 
     /** Inside/outside require an actual map observation. Both are false while its position or heading is unknown. */
-    boolean sample(boolean observedInside, boolean observedOutside, boolean hasStockPosition, long now) {
+    boolean sample(boolean observedInside, boolean observedOutside, StockPositionClock stock, long now) {
         if (!active && !observedInside) return false;
         synchronized (DriveCapture.class) {
-            if (active && (now < lastAt || now - lastAt > MAX_SAMPLE_INTERVAL_MS)) return finish(INTERRUPTED);
+            StockPositionClock.Tick tick = stock == null ? null : stock.at(now);
+            if (active && (now < lastAt || stock != source || tick == null || sourceGeneration != tick.generation)) {
+                return finish(INTERRUPTED);
+            }
             if (!active) {
-                if (now < 0) return false;
+                if (tick == null) return false;
                 active = true;
-                missing = !hasStockPosition;
+                source = stock;
+                sourceGeneration = tick.generation;
+                sourceMissingMs = tick.missingAt(now);
                 lastAt = now;
                 lossMs = 0;
                 DriveCapture.boundary = this;
                 startRecordingIfEnabled();
                 return report(CHECKPOINT);
             }
-            // Charge the preceding interval to the availability observed at its start.
-            if (missing) lossMs += now - lastAt;
+            // Reader observations include GRT expiry and recovery between display frames.
+            // A worker can publish a poll whose timestamp just preceded a frame that already sampled.
+            long missing = Math.max(sourceMissingMs, tick.missingAt(now));
+            lossMs += missing - sourceMissingMs;
+            sourceMissingMs = missing;
             lastAt = now;
-            missing = !hasStockPosition;
             if (observedOutside) return finish(COMPLETE);
             boolean newRecording = startRecordingIfEnabled();
             if (now - reportedAt >= CHECKPOINT_MS && lossMs != reportedLoss) return report(CHECKPOINT);
@@ -51,6 +58,7 @@ final class TunnelSignalDiagnostics implements DriveCapture.RecordingBoundary {
 
     private boolean finish(int reason) {
         active = false;
+        source = null;
         if (DriveCapture.boundary == this) DriveCapture.boundary = null;
         boolean result = report(reason);
         recording = false;

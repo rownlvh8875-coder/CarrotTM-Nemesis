@@ -54,6 +54,7 @@ public class BridgeAddressTest {
         write(primary, report(100, 0, true, false, turn + "," + gps));
         NavInfo data = readNav(200, 1000);
         check(data.source == NavInfo.BRIDGE && data.position && "시청로".equals(data.road), "GPS and road");
+        check(cache.positionValidUntil(START + 200, 1000) == 4800, "GRT position expires four seconds after original packet");
         check(data.turn.contains("우회전") && data.turn.contains("시청앞") && data.turnM == 280, "current TBT");
         check(data.junctionM == -1, "a TBT is not a mapped junction");
         write(primary, report(2200, 2000, true, false, gps + ",\"nTBTTurnType\":-1,\"nTBTDist\":280"));
@@ -92,7 +93,10 @@ public class BridgeAddressTest {
         write(primary, report(22200, 22000, true, false, turn + "," + gps + ",\"nPosAngle\":185,\"nPosSpeed\":0"));
         data=readNav(22300, 23400);
         check(data.position && Float.isNaN(data.headingDeg), "parked coordinates available without orientation");
+        check(cache.positionValidUntil(START + 22300, 23400) == 27100,
+                "missing heading leaves the independently timed stock position available");
         data=readNav(26100, 27200);
+        check(cache.positionValidUntil(START + 26100, 27200) == 27200, "expired stock position supplies no more valid time");
         check(!data.position && Double.isNaN(data.latitude) && Double.isNaN(data.longitude)
                 && Float.isNaN(data.headingDeg) && data.turnM==280, "freshness of pose independent of turn");
         // GRT can copy its last nonzero heading into new packets even after fresh GPS fixes turn north.

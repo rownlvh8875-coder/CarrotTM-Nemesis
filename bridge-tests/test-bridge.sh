@@ -18,6 +18,6 @@ if command -v javac >/dev/null; then compiler=(javac)
 else compiler=(java -m jdk.compiler/com.sun.tools.javac.Main); fi
 source_dir="$root/app/src/main/java/kr/carrot/tmwidget"
 "${compiler[@]}" -source 8 -target 8 -Xlint:-options -bootclasspath "$api" -d "$scratch" \
-    "$source_dir/NavInfo.java" "$source_dir/DriveLog.java" "$source_dir/DriveCapture.java" "$source_dir/BridgeStatus.java" "$source_dir/BridgeAddress.java"
+    "$source_dir/NavInfo.java" "$source_dir/DriveLog.java" "$source_dir/DriveCapture.java" "$source_dir/BridgeStatus.java" "$source_dir/BridgeAddress.java" "$source_dir/StockPositionClock.java"
 "${compiler[@]}" -cp "$scratch:$json:$api" -d "$scratch" "$root/bridge-tests/BridgeAddressTest.java"
 java -cp "$scratch:$json:$api" kr.carrot.tmwidget.BridgeAddressTest
