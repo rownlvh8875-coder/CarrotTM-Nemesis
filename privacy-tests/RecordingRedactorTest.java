@@ -230,6 +230,7 @@ public class RecordingRedactorTest {
                     fixture.get("selfdrive"), gpsWithShortSiblings(), fixture.get("plan"), fixture.get("pose")));
             writer.write(0, DriveLog.TUNNEL_SIGNAL, new byte[]{1,0,0,0,0});
             writer.write(100, DriveLog.NAV, fixture.get("nav"));
+            writer.write(100, 10, deviceSample());
             writer.write(100, DriveLog.TUNNEL_SIGNAL, new byte[]{2,87,0,0,0});
             writer.write(200, DriveLog.NAV_RESET, new byte[0]);
             writer.write(300, DriveLog.PRIMARY_RESET, new byte[0]);
@@ -258,6 +259,13 @@ public class RecordingRedactorTest {
                     "raw/exported duration matches");
             check(rows[3].split(",", -1)[state].isEmpty() && rows[3].split(",", -1)[loss].isEmpty(),
                     "events do not repeat on unrelated rows");
+            int full = columns.indexOf("fullscreenWidthPixels"), heap = columns.indexOf("maxMemory");
+            int tile = columns.indexOf("vehicleBitmapBytes");
+            check(full >= 0 && heap >= 0 && tile >= 0, "resource columns in replay CSV");
+            String[] withMetrics = rows[2].split(",", -1);
+            check("1000".equals(withMetrics[full]) && "67108864".equals(withMetrics[heap])
+                    && "1024".equals(withMetrics[tile]), "raw and location-free resource sample");
+            check(rows[3].split(",", -1)[heap].isEmpty(), "unrelated row does not repeat sample");
             String[] first = rows[1].split(",", -1);
             for (String[] pair : new String[][]{{"selfdrive_enabled", "1"}, {"selfdrive_alert_status", "1"},
                     {"gps_has_fix", "1"}, {"gps_horizontal_accuracy_m", "3.25"}, {"plan_accel_mps2", "-0.75"},
@@ -303,7 +311,26 @@ public class RecordingRedactorTest {
         return raw;
     }
 
+    // Wire-format fixture is independent of the app encoder. Version 1 + 18 little-endian i64s.
+    static byte[] deviceSample() {
+        ByteBuffer b = ByteBuffer.allocate(145).order(ByteOrder.LITTLE_ENDIAN);
+        b.put((byte)1);
+        for (long value : new long[]{1024,600,160,1000,568,420,580,67108864,8388608,1048576,
+                4096000,3000000,1096000,42,256,512,1024,2048}) b.putLong(value);
+        return b.array();
+    }
+
     static void performance() {
+        byte[] device = deviceSample();
+        equal(device, RecordingRedactor.redact(10, device), "safe device sample survives redaction");
+        check(RecordingRedactor.redact(10, Arrays.copyOf(device,144)) == null, "short device sample");
+        check(RecordingRedactor.redact(10, concat(device, new byte[]{'X'})) == null, "unrecognized data appended");
+        byte[] unsupported = device.clone(); unsupported[0] = 2;
+        check(RecordingRedactor.redact(10, unsupported) == null, "unknown layout omitted");
+        byte[] impossible = device.clone();
+        ByteBuffer.wrap(impossible).order(ByteOrder.LITTLE_ENDIAN).putLong(1, Long.MAX_VALUE);
+        check(RecordingRedactor.redact(10, impossible) == null, "out-of-range display omitted");
+
         ByteBuffer buf = ByteBuffer.allocate(88).order(ByteOrder.LITTLE_ENDIAN);
         buf.putInt(1).putInt(100).putInt(99).putInt(60000);
         for (int i = 0; i < 6; i++) buf.putInt(200).putInt(400).putInt(600);

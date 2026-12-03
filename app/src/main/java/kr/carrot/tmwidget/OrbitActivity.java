@@ -614,6 +614,11 @@ public final class OrbitActivity extends Activity {
             pinch.setQuickScaleEnabled(false);
         }
 
+        @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            DeviceDiagnostics.rememberView(settings, false, w, h);
+        }
+
         void manualCameraChanged(boolean gesture) {
             camera.manualInput(SystemClock.elapsedRealtime(), gesture);
             cameraChanged();

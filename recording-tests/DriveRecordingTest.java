@@ -61,6 +61,29 @@ public final class DriveRecordingTest {
 
     static void inbox() throws Exception {
         DriveInbox q = new DriveInbox(2, 50);
+        check(q.claimDeviceMetrics(100) == 0);
+        q.enable(true);
+        long oldPeriod = q.claimDeviceMetrics(100);
+        check(oldPeriod != 0 && q.claimDeviceMetrics(60099) == 0 && q.claimDeviceMetrics(60100) == oldPeriod);
+        check(q.claimDeviceMetrics(240100) == oldPeriod && q.claimDeviceMetrics(240101) == 0);
+        q.enable(false);
+        check(q.claimDeviceMetrics(300100) == 0);
+        q.enable(true);
+        long period = q.claimDeviceMetrics(300101);
+        check(period != 0 && period != oldPeriod);
+        q.poll(0); // queued boundary
+        q.offerDeviceMetrics(oldPeriod, CVS);
+        check(q.poll(0) == null);
+        DriveCapture.Clock clock = DriveCapture.clock;
+        try {
+            DriveCapture.clock = () -> 300351;
+            long before = System.currentTimeMillis();
+            q.offerDeviceMetrics(period, CVS);
+            DriveInbox.Event metrics = q.poll(0);
+            check(metrics.source == DriveLog.DEVICE_METRICS && metrics.mono == 300351
+                    && metrics.wall >= before && metrics.wall <= System.currentTimeMillis());
+        } finally { DriveCapture.clock = clock; }
+        q = new DriveInbox(2, 50);
         byte[] data = CVS.clone();
         q.offer(1, 1, 1, data);
         check(q.poll(0) == null);

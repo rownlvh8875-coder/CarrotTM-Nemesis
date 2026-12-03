@@ -52,12 +52,17 @@ public final class DiagnosticBundleTest {
         byte[] before = Files.readAllBytes(original.toPath());
         CrashJournal crashes = new CrashJournal(files, "2.11.0 (28)", (thread,error) -> {});
         crashes.uncaughtException(Thread.currentThread(), new IOException("CRASH_PRIVATE_FIXTURE"));
+        DeviceMetrics device = new DeviceMetrics(1024,600,160,1000,568,420,580,67108864,8388608,1048576,
+                4096000,3000000,1096000,42,256,512,1024,2048);
         for (boolean safe : new boolean[]{true,false}) {
-            DiagnosticBundle.Contents contents = new DiagnosticBundle.Contents(app,"2.11.0 (28)",19,safe);
+            DiagnosticBundle.Contents contents = new DiagnosticBundle.Contents(app,"2.11.0 (28)",19,safe,device);
             File result = DiagnosticsZip.save(usb, () -> {}, contents);
             try (ZipFile zip = new ZipFile(result)) {
-                check(zip.size() == 5 && zip.getEntry("crashes/report-1.txt") != null
+                check(zip.size() == 6 && zip.getEntry("crashes/report-1.txt") != null
                         && zip.getEntry("rendering-metrics.txt") != null, "fixed entry set");
+                String metrics = new String(read(zip,"device-metrics.txt"), "UTF-8");
+                check(metrics.contains("widthPixels=1024\n") && metrics.contains("fullscreenWidthPixels=1000\n")
+                        && metrics.contains("vehicleBitmapBytes=1024\n"), "actual device data in both USB modes");
                 check(new String(read(zip,"summary.txt"),"UTF-8").contains("droppedRecords=" + (safe ? 1 : 0) + "\n"),
                         "truthful omission count");
                 check(new String(read(zip,"settings.txt"),"UTF-8").contains("mode=auto\n"), "free-text mode excluded");
@@ -78,7 +83,7 @@ public final class DiagnosticBundleTest {
         check(Arrays.equals(before,Files.readAllBytes(original.toPath())), "preserved source unmodified");
         Files.write(original.toPath(), new byte[]{0});
         try {
-            DiagnosticsZip.save(usb, () -> {}, new DiagnosticBundle.Contents(app,"2.11.0",19,true));
+            DiagnosticsZip.save(usb, () -> {}, new DiagnosticBundle.Contents(app,"2.11.0",19,true,device));
             throw new AssertionError("Invalid capture exported");
         } catch (IOException expected) {}
         check(usb.list().length == 2, "failed redaction never publishes a partial archive or raw fallback");

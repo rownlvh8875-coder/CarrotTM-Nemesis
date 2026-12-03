@@ -10,7 +10,7 @@ import java.nio.charset.Charset;
 /** One versioned little-endian segment. Payloads are unchanged complete socket messages or status files. */
 public final class DriveLog {
     public static final int PRIMARY = 1, NAV = 2, PERF = 3, PRIMARY_RESET = 4, NAV_RESET = 5,
-            GRT = 6, GRT_FALLBACK = 7, GRT_RESET = 8, TUNNEL_SIGNAL = 9;
+            GRT = 6, GRT_FALLBACK = 7, GRT_RESET = 8, TUNNEL_SIGNAL = 9, DEVICE_METRICS = 10;
     public static final int MAX_PAYLOAD = 512 * 1024;
     static final int HEADER = 30, RECORD_HEADER = 9;
     private static final Charset UTF8 = Charset.forName("UTF-8");
