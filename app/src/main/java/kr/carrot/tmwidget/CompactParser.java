@@ -25,6 +25,7 @@ final class CompactParser {
     private float physicalSpeed = Float.NaN;
     private int motionEpoch;
     private int decelLevel;
+    private float accelMps2 = Float.NaN;
     static final int SIGNALS_WAITING = -1, SIGNALS_UNSUPPORTED = -2, SIGNALS_STALE = -3;
     static final int CAR_STATE_PAYLOAD_BYTES = 67;
     private static final long SIGNAL_AGE_MS = 1000;
@@ -39,6 +40,7 @@ final class CompactParser {
     synchronized void clear() {
         model = published = null;
         modelTime = speedTime = limitTime = radarTime = -1;
+        accelMps2 = Float.NaN;
         signalTime = -1;
         signals = SIGNALS_WAITING;
         modelFrameId = observedModelAt = -1;
@@ -71,6 +73,7 @@ final class CompactParser {
         float motionSpeed = fresh(speedTime, now, 1000) ? physicalSpeed : Float.NaN;
         int currentSignals = Math.max(0, carSignalStatus(now));
         int deceleration = currentSpeed > 0 && fresh(speedTime,now,MOTION_CUE_AGE_MS) ? decelLevel : 0;
+        float motionAccel = fresh(speedTime, now, MOTION_CUE_AGE_MS) ? accelMps2 : Float.NaN;
         int currentLimit = fresh(limitTime, now, 5000) ? roadLimit : -1;
         boolean freshVision = fresh(observedModelAt, now, 1250);
         boolean radarFresh = fresh(radarTime, now, 1000);
@@ -84,6 +87,7 @@ final class CompactParser {
         boolean same = published != null && published.speedKph == currentSpeed
                 && Float.compare(motionSpeed, published.motionSpeedMps) == 0 && motionEpoch == published.motionEpoch
                 && published.carSignals == currentSignals && published.freshVision == freshVision
+                && Float.compare(published.motionAccelMps2, motionAccel) == 0
                 && published.decelLevel == deceleration && published.leadCue == cue && published.leadTrackId == trackId
                 && published.limitKph == currentLimit && published.leadSource == source
                 && (source == RoadFrame.NONE || (published.leadX == x && published.leadY == y))
@@ -106,6 +110,7 @@ final class CompactParser {
         out.motionSpeedMps = motionSpeed;
         out.motionEpoch = motionEpoch;
         out.carSignals = currentSignals;
+        out.motionAccelMps2 = motionAccel;
         out.decelLevel = deceleration;
         out.leadCue = cue;
         out.leadTrackId = trackId;
@@ -249,6 +254,7 @@ final class CompactParser {
             case 1: { // carState: vEgo, aEgo, vEgoCluster, ...
                 signals = readCarSignals(in);
                 signalTime = now;
+                accelMps2 = Float.NaN;
                 float current = in.getFloat();
                 if (!fresh(speedTime, now, 1000) || !validSpeed(physicalSpeed)) motionEpoch++;
                 physicalSpeed = validSpeed(current) ? current : Float.NaN;
@@ -259,6 +265,7 @@ final class CompactParser {
                     if (validSpeed(cluster) && cluster > 0.05f) current = cluster;
                 }
                 speed = validSpeed(current) ? Math.round(current * 3.6f) : -1;
+                accelMps2 = acceleration >= -15f && acceleration <= 15f ? acceleration : Float.NaN;
                 decelLevel = RoadFrame.decelerationBand(acceleration);
                 speedTime = now;
                 return true;

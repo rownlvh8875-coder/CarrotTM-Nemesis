@@ -19,6 +19,7 @@ public final class RoadFrame {
     public int limitKph = -1;
     // Display bands from observed longitudinal acceleration, never a brake or engagement signal.
     int decelLevel;
+    float motionAccelMps2 = Float.NaN; // signed carState.aEgo, NaN when missing or stale
     static final int LEAD_YELLOW = 1, LEAD_RED = 2, LEAD_FCW = 3;
     int leadCue, leadTrackId = -1;
     int displayTurnM = -1;
@@ -51,6 +52,7 @@ public final class RoadFrame {
         carSignals = original.carSignals;
         limitKph = original.limitKph;
         decelLevel = original.decelLevel;
+        motionAccelMps2 = original.motionAccelMps2;
         leadCue = original.leadCue;
         leadTrackId = original.leadTrackId;
         displayTurnM = original.displayTurnM;

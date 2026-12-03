@@ -217,6 +217,7 @@ final class MotionFilter {
         return a == b || (a.speedKph == b.speedKph && a.limitKph == b.limitKph
                 && same(a.motionSpeedMps, b.motionSpeedMps) && a.motionEpoch == b.motionEpoch
                 && a.carSignals == b.carSignals && a.freshVision == b.freshVision
+                && same(a.motionAccelMps2, b.motionAccelMps2)
                 && a.decelLevel == b.decelLevel && a.leadCue == b.leadCue && a.leadTrackId == b.leadTrackId
                 && a.leadSource == b.leadSource && same(a.leadX, b.leadX) && same(a.leadY, b.leadY)
                 && Arrays.equals(a.others, b.others)

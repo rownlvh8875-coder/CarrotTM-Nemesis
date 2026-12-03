@@ -48,7 +48,8 @@ public final class SimFrames {
         double starting = Math.min(8, Math.max(0, t - 36));
         double remaining = 10-braking;
         double speed = (braking<=5 ? 10-.2*braking*braking : .2*remaining*remaining) + 1.25*starting;
-        int decel = RoadFrame.decelerationBand((float)(-.4*Math.min(braking,remaining)));
+        float acceleration = t >= 36 && t < 44 ? 1.25f : (float)(-.4 * Math.min(braking, remaining));
+        int decel = RoadFrame.decelerationBand(acceleration);
         // Integral of the speed profile. The ego stops behind a lead car, 14 m from the signal.
         double signalDistance = 284-distanceAt(t);
         double shift = smooth((t - 10)/4) - smooth((t - 19)/4);
@@ -77,12 +78,14 @@ public final class SimFrames {
         if (sameLanes && Float.compare(previous.leadX, leadX) == 0 && previous.speedKph == speedKph
                 && Float.compare(previous.motionSpeedMps, (float)speed) == 0 && previous.carSignals == signals
                 && previous.decelLevel == decel && previous.leadCue == cue && previous.leadSource == leadSource
+                && previous.motionAccelMps2 == acceleration
                 && previous.nav == nav && java.util.Arrays.equals(previous.others, others)) return previous;
 
         RoadFrame f = new RoadFrame();
         f.speedKph = speedKph;
         f.motionSpeedMps = (float)speed;
         f.carSignals = signals;
+        f.motionAccelMps2 = acceleration;
         f.decelLevel = decel;
         f.leadCue = cue;
         f.leadTrackId = leadSource == RoadFrame.RADAR ? 5 : -1;

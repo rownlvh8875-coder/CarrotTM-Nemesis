@@ -33,6 +33,38 @@ public final class MotionCueTest {
 
     private static void require(boolean value,String reason) { if(!value)throw new AssertionError(reason); }
 
+    private void physicalAcceleration() {
+        model(0);
+        MotionFilter filter = new MotionFilter();
+        send(record(1).putFloat(10).putFloat(.25f), 10);
+        RoadFrame first = filter.update(parser.snapshot(10), 10);
+        require(first.motionAccelMps2 == .25f, "positive measured acceleration");
+        send(record(1).putFloat(10).putFloat(.45f), 35);
+        RoadFrame second = filter.update(parser.snapshot(35), 35);
+        require(first.motionAccelMps2 == .25f && new RoadFrame(second).motionAccelMps2 == .45f,
+                "aEgo changes independently with the same speed, path and deceleration band");
+        require(parser.snapshot(634).motionAccelMps2 == .45f
+                && Float.isNaN(parser.snapshot(635).motionAccelMps2), "aEgo expires in 600 ms");
+
+        ByteBuffer braking = record(1).putFloat(10).putFloat(-1.2f);
+        require(parser.acceptRecording(Arrays.copyOf(braking.array(), braking.position()), 700, false),
+                "recorded car state");
+        require(parser.snapshot(700).motionAccelMps2 == -1.2f, "replay retains signed acceleration");
+        for (float invalid : new float[]{Float.NaN, Float.POSITIVE_INFINITY, 100, -100}) {
+            send(record(1).putFloat(10).putFloat(invalid), 710);
+            require(Float.isNaN(parser.snapshot(710).motionAccelMps2), "invalid acceleration clears");
+        }
+        send(record(1).putFloat(10), 720);
+        require(Float.isNaN(parser.snapshot(720).motionAccelMps2), "legacy prefix without aEgo");
+        send(record(1).putFloat(10).putFloat(1), 730);
+        parser.clear();
+        model(731);
+        require(Float.isNaN(parser.snapshot(731).motionAccelMps2), "reset does not reuse acceleration");
+        require(SimFrames.at(27).motionAccelMps2 == -2f && SimFrames.at(34).motionAccelMps2 == 0f
+                && SimFrames.at(39).motionAccelMps2 == 1.25f, "demo brake, rest and launch");
+        parser.clear();
+    }
+
     private void verify() {
         model(0);
         send(record(1).putFloat(10).putFloat(-.9f),10);
@@ -67,5 +99,9 @@ public final class MotionCueTest {
                 "only show the scripted speed bump on approach");
         System.out.println("Motion cues verified");
     }
-    public static void main(String[] args) { new MotionCueTest().verify(); }
+    public static void main(String[] args) {
+        MotionCueTest tests = new MotionCueTest();
+        tests.physicalAcceleration();
+        tests.verify();
+    }
 }
