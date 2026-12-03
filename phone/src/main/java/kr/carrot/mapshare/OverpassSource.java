@@ -27,7 +27,7 @@ final class OverpassSource implements MapRelay.Source {
             conn.setReadTimeout(25000);
             conn.setUseCaches(false);
             conn.setRequestProperty("Accept", "application/json");
-            conn.setRequestProperty("User-Agent", "CarrotTM-MapShare/1.0");
+            conn.setRequestProperty("User-Agent", "CarrotTM-MapShare/1.1");
             if (conn.getResponseCode() != 200) throw new IOException("지도 서버 상태 " + conn.getResponseCode());
             try (InputStream in = conn.getInputStream()) {
                 byte[] data = read(in, 2 * 1024 * 1024);

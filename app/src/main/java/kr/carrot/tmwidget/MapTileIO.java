@@ -57,6 +57,15 @@ final class MapTileIO {
             }
             lat[size]=a; lon[size++]=o;
         }
+        boolean line() {
+            if (size < 2) return false;
+            boolean distinct = false;
+            for (int i=0; i<size; i++) {
+                if (!coordinate(lat[i],lon[i])) return false;
+                distinct |= lat[i] != lat[0] || lon[i] != lon[0];
+            }
+            return distinct;
+        }
         boolean polygon() {
             if (size<4 || lat[0]!=lat[size-1] || lon[0]!=lon[size-1]) return false;
             double area=0;
@@ -75,17 +84,33 @@ final class MapTileIO {
     }
     private static final class Element {
         String type="", building="", natural="", landuse="", relationType="", height="", levels="";
+        String highway="", tunnel="", cutting="";
+        boolean namedUnderpass;
+        boolean motorRoad() {
+            switch (highway) {
+                case "motorway": case "trunk": case "primary": case "secondary": case "tertiary":
+                case "motorway_link": case "trunk_link": case "primary_link": case "secondary_link":
+                case "tertiary_link": case "unclassified": case "residential": case "living_street":
+                case "service": return true;
+                default: return false;
+            }
+        }
         long id;
         double lat=Double.NaN,lon=Double.NaN;
         Ring geometry;
         List<Member> members;
         int kind() {
             if ("node".equals(type)) return "tree".equals(natural)?Scenery.TREE:0;
+            if ("way".equals(type) && motorRoad()) {
+                if ("yes".equals(tunnel) || "building_passage".equals(tunnel))
+                    return namedUnderpass ? Scenery.UNDERPASS : Scenery.TUNNEL;
+                if ("yes".equals(cutting)) return Scenery.CUTTING;
+            }
             if (!building.isEmpty() && !"no".equals(building)) return Scenery.BUILDING;
             return "wood".equals(natural)||"forest".equals(landuse)?Scenery.WOOD:0;
         }
         float metres(int kind) {
-            if (kind==Scenery.WOOD) return 0;
+            if (kind==Scenery.WOOD || Scenery.isPassage(kind)) return 0;
             double m = height.length()>32?Double.NaN:numeric(height.replaceFirst("(?i)\\s*m\\s*$","").trim());
             if (!(m>0) && kind==Scenery.BUILDING) m=3*numeric(levels);
             if (!(m>0) || Double.isInfinite(m)) m=kind==Scenery.TREE?6:7;
@@ -209,7 +234,12 @@ final class MapTileIO {
         r.beginObject();
         while(r.hasNext()) {
             String n=r.nextName();
-            if("building".equals(n)) e.building=scalar(r);
+            if("highway".equals(n)) e.highway=scalar(r);
+            else if("tunnel".equals(n)) e.tunnel=scalar(r);
+            else if("cutting".equals(n)) e.cutting=scalar(r);
+            else if("name".equals(n) || "name:ko".equals(n) || "tunnel:name".equals(n) || "tunnel:name:ko".equals(n))
+                e.namedUnderpass |= scalar(r).contains("지하차도");
+            else if("building".equals(n)) e.building=scalar(r);
             else if("natural".equals(n)) e.natural=scalar(r);
             else if("landuse".equals(n)) e.landuse=scalar(r);
             else if("type".equals(n)) e.relationType=scalar(r);
@@ -274,14 +304,15 @@ final class MapTileIO {
                 Ring point=new Ring(); point.add(e.lat,e.lon);
                 append(features,extent,bounds,e,point);
             } else if("way".equals(e.type)) {
-                if(!suppressed.contains(kind+"/"+e.id) && e.geometry!=null && e.geometry.polygon())
+                if(!suppressed.contains(kind+"/"+e.id) && e.geometry!=null
+                        && (Scenery.isPassage(kind) ? e.geometry.line() : e.geometry.polygon()))
                     append(features,extent,bounds,e,e.geometry);
             } else if("relation".equals(e.type) && "multipolygon".equals(e.relationType)
                     && completeOuters(e.members)) {
                 for(Member m:e.members) append(features,extent,bounds,e,m.geometry);
             }
         }
-        if(features.isEmpty() && !allowEmpty) throw new IOException("저장할 건물·나무·숲이 없습니다.");
+        if(features.isEmpty() && !allowEmpty) throw new IOException("저장할 풍경이나 터널·지하차도 정보가 없습니다.");
         if(bounds==null) {
             // Imported plain Overpass JSON has no query rectangle. Limit inferred coverage to its data.
             double margin=.00001;

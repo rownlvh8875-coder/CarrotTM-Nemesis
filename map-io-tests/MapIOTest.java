@@ -36,6 +36,20 @@ public final class MapIOTest {
         ok("TM-Road-View".equals(MapHttp.request("[out:json];", null).header("User-Agent")),
                 "map request keeps a product identifier when version information is unavailable");
         String building=way(12,"\"building\":\"yes\",\"height\":\"13 m\"");
+        String line="[{\"lat\":37.568,\"lon\":126.98},{\"lat\":37.572,\"lon\":126.98}]";
+        String tunnel=way(88,"\"highway\":\"primary\",\"tunnel\":\"yes\"").replace(RING,line);
+        MapTileIO.Tile passage=parse(doc(tunnel));
+        ok(passage.area.features[0].kind==Scenery.TUNNEL,"motor road tunnel");
+        ok(parse(doc(tunnel.replace("\"primary\"","\"primary\",\"tunnel:name\":\"중앙지하차도\""))).area.features[0].kind
+                ==Scenery.UNDERPASS,"named covered underpass");
+        ok(parse(doc(tunnel.replace("\"tunnel\":\"yes\"","\"cutting\":\"yes\""))).area.features[0].kind
+                ==Scenery.CUTTING,"open cutting");
+        rejected(doc(tunnel.replace("\"primary\"","\"footway\"")));
+        rejected(doc(tunnel.replace("\"tunnel\":\"yes\"","\"layer\":\"-1\"")));
+        rejected(doc(tunnel.replace("\"yes\"","\"culvert\"")));
+        File tunnelCache=new File(args[0],"tunnel-cache");
+        SceneryStore.save(tunnelCache,passage,10);
+        ok(SceneryStore.read(tunnelCache).find(37.57,126.98).features[0].kind==Scenery.TUNNEL,"open line persists");
         String forest=way(26,"\"landuse\":\"forest\"");
         MapTileIO.Tile t=parse(doc(TREE+","+building+","+forest+","+TREE));
         ok(t.area.features.length==3,"typed features and duplicate IDs");
@@ -129,11 +143,11 @@ public final class MapIOTest {
             try(InputStream file=new FileInputStream(args[1])) { real=MapTileIO.read(file,null); }
             SceneryStore.save(cache,real,200);
             Scenery.Area restored=SceneryStore.read(cache).find(real.area.centerLat,real.area.centerLon);
-            int[] byKind=new int[4];
+            int[] byKind=new int[Scenery.CUTTING+1];
             for(Scenery.Feature f:restored.features) byKind[f.kind]++;
             ok(restored.features.length==real.area.features.length,"public export cold parse");
             System.out.println("Export round trip: buildings="+byKind[1]+" trees="+byKind[2]+" woods="+byKind[3]+
-                    " OSM="+real.osmBase);
+                    " passages="+(byKind[Scenery.TUNNEL]+byKind[Scenery.UNDERPASS]+byKind[Scenery.CUTTING])+" OSM="+real.osmBase);
         }
         System.out.println("PASS bounded Overpass parsing, relation handling, persistence, refresh and retention");
     }

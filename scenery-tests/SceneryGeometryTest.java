@@ -64,6 +64,53 @@ public class SceneryGeometryTest {
         need(new SceneryProjector().project(area(tree(0,350)),LAT,LON,0)==Scenery.EMPTY,"no distant features");
     }
 
+    private static Scenery.Feature section(int kind,double from,double to,double east) {
+        return new Scenery.Feature(kind,new double[]{LAT+from/110985,LAT+to/110985},
+                new double[]{LON+east/88350,LON+east/88350},0);
+    }
+    private static void passages() {
+        SceneryProjector p=new SceneryProjector();
+        Scenery.Area a=area(section(Scenery.UNDERPASS,20,65,0),section(Scenery.UNDERPASS,140,65,0));
+        Scenery.Passage entrance=p.project(a,LAT,LON,0).passage;
+        need(entrance!=null && entrance.kind==Scenery.UNDERPASS,"aligned entrance visible");
+        close(entrance.entry,20,.2,"entrance distance");
+        close(entrance.exit,140,.3,"reversed connected way has no middle portal");
+        need(entrance.relativeZ(25)<-1 && entrance.relativeZ(0)==0,"approach descends from ego");
+        Scenery.Passage inside=p.project(a,LAT+80/110985.0,LON,0).passage;
+        need(inside.entry<0 && inside.exit>0 && inside.relativeZ(88)>2,"inside and rising exit");
+        Scenery.Passage reverse=p.project(a,LAT+160/110985.0,LON,180).passage;
+        close(reverse.entry,20,.3,"reverse entry");
+        need(p.project(a,LAT+80/110985.0,LON,90).passage==null,"crossing surface road");
+        need(p.project(a,LAT+80/110985.0,LON+10/88350.0,0).passage==null,"parallel road");
+        need(p.project(a,LAT,LON,35).passage==null,"wrong approach heading");
+        need(p.project(a,Double.NaN,LON,0).passage==null,"no fix clears structure");
+        need(p.project(area(section(Scenery.TUNNEL,-20,40,0)),LAT,LON,0).passage.relativeZ(15)==0,
+                "ordinary tunnel has no invented grade");
+        Scenery.Passage cut=p.project(area(section(Scenery.CUTTING,1,85,0)),LAT,LON,0).passage;
+        need(cut!=null && cut.kind==Scenery.CUTTING && cut.depthAt(0)==0 && cut.depthAt(40)>2,"open cut");
+        Scenery.PassageGap gap=new Scenery.PassageGap();
+        Scenery confirmed=new Scenery(Scenery.EMPTY.items,true,inside);
+        gap.update(confirmed,true,36,1000);
+        Scenery shifted=gap.update(Scenery.EMPTY,false,36,1500);
+        need(shifted.passage.estimated && shifted.items.length==0,"brief estimated view only");
+        close(shifted.passage.exit,inside.exit-5,.01,"uses observed speed");
+        need(gap.update(Scenery.EMPTY,false,0,2000)==shifted,"stopped vehicle does not drift");
+        need(gap.update(Scenery.EMPTY,false,-1,2200)==Scenery.EMPTY,"lost speed clears view");
+        gap.update(new Scenery(Scenery.EMPTY.items,true,entrance),true,36,3000);
+        need(gap.update(Scenery.EMPTY,false,36,3500)==Scenery.EMPTY,"cannot infer entry from approach");
+        gap.update(confirmed,true,0,5000);
+        for (int i=1;i<=6;i++) gap.update(Scenery.EMPTY,false,0,5000+i*1000);
+        need(gap.update(Scenery.EMPTY,false,0,11001)==Scenery.EMPTY,"time limit");
+        Scenery shortRoad=new Scenery(Scenery.EMPTY.items,true,new Scenery.Passage(Scenery.TUNNEL,-6,4));
+        gap.update(shortRoad,true,36,12000);
+        need(gap.update(Scenery.EMPTY,false,36,12500)==Scenery.EMPTY,"no inferred travel beyond exit");
+        SimScenery demo=new SimScenery();
+        need(demo.at(4).passage.kind==Scenery.TUNNEL,"demo tunnel");
+        Scenery.Passage demoUnderpass=demo.at(17).passage;
+        need(demoUnderpass!=null && demoUnderpass.kind==Scenery.UNDERPASS
+                && demoUnderpass.entry<0 && demoUnderpass.exit>0,"demo inside underpass");
+    }
+
     private static void simulation() {
         SimScenery sim=new SimScenery();
         Scenery stop=sim.at(32.001); need(stop==sim.at(35.999),"stationary world");
@@ -133,7 +180,7 @@ public class SceneryGeometryTest {
     }
 
     public static void main(String[] a) {
-        poses(); bounds(); simulation(); appearances();
-        System.out.println("PASS WGS84 headings, freshness invalidation and re-entry, bounded map selection, simulator motion, stop and visual exits");
+        poses(); bounds(); simulation(); appearances(); passages();
+        System.out.println("PASS WGS84 headings, freshness invalidation and re-entry, bounded map selection, simulator motion, directional tunnel matching, joined ways, underground ramps, bounded GPS gaps and visual exits");
     }
 }

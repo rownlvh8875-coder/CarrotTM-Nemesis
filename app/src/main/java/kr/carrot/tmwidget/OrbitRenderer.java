@@ -26,6 +26,9 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private static final float TARGET_Z = .72f;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private Path path = new Path();
+    private final Path passageFace = new Path();
+    private Scenery.Passage passage;
+    private float egoDepth;
     private final Path pavementPath = new Path(), trackPath = new Path(), centerPath = new Path();
     private final Path trackEdgePath = new Path();
     private final Path cuePath = new Path();
@@ -222,7 +225,14 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         float scale=clamp(zoom,MIN_ZOOM,2.2f,DEFAULT_ZOOM);
         boolean viewportChanged = w!=previousW || h!=previousH;
         boolean redrawSky = viewportChanged || sky == null;
-        carDirty = redrawSky || yaw!=lastYaw || pitch!=lastPitch || scale!=lastZoom;
+        Scenery scenery = frame == null ? Scenery.EMPTY : frame.scenery;
+        Scenery.Passage nextPassage = scenery.passage;
+        boolean gradeChanged = passage != nextPassage
+                && ((passage != null && passage.kind != Scenery.TUNNEL)
+                    || (nextPassage != null && nextPassage.kind != Scenery.TUNNEL));
+        passage = nextPassage;
+        egoDepth = passage == null ? 0 : passage.depthAt(0);
+        carDirty = gradeChanged || redrawSky || yaw!=lastYaw || pitch!=lastPitch || scale!=lastZoom;
         if (viewportChanged) {
             previousW=w; previousH=h;
             width=w; height=h;
@@ -259,9 +269,9 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         long now = displayTime();
         lastReplayDraw = replayTime;
         long sceneryStart = System.nanoTime();
-        Scenery scenery = frame == null ? Scenery.EMPTY : frame.scenery;
         if (sceneryRenderer == null && scenery.items.length != 0) sceneryRenderer = new SceneryRenderer();
         if (sceneryRenderer != null) sceneryRenderer.draw(canvas, scenery, this, w, h, carDirty, now, theme);
+        if (passage != null) drawPassage(canvas,frame);
         long roadStart = System.nanoTime();
         if (frame != null) road(canvas, frame);
         else if (carDirty) roadFrame = null;
@@ -325,12 +335,30 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         }
         long hudStart = System.nanoTime();
         navHud.draw(canvas,width,height,frame,resources);
+        if (passage!=null) passageCaption(canvas,resources);
         vehicleReadout(canvas,resources);
-        sceneryCredit.draw(canvas,width,height,sceneryRenderer != null && sceneryRenderer.hasOsm(), resources, theme);
+        sceneryCredit.draw(canvas,width,height,(scenery.osm || sceneryRenderer != null && sceneryRenderer.hasOsm()), resources, theme);
         stages.hud = markerNanos + (System.nanoTime() - hudStart);
         stages.vehicle = hudStart - rasterStart;
         stages.road = roadEnd - roadStart;
         stages.scenery = roadStart - sceneryStart;
+    }
+
+    private void passageCaption(Canvas canvas, Resources resources) {
+        if (width<540 || height<260 || passage.exit<=0 || passage.entry>75) return;
+        String label;
+        if (passage.kind==Scenery.CUTTING) label="지도 · 절개도로";
+        else if (passage.kind==Scenery.UNDERPASS) label=passage.estimated ? "지하차도 · 위치 보간" : "지도 · 지하차도";
+        else label=passage.estimated ? "터널 · 위치 보간" : "지도 · 터널";
+        float u=Math.min(1.45f,height/470f);
+        sensorPaint.setTypeface(UiFont.get(resources));
+        sensorPaint.setTextSize(15*u);
+        float half=sensorPaint.measureText(label)*.5f;
+        sensorBox.set(cx-half-10*u,8*u,cx+half+10*u,32*u);
+        sensorPaint.setColor(theme.overlay.panel);
+        canvas.drawRoundRect(sensorBox,6*u,6*u,sensorPaint);
+        sensorPaint.setColor(theme.overlay.text);
+        canvas.drawText(label,cx-half,25*u,sensorPaint);
     }
 
     private void vehicleReadout(Canvas canvas,Resources resources) {
@@ -412,7 +440,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     }
 
     @Override public void sceneryVertex(float x,float y,float z,float[] out,int i) {
-        float ahead=cosYaw*x-sinYaw*y, elevated=z-TARGET_Z;
+        float ahead=cosYaw*x-sinYaw*y, elevated=z+egoDepth-TARGET_Z;
         float d=distance+cosPitch*ahead-sinPitch*elevated;
         out[i]=cx*d+focal*(-sinYaw*x-cosYaw*y);
         out[i+1]=cy*d-focal*(sinPitch*ahead+cosPitch*elevated);
@@ -420,7 +448,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     }
     @Override public float sceneryEyeX(){return -distance*cosPitch*cosYaw;}
     @Override public float sceneryEyeY(){return distance*cosPitch*sinYaw;}
-    @Override public float sceneryEyeZ(){return TARGET_Z+distance*sinPitch;}
+    @Override public float sceneryEyeZ(){return TARGET_Z+distance*sinPitch-egoDepth;}
     @Override public float sceneryFocal(){return focal;}
 
     @Override public boolean projectEvent(float forward,float left,float[] screen) {
@@ -435,8 +463,11 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     float viewportH() { return height; }
     static float near() { return NEAR; }
     float cameraX(float x,float y) { return -sinYaw*x-cosYaw*y; }
-    float cameraY(float x,float y,float z) { return sinPitch*(cosYaw*x-sinYaw*y)+cosPitch*(z-TARGET_Z); }
-    float cameraDepth(float x,float y,float z) { return distance+cosPitch*(cosYaw*x-sinYaw*y)-sinPitch*(z-TARGET_Z); }
+    private float roadZ(float x) {
+        return passage==null || passage.kind==Scenery.TUNNEL ? 0 : egoDepth-passage.depthAt(x);
+    }
+    float cameraY(float x,float y,float z) { return sinPitch*(cosYaw*x-sinYaw*y)+cosPitch*(z+roadZ(x)-TARGET_Z); }
+    float cameraDepth(float x,float y,float z) { return distance+cosPitch*(cosYaw*x-sinYaw*y)-sinPitch*(z+roadZ(x)-TARGET_Z); }
     float screenX(float x,float z) { return cx+focal*x/z; }
     float screenY(float y,float z) { return cy-focal*y/z; }
 
@@ -451,7 +482,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         return finite(x) && finite(y) && x>=0 && x<=155 && Math.abs(y)<=160;
     }
     private void vertex(int i,float x,float y,float z) {
-        float ahead=cosYaw*x-sinYaw*y, elevation=z-TARGET_Z;
+        float ahead=cosYaw*x-sinYaw*y, elevation=z+roadZ(x)-TARGET_Z;
         px[i]=-sinYaw*x-cosYaw*y;
         py[i]=sinPitch*ahead+cosPitch*elevation;
         pz[i]=distance+cosPitch*ahead-sinPitch*elevation;
@@ -508,6 +539,95 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         for(int i=edgeCount-1;i>=0;i--) path.lineTo(backX[i],backY[i]);
         path.close();
         edgeCount=0;
+    }
+
+    /** Open-top cutaway keeps the observed path, targets and guidance visible from an orbit camera. */
+    private float passageCenter(RoadFrame frame,float x) {
+        float mapped=passage.centerAt(x);
+        if (!frame.freshVision || x<=0) return mapped;
+        // Keep the cutaway around the same observed bend as the lanes and vehicles.
+        // The map supplies the lane offset at the ego and continues beyond camera coverage.
+        float path=LaneEstimator.at(frame.pathX,frame.pathY,x,12f);
+        float near=LaneEstimator.at(frame.pathX,frame.pathY,0,12f);
+        if (!finite(path) || !finite(near)) return mapped;
+        return passage.centerAt(0)+path-near;
+    }
+
+    private void drawPassage(Canvas c,RoadFrame frame) {
+        boolean covered=passage.kind!=Scenery.CUTTING;
+        boolean underpass=passage.kind==Scenery.UNDERPASS;
+        float approach=underpass ? 32 : 0;
+        float first=Math.max(-24,passage.entry-approach), last=Math.min(124,passage.exit+approach);
+        if (frame.freshVision && frame.pathX.length>=2 && finite(LaneEstimator.at(frame.pathX,frame.pathY,0,12f)))
+            last=Math.min(last,frame.pathX[frame.pathX.length-1]);
+        if (first>=last) return;
+        if (covered) {
+            float inside=Math.min(-passage.entry,passage.exit);
+            if (inside>0) c.drawColor((int)(Math.min(1,inside/8)*120)<<24 | 0x000f1820);
+        }
+        // Keep ribs fixed to the entrance as the car moves. Split each end at the actual portal.
+        float phase=passage.entry%8;
+        float end=last;
+        while (end>first+.01f) {
+            float start=Math.max(first,(float)Math.floor((end-phase-.01f)/8)*8+phase);
+            if (passage.exit<end-.01f && passage.exit>start) start=passage.exit;
+            if (passage.entry<end-.01f && passage.entry>start) start=passage.entry;
+            float y0=passageCenter(frame,start), y1=passageCenter(frame,end);
+            boolean interior=covered && (start+end)*.5f>=passage.entry && (start+end)*.5f<=passage.exit;
+            float h0=interior ? 4.5f : passage.depthAt(start);
+            float h1=interior ? 4.5f : passage.depthAt(end);
+            float w=7.6f;
+            surface(c,interior?0xff384148:0xff485058,start,y0-w,0,start,y0+w,0,end,y1+w,0,end,y1-w,0);
+            for (int side=-1;side<=1;side+=2) {
+                float a=y0+side*w,b=y1+side*w;
+                int wall=interior ? (side>0?0xff454c53:0xff535d65) : (side>0?0xff697075:0xff80898f);
+                surface(c,wall,start,a,0,end,b,0,end,b,h1,start,a,h0);
+                surface(c,interior?0xffa2a9ad:0xffb8bdbb,start,a,h0,end,b,h1,
+                        end,b+side*.38f,h1,start,a+side*.38f,h0);
+                if (interior) {
+                    float inner=side*(underpass ? w*.70f : w*.57f);
+                    float crown=underpass ? h0 : h0+1.10f;
+                    surface(c,side>0?0xff3c454f:0xff4a545f,start,a,h0,end,b,h1,
+                            end,y1+inner,crown,start,y0+inner,crown);
+                    // A narrow reflective strip follows the wall and stays distinct from road markings.
+                    surface(c,0xff93978b,start,a,.82f,end,b,.82f,end,b,1.02f,start,a,1.02f);
+                    float lampX=(start+end)*.5f, lampY=passageCenter(frame,lampX)+side*(w-.03f);
+                    surface(c,0xffffdfa3,lampX,lampY,3.6f,lampX+.68f,lampY,3.6f,
+                            lampX+.68f,lampY,3.82f,lampX,lampY,3.82f);
+                }
+            }
+            if (interior && Math.abs(start-first)>.02f && Math.abs(start-passage.entry)>.05f)
+                arch(c,start,y0,w,underpass,false);
+            end=start;
+        }
+        if (covered && passage.exit>=first && passage.exit<=last)
+            arch(c,passage.exit,passageCenter(frame,passage.exit),7.6f,underpass,true);
+        if (covered && passage.entry>=first && passage.entry<=last)
+            arch(c,passage.entry,passageCenter(frame,passage.entry),7.6f,underpass,true);
+    }
+
+    private void arch(Canvas c,float x,float center,float w,boolean rectangular,boolean portal) {
+        float shoulder=rectangular ? w : w*.66f;
+        float lintel=rectangular ? 4.55f : 5.65f;
+        float thickness=portal ? .55f : .15f;
+        int color=portal ? 0xffb8c0c3 : 0xff888f93;
+        for (int side=-1;side<=1;side+=2) {
+            float foot=center+side*w, corner=center+side*shoulder;
+            surface(c,color,x,foot,0,x,foot+side*thickness,0,x,foot+side*thickness,4.5f+thickness,x,foot,4.5f);
+            surface(c,color,x,foot,4.5f,x,corner,lintel,x,corner,lintel+thickness,x,foot+side*thickness,4.5f+thickness);
+        }
+        surface(c,color,x,center-shoulder,lintel,x,center+shoulder,lintel,
+                x,center+shoulder,lintel+thickness,x,center-shoulder,lintel+thickness);
+    }
+
+    private void surface(Canvas c,int color,float x0,float y0,float z0,float x1,float y1,float z1,
+                         float x2,float y2,float z2,float x3,float y3,float z3) {
+        path=passageFace;
+        path.rewind();
+        vertex(0,x0,y0,z0); vertex(1,x1,y1,z1); vertex(2,x2,y2,z2); vertex(3,x3,y3,z3);
+        addPolygon(4);
+        fill(color,null);
+        c.drawPath(path,paint);
     }
 
     private void shadow(Canvas canvas,Path[] layers,boolean changed,float x,float y,float length,float halfWidth,int alpha) {

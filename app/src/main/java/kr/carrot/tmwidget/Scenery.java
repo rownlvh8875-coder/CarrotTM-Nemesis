@@ -2,12 +2,83 @@ package kr.carrot.tmwidget;
 
 /** A read-only map observation. Local X points forward and Y left, in metres. */
 final class Scenery {
-    static final int BUILDING = 1, TREE = 2, WOOD = 3;
+    static final int BUILDING = 1, TREE = 2, WOOD = 3, TUNNEL = 4, UNDERPASS = 5, CUTTING = 6;
     static final Scenery EMPTY = new Scenery(new Item[0], false);
     final Item[] items;
     final boolean osm;
+    final Passage passage;
+
+    static boolean isPassage(int kind) { return kind >= TUNNEL && kind <= CUTTING; }
+
+    /** Signed distances along the mapped road. The cutaway profile is schematic, in display metres. */
+    static final class Passage {
+        final int kind;
+        final float entry, exit;
+        final boolean estimated;
+        // Local centreline samples at X = -24, -16, ... 128 m.
+        final float[] center = new float[20];
+        float centerAt(float x) {
+            float u=Math.max(0,Math.min(center.length-1,(x+24)/8));
+            int i=Math.min((int)u,center.length-2);
+            return center[i]+(center[i+1]-center[i])*(u-i);
+        }
+        Passage(int kind, float entry, float exit) {
+            this(kind,entry,exit,false);
+        }
+        Passage(int kind, float entry, float exit, boolean estimated) {
+            this.kind = kind; this.entry = entry; this.exit = exit; this.estimated=estimated;
+        }
+        float depthAt(float x) {
+            if (kind == TUNNEL) return 0;
+            float ramp = 32f;
+            // Named covered underpasses have approaches outside the roof; open cuts ramp inside the way.
+            float shoulder = kind == UNDERPASS ? ramp : 0;
+            float t = Math.min(x - entry + shoulder, exit + shoulder - x) / ramp;
+            t = Math.max(0, Math.min(1, t));
+            return 2.4f*t*t*(3-2*t);
+        }
+        float relativeZ(float x) { return depthAt(0) - depthAt(x); }
+    }
+
+    /** Bridges brief loss of a pose only after entry was observed. Never supplies a navigation fix. */
+    static final class PassageGap {
+        private Passage last;
+        private long fixAt, tickAt;
+        private float travel, shownDistance;
+        private Scenery shown=EMPTY;
+
+        void reset() { last=null; shown=EMPTY; }
+
+        Scenery update(Scenery observed, boolean hasPose, int speedKph, long now) {
+            if (hasPose) {
+                Passage p=observed.passage;
+                last=p!=null && p.kind!=CUTTING && p.entry<=0 && p.exit>0 ? p : null;
+                fixAt=tickAt=now; travel=0; shown=EMPTY;
+                return observed;
+            }
+            long dt=now-tickAt;
+            if (last==null || dt<0 || dt>1000 || now-fixAt>6000 || speedKph<0 || speedKph>180) {
+                reset(); return EMPTY;
+            }
+            tickAt=now;
+            travel+=speedKph*dt/3600f;
+            if (travel>=last.exit || travel>60) { reset(); return EMPTY; }
+            if (shown==EMPTY || travel-shownDistance>=.5f) {
+                Passage p=new Passage(last.kind,last.entry-travel,last.exit-travel,true);
+                float shift=last.centerAt(travel)-last.centerAt(0);
+                for (int i=0;i<p.center.length;i++) p.center[i]=last.centerAt(8*i-24+travel)-shift;
+                shown=new Scenery(EMPTY.items,true,p);
+                shownDistance=travel;
+            }
+            return shown;
+        }
+    }
 
     Scenery(Item[] items, boolean osm) {
+        this(items, osm, null);
+    }
+    Scenery(Item[] items, boolean osm, Passage passage) {
+        this.passage = passage;
         this.items = items;
         this.osm = osm;
     }

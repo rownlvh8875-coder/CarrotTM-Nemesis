@@ -20,6 +20,7 @@ final class DriveSource {
     private ReplayPlayback replay;
     private String session = "";
     private int replayStart;
+    private final Scenery.PassageGap passageGap=new Scenery.PassageGap();
     private SceneryProjector projector;
     private SimScenery demo;
     private SharedPreferences settings;
@@ -43,6 +44,7 @@ final class DriveSource {
         // A 1.0 live configuration keeps its manual settings for the direct-connect button.
         if (!"manual".equals(selected) && !"sim".equals(selected)) selected = "auto";
         if (!mode.equals(selected)) {
+            passageGap.reset();
             closeReplay();
             releaseClient();
             host = "";
@@ -136,6 +138,9 @@ final class DriveSource {
         if (area != null && projector == null) projector = new SceneryProjector();
         Scenery scenery = projector == null ? Scenery.EMPTY
                 : projector.project(area, combined.latitude, combined.longitude, combined.headingDeg);
+        boolean hasPose=combined.position && combined.headingDeg>=0 && combined.headingDeg<=360;
+        if (sceneryOn) scenery=passageGap.update(scenery,hasPose,raw==null?-1:raw.speedKph,now);
+        else passageGap.reset();
         return frames.frame(raw, modelSample, rich, scenery, now);
     }
 
@@ -157,6 +162,7 @@ final class DriveSource {
     }
 
     void trimScenery() {
+        passageGap.reset();
         projector = null;
         demo = null;
         frames.trimScenery();
@@ -177,6 +183,7 @@ final class DriveSource {
         if (settings != null) NavHistory.flush(settings);
         if (drivesMap && streaming) DrivingScenery.shared.pause();
         streaming = false;
+        passageGap.reset();
         settings = null;
         closeReplay();
         final LiveClient previous = client;
