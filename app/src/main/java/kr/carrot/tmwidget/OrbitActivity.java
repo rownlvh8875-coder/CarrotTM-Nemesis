@@ -44,7 +44,10 @@ public final class OrbitActivity extends Activity {
     private float normalYaw, normalPitch, normalZoom;
     private FrameLayout root;
     private OrbitView scene;
-    private LinearLayout sourceBox, bottom, actions;
+    private LinearLayout sourceBox, bottom, actions, places;
+    private TextView currentPlace, destination;
+    private String lastRoad, lastDestination;
+    private long lastLat = Long.MIN_VALUE, lastLon = Long.MIN_VALUE;
     private TextView mode, connection, guidance, speed, speedUnit, limit, limitSign, alert, advanceAlert, hint;
     private View speedRow, metrics;
     private Button replayAction, rateAction;
@@ -131,7 +134,20 @@ public final class OrbitActivity extends Activity {
         alert.setGravity(Gravity.RIGHT);
         readouts.addView(alert, WRAP_CONTENT, WRAP_CONTENT);
         alert.setVisibility(View.GONE);
-        top.addView(readouts);
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        right.setGravity(Gravity.RIGHT);
+        right.addView(readouts, WRAP_CONTENT, WRAP_CONTENT);
+        places = box();
+        currentPlace = placeLine();
+        destination = placeLine();
+        places.addView(currentPlace);
+        places.addView(destination);
+        LinearLayout.LayoutParams placesLayout = new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT);
+        placesLayout.topMargin = dp(4);
+        places.setVisibility(View.GONE);
+        right.addView(places, placesLayout);
+        top.addView(right);
         metrics.setVisibility(View.GONE);
 
         bottom = new LinearLayout(this);
@@ -165,6 +181,9 @@ public final class OrbitActivity extends Activity {
             }
         });
 
+        addAction(actions, "목적지 검색", new View.OnClickListener() {
+            @Override public void onClick(View view) { StockDestinationSearch.open(OrbitActivity.this); }
+        });
         replayAction = addAction(actions, "기록 재생", new View.OnClickListener() {
             @Override public void onClick(View view) {
                 ReplayPicker.show(OrbitActivity.this, settings, new Runnable() {
@@ -255,6 +274,9 @@ public final class OrbitActivity extends Activity {
         SceneTheme.Overlay colors = next.overlay;
         root.setBackgroundColor(colors.background);
         sourceBox.setBackground(rounded(colors.panel, true));
+        places.setBackground(rounded(colors.panel, true));
+        currentPlace.setTextColor(colors.muted);
+        destination.setTextColor(colors.text);
         metrics.setBackground(rounded(colors.panel, true));
         hint.setBackground(rounded(colors.panel, false));
         mode.setTextColor(modeColor(displayedMode));
@@ -404,6 +426,7 @@ public final class OrbitActivity extends Activity {
         NavInfo nav = frame == null ? NavInfo.EMPTY : frame.nav;
         int guideState = frame == null ? GuidanceDisplay.WAITING : frame.guidanceState;
         boolean hasGuidance = guideState == GuidanceDisplay.GUIDING;
+        updatePlaces(nav, hasGuidance);
         String noticeTitle = GuidanceDisplay.noticeTitle(guideState);
         boolean notice = !noticeTitle.isEmpty();
         if (guideState != displayedGuideState) {
@@ -458,6 +481,37 @@ public final class OrbitActivity extends Activity {
             displayedAlertLimit = nav.sdiLimitKph;
         }
         metrics.setVisibility(actual >= 0 || maximum > 0 || alert.getVisibility() == View.VISIBLE ? View.VISIBLE : View.GONE);
+    }
+
+    private TextView placeLine() {
+        TextView line = text(14);
+        int viewport = getResources().getDisplayMetrics().widthPixels;
+        line.setMaxWidth(Math.min(dp(242), viewport / 3 - dp(22)));
+        line.setSingleLine(true);
+        line.setEllipsize(TextUtils.TruncateAt.END);
+        return line;
+    }
+
+    private void updatePlaces(NavInfo nav, boolean guiding) {
+        String road = nav.position || nav.source == NavInfo.SIM ? nav.road : "";
+        boolean coordinates = road.isEmpty() && nav.position;
+        long lat = coordinates ? Math.round(nav.latitude * 10000) : Long.MIN_VALUE;
+        long lon = coordinates ? Math.round(nav.longitude * 10000) : Long.MIN_VALUE;
+        String goal = guiding ? nav.destinationName : "";
+        if (road.equals(lastRoad) && goal.equals(lastDestination) && lat == lastLat && lon == lastLon) return;
+        lastRoad = road;
+        lastDestination = goal;
+        lastLat = lat;
+        lastLon = lon;
+        if (coordinates) {
+            currentPlace.setText(String.format(java.util.Locale.ROOT, "현재 좌표  %.4f, %.4f", lat / 10000.0, lon / 10000.0));
+        } else if (!road.isEmpty()) {
+            currentPlace.setText("현재 위치  " + road);
+        }
+        currentPlace.setVisibility(!road.isEmpty() || coordinates ? View.VISIBLE : View.GONE);
+        if (!goal.isEmpty()) destination.setText("목적지  " + goal);
+        destination.setVisibility(goal.isEmpty() ? View.GONE : View.VISIBLE);
+        places.setVisibility(!road.isEmpty() || coordinates || !goal.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
     private static String roadAlert(int type) {

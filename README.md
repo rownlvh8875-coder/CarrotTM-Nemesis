@@ -40,6 +40,20 @@
 - 공식 rc.10 TMFL 맵에서 순정 내비 호출 프로세스를 특정할 정보는 확인되지 않았습니다. `내비 수신 기록`에서 GRT·콤마별 수신 항목과 마지막 확인 시각을 확인할 수 있습니다. [rc.10 모드 API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0-rc.10/docs/mod-reference.md) · [TMFL 맵](https://github.com/Open-HMG/HMG-API/blob/v1.1.0-rc.10/maps/hyundai/hmc/kor/260902/car.json)
 - 별도 진단 모드는 회전 안내와 교차로 등을 포함한 계기판 메서드 12곳의 첫 호출을 기록합니다. 다른 앱 프로세스까지 관찰하는 설정과 HMG-API에서 로그를 확인하는 방법은 작업순서에 있습니다. [순정 내비 호출 확인](docs/작업순서.md#순정-내비-호출-확인)
 
+## 현재 위치와 목적지 검색
+
+전체화면 오른쪽에 현재 지명과 목적지가 표시됩니다. GRT는 현재 도로명이 비면 교차로명을 같은 필드로 보낼 수 있어 화면에는 `현재 위치`라고 표기합니다. 회전 안내와 같은 교차로명만 들어오거나 지명이 비면 유효한 GPS로 `현재 좌표`를 표시합니다. 목적지에는 GRT가 제공한 이름 또는 주소가 표시되며, 도착지를 바꾸거나 길안내를 종료하면 다음 유효한 수신에 맞춰 갱신합니다. 콤마와 GRT의 안내가 서로 다르면 GRT의 목적지 이름을 콤마의 회전에 붙이지 않습니다. 시뮬레이션의 서울시청은 예시입니다. [GRT 1.3.7 패킷 생성](https://github.com/GRT47/HKG_5W_CarrotNavi/blob/41d793699f306be79659ffb47e8042b7af973b3c/package_carrotnavi_bridge/src_java/com/hkg/carrotbridge/CarrotBridgeMain.java#L2508-L2536)
+
+전체화면을 탭하고 **목적지 검색**을 누릅니다. 순정 내비가 Android 검색 또는 지도 검색을 공개한 차량에서는 당근 TM에 장소명·주소를 입력하고 순정 화면에서 결과를 선택합니다. 앱 실행만 지원하는 차량에서는 순정 내비가 먼저 열립니다. 두 방식이 모두 막혀 있으면 차량의 NAV 버튼을 짧게 눌러 검색합니다. 목적지를 선택한 뒤 당근 TM으로 돌아오면 새 안내를 받습니다. 입력한 검색어는 순정 앱으로만 전달합니다. HMG-API 1.1.0의 공개 모드 API에서 순정 장소 목록 조회나 목적지 설정 명령은 확인되지 않았습니다. [HMG-API 1.1.0](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/docs/mod-reference.md) · [Android 검색](https://developer.android.com/develop/ui/views/search/search-dialog) · [Android 지도 검색](https://developer.android.com/guide/components/intents-common#Maps)
+
+| 검색 방식 | 적용 범위와 판단 근거 |
+| --- | --- |
+| 순정 내비 | 이번 버전에 연결했습니다. 차량에 설치된 지도에서 검색 결과를 고르므로 순정 경로와 음성 안내를 그대로 사용할 수 있습니다. |
+| 갤럭시에서 상호·주소 검색 | 카카오 로컬은 키워드·주소 검색과 좌표의 주소 변환을 제공합니다. 휴대폰 지도 공급 앱에 붙이면 도로명 미수신 구간에서 동 이름도 보완할 수 있습니다. API 키와 인터넷이 필요하고 위치 조회 때 좌표가 제공사로 전송됩니다. 순정 앱이 외부 목적지 전달을 허용하는지는 별도입니다. [카카오 로컬 API](https://developers.kakao.com/docs/latest/ko/local/dev-guide) |
+| 오프라인 지역 검색 | 다운로드한 OSM 구역에 이름·주소 색인을 추가하면 인터넷 없이 해당 구역에서 검색할 수 있습니다. 현재 풍경 지도에는 전국 주소·상호 색인이 없고 지역별 등록 범위도 다릅니다. [OSM 지명 데이터](https://wiki.openstreetmap.org/wiki/Key:place) |
+
+[1024×600 시뮬레이션 화면](docs/previews/2.12/places.png)
+
 ## 빌드와 모드 패키징
 
 Linux 또는 WSL에서 JDK 17, Python 3, OpenSSL, zip/unzip, Android SDK 플랫폼 19와 빌드 도구 35.0.0이 필요합니다. APK에 들어가는 OkHttp와 Okio, 글꼴의 출처와 라이선스는 `app/src/main/assets/licenses/`에 있습니다.
@@ -51,7 +65,7 @@ bash build-apk.sh
 export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 export HMGAPI_SDK=/path/to/unpacked-hmgapi-mod-sdk-1.1.0-rc.10
 sh tools/package-mod.sh build/widget.apk /path/to/author.key build/dist
-sh tools/package-nemesis.sh build/dist/tm-road-view-2.12.0-rc.3.zip build/dist
+sh tools/package-nemesis.sh build/dist/tm-road-view-2.12.0-rc.4.zip build/dist
 # 휴대폰 APK · Android SDK 플랫폼 35 추가 필요
 bash phone/build.sh
 ```
@@ -201,10 +215,10 @@ python3 live-tests/test-navigation.py
 python3 live-tests/test-live.py
 ```
 
-공개 설치본 검증에는 2.12.0-rc.3 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.12.0-rc.2 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.12.0-rc.3 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.3) · [2.12.0-rc.2 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.2) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
+공개 설치본 검증에는 2.12.0-rc.4 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.12.0-rc.3 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.12.0-rc.4 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.4) · [2.12.0-rc.3 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.3) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
 
 ```sh
-sh nemesis-tests/test-install.sh ./tm-road-view-2.12.0-rc.3-nemesis.zip \
-  ./tm-road-view-2.12.0-rc.3.zip ./tm-road-view-2.12.0-rc.2.zip
+sh nemesis-tests/test-install.sh ./tm-road-view-2.12.0-rc.4-nemesis.zip \
+  ./tm-road-view-2.12.0-rc.4.zip ./tm-road-view-2.12.0-rc.3.zip
 ./nemesis-tests/test-nav-probe.sh
 ```

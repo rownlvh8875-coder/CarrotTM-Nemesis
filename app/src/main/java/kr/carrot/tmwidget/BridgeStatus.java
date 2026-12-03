@@ -87,8 +87,7 @@ class BridgeStatus {
             result.turn = maneuver;
             result.turnClass = NavInfo.turnClass((int) code);
             result.destinationApproach = code == 201;
-            if (result.destinationApproach) result.destinationName = text(packet.opt("szGoalName"));
-            else if (!location.isEmpty() && !maneuver.equals(location)) result.turn += " · " + location;
+            if (!result.destinationApproach && !location.isEmpty() && !maneuver.equals(location)) result.turn += " · " + location;
             // The bridge also writes zero for an unavailable distance.
             result.turnM = positive(packet, "nTBTDist", 100_000);
             result.nearDirection = text(packet.opt("szNearDirName"));
@@ -104,6 +103,7 @@ class BridgeStatus {
                 }
             }
         }
+        result.destinationName = text(packet.opt("szGoalName"));
         result.remainingM = positive(packet, "nGoPosDist", 2_000_000);
         result.remainingSec = positive(packet, "nGoPosTime", 172_800);
         result.roadLimitKph = positive(packet, "nRoadLimitSpeed", 199);

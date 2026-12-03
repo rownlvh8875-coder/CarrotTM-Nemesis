@@ -156,6 +156,37 @@ public class BridgeAddressTest {
         rich.turnM = 900;
         check(NavInfo.combine(rich.build(), approach).destinationName.isEmpty(),
                 "mismatched routes cannot reuse the stock destination name");
+
+        String places = "\"nTBTTurnType\":13,\"nTBTDist\":280,\"szGoalName\":\"서울역\","
+                + "\"vpPosPointLat\":37.5,\"vpPosPointLon\":127.0,\"szPosRoadName\":\"세종대로\","
+                + "\"szTBTMainText\":\"시청교차로\"";
+        write(primary, report(10100, 10000, true, false, places));
+        NavInfo during = readNav(10200, 11200);
+        check("서울역".equals(during.destinationName) && "세종대로".equals(during.road),
+                "ordinary guidance carries the destination separately from current and upcoming place");
+        check(during.withoutPose().road.isEmpty(), "a stale fix loses its current-place label");
+        rich = new NavInfo.Builder(during);
+        rich.source = NavInfo.COMMA;
+        rich.destinationName = "";
+        check("서울역".equals(NavInfo.combine(rich.build(), during).destinationName), "same ordinary maneuver shares destination");
+        rich.turnM = 800;
+        check(NavInfo.combine(rich.build(), during).destinationName.isEmpty(), "different ordinary maneuver cannot claim destination");
+        rich.guidance = NavInfo.INACTIVE_GUIDANCE;
+        rich.destinationName = "이전 목적지";
+        check(rich.build().destinationName.isEmpty(), "explicit cancellation clears destination");
+        write(primary, report(12100, 12000, true, false, "\"szGoalName\":\"낡은 이름\",\"nTBTTurnType\":-1"));
+        check(readNav(12200, 13200).destinationName.isEmpty(), "name alone does not start a route");
+        write(primary, report(14100, 14000, true, false, "\"szGoalName\":\"서울역\",\"nGoPosDist\":12300"));
+        check("서울역".equals(readNav(14200, 15200).destinationName), "stock totals without a turn carry destination");
+        write(primary, report(16100, 16000, true, false, places.replace("서울역", "용산역").replace("세종대로", "시청교차로")));
+        NavInfo changed = readNav(16200, 17200);
+        check(changed.position && changed.road.isEmpty() && "용산역".equals(changed.destinationName),
+                "new destination replaces the previous one and the next intersection is not a current place");
+        NavInfo.Builder far = new NavInfo.Builder(during);
+        far.source = NavInfo.COMMA;
+        far.road = "";
+        far.setPose(35.18, 129.07, 1, 10);
+        check(NavInfo.combine(far.build(), during).road.isEmpty(), "a separate fix cannot borrow the current street");
     }
 
     private void runCameraReports() throws IOException {
