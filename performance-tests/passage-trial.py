@@ -186,13 +186,31 @@ async def stock_bridge(device, start):
         await asyncio.to_thread(device.run, "shell", "rm", "-f", temporary, path)
 
 
-def measured_losses(ring):
-    complete = [struct.unpack("<BI", payload)[1] for _, source, payload in motion.survey.read_segments(ring)
-                if source == 9 and len(payload) == 5 and payload[0] == 2]
-    # The app checks the stock status file every two seconds. The underpass has no loss.
-    if len(complete) != 2 or not (85000 <= complete[0] <= 95000 and complete[1] <= 2500):
-        raise ValueError(f"Unexpected stock position loss in completed passages (ms): {complete}")
-    return complete
+def timing_report(ring):
+    primary = []
+    windows = []
+    completed = []
+    for at, source, payload in motion.survey.read_segments(ring):
+        if source == 1:
+            primary.append(at)
+        elif source == 3:
+            fields = struct.unpack("<22I", payload)
+            if fields[0] == 1 and fields[2] > 0:
+                windows.append((at, fields[6]))
+        elif source == 9:
+            state, loss_ms = struct.unpack("<BI", payload)
+            if state == 3:
+                raise ValueError(f"App interrupted the tunnel measurement at {loss_ms} ms")
+            if state == 2:
+                completed.append(loss_ms)
+    # Stock reports are polled every two seconds. The underpass has no loss.
+    if len(completed) != 2 or not (85000 <= completed[0] <= 95000 and completed[1] <= 2500):
+        raise ValueError(f"Unexpected completed stock-position losses (ms): {completed}")
+    outage_windows = [max_us for at, max_us in windows
+                      if LOSS_START * 1000 <= at - primary[0] < LOSS_END * 1000]
+    return dict(measured_stock_loss_ms=dict(tunnel=completed[0], underpass=completed[1]),
+                max_primary_interval_ms=max(b - a for a, b in zip(primary, primary[1:])),
+                max_outage_frame_interval_ms=round(max(outage_windows) / 1000, 1))
 
 
 async def record(args, start, region):
@@ -259,12 +277,11 @@ async def trial(args):
     device.run("shell", "am", "force-stop", motion.PACKAGE)
     device.run("pull", f"/data/data/{motion.PACKAGE}/files/drive-logs/ring", str(args.out / "ring"))
     verified = motion.summarize(args.out / "ring", streams, True)
-    tunnel_loss, underpass_loss = measured_losses(args.out / "ring")
     report = dict(apk_sha256=hashlib.sha256(args.apk.read_bytes()).hexdigest(), sdk=19,
                   native_size=[1024, 600], stream_seconds=DURATION, tunnel_metres=TUNNEL_M,
                   speed_kph=54, gps_loss_stream_seconds=[LOSS_START, LOSS_END], recovery_offset_m=6,
                   underpass_metres=UNDERPASS_END-UNDERPASS_START, screenshots=snapshots,
-                  measured_stock_loss_ms=dict(tunnel=tunnel_loss, underpass=underpass_loss), **verified)
+                  **timing_report(args.out / "ring"), **verified)
     (args.out / "capture.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
 
