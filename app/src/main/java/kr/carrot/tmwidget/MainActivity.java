@@ -46,7 +46,7 @@ public final class MainActivity extends Activity {
         @Override public void run() {
             handler.removeCallbacks(this);
             if (!resumed || performanceText.getVisibility() != View.VISIBLE) return;
-            String text = RenderDiagnostics.display();
+            String text = RenderDiagnostics.display() + "\n\n" + DeviceReport.display(DeviceStats.sample(getResources()));
             if (!android.text.TextUtils.equals(performanceText.getText(), text)) performanceText.setText(text);
             handler.postDelayed(this, 1000);
         }

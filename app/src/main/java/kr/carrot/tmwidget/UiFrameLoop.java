@@ -44,6 +44,7 @@ abstract class UiFrameLoop implements Choreographer.FrameCallback {
         RenderPerformance.Window window = performance.tick(frameTimeNanos);
         if (window != null) {
             RenderDiagnostics.update(view, window);
+            DeviceStats.tick();
             if (DriveCapture.enabled()) DriveCapture.offer(DriveLog.PERF, DriveCapture.now(), window.encode());
         }
         int delay = 0;

@@ -56,8 +56,8 @@ public final class DiagnosticBundleTest {
             DiagnosticBundle.Contents contents = new DiagnosticBundle.Contents(app,"2.11.0 (28)",19,safe);
             File result = DiagnosticsZip.save(usb, () -> {}, contents);
             try (ZipFile zip = new ZipFile(result)) {
-                check(zip.size() == 5 && zip.getEntry("crashes/report-1.txt") != null
-                        && zip.getEntry("rendering-metrics.txt") != null, "fixed entry set");
+                check(zip.size() == 6 && zip.getEntry("crashes/report-1.txt") != null
+                        && zip.getEntry("rendering-metrics.txt") != null && zip.getEntry("device.txt") != null, "fixed entry set");
                 check(new String(read(zip,"summary.txt"),"UTF-8").contains("droppedRecords=" + (safe ? 1 : 0) + "\n"),
                         "truthful omission count");
                 check(new String(read(zip,"settings.txt"),"UTF-8").contains("mode=auto\n"), "free-text mode excluded");

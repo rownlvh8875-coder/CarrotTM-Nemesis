@@ -22,10 +22,12 @@ final class DiagnosticBundle {
         if (busy) return;
         busy = true;
         message = "USB에 진단 묶음을 쓰는 중…";
+        // Sample here on the UI thread; the figures are tiny and not private.
+        final String device = DeviceReport.exportText(DeviceStats.sample(app.getResources()));
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
-                    final Contents contents = new Contents(app, app.version(), Build.VERSION.SDK_INT, removeLocation);
+                    final Contents contents = new Contents(app, app.version(), Build.VERSION.SDK_INT, removeLocation, device);
                     File saved = DiagnosticsZip.save(usb.root, new DiagnosticsZip.MountCheck() {
                         @Override public void check() throws IOException { usb.requireMounted(); }
                     }, contents);
@@ -45,10 +47,16 @@ final class DiagnosticBundle {
         final String version;
         final int androidApi;
         final boolean removeLocation;
+        final String device;
         int sessions, segments;
         long dropped;
 
         Contents(Context app, String version, int androidApi, boolean removeLocation) {
+            this(app, version, androidApi, removeLocation, "unavailable\n");
+        }
+
+        Contents(Context app, String version, int androidApi, boolean removeLocation, String device) {
+            this.device = device;
             this.app = app;
             this.version = version;
             this.androidApi = androidApi;
@@ -79,6 +87,7 @@ final class DiagnosticBundle {
                 }
             }
             DiagnosticsZip.text(zip, "rendering-metrics.txt", RenderDiagnostics.exportText());
+            DiagnosticsZip.text(zip, "device.txt", device);
             List<String> crashes = CrashJournal.reports(app.getFilesDir());
             for (int i = 0; i < crashes.size(); i++)
                 DiagnosticsZip.text(zip, "crashes/report-" + (i+1) + ".txt", crashes.get(i));

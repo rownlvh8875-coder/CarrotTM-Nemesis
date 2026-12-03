@@ -305,6 +305,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         if (viewportChanged) {
             labelInfo=null;
             previousW=w; previousH=h;
+            DeviceReport.view(w, h);
             width=w; height=h;
             focal=Math.min(h*1.16f,w*1.08f); cx=w*.5f;
         }
