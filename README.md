@@ -148,6 +148,8 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
 
 - **가감속·커브 차체 반응**. 가속할 때 차 앞이 살짝 들리고 제동할 때 숙여집니다. 커브에서는 바깥쪽으로 기울며, 피치와 롤은 각각 최대 2°입니다.
 
+- **경로 위 흐르는 빛**. 관측된 주행 경로에 옅은 빛줄기가 진행 방향으로 흐릅니다. 정차하면 같은 자리에 머물고 경고 표시와 겹치는 상황에서는 숨깁니다.
+
 ## 검증
 
 자동 시점 테스트는 저속·고속 경계, 보간 속도 제한, 좌우 회전 방향, 10초 수동 유지와 5초 이내 복귀를 확인합니다. 시뮬레이션에서는 첫 우측 분기를 지나 직진 안내로 바뀔 때의 시점과 드래그 후 자동 복귀를 확인할 수 있습니다.
@@ -186,6 +188,7 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
 ./guidance-tests/test-guidance.sh
 ./camera-tests/test-camera.sh
 ./motion-tests/test-motion.sh
+./motion-tests/test-path-flow.sh
 ./motion-tests/test-posts.sh
 ./motion-tests/test-travel-distance.sh
 ./motion-tests/test-lane-dashes.sh
