@@ -158,7 +158,7 @@ final class DriveSource {
             if (hasPose) {
                 independentTunnelAnchor = combined.positionSource != NavInfo.CARROTMAN && trackedInterior(scenery.passage);
             }
-            if (drivesMap) observeTunnelSignal(scenery, hasPose, area != null, bridge.position, now);
+            if (drivesMap) observeTunnelSignal(scenery, hasPose, area != null, now);
             scenery = passageGap.update(scenery, hasPose, speedMps, yawRate, now);
         } else {
             resetPassage();
@@ -167,14 +167,14 @@ final class DriveSource {
     }
 
     private void observeTunnelSignal(Scenery observed, boolean hasPose, boolean hasMap,
-                                     boolean hasStockPosition, long now) {
+                                     long now) {
         Scenery.Passage p = observed.passage;
         boolean inside = p != null && p.kind != Scenery.CUTTING && p.entry < 0 && p.exit > 0;
         if (hasPose && (!hasMap || projector.ambiguousMatch() || (inside && !trackedInterior(p)))) {
             stopTunnelSignal();
             return;
         }
-        if (tunnelSignal.sample(hasPose && inside, hasPose && !inside, hasStockPosition, now)) {
+        if (tunnelSignal.sample(hasPose && inside, hasPose && !inside, BridgeAddress.stockPositionClock(), now)) {
             NavHistory.recordTunnelLoss(settings, tunnelSignal.state(), tunnelSignal.lossMs());
         }
     }
