@@ -3,6 +3,7 @@
 ## [2.12.0-rc.9](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.9)
 
 - 설정과 USB 진단 묶음에서 Android 화면 크기·밀도, 최근 전체화면 3D 뷰 크기, Java·네이티브 힙과 캐시 사용량을 확인할 수 있습니다. 주행 기록을 켜면 분 단위 표본을 함께 남깁니다.
+- 지도·기록·주행감 효과를 켠 2시간 시험에서 활성 평균 11.96 FPS를 측정했습니다. 이전 버전으로 돌아갈 때 필요한 제거 순서와 보존되는 설정도 검증했습니다. [10분 간격 측정표](docs/validation/rc9-soak.md) · [되돌리기 안내](docs/rollback.md)
 
 ## [2.12.0-rc.8](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.8)
 

@@ -70,7 +70,7 @@ PC에서는 ZIP을 풀고 보존 세션 폴더나 세그먼트 하나를 지정�
 
 | 필드 (와이어 순서) | 단위와 측정 대상 |
 |---|---|
-| `widthPixels`, `heightPixels`, `densityDpi` | 기본 디스플레이의 `Display.getRealMetrics()` 물리적 표시 영역(px)과 Android 논리 밀도(dpi) |
+| `widthPixels`, `heightPixels`, `densityDpi` | Android가 기본 디스플레이에 보고한 전체 표시 영역(px)과 논리 밀도(dpi). 펌웨어 스케일링이 있으면 LCD 패널 자체의 사양과 다를 수 있음 |
 | `fullscreenWidthPixels`, `fullscreenHeightPixels` | 전체 3D 뷰의 최근 레이아웃 너비와 높이(px). 최초 측정 전은 0, 0 |
 | `previewWidthPixels`, `previewHeightPixels` | 설정 미리보기 뷰의 최근 레이아웃 너비와 높이(px). 최초 측정 전은 0, 0 |
 | `maxMemory`, `totalMemory`, `freeMemory` | Java `Runtime`의 힙 최대치, 현재 확보량, 확보한 힙의 여유량(B) |

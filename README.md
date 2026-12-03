@@ -6,7 +6,7 @@
 
 [![2.11.0 주행 기록 재생 화면 (1024×600)](docs/previews/2.11/replay-1x.png)](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.11.0)
 
-**실차 진단 시험판 rc.9**은 화면과 3D 뷰의 픽셀 크기, 밀도, 메모리와 캐시 사용량을 설정에서 확인하고 USB 진단 묶음에 담을 수 있습니다. [시험판 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.9)
+**실차 진단 시험판 rc.9**은 화면과 3D 뷰의 픽셀 크기, 밀도, 메모리와 캐시 사용량을 설정에서 확인하고 USB 진단 묶음에 담을 수 있습니다. [시험판 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.9) · [2시간 주행 결과](docs/validation/rc9-soak.md) · [정식판으로 되돌리기](docs/rollback.md)
 
 **긴 터널 시험판 rc.8**은 터널 안에서 순정 내비 위치 수신이 끊긴 시간을 기록합니다. [시험판 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.8) · [터널 표시와 실차 확인 방법](docs/tunnel-position.md)
 
@@ -158,6 +158,8 @@ python3 tools/import-vehicle-model.py tools/vehicle-src/SantaFe_TM_2021_v1.glb a
 - **경로 위 흐르는 빛**　관측된 주행 경로에 옅은 빛줄기가 진행 방향으로 흐릅니다. 정차하면 같은 자리에 머물고 경고 표시와 겹치는 상황에서는 숨깁니다.
 
 ## 검증
+
+Android 4.4 에뮬레이터에서 차량 비트맵과 캐시 회수를 검증하려면 Android SDK 경로를 지정한 뒤 `ANDROID_SERIAL=emulator-5582 ./performance-tests/test-cache-android.sh`를 실행합니다. 기기 번호는 `adb devices`에서 확인한 값으로 바꿉니다. [장시간 시험 재현](docs/soak-test.md) · [공식 SDK로 복귀 시험 재현](docs/rollback.md)
 
 자동 시점 테스트는 저속·고속 경계, 보간 속도 제한, 좌우 회전 방향, 10초 수동 유지와 5초 이내 복귀를 확인합니다. 시뮬레이션에서는 첫 우측 분기를 지나 직진 안내로 바뀔 때의 시점과 드래그 후 자동 복귀를 확인할 수 있습니다.
 

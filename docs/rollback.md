@@ -1,6 +1,6 @@
 # 시험판에서 이전 버전으로 돌아가기
 
-**2.12.0-rc.7에서 안정판 2.11.0으로 돌아가려면 정차 중에 기록을 내보낸 뒤, 당근 TM 모드만 제거하고 안정판을 새로 설치하세요.** 이전 ZIP을 덮어쓰면 HMG-API가 설치된 버전이 더 높다고 거부합니다. 정상적으로 제거하면 앱 안의 설정·지도·주행 기록이 지워집니다. HMG-API에 저장한 핸들 ★·내비 길게 누르기 설정은 다시 설치해도 유지됩니다. [안정판 2.11.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.11.0)
+**2.12.0 시험판에서 안정판 2.11.0으로 돌아가려면 정차 중에 기록을 내보낸 뒤, 당근 TM 모드만 제거하고 안정판을 새로 설치하세요.** 이전 ZIP을 덮어쓰면 HMG-API가 설치된 버전이 더 높다고 거부합니다. 정상적으로 제거하면 앱 안의 설정·지도·주행 기록이 지워집니다. HMG-API에 저장한 핸들 ★·내비 길게 누르기 설정은 다시 설치해도 유지됩니다. [안정판 2.11.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.11.0)
 
 ## 제거하기 전
 
@@ -47,6 +47,7 @@
 | rc.6 | [2.12.0-rc.5](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.5) |
 | rc.7 | [2.12.0-rc.6](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.6) |
 | rc.8 | [2.12.0-rc.7](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.7) |
+| rc.9 | [2.12.0-rc.8](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.8) |
 
 ## 릴리스 노트에 붙일 간단 안내
 
@@ -54,7 +55,7 @@
 
 ## 릴리스 검증
 
-공식 HMG-API SDK 1.1.0-rc.10과 1.1.0에서 rc.1~8 각각의 안정판 복귀, rc.2~8 각각의 직전 시험판 복귀를 확인했습니다. 두 설치 경로, 두 SDK, 15개 버전 조합으로 총 **60건**입니다. 네메시스 쪽은 실제 배포 ZIP 안의 설치·제거 훅, HMG-API 쪽은 실제 SDK의 USB 검사·설치·적용과 앱 동기화를 실행했습니다. SDK는 Android 패키지 작업을 기록합니다. 실차의 USB 자동 감지나 네메시스 화면 조작은 이 시험에 포함하지 않았습니다.
+공식 HMG-API SDK 1.1.0-rc.10과 1.1.0에서 rc.1~9 각각의 안정판 복귀, rc.2~9 각각의 직전 시험판 복귀를 확인했습니다. 두 설치 경로, 두 SDK, 17개 버전 조합으로 총 **68건**입니다. 네메시스 쪽은 실제 배포 ZIP 안의 설치·제거 훅, HMG-API 쪽은 실제 SDK의 USB 검사·설치·적용과 앱 동기화를 실행했습니다. SDK는 Android 패키지 작업을 기록합니다. 실차의 USB 자동 감지나 네메시스 화면 조작은 이 시험에 포함하지 않았습니다.
 
 재현하려면 설치 중인 버전과 대상 버전의 `-nemesis.zip`, 일반 `.zip`, `-SHA256SUMS.txt`를 각각 `downloads/v<버전>/`에 둡니다. 다음 명령은 각 경로를 새 임시 디렉터리에서 실행합니다.
 
