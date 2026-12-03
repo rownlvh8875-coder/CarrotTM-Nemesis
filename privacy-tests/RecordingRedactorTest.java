@@ -32,6 +32,7 @@ public class RecordingRedactorTest {
             byte[] expected = fixture.containsKey("clean_"+name) ? fixture.get("clean_"+name) : raw;
             equal(expected, RecordingRedactor.redact(source, raw), "actual encoder "+name);
             equal(saved, raw, "original "+name);
+            equal(expected, RecordingRedactor.redact(source, expected), "repeated redaction "+name);
             for (int i = 0; i < raw.length; i++) {
                 check(RecordingRedactor.redact(source, Arrays.copyOf(raw, i)) == null, name+" prefix "+i);
             }
@@ -65,21 +66,138 @@ public class RecordingRedactorTest {
         check(RecordingRedactor.redact(1, batch(many)) == null, "batch count");
         CompactParser parser = new CompactParser();
         byte[] all = batch(fixture.get("model"), car, radar, fixture.get("man"), nav);
-        check(parser.accept(RecordingRedactor.redact(1, all), 5000), "replay parser");
+        check(parser.acceptRecording(RecordingRedactor.redact(1, all), 5000, false), "replay parser");
         NavInfo n = parser.navigation(5000);
-        check(!n.position && !n.turnPoint && n.routePointCount == 0 && n.destinationName.isEmpty()
+        check(!n.position && !n.turnPoint && n.routePointCount == 3 && n.destinationName.isEmpty()
                 && n.road.isEmpty() && n.turnM == 150 && n.guideCount == 3 && n.roadLimitKph == 80, "navigation");
         n = parser.carrotMan(5000);
-        check(!n.position && n.road.isEmpty() && n.routePointCount == 0 && n.remainingM == 8000, "carrotMan");
+        check(!n.position && n.road.isEmpty() && n.routePointCount == 2 && n.remainingM == 8000, "carrotMan");
         RoadFrame road = parser.snapshot(5000);
         check(road != null && road.speedKph == 56 && road.leadTrackId == 3 && road.pathX.length == 3,
                 "speed, radar and model survive");
     }
 
+    static byte[] route(int count) {
+        byte[] legacy = fixture.get("legacy_nav");
+        // Fixture ends with three service-21 points followed by the three navigation status flags.
+        int at = legacy.length - (1 + 16 + 2 * 8 + 3);
+        ByteBuffer out = ByteBuffer.allocate(at + 1 + (count == 0 ? 0 : 16 + (count - 1) * 8) + 3)
+                .order(ByteOrder.LITTLE_ENDIAN);
+        out.put(legacy, 0, at).put((byte)count);
+        if (count > 0) out.putDouble(36.42).putDouble(127.25);
+        for (int i = 1; i < count; i++) out.putFloat(i * .001f).putFloat(-i * .002f);
+        out.put(legacy, legacy.length - 3, 3);
+        return out.array();
+    }
+
+    static byte[] paths(String paths) {
+        byte[] legacy = fixture.get("legacy_man");
+        byte[] text = paths.getBytes(StandardCharsets.UTF_8);
+        // Empty naviPaths and desiredSource strings precede the pinned 18-byte vehicleNavi tail.
+        int at = legacy.length - 22;
+        ByteBuffer out = ByteBuffer.allocate(legacy.length + text.length).order(ByteOrder.LITTLE_ENDIAN);
+        out.put(legacy, 0, at).putShort((short)text.length).put(text).put(legacy, at+2, legacy.length-at-2);
+        return out.array();
+    }
+
+    static void count(byte[] raw, int source, int expected) {
+        byte[] clean = RecordingRedactor.redact(source, raw);
+        check(clean != null && clean[2] == 'R' && (clean[5] & 255) == expected, "record count " + expected);
+        equal(clean, RecordingRedactor.redact(source, clean), "repeat count " + expected);
+        CompactParser replay = new CompactParser();
+        check(replay.acceptRecording(clean, 5000, source == DriveLog.NAV), "count replay");
+        NavInfo n = clean[4] == 21 ? replay.navigation(5000) : replay.carrotMan(5000);
+        check(n.routePointCount == expected && !n.position && !n.turnPoint && Float.isNaN(n.headingDeg)
+                && n.road.isEmpty() && n.destinationName.isEmpty(), "count only " + expected);
+        check(!new CompactParser().accept(clean, 5000), "export metadata ignored by live socket");
+    }
+
+    static void routeCounts() {
+        for (int size : new int[]{0, 1, 2, 17, 64}) count(route(size), DriveLog.NAV, size >= 2 ? size : 0);
+        check(RecordingRedactor.redact(DriveLog.NAV, route(65)) == null, "unknown oversized route");
+        byte[] emptyGeometry = route(3);
+        Arrays.fill(emptyGeometry, emptyGeometry.length - 35, emptyGeometry.length - 3, (byte)0);
+        count(emptyGeometry, DriveLog.NAV, 0);
+        byte[] duplicate = route(3);
+        Arrays.fill(duplicate, duplicate.length - 19, duplicate.length - 3, (byte)0);
+        count(duplicate, DriveLog.PRIMARY, 0);
+        for (float bad : new float[]{Float.NaN, Float.POSITIVE_INFINITY, 210}) {
+            byte[] malformed = route(3);
+            ByteBuffer.wrap(malformed).order(ByteOrder.LITTLE_ENDIAN).putFloat(malformed.length - 7, bad);
+            count(malformed, DriveLog.NAV, 0);
+        }
+        for (int back : new int[]{1, 2, 3, 53}) { // routePresent, offRoute, guidance, route-indicated
+            byte[] inactive = route(3);
+            inactive[inactive.length - back] = (byte)(back == 2 ? 1 : 0);
+            count(inactive, DriveLog.NAV, 0);
+        }
+        for (String invalid : new String[]{"", "1,0,1", ";;", "PRIVATE-TEXT;PRIVATE-TURN",
+                "1,0,1;2,3", "1,0,1;2,3,4;", "1,0,1;NaN,0,3", "1,0,1;1e309,0,2", "1-2,0,1;2,3,4",
+                "1,0,1;1..2,3,4", "1,0,1;+.,3,4", "1,0,1;1e+,3,4"})
+            count(paths(invalid), DriveLog.PRIMARY, 0);
+        count(paths("-.25,+0.00,1.00;2.50e1,-1.40,25.02"), DriveLog.PRIMARY, 2);
+        StringBuilder many = new StringBuilder();
+        for (int i = 1; i <= 256; i++) {
+            if (i > 1) many.append(';');
+            many.append(i).append(",0,").append(i);
+            if (i == 2 || i == 17 || i >= 255) count(paths(many.toString()), DriveLog.PRIMARY, Math.min(i, 255));
+        }
+        count(fixture.get("legacy_nav"), DriveLog.NAV, 0);
+        count(fixture.get("legacy_man"), DriveLog.PRIMARY, 0);
+        for (String name : new String[]{"clean_nav", "clean_man"}) {
+            byte[] record = fixture.get(name);
+            CompactParser replay = new CompactParser();
+            for (int i = 0; i < record.length; i++) {
+                byte[] cut = Arrays.copyOf(record, i);
+                check(!replay.acceptRecording(cut, 0, false) && RecordingRedactor.redact(1, cut) == null,
+                        name + " rejects truncated metadata " + i);
+            }
+            for (int field : new int[]{2, 3, 4, 5}) {
+                byte[] bad = record.clone();
+                bad[field] = (byte)(field == 5 ? 1 : '?');
+                check(!replay.acceptRecording(bad, 0, false) && RecordingRedactor.redact(1, bad) == null,
+                        name + " unknown metadata");
+            }
+            byte[] forged = fixture.get(name.substring(6)).clone();
+            forged[2] = 'R'; forged[5] = 2;
+            check(!replay.acceptRecording(forged, 0, false) && RecordingRedactor.redact(1, forged) == null,
+                    "metadata combined with raw geometry/text rejected");
+        }
+        byte[] over = fixture.get("clean_nav").clone(); over[5] = 65;
+        check(!new CompactParser().acceptRecording(over, 0, true) && RecordingRedactor.redact(2, over) == null,
+                "diagnostic count obeys pinned route limit");
+    }
+
+    static void csv(File dir) throws Exception {
+        File raw = new File(dir, "raw-navigation.tmr"), clean = new File(dir, "export-navigation.tmr");
+        try (DriveLog.Writer writer = new DriveLog.Writer(new FileOutputStream(raw), "2.11.1", 10000, 50)) {
+            writer.write(0, DriveLog.PRIMARY, batch(fixture.get("model"), fixture.get("man")));
+            writer.write(100, DriveLog.NAV, fixture.get("nav"));
+            writer.write(200, DriveLog.NAV_RESET, new byte[0]);
+            writer.write(300, DriveLog.PRIMARY_RESET, new byte[0]);
+        }
+        try (OutputStream out = new FileOutputStream(clean)) {
+            check(DriveLogPrivacy.write(raw, out) == 0, "TMR/count export");
+        }
+        ByteArrayOutputStream second = new ByteArrayOutputStream();
+        check(DriveLogPrivacy.write(clean, second) == 0, "repeat TMR export");
+        equal(Files.readAllBytes(clean.toPath()), second.toByteArray(), "idempotent counted segment");
+        for (File file : new File[]{raw, clean}) {
+            ByteArrayOutputStream csv = new ByteArrayOutputStream();
+            try (PrintStream out = new PrintStream(csv, true, "UTF-8")) { ReplayCsv.write(file, out); }
+            String[] rows = csv.toString("UTF-8").trim().split("\\r?\\n");
+            int index = Arrays.asList(rows[0].split(",")).indexOf("route_points");
+            int[] expected = {2, 3, 2, 0};
+            check(index >= 0 && rows.length == 5, "CSV route_points");
+            for (int i = 0; i < expected.length; i++)
+                check(Integer.parseInt(rows[i+1].split(",", -1)[index]) == expected[i], "CSV count/reset " + i);
+        }
+    }
+
     static byte[] grt() throws Exception {
         String status = "{\"bridgeVersion\":\"1.3.7\",\"timestampMs\":1700000001000,"
                 + "\"discoveredCarrotIp\":\"192.168.42.77\",\"targets\":\"[192.168.42.77]\","
-                + "\"routeStatus\":\"Private road\",\"commaAlive\":true,\"commaTxEnabled\":true,"
+                + "\"routePoints\":17,\"routeStatus\":\"Private road\",\"commaAlive\":true,\"commaTxEnabled\":true,"
                 + "\"lastPacket\":{\"epochTime\":1700000001,\"szGoalName\":\"PRIVATE-CENTER\","
                 + "\"szTBTMainText\":\"PRIVATE-TURN\",\"szNearDirName\":\"PRIVATE-DIR\","
                 + "\"szPosRoadName\":\"PRIVATE-ROAD\",\"nTBTTurnType\":13,\"nTBTDist\":160,"
@@ -94,6 +212,7 @@ public class RecordingRedactorTest {
                 check(!text.contains(secret), "GRT secret "+secret);
             }
             JSONObject object = new JSONObject(text);
+            check(object.getInt("routePoints") == 17, "separate GRT route synchronization count");
             JSONObject pkt = object.getJSONObject("lastPacket");
             for (String key : new String[]{"goalPosX","goalPosY","vpPosPointLat","vpPosPointLon","nPosAngle"}) {
                 check(pkt.getDouble(key) == 0, "GRT zero "+key);
@@ -175,7 +294,8 @@ public class RecordingRedactorTest {
             for (int i=0;i<bytes.length;i++) bytes[i] = (byte)Integer.parseInt(parts[1].substring(i*2,i*2+2),16);
             fixture.put(parts[0],bytes);
         }
-        compact(); performance(); byte[] grt = grt(); segment(new File(args[1]),grt);
+        compact(); routeCounts(); performance(); byte[] grt = grt(); segment(new File(args[1]),grt);
+        csv(new File(args[1]));
         // Captured directly from GRT 41d7936 CarrotPacket.toJson() + buildStatusJsonString
         // with synthetic fields. Only the wall timestamp was frozen for this fixture.
         byte[] complete = Files.readAllBytes(new File(args[2]).toPath());
@@ -187,6 +307,6 @@ public class RecordingRedactorTest {
         check(parsed != null && !parsed.navigation.position && parsed.navigation.turnM == 160
                 && parsed.address.isEmpty() && parsed.navigation.nearDirection.isEmpty(),
                 "production reader consumes full sanitized GRT status");
-        System.out.println("Privacy: pinned binary fixtures, replay parser, GRT, nested batches, rejected forms and segment copy passed");
+        System.out.println("Privacy: pinned binary fixtures, route counts, resets and CSV, GRT, rejected forms and segment copy passed");
     }
 }

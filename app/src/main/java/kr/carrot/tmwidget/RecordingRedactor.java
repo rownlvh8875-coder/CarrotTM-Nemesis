@@ -96,22 +96,29 @@ final class RecordingRedactor {
     }
 
     private byte[] record(int source, Cursor c) {
-        if (!c.magic('S')) return null;
+        boolean redacted = c.redacted;
+        if (!redacted && !c.magic('S')) return null;
         c.keep(4);
         int service = c.number(1);
-        require(c.number(1) == 0); // reserved header byte
+        int count = c.number(1);
+        require(redacted ? CompactParser.validRecordedCount(service, count) : count == 0);
         c.keep(2); // sequence
         if (source == DriveLog.NAV && service != 21) return null;
         switch (service) {
             case 1: car(c); break;
-            case 5: carrotMan(c); break;
+            case 5: count = carrotMan(c, redacted ? count : -1); break;
             case 9: model(c); break;
             case 13: radar(c); break;
-            case 21: navigation(c); break;
+            case 21: count = navigation(c, redacted ? count : -1); break;
             default: return null;
         }
         require(c.at == c.end);
-        return c.out.toByteArray();
+        byte[] result = c.out.toByteArray();
+        if (service == 5 || service == 21) {
+            result[2] = 'R'; // TMR-only CVR1, with empty route fields in the scrubbed CVS1 layout
+            result[5] = (byte) count;
+        }
+        return result;
     }
 
     private static void car(Cursor c) {
@@ -121,13 +128,20 @@ final class RecordingRedactor {
         c.flag(); c.flag(); c.keep(24); c.flag(); c.flag();
     }
 
-    private static void carrotMan(Cursor c) {
+    private static int carrotMan(Cursor c, int recordedCount) {
         c.keep(36); // control, limits, maneuver and countdown
         c.blankText(256); c.blankText(1024); c.blankText(1024); // ATC, road, TBT
         c.keep(4); c.zero(12); // desired speed; latitude, longitude, heading
         c.keep(16); // speed, traffic state, distance and time
-        c.blankText(1024); c.blankText(65535); c.blankText(65535); // SDI, naviPaths, desiredSource
+        c.blankText(1024); // SDI description
+        int length = c.read(2);
+        require(recordedCount < 0 || length == 0);
+        c.advance(length);
+        int points = recordedCount >= 0 ? recordedCount : CarrotManNav.points(new String(c.data, c.at - length, length, UTF8));
+        little(c.out, 0, 2); // naviPaths
+        c.blankText(65535); // desiredSource
         c.flag(); c.keep(4); c.flag(); c.flag(); c.keep(4); c.flag(); c.keep(6);
+        return points;
     }
 
     private static void model(Cursor c) {
@@ -161,7 +175,7 @@ final class RecordingRedactor {
         c.keep(40); c.flag(); c.flag(); c.keep(8); c.flag(); c.keep(12);
     }
 
-    private void navigation(Cursor c) {
+    private int navigation(Cursor c, int recordedCount) {
         require(c.number(2) == 1);
         require(c.longNumber() >= 0); // generation
         int length = c.read(2);
@@ -169,11 +183,14 @@ final class RecordingRedactor {
         int start = c.at;
         c.advance(length);
         String id = new String(c.data, start, length, UTF8);
-        byte[] alias = alias(id).getBytes(UTF8);
+        int known = sessionIds.indexOf(id);
+        String label = id.isEmpty() ? "" : known >= 0 ? aliases.get(known) : Long.toString(nextAlias + 1);
+        byte[] alias = label.getBytes(UTF8);
         little(c.out, alias.length, 2);
         c.out.write(alias, 0, alias.length);
         require(c.longNumber() > 0); // publish monotonic time
-        require(!c.flag() || !id.isEmpty()); // connected sessions have a nonempty identifier
+        boolean online = c.flag();
+        require(!online || !id.isEmpty());
         c.flag(); c.zero(20); c.keep(4); c.blankText(1024); // vehicle lat/lon/heading, speed, road
         for (int i = 0; i < 2; i++) {
             c.flag(); c.keep(12); c.blankText(1024); c.blankText(2048);
@@ -188,23 +205,25 @@ final class RecordingRedactor {
         c.flag(); c.keep(4);
         for (int i = 0; i < 5; i++) { c.flag(); c.flag(); c.keep(2); } // signal lamps
         c.flag(); c.keep(2); c.flag(); c.keep(8); // counter, junction
-        c.flag(); c.keep(16); // route distance/time/moved/total
-        int points = c.number(1);
-        require(points <= 64);
-        if (points > 0) c.zero(16 + 8 * (points - 1)); // absolute anchor plus ALL relative offsets
-        c.flag(); c.flag(); c.flag();
-    }
-
-    // File-local labels preserve reconnect/generation handling without exporting sender identifiers.
-    // The production parser retains four retired sessions.
-    private String alias(String id) {
-        if (id.length() == 0) return "";
-        int index = sessionIds.indexOf(id);
-        if (index >= 0) return aliases.get(index);
-        if (sessionIds.size() == 5) { sessionIds.remove(0); aliases.remove(0); }
-        String value = Long.toString(++nextAlias);
-        sessionIds.add(id); aliases.add(value);
-        return value;
+        boolean routeIndicated = c.flag();
+        c.keep(16); // route distance/time/moved/total
+        int count = c.read(1);
+        require(count <= CompactNavigation.MAX_ROUTE_POINTS && (recordedCount < 0 || count == 0));
+        int routeBytes = count == 0 ? 0 : 16 + 8 * (count - 1);
+        c.advance(routeBytes);
+        int points = recordedCount >= 0 ? recordedCount : CompactNavigation.routePoints(
+                ByteBuffer.wrap(c.data, c.at - routeBytes, routeBytes).order(ByteOrder.LITTLE_ENDIAN), count);
+        c.out.write(0); // no absolute anchor or relative offsets
+        boolean guidance = c.flag(), offRoute = c.flag(), routePresent = c.flag();
+        require(c.at == c.end);
+        // Only accepted records consume an alias. Keep the current and four retired sessions.
+        if (!id.isEmpty() && known < 0) {
+            if (sessionIds.size() == 5) { sessionIds.remove(0); aliases.remove(0); }
+            sessionIds.add(id);
+            aliases.add(label);
+            nextAlias++;
+        }
+        return online && routeIndicated && guidance && !offRoute && routePresent ? points : 0;
     }
 
     private static void lane(Cursor c) {
@@ -236,9 +255,13 @@ final class RecordingRedactor {
     private static final class Cursor {
         final byte[] data;
         final int end;
+        final boolean redacted;
         final ByteArrayOutputStream out = new ByteArrayOutputStream();
         int at;
-        Cursor(byte[] data, int start, int end) { this.data = data; this.at = start; this.end = end; }
+        Cursor(byte[] data, int start, int end) {
+            this.data = data; this.at = start; this.end = end;
+            redacted = magic('R');
+        }
 
         boolean magic(char kind) {
             return end-at >= 4 && data[at] == 'C' && data[at+1] == 'V'
@@ -246,7 +269,13 @@ final class RecordingRedactor {
         }
         void advance(int length) { require(length >= 0 && length <= end - at); at += length; }
         void keep(int length) { advance(length); out.write(data, at - length, length); }
-        void zero(int length) { advance(length); for (int i = 0; i < length; i++) out.write(0); }
+        void zero(int length) {
+            advance(length);
+            for (int i = at - length; i < at; i++) {
+                require(!redacted || data[i] == 0);
+                out.write(0);
+            }
+        }
         int read(int width) {
             advance(width);
             int value = 0;
@@ -264,7 +293,10 @@ final class RecordingRedactor {
             return value == 1;
         }
         void blankText(int limit) {
-            int length = read(2); require(length <= limit); advance(length); little(out, 0, 2);
+            int length = read(2);
+            require(length <= limit && (!redacted || length == 0));
+            advance(length);
+            little(out, 0, 2);
         }
         void vector(int width, int max) { int count = number(2); require(count <= max); keep(count * width); }
     }

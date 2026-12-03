@@ -14,10 +14,10 @@ import java.security.cert.X509Certificate;
 import java.util.concurrent.TimeUnit;
 import javax.net.ssl.*;
 import okhttp3.*;
+import kr.carrot.maplink.PublicOverpass;
 
-/** HTTPS client for requests to the fixed regional Overpass instance. */
+/** HTTPS client for requests to the public Overpass service. */
 final class MapHttp {
-    private static final HttpUrl ENDPOINT = HttpUrl.parse("https://ovp.dresel.systems/api-as/interpreter");
     private static OkHttpClient client, homeClient;
 
     static Call call(Context ctx,String query,boolean homeOnly) throws IOException {
@@ -27,13 +27,15 @@ final class MapHttp {
         } catch (PackageManager.NameNotFoundException ignored) {
             // Keep the product identifier when package metadata is unavailable.
         }
-        return (homeOnly ? homeClient(ctx) : client(ctx)).newCall(request(query, version));
+        boolean asia = ctx.getSharedPreferences("widget", Context.MODE_PRIVATE).getBoolean(PublicOverpass.USE_ASIA, false);
+        return (homeOnly ? homeClient(ctx) : client(ctx)).newCall(request(query, version, asia));
     }
 
-    static Request request(String query, String version) {
-        String agent = (version == null || version.isEmpty()) ? "TM-Road-View" : "TM-Road-View/" + version;
-        return new Request.Builder().url(ENDPOINT.newBuilder().addQueryParameter("data", query).build())
-                .header("Accept", "application/json").header("User-Agent", agent).build();
+    static Request request(String query, String version, boolean asia) {
+        FormBody body = new FormBody.Builder().add("data", query).build();
+        return new Request.Builder().url(PublicOverpass.endpoint(asia)).post(body)
+                .header("Accept", "application/json")
+                .header("User-Agent", PublicOverpass.userAgent("TM-Road-View", version)).build();
     }
 
     // Never reuse a manual download's socket after HMG changes the default network.

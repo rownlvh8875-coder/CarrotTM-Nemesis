@@ -18,7 +18,24 @@ public final class MapRelayTest {
         }
     }
 
+    static void pairingCooldown() throws Exception {
+        MapRelay.PairingAttempts attempts = new MapRelay.PairingAttempts();
+        InetAddress car = InetAddress.getByName("192.168.1.2"), phone = InetAddress.getByName("192.168.1.3");
+        long second = java.util.concurrent.TimeUnit.SECONDS.toNanos(1);
+        for (int i = 0; i < 5; i++) {
+            check(!attempts.blocked(car, i * second));
+            attempts.failed(car, i * second);
+        }
+        check(attempts.blocked(car, 63 * second) && !attempts.blocked(phone, 63 * second));
+        check(!attempts.blocked(car, 64 * second));
+        for (int i = 0; i < 4; i++) attempts.failed(car, 65 * second);
+        attempts.accepted(car);
+        attempts.failed(car, 66 * second);
+        check(!attempts.blocked(car, 66 * second));
+    }
+
     public static void main(String[] args) throws Exception {
+        pairingCooldown();
         AtomicInteger fetches = new AtomicInteger();
         long tile = MapGrid.key(37.5664, 126.9781);
         check(MapGrid.privateHost("192.168.27.1") && !MapGrid.privateHost("127.0.0.1")
@@ -30,7 +47,7 @@ public final class MapRelayTest {
         });
         try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             Thread worker = new Thread(() -> {
-                try { for (int i = 0; i < 5; i++) relay.serve(server.accept()); }
+                try { for (int i = 0; i < 11; i++) relay.serve(server.accept()); }
                 catch (IOException e) { throw new AssertionError(e); }
             });
             worker.start();
@@ -41,6 +58,8 @@ public final class MapRelayTest {
             check(request(port, path, "13572468").endsWith("{\"elements\":[]}"));
             check(request(port, path, "13572468").startsWith("HTTP/1.1 200"));
             check(request(port, "/tile/" + (tile+1), "13572468").startsWith("HTTP/1.1 429"));
+            for (int i = 0; i < 5; i++) check(request(port, path, "00000000").startsWith("HTTP/1.1 403"));
+            check(request(port, path, "13572468").startsWith("HTTP/1.1 429"));
             worker.join(3000);
             check(!worker.isAlive() && fetches.get() == 1);
         }

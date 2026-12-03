@@ -20,6 +20,8 @@
 - GRT 1.3.7은 두 방면 이름 필드를 빈 값으로 초기화해 내보냅니다. 앱은 이름이 들어온 경우에 표시합니다. 브리지는 다다음 방향을 OSRM으로 추정하기도 하므로 `이후 참고`로 표시합니다. 유형 `51`의 표기는 `다음 안내`입니다. 다다음 회전 종류와 거리를 우선 표시하며, 장소 이름은 한 줄에 들어갈 때 표시합니다. 브리지 상태 파일의 전체 경로 정보는 점 개수와 상태입니다. [GRT 1.3.7 브리지 소스](https://github.com/GRT47/HKG_5W_CarrotNavi/blob/41d793699f306be79659ffb47e8042b7af973b3c/package_carrotnavi_bridge/src_java/com/hkg/carrotbridge/CarrotBridgeMain.java)
 - `주변 풍경 표시`를 켜면 저장한 OpenStreetMap 구역의 건물, 나무, 숲을 현재 위치·방향에 맞춰 표시합니다. 한 번에 약 600 × 600m, 최근 5곳을 저장합니다. 서울시청 예제는 USB의 `HMGAPI/maps/`에서 선택한 후 해당 구역에서 사용할 수 있습니다. [지도 저작권·라이선스](https://www.openstreetmap.org/copyright)
 - 주행 중 자동으로 풍경을 받으려면 Android 8 이상 휴대폰에서 핫스팟과 `당근 TM 풍경 공유 → 지도 공유 시작`을 켭니다. 차량의 `설정 → 오프라인 풍경 지도 → 휴대폰 지도 공급 연결`에서 8자리 코드를 저장하면 자동 수신이 켜집니다. 차량과 콤마를 같은 핫스팟에 연결합니다. 자동 주소가 맞지 않으면 휴대폰에 표시된 핫스팟 IPv4 주소를 입력합니다. [설치와 확인](docs/작업순서.md#주행-중-풍경-지도)
+- 주행 중 받은 구역은 헤드유닛의 앱 전용 저장 공간에 최대 256곳·24 MiB까지 보관합니다. 재시작 후에도 최근 7일 안에 받은 구역은 저장본을 씁니다. 7일이 지난 구역은 재방문하면 먼저 표시하고 서버에 갱신을 요청합니다. 용량이나 개수 한도에 닿으면 가장 오래 사용하지 않은 구역부터 정리합니다. 수동·USB 지도 5곳은 별도로 보관합니다. `오프라인 풍경 지도 → 자동 저장 구역 지우기`로 방문 구역을 삭제할 수 있습니다. [차량 지도 설정 화면](docs/previews/2.12/map-cache.png)
+- 기본 지도 서버는 Private.coffee입니다. 응답이 늦으면 핫스팟 공유 앱에서 `dresel 아시아 서버 사용`을 켤 수 있습니다. 차량이 직접 받을 때는 차량의 지도 설정에서 선택합니다. PC 다운로드 도구에는 `--provider dresel-asia`를 지정합니다. 두 서버 모두 OSM 구역 쿼리를 HTTPS POST로 받으며, 검색어나 목적지명은 요청에 포함하지 않습니다. [Private.coffee 운영 정책](https://overpass.private.coffee/) · [OSM 공개 서버 목록](https://wiki.openstreetmap.org/wiki/Overpass_API#Public_Overpass_API_instances)
 - 감지가 끝난 앞차와 지도 표시 범위를 벗어난 개별 건물·나무·숲은 마지막 확인 위치에서 약 0.28초 동안 페이드아웃됩니다. 다시 감지되면 최신 위치로 표시됩니다.
 - `설정 → 시뮬레이션 보기`에서는 콤마 연결 없이 약 46초 주기로 곡선, 분기와 추천 차로, 짧은 수신 지연과 복구, 교차로 신호, 경로 이탈, 목적지 접근과 긴 수신 끊김을 확인할 수 있습니다.
 - 오른쪽 표지는 도로 제한속도를 표시합니다. 카메라가 1~300m 앞이면 수신한 단속 제한을 적용합니다. 구간단속 진행이 확인되면 남은 거리와 관계없이 구간 제한을 적용합니다. 301~1,000m 앞의 단속은 왼쪽에 종류·거리·속도로 예고합니다. 표시 속도가 적용 제한보다 1km/h 넘게 높으면 속도 숫자와 표지가 빨강으로 바뀝니다.
@@ -27,7 +29,7 @@
 - 차도 밖에서 감지된 물체는 회색 마름모로 표시합니다. 콤마 비전의 도로 가장자리와 차선을 물체와 같은 전방 거리에서 비교하므로 옆 차로의 차는 차량 모양을 유지합니다. 경계를 확인할 수 없을 때도 기존 표시를 유지합니다. 이 표식은 물체 종류를 특정하지 않습니다. 시뮬레이션 시작 후 6~11초에 오른쪽 길가에서 볼 수 있습니다. [시뮬레이션 화면](docs/previews/2.12/roadside.png)
 
 - 터널은 아치와 조명, 지하차도는 진입·진출 경사와 직사각형 입구, 개방형 절개도로는 옹벽으로 표시합니다. OSM에 표시된 자동차 도로의 중심선과 위치·진행 방향이 맞을 때 나타납니다. 경사와 폭은 설명용 모식도입니다. 이미 진입한 터널에서 위치나 방향이 끊기면 콤마 차속으로 최대 6초·60m까지 ‘위치 보간’을 표시하고, 출구나 한도에 닿거나 차속을 잃으면 해제합니다. 같은 방향의 지상·지하 도로가 겹치는 곳은 GPS만으로 층을 구별하기 어렵습니다.
-- 주변 풍경 표시를 켜고 핫스팟 지도 공급을 쓰는 경우 **휴대폰 지도 공유 앱도 1.1.0으로 업데이트**하세요. 기존에 저장한 구역은 같은 위치에서 다시 받으면 터널 정보가 반영됩니다. 시뮬레이션에서는 시작 약 4초에 터널 내부, 12~19초에 지하차도 접근과 내부를 확인할 수 있습니다. [터널 화면](docs/previews/2.12/tunnel.png) · [지하차도 진입 화면](docs/previews/2.12/underpass.png)
+- 주변 풍경 표시를 켜고 핫스팟 지도 공급을 쓰는 경우 **휴대폰 지도 공유 앱도 1.2.0으로 업데이트**하세요. 기존에 저장한 구역은 같은 위치에서 다시 받으면 터널 정보가 반영됩니다. 시뮬레이션에서는 시작 약 4초에 터널 내부, 12~19초에 지하차도 접근과 내부를 확인할 수 있습니다. [터널 화면](docs/previews/2.12/tunnel.png) · [지하차도 진입 화면](docs/previews/2.12/underpass.png)
 
 ## HMG-API와 화면 설정
 
@@ -65,7 +67,7 @@ bash build-apk.sh
 export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 export HMGAPI_SDK=/path/to/unpacked-hmgapi-mod-sdk-1.1.0-rc.10
 sh tools/package-mod.sh build/widget.apk /path/to/author.key build/dist
-sh tools/package-nemesis.sh build/dist/tm-road-view-2.12.0-rc.4.zip build/dist
+sh tools/package-nemesis.sh build/dist/tm-road-view-2.12.0-rc.5.zip build/dist
 # 휴대폰 APK · Android SDK 플랫폼 35 추가 필요
 bash phone/build.sh
 ```
@@ -215,10 +217,10 @@ python3 live-tests/test-navigation.py
 python3 live-tests/test-live.py
 ```
 
-공개 설치본 검증에는 2.12.0-rc.4 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.12.0-rc.3 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.12.0-rc.4 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.4) · [2.12.0-rc.3 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.3) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
+공개 설치본 검증에는 2.12.0-rc.5 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.12.0-rc.4 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.12.0-rc.5 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.5) · [2.12.0-rc.4 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.4) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
 
 ```sh
-sh nemesis-tests/test-install.sh ./tm-road-view-2.12.0-rc.4-nemesis.zip \
-  ./tm-road-view-2.12.0-rc.4.zip ./tm-road-view-2.12.0-rc.3.zip
+sh nemesis-tests/test-install.sh ./tm-road-view-2.12.0-rc.5-nemesis.zip \
+  ./tm-road-view-2.12.0-rc.5.zip ./tm-road-view-2.12.0-rc.4.zip
 ./nemesis-tests/test-nav-probe.sh
 ```

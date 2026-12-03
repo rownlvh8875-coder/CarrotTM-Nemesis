@@ -34,36 +34,53 @@ final class CarrotManNav {
 
     /** Reads one record body positioned after the 8-byte frame header. Returns the road limit. */
     int read(ByteBuffer in, long now) {
+        return read(in, now, -1);
+    }
+
+    int read(ByteBuffer in, long now, int recordedCount) {
         in.getInt(); // activeCarrot
         int limit = in.getInt();
-        roadLimit = limit > 0 && limit < 200 ? limit : -1;
+        limit = limit > 0 && limit < 200 ? limit : -1;
         NavInfo next = NavInfo.EMPTY;
-        if (in.remaining() > 0) {
+        if (recordedCount >= 0) {
+            next = decode(in, limit, recordedCount);
+        } else if (in.hasRemaining()) {
             try {
-                next = decode(in, roadLimit);
+                next = decode(in, limit, -1);
             } catch (BufferUnderflowException | IllegalArgumentException truncated) {
                 next = NavInfo.EMPTY;
             }
         }
+        roadLimit = limit;
         if (!next.same(latest)) latest = next;
         receivedAt = now;
         return roadLimit;
     }
 
-    private static NavInfo decode(ByteBuffer in, int roadLimit) {
+    private static NavInfo decode(ByteBuffer in, int roadLimit, int recordedCount) {
         int sdiType = in.getInt(), sdiLimit = in.getInt(), sdiDist = in.getInt();
         in.getInt(); // xSpdCountDown
         int turnInfo = in.getInt(), turnDist = in.getInt();
         in.getInt(); // xTurnCountDown
-        text(in, 256); // atcType
+        String atc = text(in, 256);
         String road = text(in, 1024);
         String location = text(in, 1024);
         in.getInt(); // desiredSpeed
         float lat = in.getFloat(), lon = in.getFloat(), angle = in.getFloat(), speedKph = in.getFloat();
         in.getInt(); // trafficState: camera traffic-light detection, not navigation
         int remainingM = in.getInt(), remainingSec = in.getInt();
-        text(in, 1024); // szSdiDescr
-        int routePoints = points(text(in, 65535));
+        String description = text(in, 1024);
+        String paths = text(in, 65535);
+        if (recordedCount >= 0) {
+            if (!atc.isEmpty() || !road.isEmpty() || !location.isEmpty() || lat != 0 || lon != 0 || angle != 0
+                    || !description.isEmpty() || !paths.isEmpty() || !text(in, 65535).isEmpty()
+                    || in.remaining() != 18) throw new BufferUnderflowException();
+            int tail = in.position();
+            // Known vehicleNavi tail: four booleans interleaved with speed/side/distance fields.
+            if (((in.get(tail) | in.get(tail + 5) | in.get(tail + 6) | in.get(tail + 11)) & 255) > 1)
+                throw new BufferUnderflowException();
+        }
+        int routePoints = recordedCount >= 0 ? recordedCount : points(paths);
 
         NavInfo.Builder b = new NavInfo.Builder();
         b.source = NavInfo.CARROTMAN;
@@ -114,11 +131,37 @@ final class CarrotManNav {
     }
 
     // naviPaths is "x,y,d;x,y,d;..." (carrot_serv); only the count is used for diagnostics.
-    private static int points(String paths) {
-        if (paths.isEmpty()) return 0;
-        int count = 1;
-        for (int i = 0; i < paths.length(); i++) if (paths.charAt(i) == ';') count++;
-        return Math.min(255, count);
+    static int points(String paths) {
+        int count = 0, start = 0, component = 0;
+        for (int i = 0; i <= paths.length(); i++) {
+            char ch = i == paths.length() ? ';' : paths.charAt(i);
+            if (ch != ',' && ch != ';') continue;
+            if ((ch == ';') != (component == 2) || !finitePathNumber(paths, start, i)) return 0;
+            if (ch == ';') { count++; component = 0; }
+            else component++;
+            start = i + 1;
+        }
+        return count >= 2 ? Math.min(count, 255) : 0;
+    }
+
+    private static boolean finitePathNumber(String paths, int start, int end) {
+        boolean digit = false, decimalPoint = false, exponent = false;
+        for (int i = start; i < end; i++) {
+            char ch = paths.charAt(i);
+            if (ch >= '0' && ch <= '9') digit = true;
+            else if (ch == '.' && !decimalPoint) decimalPoint = true;
+            else if (ch == 'e' || ch == 'E') exponent = true;
+            else if (ch == '+' || ch == '-') {
+                if (i != start && paths.charAt(i-1) != 'e' && paths.charAt(i-1) != 'E') return false;
+            } else return false;
+        }
+        if (!digit) return false;
+        // carrot_serv writes fixed-point decimals. Up to 308 digits without an exponent are
+        // always finite, so ordinary live samples need no substrings or floating-point conversion.
+        if (!exponent && end - start <= 308) return true;
+        try {
+            return !Double.isInfinite(Double.parseDouble(paths.substring(start, end)));
+        } catch (NumberFormatException invalid) { return false; }
     }
 
     private static boolean knownSdi(int type) {

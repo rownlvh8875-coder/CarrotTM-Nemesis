@@ -33,7 +33,14 @@ public final class PhoneActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(box);
         setContentView(scroll);
-        label(box, "휴대폰 핫스팟을 켠 뒤 공유를 시작하세요. 차량이 요청한 구역의 범위를 OpenStreetMap 지도 서버로 보냅니다.", 17);
+        label(box, "휴대폰 핫스팟을 켠 뒤 공유를 시작하세요. 차량이 요청한 구역의 범위를 선택한 지도 서버로 보냅니다. 기본 서버는 Private.coffee입니다.", 17);
+        android.content.SharedPreferences prefs = getSharedPreferences("map", MODE_PRIVATE);
+        CheckBox asia = new CheckBox(this);
+        asia.setText("dresel 아시아 서버 사용");
+        asia.setChecked(prefs.getBoolean(kr.carrot.maplink.PublicOverpass.USE_ASIA, false));
+        asia.setOnCheckedChangeListener((button, checked) ->
+                prefs.edit().putBoolean(kr.carrot.maplink.PublicOverpass.USE_ASIA, checked).apply());
+        box.addView(asia);
         label(box, "핫스팟 주소", 15);
         host = new EditText(this);
         host.setSingleLine();

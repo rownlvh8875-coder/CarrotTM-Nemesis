@@ -61,8 +61,9 @@ final class ReplaySource implements Closeable {
             lastAt = nextAt;
             wallAtLast = add(reader.wallStartMs, next.deltaMs);
             switch (next.source) {
-                case DriveLog.PRIMARY: parser.accept(next.payload, lastAt); break;
-                case DriveLog.NAV: parser.acceptNavigation(next.payload, lastAt); break;
+                case DriveLog.PRIMARY: case DriveLog.NAV:
+                    parser.acceptRecording(next.payload, lastAt, next.source == DriveLog.NAV);
+                    break;
                 case DriveLog.PRIMARY_RESET: parser.clear(); break;
                 case DriveLog.NAV_RESET: parser.suspendNavigation(); break;
                 case DriveLog.GRT_RESET: bridge = new BridgeStatus.Cache(); break;
