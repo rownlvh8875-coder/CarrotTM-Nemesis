@@ -84,8 +84,35 @@ final class MapTileIO {
     }
     private static final class Element {
         String type="", building="", natural="", landuse="", relationType="", height="", levels="";
-        String highway="", tunnel="", cutting="";
+        String highway="", tunnel="", cutting="", name="", width="", lanes="";
+        int nameRank;
         boolean namedUnderpass;
+        void nameTag(String raw, int rank) {
+            String value=raw.trim();
+            if (!validName(value) || value.isEmpty()) return;
+            namedUnderpass |= value.contains("지하차도");
+            if (rank>nameRank) {
+                name=value;
+                nameRank=rank;
+            }
+        }
+
+        Scenery.PassageInfo passageInfo(int kind) {
+            if (!Scenery.isPassage(kind)) return Scenery.PassageInfo.NONE;
+            float metres=0;
+            if (width.length()<=32) {
+                String tag=width.trim().toLowerCase(Locale.US);
+                boolean feet=tag.endsWith("ft");
+                if (feet || tag.endsWith("m")) tag=tag.substring(0,tag.length()-(feet?2:1)).trim();
+                if (tag.matches("[0-9]+(\\.[0-9]+)?")) metres=(float)(numeric(tag)*(feet?.3048:1));
+            }
+            if (!Scenery.PassageInfo.validWidth(metres)) metres=0;
+            String tag=lanes.trim();
+            int count=tag.matches("[0-9]{1,2}") ? Integer.parseInt(tag) : 0;
+            if (!Scenery.PassageInfo.validLanes(count)) count=0;
+            return name.isEmpty() && metres==0 && count==0 ? Scenery.PassageInfo.NONE
+                    : new Scenery.PassageInfo(name,metres,count);
+        }
         boolean motorRoad() {
             switch (highway) {
                 case "motorway": case "trunk": case "primary": case "secondary": case "tertiary":
@@ -117,6 +144,16 @@ final class MapTileIO {
             return (float)Math.min(m,kind==Scenery.TREE?60:500);
         }
     }
+    static boolean validName(String name) {
+        if (name.length()>96) return false;
+        for (int i=0; i<name.length(); i++) {
+            char c=name.charAt(i);
+            if (Character.isISOControl(c) || Character.getType(c)==Character.FORMAT ||
+                    c=='\u2028' || c=='\u2029') return false;
+        }
+        return true;
+    }
+
     private static double numeric(String s) {
         try { return Double.parseDouble(s); } catch (NumberFormatException ignored) { return Double.NaN; }
     }
@@ -237,8 +274,12 @@ final class MapTileIO {
             if("highway".equals(n)) e.highway=scalar(r);
             else if("tunnel".equals(n)) e.tunnel=scalar(r);
             else if("cutting".equals(n)) e.cutting=scalar(r);
-            else if("name".equals(n) || "name:ko".equals(n) || "tunnel:name".equals(n) || "tunnel:name:ko".equals(n))
-                e.namedUnderpass |= scalar(r).contains("지하차도");
+            else if("tunnel:name:ko".equals(n)) e.nameTag(scalar(r),4);
+            else if("tunnel:name".equals(n)) e.nameTag(scalar(r),3);
+            else if("name:ko".equals(n)) e.nameTag(scalar(r),2);
+            else if("name".equals(n)) e.nameTag(scalar(r),1);
+            else if("width".equals(n)) e.width=scalar(r);
+            else if("lanes".equals(n)) e.lanes=scalar(r);
             else if("building".equals(n)) e.building=scalar(r);
             else if("natural".equals(n)) e.natural=scalar(r);
             else if("landuse".equals(n)) e.landuse=scalar(r);
@@ -341,7 +382,7 @@ final class MapTileIO {
         if(fs.size()>=MAX_FEATURES || outputPoints>MAX_POINTS) throw tooLarge();
         extent.add(box.south,box.west); extent.add(box.north,box.east);
         int kind=e.kind();
-        fs.add(new Scenery.Feature(kind,Arrays.copyOf(ring.lat,ring.size),Arrays.copyOf(ring.lon,ring.size),e.metres(kind)));
+        fs.add(new Scenery.Feature(kind,Arrays.copyOf(ring.lat,ring.size),Arrays.copyOf(ring.lon,ring.size),e.metres(kind),e.passageInfo(kind)));
     }
 
     private static IOException tooLarge() { return new IOException("지도 데이터가 너무 큽니다. 더 작은 구역을 선택하세요."); }

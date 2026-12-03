@@ -10,7 +10,7 @@ import okhttp3.Response;
 
 /** Locked disk writes publish a new immutable catalogue after rename. The render path reads RAM. */
 final class SceneryStore {
-    private static final int LIMIT = 5, MAGIC = 0x544d5301;
+    private static final int LIMIT = 5, LEGACY_MAGIC = 0x544d5301, MAGIC = 0x544d5302;
     private static final String NAME = "scenery-v1.bin";
     private static final Object DISK = new Object();
     interface RefreshGuard { void check() throws IOException; }
@@ -243,6 +243,11 @@ final class SceneryStore {
         for(Scenery.Feature f:a.features) {
             d.writeByte(f.kind); d.writeFloat(f.height); d.writeInt(f.lat.length);
             for(int i=0;i<f.lat.length;i++) { d.writeDouble(f.lat[i]); d.writeDouble(f.lon[i]); }
+            if (Scenery.isPassage(f.kind)) {
+                d.writeUTF(f.info.name);
+                d.writeFloat(f.info.widthM);
+                d.writeByte(f.info.lanes);
+            }
         }
     }
     private static void ensureLoaded(File file) throws IOException {
@@ -251,18 +256,19 @@ final class SceneryStore {
     static Status read(File file) throws IOException {
         if(!file.exists()) return new Status(true,new Entry[0]);
         try(DataInputStream d=new DataInputStream(new BufferedInputStream(new FileInputStream(file)))) {
-            if(d.readInt()!=MAGIC) throw invalid();
+            int version=d.readInt();
+            if(version!=MAGIC && version!=LEGACY_MAGIC) throw invalid();
             int count=d.readInt();
             if(count<0||count>LIMIT) throw invalid();
             Entry[] entries=new Entry[count];
             for(int i=0;i<count;i++) {
-                entries[i]=readEntry(d,false);
+                entries[i]=readEntry(d,false,version==MAGIC);
             }
             if(d.read()!=-1) throw invalid();
             return new Status(true,entries);
         }
     }
-    static Entry readEntry(DataInputStream d, boolean allowEmpty) throws IOException {
+    static Entry readEntry(DataInputStream d, boolean allowEmpty, boolean hasPassageInfo) throws IOException {
         long saved=d.readLong(); String base=d.readUTF();
         MapTileIO.Box b=new MapTileIO.Box(d.readDouble(),d.readDouble(),d.readDouble(),d.readDouble());
         if(!b.valid() || saved<0 || base.length()>40) throw invalid();
@@ -279,7 +285,16 @@ final class SceneryStore {
                 la[p]=d.readDouble(); lo[p]=d.readDouble();
                 if(!MapTileIO.coordinate(la[p],lo[p])) throw invalid();
             }
-            fs[j]=new Scenery.Feature(kind,la,lo,height);
+            Scenery.PassageInfo info=Scenery.PassageInfo.NONE;
+            if (hasPassageInfo && Scenery.isPassage(kind)) {
+                String name=d.readUTF();
+                float width=d.readFloat();
+                int lanes=d.readUnsignedByte();
+                if (!MapTileIO.validName(name) || width!=0 && !Scenery.PassageInfo.validWidth(width)
+                        || lanes!=0 && !Scenery.PassageInfo.validLanes(lanes)) throw invalid();
+                info=new Scenery.PassageInfo(name,width,lanes);
+            }
+            fs[j]=new Scenery.Feature(kind,la,lo,height,info);
         }
         return new Entry(saved,new MapTileIO.Tile(new Scenery.Area(b.south,b.west,b.north,b.east,fs),base));
     }
