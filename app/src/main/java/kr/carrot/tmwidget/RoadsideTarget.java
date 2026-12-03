@@ -5,6 +5,8 @@ final class RoadsideTarget {
     private static final float MAX_EDGE_STD = .6f;
     static final float MAX_SAMPLE_GAP = 12f;
 
+    static final float LANE_MARGIN = .25f;
+
     private RoadsideTarget() {}
 
     static boolean outside(RoadFrame f, float x, float y) {
@@ -33,17 +35,22 @@ final class RoadsideTarget {
     /** The two edges and path are sampled once per station, including on curves that cross Y=0. */
     static boolean boundsRoad(RoadFrame f, float x, float path, int side, float edge, float opposite) {
         int outward = side == 0 ? 1 : -1;
-        float width = outward * (edge - path);
-        if (!(width >= 1f && width <= 32f)) return false;
-        if (!Float.isNaN(opposite) && !(outward * (path - opposite) >= 1f)) return false;
+        if (!plausibleWidth(path, edge, opposite, outward)) return false;
         // A known lane beyond this edge contradicts the boundary (e.g. a split).
         if (f.laneProb == null || f.laneX == null || f.laneY == null) return true;
         int lanes = Math.min(f.laneProb.length, Math.min(f.laneX.length, f.laneY.length));
         for (int i = 0; i < lanes; i++) {
-            if (!(f.laneProb[i] >= .75f && f.laneProb[i] <= 1f)) continue;
+            if (!confidentLane(f.laneProb[i])) continue;
             float line = LaneEstimator.at(f.laneX[i], f.laneY[i], x, MAX_SAMPLE_GAP);
-            if (outward * (line - edge) > .25f) return false;
+            if (outward * (line - edge) > LANE_MARGIN) return false;
         }
         return true;
     }
+
+    static boolean plausibleWidth(float path, float edge, float opposite, int outward) {
+        float width = outward * (edge - path);
+        return width >= 1f && width <= 32f && (Float.isNaN(opposite) || outward * (path - opposite) >= 1f);
+    }
+
+    static boolean confidentLane(float probability) { return probability >= .75f && probability <= 1f; }
 }

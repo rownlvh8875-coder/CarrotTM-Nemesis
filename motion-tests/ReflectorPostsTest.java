@@ -91,6 +91,40 @@ public final class ReflectorPostsTest {
         check(p.count == 0, "path and lane alone never synthesize an edge");
     }
 
+    private static void compareRoadsideGates(RoadFrame frame, ReflectorPosts posts, double metres) {
+        posts.sample(frame, metres);
+        int n = 0;
+        for (int i = 0; i < 6; i++) {
+            float at = (float)(18 - metres % 18) + 18*i;
+            float center = LaneEstimator.at(frame.pathX, frame.pathY, at, RoadsideTarget.MAX_SAMPLE_GAP);
+            float left = RoadsideTarget.edgeAt(frame, 0, at);
+            float right = RoadsideTarget.edgeAt(frame, 1, at);
+            for (int side = 0; side < 2; side++) {
+                float edge = side == 0 ? left : right, opposite = side == 0 ? right : left;
+                if (!RoadsideTarget.boundsRoad(frame, at, center, side, edge, opposite)) continue;
+                check(n < posts.count && posts.x[n] == at && posts.y[n] == edge + (side == 0 ? .5f : -.5f),
+                        "sample matches independent radar edge checks at " + at + " m, side " + side);
+                n++;
+            }
+        }
+        check(n == posts.count, "every post has a matching trusted edge");
+    }
+
+    private static void independentlySampledLines() {
+        RoadFrame f = road();
+        // Unequal independent grids, a large gap, a duplicate distance, missing Y, and
+        // a low-confidence line that would contradict the edge if included.
+        f.edgeX[0] = new float[]{1, 9, 16, 29, 36, 45, 54, 63, 72, 81, 90, 99, 108};
+        f.laneX = new float[][]{{1, 9, 17, 27, 36, 45, 54, 54, 62}, {6, 13, 19, 28, 36}, X};
+        f.laneY = new float[][]{{4, 8, 18, 17, 20, 36, 40, 40, 44}, {-8, -3, Float.NaN, 1, 6}, f.edgeY[0]};
+        f.laneProb = new float[]{.8f, 1f, .74f};
+        ReflectorPosts posts = new ReflectorPosts();
+        for (int phase = 0; phase < 72; phase++) compareRoadsideGates(f, posts, phase * .25);
+        f.edgeStd[1] = Float.NaN;
+        f.pathX = new float[]{0, 9, 18, 27, 36, 44, 43, 63, 72, 81, 90, 99, 108};
+        for (int phase = 0; phase < 18; phase++) compareRoadsideGates(f, posts, phase);
+    }
+
     private static void night() {
         long morning = Instant.parse("2026-06-21T02:00:00Z").toEpochMilli();
         long midnight = Instant.parse("2026-06-21T15:00:00Z").toEpochMilli();
@@ -109,6 +143,7 @@ public final class ReflectorPostsTest {
 
     public static void main(String[] args) {
         geometry();
+        independentlySampledLines();
         night();
         System.out.println("PASS reflector spacing, measured boundaries, independent confidence and solar night");
     }
