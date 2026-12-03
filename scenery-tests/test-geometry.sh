@@ -10,3 +10,5 @@ src=app/src/main/java/kr/carrot/tmwidget
 java -cp "$out" kr.carrot.tmwidget.SceneryGeometryTest
 "$@" -source 8 -target 8 -Xlint:-options -d "$out" "$src/SceneTheme.java" scenery-tests/SceneThemeTest.java
 java -cp "$out" kr.carrot.tmwidget.SceneThemeTest
+"$@" -source 8 -target 8 -Xlint:-options -cp "$out" -d "$out" "$src/PassageDisplay.java" "$src/LaneEstimator.java" "$src/RoadsideTarget.java" scenery-tests/PassageDisplayTest.java
+java -cp "$out" kr.carrot.tmwidget.PassageDisplayTest

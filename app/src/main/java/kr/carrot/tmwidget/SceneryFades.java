@@ -5,6 +5,7 @@ final class SceneryFades {
     static final int LIMIT = 36;
     final Scenery.Item[] items = new Scenery.Item[LIMIT];
     final long[] lostAt = new long[LIMIT];
+    final float[] initialAlpha = new float[LIMIT];
     private final boolean[] osm = new boolean[LIMIT];
     private Scenery previous = Scenery.EMPTY;
     int count;
@@ -16,6 +17,7 @@ final class SceneryFades {
                 count--;
                 items[i] = items[count];
                 lostAt[i] = lostAt[count];
+                initialAlpha[i] = initialAlpha[count];
                 osm[i] = osm[count];
                 items[count] = null;
                 changed = true;
@@ -24,9 +26,10 @@ final class SceneryFades {
         if (previous != current) {
             for (Scenery.Item item : previous.items) {
                 if (count == LIMIT) break;
-                if (!contains(current, item)) {
+                if (previous.alpha>0 && !contains(current, item)) {
                     items[count] = item;
                     lostAt[count] = now;
+                    initialAlpha[count] = previous.alpha;
                     osm[count++] = previous.osm;
                 }
             }
