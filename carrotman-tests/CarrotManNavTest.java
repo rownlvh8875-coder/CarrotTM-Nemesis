@@ -21,6 +21,16 @@ public final class CarrotManNavTest {
     private static int failures;
 
     public static void main(String[] args) {
+        NavInfo.Builder pose = new NavInfo.Builder();
+        for (int source : new int[]{NavInfo.CARROTMAN, NavInfo.BRIDGE, NavInfo.COMMA}) {
+            pose.source = source;
+            pose.setPose(37, 127, 45, 36);
+            NavInfo nav = pose.build();
+            check("normal scenery from every known source", nav.usableSceneryPose(false));
+            check("uncertain relay cannot recover an independent tunnel anchor",
+                    nav.usableSceneryPose(true) == (source != NavInfo.CARROTMAN));
+        }
+        check("missing position cannot end tunnel gap", !NavInfo.EMPTY.usableSceneryPose(true));
         decodesGuidance();
         staleDistanceIgnoredForNotices();
         emptyRelayIsEmpty();

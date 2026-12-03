@@ -6,6 +6,8 @@
 
 [![2.11.0 주행 기록 재생 화면 (1024×600)](docs/previews/2.11/replay-1x.png)](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.11.0)
 
+**긴 터널 시험판 rc.8**은 터널 안에서 순정 내비 위치 수신이 끊긴 시간을 기록합니다. [시험판 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.8) · [터널 표시와 실차 확인 방법](docs/tunnel-position.md)
+
 **주행감 시험판 rc.7**에서 점선 차선, 길가 반사기둥, 자차 기울기, 경로 위 빛을 개별로 켜고 끌 수 있습니다. [USB 설치본](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.7) · [정차와 30·60·100km/h 비교 영상](docs/previews/2.12/motion/sequence.mp4) · [기능별 FPS와 측정 방법](docs/motion-performance.md)
 
 **실차 수신 시험판 rc.6**은 콤마의 오픈파일럿 상태, 외부 GPS, 종방향 계획, 차량 자세를 구독합니다. 정차 후 **설정 → 내비 수신 기록 → 현재 실차 수신**에서 서비스별 수신 상태와 오픈파일럿 작동 여부, GPS 위치 확정 여부·수평 정확도를 볼 수 있습니다. 원본 기록을 보존한 뒤 위치 제거로 내보내면 PC에서도 한 주행의 값을 확인할 수 있습니다. [시험판 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.6) · [합성 입력 진단 화면](docs/previews/2.12/compact-survey.png) · [송신 형식과 판독 기준](docs/compact-service-survey.md) · [같은 주행에서 측정한 FPS와 수신량](docs/compact-service-benchmark.md)
@@ -32,7 +34,7 @@
 - 46초 시뮬레이션에서 20초 무렵에는 30km/h 단속 구간을 36km/h로 접근하는 장면, 24초에는 노란 앞차, 25.5초에는 빨간 앞차, 약 26초에는 전방 충돌 경고 점멸을 볼 수 있습니다. 28초에는 전방 경고와 과속 표시가 해제됩니다. [과속 표시](docs/previews/2.10/overspeed.png) · [앞차 접근 주의](docs/previews/2.10/closing-yellow.png) · [앞차 접근 경고](docs/previews/2.10/closing-red.png) · [전방 충돌 경고](docs/previews/2.10/fcw.png)
 - 차도 밖에서 감지된 물체는 회색 마름모로 표시합니다. 콤마 비전의 도로 가장자리와 차선을 물체와 같은 전방 거리에서 비교하므로 옆 차로의 차는 차량 모양을 유지합니다. 경계를 확인할 수 없을 때도 기존 표시를 유지합니다. 이 표식은 물체 종류를 특정하지 않습니다. 시뮬레이션 시작 후 6~11초에 오른쪽 길가에서 볼 수 있습니다. [시뮬레이션 화면](docs/previews/2.12/roadside.png)
 
-- 터널은 아치와 조명, 지하차도는 진입·진출 경사와 직사각형 입구, 개방형 절개도로는 옹벽으로 표시합니다. OSM에 표시된 자동차 도로의 중심선과 위치·진행 방향이 맞을 때 나타납니다. 경사와 폭은 설명용 모식도입니다. 이미 진입한 터널에서 위치나 방향이 끊기면 콤마 차속으로 최대 6초·60m까지 ‘위치 보간’을 표시하고, 출구나 한도에 닿거나 차속을 잃으면 해제합니다. 같은 방향의 지상·지하 도로가 겹치는 곳은 GPS만으로 층을 구별하기 어렵습니다.
+- 긴 터널은 지도에 연결된 중심선과 진행 방향이 확인된 뒤부터 표시합니다. 상단에 터널 이름과 지도에서 계산한 남은 거리가 나옵니다. 폭은 OSM의 폭·차로 수, 콤마가 관측한 도로 가장자리, 기본 폭 15.2m 순으로 정합니다. 위치가 끊기면 받은 차속으로 중심선을 따라 진행하고, 출구 예상 지점을 50m 지나거나 이동량을 판단할 수 없으면 마지막 장면을 흐리게 유지합니다. 위치가 돌아오면 약 0.5초 동안 장면을 보정합니다.
 - 주변 풍경 표시를 켜고 핫스팟 지도 공급을 쓰는 경우 **휴대폰 지도 공유 앱도 1.2.0으로 업데이트**하세요. 기존에 저장한 구역은 같은 위치에서 다시 받으면 터널 정보가 반영됩니다. 시뮬레이션에서는 시작 약 4초에 터널 내부, 12~19초에 지하차도 접근과 내부를 확인할 수 있습니다. [터널 화면](docs/previews/2.12/tunnel.png) · [지하차도 진입 화면](docs/previews/2.12/underpass.png)
 
 ## HMG-API와 화면 설정
@@ -71,7 +73,7 @@ bash build-apk.sh
 export ANDROID_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 export HMGAPI_SDK=/path/to/unpacked-hmgapi-mod-sdk-1.1.0-rc.10
 sh tools/package-mod.sh build/widget.apk /path/to/author.key build/dist
-sh tools/package-nemesis.sh build/dist/tm-road-view-2.12.0-rc.7.zip build/dist
+sh tools/package-nemesis.sh build/dist/tm-road-view-2.12.0-rc.8.zip build/dist
 # 휴대폰 APK · Android SDK 플랫폼 35 추가 필요
 bash phone/build.sh
 ```
@@ -238,10 +240,10 @@ python3 live-tests/test-navigation.py
 python3 live-tests/test-live.py
 ```
 
-공개 설치본 검증에는 2.12.0-rc.7 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.12.0-rc.6 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.12.0-rc.7 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.7) · [2.12.0-rc.6 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.6) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
+공개 설치본 검증에는 2.12.0-rc.8 릴리스의 네메시스 USB ZIP과 HMG-API ZIP, 그리고 2.12.0-rc.7 릴리스의 HMG-API ZIP을 같은 폴더에 내려받습니다. 아래 예시는 저장소 루트에 파일을 둔 경우입니다. `HMGAPI_SDK`는 압축을 푼 공식 SDK의 경로입니다. 분할 위젯에서 바로 올리는 경우도 비교하려면 마지막 인수에 1.5.0 HMG-API ZIP을 넣습니다. [2.12.0-rc.8 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.8) · [2.12.0-rc.7 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.0-rc.7) · [1.5.0 설치 파일](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v1.5.0)
 
 ```sh
-sh nemesis-tests/test-install.sh ./tm-road-view-2.12.0-rc.7-nemesis.zip \
-  ./tm-road-view-2.12.0-rc.7.zip ./tm-road-view-2.12.0-rc.6.zip
+sh nemesis-tests/test-install.sh ./tm-road-view-2.12.0-rc.8-nemesis.zip \
+  ./tm-road-view-2.12.0-rc.8.zip ./tm-road-view-2.12.0-rc.7.zip
 ./nemesis-tests/test-nav-probe.sh
 ```

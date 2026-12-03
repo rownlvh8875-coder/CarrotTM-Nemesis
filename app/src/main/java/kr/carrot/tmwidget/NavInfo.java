@@ -116,6 +116,12 @@ final class NavInfo {
         return shortText.replace('\n', ' ').replace('\r', ' ').trim();
     }
 
+    boolean usableSceneryPose(boolean independentTunnelAnchor) {
+        // Service 5 does not identify the provider of its potentially extrapolated xPos.
+        return position && headingDeg >= 0 && headingDeg <= 360
+                && (!independentTunnelAnchor || positionSource != CARROTMAN);
+    }
+
     boolean hasRouteSummary() { return remainingM > 0 || remainingSec > 0; }
 
     boolean hasDisplay() {

@@ -15,6 +15,8 @@ final class SceneryProjector {
     private Index previousIndex;
     private double bestScore, nextScore;
     private boolean locked;
+    private boolean ambiguousMatch;
+    boolean ambiguousMatch() { return ambiguousMatch; }
     private int segment, direction;
     private double station;
     private Geometry matched;
@@ -25,6 +27,7 @@ final class SceneryProjector {
     Scenery project(Scenery.Area area, double lat, double lon, float headingDeg) {
         if (area == null || !area.contains(lat, lon) || !(headingDeg >= 0 && headingDeg <= 360)) {
             previousIndex = null;
+            ambiguousMatch = false;
             previous = Scenery.EMPTY;
             return previous;
         }
@@ -56,6 +59,7 @@ final class SceneryProjector {
         buildings.count = trees.count = woods.count = 0;
         bestScore = nextScore = Double.POSITIVE_INFINITY;
         locked = track != null;
+        ambiguousMatch = false;
         matched = locked ? track.line : null;
         if (locked) select(track.line, track.segment, track.station, track.direction);
 
@@ -72,6 +76,7 @@ final class SceneryProjector {
         if (!locked && osm && matched!=null) {
             // A second way within the lateral match window plus heading penalty is plausible too.
             if (nextScore<=5.1 || nextScore-bestScore<=2 || overlappingStation()) {
+                ambiguousMatch=true;
                 matched=null;
             } else if (!(direction>0 ? matched.ambiguousEnd : matched.ambiguousStart)) {
                 Track aligned=new Track(index,matched,station,direction,segment,0,0,0);

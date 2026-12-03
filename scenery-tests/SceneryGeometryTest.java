@@ -227,7 +227,8 @@ public class SceneryGeometryTest {
         for (int i=0;i<bad.length;i++) {
             Scenery.PassageGap gap=new Scenery.PassageGap();
             Scenery fixed=projector.project(bad[i],LAT,LON,0);
-            if (i<2) need(fixed.passage==null,"ambiguous passage cannot identify one name or distance");
+            if (i<2) need(fixed.passage==null && projector.ambiguousMatch(),
+                    "an ambiguous passage cannot identify a portal or establish an observed exit");
             if (i==2) need(fixed.passage!=null,"unambiguous approach to a later fork is observable");
             gap.update(fixed,true,36,1000);
             need(gap.update(Scenery.EMPTY,false,36,1500)==Scenery.EMPTY,
