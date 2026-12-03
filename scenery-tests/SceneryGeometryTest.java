@@ -253,6 +253,28 @@ public class SceneryGeometryTest {
         }
     }
 
+    private static void cuttingAtPortal() {
+        Scenery.Feature tunnel=mapped(Scenery.TUNNEL,0,-100,0,100);
+        Scenery.Feature south=mapped(Scenery.CUTTING,0,-140,0,-100);
+        Scenery.Feature north=mapped(Scenery.CUTTING,0,100,0,140);
+        Scenery.Area area=tile(south,tunnel,north);
+        SceneryProjector projector=new SceneryProjector();
+        for (int heading : new int[]{0,180}) {
+            Scenery view=projector.project(area,LAT,LON,heading);
+            Scenery.PassageGap gap=new Scenery.PassageGap();
+            gap.update(view,true,36,0);
+            Scenery moving=gap.update(Scenery.EMPTY,false,36,1000);
+            need(moving.passage!=null && moving.passage.estimated && moving.passage.kind==Scenery.TUNNEL,
+                    "a single open cutting at the portal preserves tunnel tracking in direction "+heading);
+            close(moving.passage.exit,90,.1,"remaining distance stops at the roof boundary");
+        }
+        Scenery.Feature branch=mapped(Scenery.TUNNEL,0,100,30,140);
+        for (Scenery.Area fork : new Scenery.Area[]{tile(tunnel,north,branch),tile(branch,tunnel,north)}) {
+            Scenery view=projector.project(fork,LAT,LON,0);
+            need(view.passage!=null && view.passage.track==null,"a third road at the portal remains ambiguous");
+        }
+    }
+
     private static void ambiguousPortals() {
         Scenery.Area a=tile(mapped(Scenery.TUNNEL,0,40,0,120),mapped(Scenery.TUNNEL,4,40,4,120),
                 mapped(Scenery.TREE,8,20));
@@ -361,7 +383,7 @@ public class SceneryGeometryTest {
     }
 
     public static void main(String[] a) {
-        poses(); bounds(); simulation(); appearances(); longGap(false); longGap(true); nearExitAfterNinetySeconds(false); nearExitAfterNinetySeconds(true); passages(); capsAndClocks(); correction(); ambiguousAndUnconfirmed(); ambiguousPortals(); offsetCorner(); gyro();
+        poses(); bounds(); simulation(); appearances(); longGap(false); longGap(true); nearExitAfterNinetySeconds(false); nearExitAfterNinetySeconds(true); passages(); capsAndClocks(); correction(); ambiguousAndUnconfirmed(); ambiguousPortals(); cuttingAtPortal(); offsetCorner(); gyro();
         System.out.println("PASS WGS84 headings, freshness invalidation and re-entry, bounded map selection, simulator motion, directional tunnel matching, joined ways, underground ramps, long curved gaps in both directions, capped holds, gyro and GPS recovery");
     }
 }

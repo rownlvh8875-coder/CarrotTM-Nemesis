@@ -442,6 +442,7 @@ final class SceneryProjector {
         private static Geometry[] joinPassages(Geometry[] all) {
             java.util.HashMap<Long,Integer> ends = new java.util.HashMap<Long,Integer>();
             int[] link = new int[2*all.length];
+            int[] nextEnd = new int[link.length];
             Arrays.fill(link,-1);
             for (int i=0; i<all.length; i++) {
                 Geometry g=all[i];
@@ -449,24 +450,20 @@ final class SceneryProjector {
                 for (int end=0; end<2; end++) {
                     int p=end==0 ? 0 : g.e.length-1, id=2*i+end;
                     long key=((long)Float.floatToIntBits(g.e[p])<<32) | (Float.floatToIntBits(g.n[p]) & 0xffffffffL);
-                    Integer prev=ends.get(key);
-                    if (prev==null) ends.put(key,id);
-                    else if (prev>=0 && link[prev]<0 && prev/2!=i
-                            && (all[prev/2].kind==Scenery.CUTTING)==(g.kind==Scenery.CUTTING)) {
-                        link[prev]=id; link[id]=prev;
-                    } else {
-                        markAmbiguous(all, id);
-                        if (prev>=0) {
-                            markAmbiguous(all, prev);
-                            if (link[prev]>=0) {
-                                markAmbiguous(all, link[prev]);
-                                link[link[prev]]=-1;
-                                link[prev]=-1;
-                            }
-                            ends.put(key,-1);
-                        }
-                    }
+                    Integer previous=ends.put(key,id);
+                    nextEnd[id]=previous==null ? -1 : previous;
                 }
+            }
+            for (int first : ends.values()) {
+                int second=nextEnd[first];
+                if (second<0) continue;
+                if (nextEnd[second]>=0 || first/2==second/2) {
+                    for (int id=first; id>=0; id=nextEnd[id]) markAmbiguous(all,id);
+                } else if ((all[first/2].kind==Scenery.CUTTING)==(all[second/2].kind==Scenery.CUTTING)) {
+                    link[first]=second;
+                    link[second]=first;
+                }
+                // A single cutting meeting a covered way is a portal, with one known route onward.
             }
             // An unnamed covered continuation is parsed as TUNNEL even when it belongs to a
             // named underpass. Extend that identity only on a chain with no contrary named type.
