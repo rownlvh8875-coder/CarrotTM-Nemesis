@@ -10,13 +10,13 @@ async function main() {
   const server = http.createServer(async (req, res) => {
     try {
       const file = req.url === '/' ? 'index.html' : req.url.slice(1);
-      if (file !== 'index.html' && !/^assets\/(map-network|map-scenery|map-store)\.js$/.test(file)) {
+      if (file !== 'index.html' && !/^assets\/(?:[\w-]+\/)*[\w-]+\.m?js$/.test(file)) {
         res.writeHead(404).end();
         return;
       }
       let data = await fs.readFile(path.join(www, file), 'utf8');
       if (file === 'index.html') data = data.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
-      res.setHeader('Content-Type', file.endsWith('.js') ? 'application/javascript' : 'text/html; charset=utf-8');
+      res.setHeader('Content-Type', file !== 'index.html' ? 'application/javascript' : 'text/html; charset=utf-8');
       res.end(data);
     } catch { res.writeHead(500).end(); }
   });
