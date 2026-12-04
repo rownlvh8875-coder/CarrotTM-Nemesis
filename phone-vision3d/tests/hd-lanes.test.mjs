@@ -227,3 +227,66 @@ test("local tile loads deduplicate and a delayed old-cell response cannot fill t
   assert.ok(store.at(lat, lon, 5)); assert.equal(store.at(36, 128, 5), null);
   assert.deepEqual(requests, ["manifest.json", tileName(lat, lon)]);
 });
+test("GRT-only service 5 raw fix matches a surveyed tile and expires while other data keeps arriving", async () => {
+  const frames = await recordedFrames();
+  const model = frames.find(f => f.t === 3 && f.service === "modelV2").decoded;
+  const v = frames.find(f => f.t === 3 && f.service === "carrotNavi").decoded.vehicle;
+  // These three GRT wire fields use f32, including latitude and longitude.
+  const data = { xPosLat: Math.fround(v.latitude), xPosLon: Math.fround(v.longitude), xPosAngle: Math.fround(v.headingDeg) };
+  const tile = await readTile(data.xPosLat, data.xPosLon);
+  const overlay = new HdOverlay({ at: () => tile });
+  const camera = (id, now, patch) => overlay.observe({ ...model, frameId: id, ...patch }, now, 1.52);
+  const sample = now => overlay.sample(true, now).status;
+  overlay.vehicle(data, 1000);
+  camera(1, 1000);
+  assert.equal(sample(1000), "matched");
+  for (const t of [1200, 1400, 1599, 1600]) {
+    overlay.vehicle({ ...data, xPosSpeed: t / 100, xDistToTurn: 2000 - t }, t);
+    camera(t, t);
+    assert.equal(sample(t), t < 1600 ? "matched" : "no_pose");
+  }
+  const rotated = { ...data, xPosAngle: data.xPosAngle + 0.01 };
+  overlay.vehicle(rotated, 1710);
+  camera(1710, 1710);
+  assert.equal(sample(1710), "matched");
+  camera(1800, 1800, { laneLineProbs: [0, 0.1, 0.1, 0] });
+  assert.equal(sample(1800), "no_vision");
+
+  for (const patch of [{ positionHeadingValid: false }, { connected: false }, { xPosLat: 0, xPosLon: 0 },
+    { xPosAngle: NaN }, { xPosAngle: 361 }, { xPosAngle: -1 }, { xPosLat: 90 }, { xPosLon: 181 }]) {
+    overlay.vehicle({ ...rotated, ...patch }, 1900);
+    camera(1900, 1900);
+    assert.equal(sample(1900), "no_pose");
+    overlay.vehicle(rotated, 1901);
+    assert.equal(sample(1901), "no_pose", "an invalid record and a stale repeated pose cannot revive an observation");
+  }
+});
+
+test("fresh carrotNavi takes precedence, provider changes need a fresh camera, and reset clears both fixes", () => {
+  const tile = single();
+  const checkedLat = [];
+  const overlay = new HdOverlay({ at: lat => { checkedLat.push(lat); return tile; } });
+  const model = { frameId: 1, laneLines: observe().map(l => ({ x: l.x.map(x => x + 1.52), y: l.y.map(y => -y) })), laneLineProbs: [0, 0.9, 0.9, 0] };
+  const data = { xPosLat: pose.lat + 1e-8, xPosLon: pose.lon, xPosAngle: 360 };
+  const nav = { connected: true, publishMonoTimeNanos: 1, vehicle: { present: true, latitude: pose.lat, longitude: pose.lon, headingDeg: 0 } };
+  const status = now => overlay.sample(true, now).status;
+  overlay.navigation(nav, 1000); overlay.vehicle(data, 1000); overlay.observe(model, 1000, 1.52);
+  assert.equal(status(1000), "matched"); assert.equal(checkedLat.at(-1), pose.lat);
+  overlay.navigation({ connected: false }, 1050);
+  assert.equal(status(1050), "no_vision");
+  overlay.observe({ ...model, frameId: 2 }, 1100, 1.52);
+  assert.equal(status(1100), "matched"); assert.equal(checkedLat.at(-1), data.xPosLat);
+  overlay.navigation({ ...nav, publishMonoTimeNanos: 2 }, 1150);
+  assert.equal(status(1150), "no_vision");
+  overlay.observe({ ...model, frameId: 3 }, 1200, 1.52);
+  assert.equal(status(1200), "matched"); assert.equal(checkedLat.at(-1), pose.lat);
+  overlay.reset(); overlay.observe({ ...model, frameId: 4 }, 1250, 1.52);
+  assert.equal(status(1250), "no_pose");
+
+  // Expired navigation publication must yield to newly moved GRT coordinates.
+  overlay.navigation(nav, 1300);
+  overlay.vehicle(data, 1500);
+  overlay.navigation(nav, 1960);
+  overlay.observe({ ...model, frameId: 5 }, 1960, 1.52);
+  assert.equal(status(1960), "matched"); assert.equal(checkedLat.at(-1), data.xPosLat);
+});

@@ -7856,6 +7856,7 @@ zv.on((e, t) => {
     let n = dt(e.decoded);
     n && (Yv(n, t), (Jv.naviRx = t)), (py.rx = t);
   } else if (e.service === `carrotMan`) {
+    if ($.hdLanePaint === true) hdOverlay.vehicle(e.decoded, t);
     if (t - Jv.naviRx > 5e3) {
       let n = ft(e.decoded);
       n && Yv(n, t);

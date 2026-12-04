@@ -46,8 +46,8 @@ export class HdOverlay {
     this.reset();
   }
   reset() {
-    this.model = this.fix = this.last = null;
-    this.navId = null;
+    this.model = this.navFix = this.vehicleFix = this.last = null;
+    this.navId = this.vehicleId = null;
   }
   observe(model, receipt, offset) {
     const id = model?.frameId;
@@ -68,7 +68,7 @@ export class HdOverlay {
     const v = nav?.vehicle;
     const pose = { lat: v?.latitude, lon: v?.longitude, heading: v?.headingDeg };
     if (!nav?.connected || !v?.present || v.headingValid === false || !validPose(pose)) {
-      this.fix = null;
+      this.navFix = null;
       return;
     }
     const publication = nav.publishMonoTimeNanos;
@@ -76,8 +76,24 @@ export class HdOverlay {
     // position and heading cannot extend such a fix indefinitely.
     const id = JSON.stringify([nav.sessionId, publication > 0 ? publication : [pose.lat, pose.lon, pose.heading]]);
     if (id !== this.navId) {
-      this.fix = { ...pose, receipt };
+      this.navFix = { ...pose, receipt };
       this.navId = id;
+    }
+  }
+  vehicle(data, receipt) {
+    const bearing = data?.xPosAngle;
+    const pose = { lat: data?.xPosLat, lon: data?.xPosLon, heading: bearing === 360 ? 0 : bearing };
+    if (data?.connected === false || data?.positionHeadingValid === false || !Number.isFinite(receipt)
+        || !validPose(pose) || Math.abs(pose.lat) >= 85 || (pose.lat === 0 && pose.lon === 0)) {
+      this.vehicleFix = null;
+      return;
+    }
+    // GRT service 5 has no fix timestamp. Other fields (including speed and
+    // guidance) may change while xPos is frozen; only a changed pose renews it.
+    const id = JSON.stringify([pose.lat, pose.lon, pose.heading]);
+    if (id !== this.vehicleId) {
+      this.vehicleId = id;
+      this.vehicleFix = { ...pose, receipt };
     }
   }
   sample(active, now, passage) {
@@ -85,20 +101,28 @@ export class HdOverlay {
     const model = this.model;
     if (!model?.lanes || !fresh(model.receipt, now)) return noVision;
     if (passage?.held || passage?.recovering) return noPose;
-    let pose = this.fix;
+    let pose, source;
     if (passage?.estimated) {
       if (!passage.confirmedInside || !Number.isFinite(passage.lossStart) || model.receipt <= passage.lossStart || !validPose(passage)) return noPose;
       pose = passage;
-    } else if (!pose || !fresh(pose.receipt, now) || Math.abs(model.receipt - pose.receipt) >= maxAge) return noPose;
+      source = "passage";
+    } else {
+      const aligned = fix => fix && fresh(fix.receipt, now) && Math.abs(model.receipt - fix.receipt) < maxAge;
+      if (aligned(this.navFix)) {
+        pose = this.navFix; source = "carrotNavi";
+      } else if (aligned(this.vehicleFix)) {
+        pose = this.vehicleFix; source = "carrotMan";
+      } else return noPose;
+    }
 
     const tile = this.tiles.at(pose.lat, pose.lon, now);
     if (!tile) return noTile;
     if (this.last) {
-      if (tile !== this.last.tile || !withinErrorBudget(this.last.pose, pose, this.last.result)) return noVision;
+      if (source !== this.last.source || tile !== this.last.tile || !withinErrorBudget(this.last.pose, pose, this.last.result)) return noVision;
       return this.last.result;
     }
     const result = fitHdLanes(tile, pose, model.lanes);
-    this.last = { tile, pose: { lat: pose.lat, lon: pose.lon, heading: pose.heading }, result };
+    this.last = { tile, source, pose: { lat: pose.lat, lon: pose.lon, heading: pose.heading }, result };
     return result;
   }
 }
