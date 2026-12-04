@@ -1,11 +1,15 @@
 package com.carrotvision3d.app;
 
 import android.app.Activity;
+import android.app.PictureInPictureParams;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Rational;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -185,6 +189,30 @@ public final class MainActivity extends Activity {
           | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
           | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
     }
+  }
+
+  boolean supportsSmallWindow() {
+    return getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
+  }
+
+  void openSmallWindow(PhoneBridge from) {
+    runOnUiThread(() -> {
+      if (bridge != from || !started || !supportsSmallWindow() || isInPictureInPictureMode()) return;
+      boolean entered;
+      try {
+        entered = enterPictureInPictureMode(new PictureInPictureParams.Builder()
+            .setAspectRatio(new Rational(16, 9)).build());
+      } catch (IllegalStateException | SecurityException unavailable) {
+        entered = false;
+      }
+      if (!entered && web != null) web.evaluateJavascript("window.__cvPipRejected?.()", null);
+    });
+  }
+
+  @Override
+  public void onPictureInPictureModeChanged(boolean inPip, Configuration configuration) {
+    super.onPictureInPictureModeChanged(inPip, configuration);
+    if (web != null) web.evaluateJavascript("window.__cvPipChanged?.(" + inPip + ")", null);
   }
 
   @Override

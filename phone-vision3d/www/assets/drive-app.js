@@ -2368,6 +2368,7 @@ var je = class {
       (R(`optTracks`).checked = !!e.tracks),
       (R(`optStationary`).checked = !!e.showStationary),
       (R(`optFlow`).checked = e.roadFlow !== !1),
+      (R('smallWindowSetting').hidden = !window.CarrotNative?.supportsSmallWindow?.()),
       (R('voiceSettings').hidden = typeof window.CarrotNative?.speakNavigation !== 'function'),
       (R('optNavVoice').checked = e.navVoice === true),
       (R('optNavVolume').value = e.navVolume),
@@ -4688,6 +4689,7 @@ var th = class {
       (this.tmp = new W()),
       (this.level = 0),
       (this.count = 0);
+    this.mesh.name = "navigation-route";
   }
   setAccent(e) {
     this.color.set(e);
@@ -6860,6 +6862,7 @@ class GroundManeuver {
     this.mesh = new $o(this.shapes.right, this.material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 4;
+    this.mesh.name = "navigation-turn";
     this.mesh.visible = false;
     world.scene.add(this.mesh);
   }
@@ -7458,7 +7461,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.20";
+const appVersion = "2.21-rc.1";
 var qv = `carrot-vision3d.sunpos`;
 var Jv = {
   lat: d.AUTO_THEME.defaultLat,
@@ -7673,6 +7676,7 @@ function stopVoice(reset = false) {
   window.CarrotNative?.stopNavigationSpeech?.();
 }
 let voiceActive = false;
+let smallWindow = false;
 const navigationRoad = new NavigationRoadScene(
   {
     Geometry: co,
@@ -8348,7 +8352,7 @@ function kb(e) {
   });
   if (e - wb > 200) {
     const audible = Ny === 'live' && $.navVoice === true && $.navVolume > 0
-      && !document.hidden && !h && !T && !Ty.reverse && forwardGear && carStateAge < 650;
+      && !document.hidden && !smallWindow && !h && !T && !Ty.reverse && forwardGear && carStateAge < 650;
     if (audible) {
       const advice = speedAdvice(zv.get('carrotNavi'), navAge, zv.get('carrotMan'), vehicleNavAge);
       const liveNavigation = navAge < 1500 ? zv.get('carrotNavi')?.navigationStatus : null;
@@ -8473,6 +8477,20 @@ document.addEventListener(`visibilitychange`, () => {
   Ab();
 var Nb = new T_.default();
 var Pb = document.getElementById(`toast`);
+window.__cvPipChanged = enabled => {
+  smallWindow = enabled;
+  document.documentElement.classList.toggle('is-pip', enabled);
+  if (enabled) {
+    Ry.close();
+    stopVoice();
+  }
+};
+window.__cvPipChanged(window.CarrotNative?.isInSmallWindow?.() === true);
+R('openSmallWindow').addEventListener('click', () => window.CarrotNative?.openSmallWindow?.());
+window.__cvPipRejected = () => {
+  R('toastText').textContent = '휴대폰 설정에서 당근 TM의 화면 속 화면을 허용해 주세요.';
+  Pb.hidden = false;
+};
 var Fb = !1;
 async function Ib(e = !1) {
   if (Lv || (Nb.isEnabled && !document.hidden)) return !0;
