@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Build the standalone phone APK from the Java sources, Android resources and web root."""
+
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+from xml.etree import ElementTree
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
+
+ROOT = Path(__file__).resolve().parents[1]
+ANDROID = ROOT / "android"
+MANIFEST = ANDROID / "AndroidManifest.xml"
+ANDROID_ATTR = "{http://schemas.android.com/apk/res/android}"
+CERTIFICATE = "f9013fbd8a558edb76acdced5156823b77b212ec3ebfa104f9a427af5cdcc80c"
+
+
+def run(*args, capture=False):
+    return subprocess.run(args, check=True, stdout=subprocess.PIPE if capture else None).stdout
+
+
+def put(archive, name, data, compression):
+    # No checkout mtimes, host permissions, owner IDs or temporary paths in the APK.
+    item = ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+    item.create_system = 3
+    item.external_attr = 0o100644 << 16
+    archive.writestr(item, data, compress_type=compression, compresslevel=9)
+
+
+def native_tool(directory, name):
+    return directory / (name + (".exe" if os.name == "nt" else ""))
+
+
+def build(sdk, assets, work):
+    tools = sdk / "build-tools" / "35.0.0"
+    platform = sdk / "platforms" / "android-35" / "android.jar"
+    aapt2 = native_tool(tools, "aapt2")
+    zipalign = native_tool(tools, "zipalign")
+    for path in (aapt2, zipalign, tools / "lib/d8.jar",
+                 tools / "core-lambda-stubs.jar", platform):
+        if not path.is_file():
+            raise ValueError(f"Install Android SDK Platform 35 and Build Tools 35.0.0. Missing {path}")
+    if not (assets / "index.html").is_file():
+        raise ValueError(f"Web root must contain index.html: {assets}")
+
+    resources = work / "res.zip"
+    linked = work / "resources.apk"
+    run(aapt2, "compile", "--dir", ANDROID / "res", "-o", resources)
+    run(aapt2, "link", "-o", linked, "-I", platform, "--manifest", MANIFEST, resources)
+
+    classes = work / "classes"
+    dex = work / "dex"
+    classes.mkdir()
+    dex.mkdir()
+    classpath = os.pathsep.join(map(str, [platform, tools / "core-lambda-stubs.jar"]))
+    run("java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-encoding", "UTF-8",
+        "-source", "8", "-target", "8", "-Xlint:-options", "-bootclasspath", classpath,
+        "-g:source,lines", "-proc:none", "-d", classes, *sorted((ANDROID / "com").rglob("*.java")))
+    class_jar = work / "classes.jar"
+    with ZipFile(class_jar, "w") as output:
+        for cls in sorted(classes.rglob("*.class")):
+            put(output, cls.relative_to(classes).as_posix(), cls.read_bytes(), ZIP_STORED)
+    run("java", "-cp", tools / "lib/d8.jar", "com.android.tools.r8.D8", "--release",
+        "--min-api", "26", "--lib", platform, "--output", dex, class_jar)
+
+    raw = work / "raw.apk"
+    with ZipFile(raw, "w") as output, ZipFile(linked) as res:
+        for name in sorted(res.namelist()):
+            put(output, name, res.read(name), ZIP_STORED if name == "resources.arsc" else ZIP_DEFLATED)
+        for d in sorted(dex.glob("*.dex")):
+            put(output, d.name, d.read_bytes(), ZIP_DEFLATED)
+        for path in sorted(assets.rglob("*")):
+            if path.is_symlink():
+                raise ValueError(f"Use a regular file in the web root: {path}")
+            if path.is_file():
+                put(output, "assets/www/" + path.relative_to(assets).as_posix(), path.read_bytes(), ZIP_DEFLATED)
+    aligned = work / "aligned.apk"
+    run(zipalign, "-f", "4", raw, aligned)
+    run(zipalign, "-c", "4", aligned)
+    return aligned
+
+
+def sign(apk, tools, work):
+    store = os.environ.get("PHONE_SIGNING_STORE")
+    password_file = os.environ.get("PHONE_SIGNING_PASS_FILE")
+    alias = os.environ.get("PHONE_SIGNING_ALIAS", "santafe-tm")
+    if not (store and Path(store).is_file() and password_file and Path(password_file).is_file()):
+        raise ValueError("Set PHONE_SIGNING_STORE and PHONE_SIGNING_PASS_FILE to existing local files.")
+    # Export only the public DER certificate. The tools read the password directly from its file.
+    cert = run("keytool", "-exportcert", "-alias", alias, "-keystore", store,
+               "-storepass:file", password_file, capture=True)
+    if hashlib.sha256(cert).hexdigest() != CERTIFICATE:
+        raise ValueError("The certificate is not the published phone release certificate.")
+
+    signer = tools / "lib" / "apksigner.jar"
+    signed = work / "signed.apk"
+    run("java", "-jar", signer, "sign", "--ks", store, "--ks-key-alias", alias,
+        "--ks-pass", "file:" + password_file,
+        "--v1-signing-enabled", "false", "--v2-signing-enabled", "true", "--v3-signing-enabled",
+        "true", "--v4-signing-enabled", "false", "--out", signed, apk)
+    report = run("java", "-jar", signer, "verify", "--verbose", "--print-certs", signed, capture=True).decode()
+    fingerprints = re.findall(r"^Signer #\d+ certificate SHA-256 digest: (\w+)$", report, re.MULTILINE)
+    if fingerprints != [CERTIFICATE]:
+        raise ValueError("Signed artifact did not verify with the single published phone certificate.")
+    run(native_tool(tools, "zipalign"), "-c", "4", signed)
+    print(f"Verified phone release certificate SHA-256 {CERTIFICATE}")
+    return signed
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sdk", type=Path, default=os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT"))
+    parser.add_argument("--assets", type=Path, default=ROOT / "www", help="Root of ready-to-serve web files")
+    parser.add_argument("--output-dir", type=Path, default=ROOT / "build")
+    parser.add_argument("--sign", action="store_true", help="Sign using the published phone certificate")
+    args = parser.parse_args()
+    if not args.sdk:
+        parser.error("Set ANDROID_HOME or provide --sdk.")
+    assets, destination = args.assets.resolve(), args.output_dir.resolve()
+    if assets == destination or assets in destination.parents:
+        parser.error("The output directory must be outside the web root.")
+    manifest = ElementTree.parse(MANIFEST).getroot()
+    if manifest.get("package") != "com.carrotvision3d.stm":
+        parser.error("The manifest must use the published phone package com.carrotvision3d.stm.")
+    version = manifest.attrib[ANDROID_ATTR + "versionName"]
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)+(?:-[A-Za-z0-9.-]+)?", version):
+        parser.error("Invalid versionName in AndroidManifest.xml")
+    suffix = "" if args.sign else "-unsigned"
+    destination.mkdir(parents=True, exist_ok=True)
+    name = destination / f"carrot-vision3d-v{version}-santafe-tm{suffix}.apk"
+    with tempfile.TemporaryDirectory(prefix=".phone-build-", dir=destination) as temporary:
+        work = Path(temporary)
+        apk = build(args.sdk.resolve(), assets, work)
+        if args.sign:
+            apk = sign(apk, args.sdk.resolve() / "build-tools" / "35.0.0", work)
+        digest = hashlib.sha256(apk.read_bytes()).hexdigest()
+        apk.replace(name)
+    print(f"{digest}  {name}")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))

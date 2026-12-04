@@ -1,5 +1,9 @@
 # 휴대폰판 변경 이력
 
+## 개발 중
+
+- 휴대폰 WebGL 화면과 Android 호스트를 소스에서 빌드하고, 콤마 패킷을 앱에 포함된 디코더로 읽습니다. [개발 안내](phone-vision3d/README.md)
+
 ## [2.18](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.18)
 
 - 콤마 위치와 진행 방향을 따라 다음 OpenStreetMap 구역을 미리 받고 휴대폰에 최대 8개까지 자동 보관합니다. 저장한 구역에서는 오프라인으로 지도 풍경을 표시합니다.
