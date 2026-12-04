@@ -15,6 +15,16 @@ Starting link. Requested protocol version: 1.7
 
 이 실행에서 투사 세션은 열리지 않았습니다. **실제 DHU PNG, 차량 화면의 표시 FPS, 종단 간 지연은 미측정입니다.** 휴대폰 화면, 브라우저 및 렌더러 시험 결과는 각각 해당 환경의 결과로 기록합니다.
 
+## Windows에서 자동 설치·실행
+
+갤럭시에서 **USB 디버깅**과 Android Auto **헤드 유닛 서버**를 켜고 PC에 데이터용 USB 케이블로 연결합니다. 저장소를 연 로컬 Codex나 Windows PowerShell에서 아래 명령을 실행합니다.
+
+```powershell
+.\phone-vision3d\android-auto\start-dhu.ps1
+```
+
+스크립트는 Google의 Windows용 ADB와 DHU, 기존 서명으로 공개한 `2.19-aa.1` APK의 SHA-256을 확인하고 `%LOCALAPPDATA%\CarrotTM-DHU`에 준비합니다. USB 디버깅 승인 후 APK를 업데이트 설치하고, 사용 가능한 로컬 포트를 연결해 DHU 창을 실행합니다. 다운로드·압축 해제만 하려면 `-PrepareOnly`를 붙입니다. DHU에서 **당근 TM**을 열었을 때 3D 도로가 재생되면 확인이 끝납니다. [스크립트](start-dhu.ps1) · [Google 공식 DHU 안내](https://developer.android.com/training/cars/testing/dhu)
+
 ## USB로 연결하기
 
 1. 시험용 Android 9 이상 휴대폰과 데이터 전송이 가능한 USB 케이블을 준비합니다. Android 10 이상에서는 휴대폰의 Google Play에 로그인하고 Android Auto를 최신 버전으로 업데이트합니다. Android 개발자 옵션에서 USB 디버깅을 켜고 해당 PC의 연결을 승인합니다. [공식 DHU 설치·연결 절차](https://developer.android.com/training/cars/testing/dhu)
