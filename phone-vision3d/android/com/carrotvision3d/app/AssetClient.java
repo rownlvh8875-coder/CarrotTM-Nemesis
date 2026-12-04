@@ -2,6 +2,7 @@ package com.carrotvision3d.app;
 
 import android.content.Context;
 import android.net.Uri;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
@@ -21,9 +22,17 @@ final class AssetClient extends WebViewClient {
   private static final String POLICY = "script-src 'self'; frame-src 'none'; "
       + "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
   private final Context context;
+  private final MainActivity activity;
 
-  AssetClient(Context context) {
-    this.context = context.getApplicationContext();
+  AssetClient(MainActivity activity) {
+    this.activity = activity;
+    this.context = activity.getApplicationContext();
+  }
+
+  @Override
+  public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+    activity.rendererGone(view);
+    return true;
   }
 
   private static boolean isAppOrigin(Uri url) {
