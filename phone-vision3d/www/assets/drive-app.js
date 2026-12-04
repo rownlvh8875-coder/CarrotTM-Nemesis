@@ -7725,7 +7725,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-var Kv = `2.18`;
+const appVersion = "2.19";
 var qv = `carrot-vision3d.sunpos`;
 var Jv = {
   lat: d.AUTO_THEME.defaultLat,
@@ -8106,7 +8106,7 @@ var Hy = !1;
 async function Uy() {
   if (Hy) return;
   let e = Gv.export({
-    app: Kv,
+    app: appVersion,
     source: Ny,
     services: My?.services?.() ?? d.SERVICES,
     decoder: Re,
@@ -8136,7 +8136,7 @@ async function Uy() {
 document.getElementById(`btnSnap`).addEventListener(`click`, Uy),
   document.getElementById(`btnSnapSheet`).addEventListener(`click`, Uy),
   (document.getElementById(`appVersion`).textContent =
-    `Carrot Vision 3D v${Kv} · 싼타페 TM${u ? ` · 개인용` : ``}`),
+    `Carrot Vision 3D v${appVersion} · 싼타페 TM${u ? ` · 개인용` : ``}`),
   (window.__cvBack = () => !Ry.sheet.hidden && (Ry.close(), !0)),
   Ly(),
   ay(),

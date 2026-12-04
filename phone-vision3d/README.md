@@ -1,14 +1,18 @@
 # 휴대폰판 개발
 
-`www/`는 휴대폰용 2.18 APK의 `assets/www/`를 그대로 옮긴 디렉터리입니다. 브라우저에서 동작하는 주행 화면은 여기서 수정할 수 있습니다.
+휴대폰판 2.18 APK에서 주행 화면을 읽을 수 있는 ES 모듈로 복원했습니다. 기존 Vite 프로젝트는 확보하지 못했습니다. 새 기능은 이 트리의 Java와 웹 소스에서 개발하고 테스트합니다. [복원 범위와 출처](SOURCE.md) · [Android APK 빌드와 서명](BUILD.md)
 
-| 위치 | 내용 |
+| 위치 | 역할 |
 | --- | --- |
-| `www/index.html`, `www/assets/index-*.js`, `www/assets/index-*.css` | 화면과 배포용 WebGL 번들 |
-| `www/assets/vision_compact-*.js` | 콤마 실시간 패킷 디코더 |
-| `www/assets/map-network.js`, `www/assets/map-scenery.js` | 위치에 따른 지도 요청·저장 및 풍경 표시 |
-| `www/models/`, `www/demo/` | 싼타페를 포함한 3D 모델과 시뮬레이션 자료 |
-| `android/com/carrotvision3d/app/MapGateway.java` | Android WebView에서 브이월드·OpenStreetMap 요청을 처리하는 네이티브 코드 |
+| `www/assets/drive-app.js` | 실시간·재생 입력, 주행 장면과 카메라, 설정 화면 연결 |
+| `www/assets/compact-decoder.js` | 앱에 포함된 콤마 패킷 디코더 |
+| `www/assets/map-network.js`, `map-scenery.js` | 지도 요청·저장과 풍경 표시 |
+| `www/assets/three-runtime.js`, `wake-runtime.js` | 분리한 렌더링·화면 유지 라이브러리 |
+| `www/models/`, `www/demo/` | 차량 모델과 주행 데모 |
+| `android/` | WebView 호스트, 파일 선택, 콤마 검색, 네이티브 지도 요청 |
+| `tests/` | Node.js로 실행하는 휴대폰 회귀 시험 |
+
+저장소 루트에서 `node --test phone-vision3d/tests/*.test.mjs`로 회귀 시험을 실행할 수 있습니다.
 
 ## 로컬 시뮬레이션
 
