@@ -8,6 +8,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
@@ -15,10 +16,14 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.Button;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 public final class MainActivity extends Activity {
   private static final int OPEN_DOCUMENT = 18;
+  private static final String RENDERER_STOPPED = "rendererStopped";
+  private boolean rendererStopped;
   private WebView web;
   private PhoneBridge bridge;
   private ValueCallback<Uri[]> fileSelection;
@@ -26,28 +31,29 @@ public final class MainActivity extends Activity {
   @Override
   protected void onCreate(Bundle saved) {
     super.onCreate(saved);
-    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     if (Build.VERSION.SDK_INT >= 28) {
       WindowManager.LayoutParams layout = getWindow().getAttributes();
       layout.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
       getWindow().setAttributes(layout);
     }
+    if (saved != null && saved.getBoolean(RENDERER_STOPPED)) {
+      rendererStopped = true;
+      showRecovery(true);
+    } else {
+      openWebView(saved);
+    }
+  }
+
+  private void openWebView(Bundle saved) {
+    rendererStopped = false;
     try {
       web = new WebView(this);
     } catch (RuntimeException unavailable) {
       if (WebView.getCurrentWebViewPackage() != null) throw unavailable;
-      TextView recovery = new TextView(this);
-      recovery.setGravity(Gravity.CENTER);
-      recovery.setPadding(32, 32, 32, 32);
-      recovery.setTextColor(0xfff3f4f5);
-      recovery.setBackgroundColor(0xff0c0f12);
-      recovery.setTextSize(18);
-      recovery.setText("주행 화면을 열려면 Android 시스템 WebView가 필요합니다.\n"
-          + "휴대폰에서 WebView 또는 Chrome을 사용 설정하고 업데이트한 뒤 당근 TM을 다시 여세요.");
-      setContentView(recovery);
-      getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+      showRecovery(false);
       return;
     }
+    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     web.setBackgroundColor(0xff0c0f12);
     web.setOverScrollMode(View.OVER_SCROLL_NEVER);
     setContentView(web);
@@ -90,6 +96,55 @@ public final class MainActivity extends Activity {
     if (saved == null || web.restoreState(saved) == null) web.loadUrl(AssetClient.START_URL);
   }
 
+  void rendererGone(WebView failed) {
+    if (failed != web) return;
+    rendererStopped = true;
+    // The file chooser callback belongs to a renderer that can no longer receive a result.
+    if (fileSelection != null) finishActivity(OPEN_DOCUMENT);
+    fileSelection = null;
+    disposeWebView();
+    if (!isFinishing() && !isDestroyed()) showRecovery(true);
+  }
+
+  private void disposeWebView() {
+    if (web == null) return;
+    bridge.close();
+    bridge = null;
+    WebView previous = web;
+    web = null;
+    if (previous.getParent() instanceof ViewGroup) {
+      ((ViewGroup) previous.getParent()).removeView(previous);
+    }
+    previous.destroy();
+  }
+
+  private void showRecovery(boolean canRetry) {
+    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    LinearLayout panel = new LinearLayout(this);
+    panel.setOrientation(LinearLayout.VERTICAL);
+    panel.setGravity(Gravity.CENTER);
+    panel.setPadding(32, 32, 32, 32);
+    panel.setBackgroundColor(0xff0c0f12);
+    TextView message = new TextView(this);
+    message.setGravity(Gravity.CENTER);
+    message.setTextColor(0xfff3f4f5);
+    message.setTextSize(18);
+    message.setText(canRetry ? "주행 화면이 종료되었습니다."
+        : "주행 화면을 열려면 Android 시스템 WebView가 필요합니다.\n"
+          + "휴대폰에서 WebView 또는 Chrome을 사용 설정하고 업데이트한 뒤 당근 TM을 다시 여세요.");
+    panel.addView(message);
+    if (canRetry) {
+      Button retry = new Button(this);
+      retry.setText("주행 화면 다시 열기");
+      retry.setOnClickListener(button -> {
+        button.setEnabled(false);
+        openWebView(null);
+      });
+      panel.addView(retry);
+    }
+    setContentView(panel);
+  }
+
   private void finishSelection(Uri selected) {
     if (fileSelection != null) {
       fileSelection.onReceiveValue(selected == null ? null : new Uri[] {selected});
@@ -106,9 +161,11 @@ public final class MainActivity extends Activity {
     }
   }
 
-  void deliverDevices(String json) {
+  void deliverDevices(PhoneBridge sender, String json) {
     runOnUiThread(() -> {
-      if (web != null) web.evaluateJavascript("window.__cvDevices&&window.__cvDevices(" + json + ")", null);
+      if (sender == bridge && web != null) {
+        web.evaluateJavascript("window.__cvDevices&&window.__cvDevices(" + json + ")", null);
+      }
     });
   }
 
@@ -149,18 +206,14 @@ public final class MainActivity extends Activity {
   @Override
   protected void onSaveInstanceState(Bundle saved) {
     super.onSaveInstanceState(saved);
+    saved.putBoolean(RENDERER_STOPPED, rendererStopped);
     if (web != null) web.saveState(saved);
   }
 
   @Override
   protected void onDestroy() {
     finishSelection(null);
-    if (web != null) {
-      web.removeJavascriptInterface("CarrotNative");
-      bridge.cancelSave();
-      web.destroy();
-      web = null;
-    }
+    disposeWebView();
     super.onDestroy();
   }
 
