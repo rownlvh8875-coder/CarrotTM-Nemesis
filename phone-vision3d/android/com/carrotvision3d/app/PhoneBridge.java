@@ -20,6 +20,7 @@ import org.json.JSONArray;
 public final class PhoneBridge {
   private final MainActivity activity;
   private final ContentResolver resolver;
+  private final NavigationSpeech speech;
   private final AtomicBoolean finding = new AtomicBoolean(false);
   private volatile boolean closed;
   private OutputStream out;
@@ -31,6 +32,21 @@ public final class PhoneBridge {
   PhoneBridge(MainActivity activity) {
     this.activity = activity;
     resolver = activity.getContentResolver();
+    speech = new NavigationSpeech(activity);
+  }
+
+  void setVisible(boolean visible) {
+    speech.setForeground(visible);
+  }
+
+  @JavascriptInterface
+  public void speakNavigation(String text, int volume) {
+    if (!closed) speech.speak(text, volume);
+  }
+
+  @JavascriptInterface
+  public void stopNavigationSpeech() {
+    speech.requestStop();
   }
 
   @JavascriptInterface
@@ -145,6 +161,7 @@ public final class PhoneBridge {
 
   synchronized void close() {
     closed = true;
+    speech.close();
     cancelSave();
   }
 
