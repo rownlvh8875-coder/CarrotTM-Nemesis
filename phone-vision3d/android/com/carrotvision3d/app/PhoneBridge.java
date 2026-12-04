@@ -40,6 +40,21 @@ public final class PhoneBridge {
   }
 
   @JavascriptInterface
+  public boolean supportsSmallWindow() {
+    return !closed && activity.supportsSmallWindow();
+  }
+
+  @JavascriptInterface
+  public boolean isInSmallWindow() {
+    return !closed && activity.isInPictureInPictureMode();
+  }
+
+  @JavascriptInterface
+  public void openSmallWindow() {
+    if (!closed) activity.openSmallWindow(this);
+  }
+
+  @JavascriptInterface
   public void speakNavigation(String text, int volume) {
     if (!closed) speech.speak(text, volume);
   }
