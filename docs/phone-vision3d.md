@@ -25,4 +25,4 @@
 | APK SHA-256 | `e35bd0bf2e30481323ab63756f99f34a9cc8db7fddc5dcbe66fde9cbaf68dcc3` |
 | 휴대폰판 서명 인증서 SHA-256 | `f9013fbd8a558edb76acdced5156823b77b212ec3ebfa104f9a427af5cdcc80c` |
 
-휴대폰판 개발의 기준 파일은 위 APK입니다. WebGL 화면, 콤마 패킷 디코더, 지도 모듈, 싼타페 GLB 모델과 시뮬레이션 자료는 APK의 `assets/www/`에 들어 있습니다. 이 저장소의 `phone/` 디렉터리는 네메시스용 지도 공급 앱입니다.
+휴대폰판 화면과 콤마 디코더, 지도 모듈, 시뮬레이션 자료는 [휴대폰 개발 폴더](../mobile/)에 있습니다.

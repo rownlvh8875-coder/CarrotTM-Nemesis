@@ -1,11 +1,16 @@
 /build/
 /release/
-/live-tests/classes/
+.gradle/
+local.properties
 __pycache__/
 *.class
 *.apk
+*.idsig
 *.key
 *.jks
 *.p12
+*.keystore
+*.pass
 .env
+.env.*
 password
