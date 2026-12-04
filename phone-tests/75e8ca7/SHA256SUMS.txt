@@ -1,0 +1,2 @@
+47c25324db25025639e622ff36d318458eab4af8277f9a265c22aa1318e711ca  carrot-vision3d-v2.19-santafe-tm.apk
+d76f4c0d124acb34c5a8ad8f7b3d7921b0d74eaafd6a39e33dfcf2c9a4f25337  hd-lane-demo.ndjson
