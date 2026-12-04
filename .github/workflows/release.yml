@@ -81,6 +81,9 @@ jobs:
           ./carrotman-tests/test-carrotman.sh
           ./radar-tests/test-radar.sh
           ./lane-tests/test-lane-stability.sh
+          ./hdmap-tests/test-projection.sh
+          ./hdmap-tests/test-match.sh
+          ./hdmap-tests/test-passage.sh
           ./floating-tests/test-floating.sh
           ./car-state-tests/test-car-state.sh
           ./survey-tests/test-survey.sh
@@ -90,11 +93,18 @@ jobs:
           ./guidance-tests/test-speed-readout.sh
           ./recording-tests/test-recording.sh
           ./replay-tests/test-replay.sh
+          ./replay-tests/test-hd-drive.sh
           ./performance-tests/test-performance.sh
           ./diagnostics-tests/test-storage.sh
           cadence_classes=$(mktemp -d)
           javac -d "$cadence_classes" app/src/main/java/kr/carrot/tmwidget/UiCadence.java pacing-tests/UiCadenceTest.java
           java -cp "$cadence_classes" kr.carrot.tmwidget.UiCadenceTest
+
+      - name: Verify HD map conversion
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-gdal python3-pyproj
+          /usr/bin/python3 hdmap-tests/test-conversion.py
 
       - name: Run Android platform tests
         run: |
@@ -103,6 +113,7 @@ jobs:
           ./map-io-tests/test-maps.sh
           ./privacy-tests/test-privacy.sh
           ./diagnostics-tests/test-bundle.sh
+          ./hdmap-tests/test-storage.sh
 
       - name: Restore signing keys
         env:

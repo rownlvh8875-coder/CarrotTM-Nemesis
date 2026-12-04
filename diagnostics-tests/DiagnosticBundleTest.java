@@ -77,7 +77,7 @@ public final class DiagnosticBundleTest {
             try (ZipFile zip = new ZipFile(result)) {
                 check(new String(read(zip,"screen-transitions.txt"),"UTF-8").contains("com.mnsoft.navi"),
                         "observed foreground in both export modes");
-                check(zip.size() == 7 && zip.getEntry("crashes/report-1.txt") != null
+                check(zip.size() == 8 && zip.getEntry("hd-lanes.txt") != null && zip.getEntry("crashes/report-1.txt") != null
                         && zip.getEntry("rendering-metrics.txt") != null, "fixed entry set");
                 String metrics = new String(read(zip,"device-metrics.txt"), "UTF-8");
                 check(metrics.contains("widthPixels=1024\n") && metrics.contains("fullscreenWidthPixels=1000\n")

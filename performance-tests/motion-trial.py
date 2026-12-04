@@ -92,7 +92,8 @@ def sample(service, milliseconds, seq, preview):
     return data
 
 
-def timelines(encoder, seconds, preview):
+def timelines(encoder, seconds, preview, sample_fn=None):
+    sample_fn = sample if sample_fn is None else sample_fn
     result = {}
     slack = round(1000 * encoder.COMPACT_BATCH_WINDOW_SECONDS)
     for services in (PRIMARY, NAV):
@@ -101,7 +102,7 @@ def timelines(encoder, seconds, preview):
             period = round(1000 * encoder.compact_service_interval(service))
             for ms in range(0, seconds * 1000, period):
                 seq = ms // period
-                value = sample(service, ms, seq, preview)
+                value = sample_fn(service, ms, seq, preview)
                 data = encoder.encode_carrot_state_frame(service, drive.attributes(value), seq)
                 events.append((ms, service, data))
         events.sort()
@@ -241,7 +242,7 @@ def count_dashes(folder):
     return counts
 
 
-async def run_trial(device, streams, config, folder, display):
+async def run_trial(device, streams, config, folder, display, observe=None):
     folder.mkdir()
     device.prepare(config, folder)
     clients = {}
@@ -278,6 +279,8 @@ async def run_trial(device, streams, config, folder, display):
         tasks = [drive.playback(clients[key], seq, start) for key, seq in streams.items()]
         if display:
             tasks.append(capture(folder, display))
+        if observe is not None:
+            tasks.append(observe(start))
         await asyncio.gather(*tasks)
         await asyncio.sleep(2)
     device.run("shell", "am", "force-stop", PACKAGE)

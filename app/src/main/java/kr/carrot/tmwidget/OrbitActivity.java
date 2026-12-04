@@ -62,7 +62,7 @@ public final class OrbitActivity extends Activity {
         return isFinishing() ? "3D 화면 닫힘" : "앱 내 조작 미확인";
     }
     private long lastLat = Long.MIN_VALUE, lastLon = Long.MIN_VALUE;
-    private TextView mode, connection, guidance, speed, speedUnit, limit, limitSign, alert, advanceAlert, hint;
+    private TextView mode, connection, laneSourceLabel, guidance, speed, speedUnit, limit, limitSign, alert, advanceAlert, hint;
     private View speedRow, metrics;
     private Button replayAction, rateAction;
     private int displayedRate;
@@ -74,6 +74,7 @@ public final class OrbitActivity extends Activity {
     };
     private boolean resumed, previousSimulation, guidanceActive;
     private String displayedStatus, displayedGuidance;
+    private int displayedLaneSource = -1;
     private int displayedMode = -1, displayedSpeed = -2, displayedLimit = -2;
     private int displayedGuideState = -1;
     private int displayedAlert = -2, displayedAlertM = -2, displayedAlertLimit = -2;
@@ -103,6 +104,8 @@ public final class OrbitActivity extends Activity {
         connection.setMaxWidth(dp(156));
         sourceBox.addView(mode);
         sourceBox.addView(connection);
+        laneSourceLabel = text(13);
+        sourceBox.addView(laneSourceLabel);
         guidance = text(12);
         guidance.setPadding(0, dp(3), 0, 0);
         sourceBox.addView(guidance);
@@ -297,6 +300,7 @@ public final class OrbitActivity extends Activity {
         hint.setBackground(rounded(colors.panel, false));
         mode.setTextColor(modeColor(displayedMode));
         connection.setTextColor(colors.muted);
+        laneSourceLabel.setTextColor(colors.text);
         guidance.setTextColor(guidanceActive ? colors.active : colors.muted);
         applySpeedColors();
         speedUnit.setTextColor(colors.muted);
@@ -369,7 +373,8 @@ public final class OrbitActivity extends Activity {
             previousSimulation = simulation;
             updateReadouts(next, simulation, source.status(), readings);
             boolean motionChanged = scene.renderer.sampleMotion(next, source.motionSource());
-            boolean changed = motionChanged || !scene.hasSample || scene.frame != next || scene.cameraDirty
+            boolean hdChanged = scene.renderer.setHdLanes(source.hdLanes());
+            boolean changed = hdChanged || motionChanged || !scene.hasSample || scene.frame != next || scene.cameraDirty
                     || scene.renderer.animating();
             scene.frame = next;
             scene.hasSample = true;
@@ -441,6 +446,17 @@ public final class OrbitActivity extends Activity {
             connection.setText(status);
             connection.setVisibility(!simulation || replay ? View.VISIBLE : View.GONE);
             displayedStatus = status;
+        }
+        HdLaneMatch.Result hd = source.hdLanes();
+        int laneSource = 0;
+        if (hd != null && frame != null) {
+            if (hd.matched) laneSource = 2;
+            else for (float probability : frame.laneProb) if (probability >= .5f) { laneSource = 1; break; }
+        }
+        if (laneSource != displayedLaneSource) {
+            laneSourceLabel.setVisibility(laneSource == 0 ? View.GONE : View.VISIBLE);
+            laneSourceLabel.setText(laneSource == 2 ? "정밀차선 맞춤" : "콤마 차선");
+            displayedLaneSource = laneSource;
         }
         NavInfo nav = frame == null ? NavInfo.EMPTY : frame.nav;
         int guideState = frame == null ? GuidanceDisplay.WAITING : frame.guidanceState;

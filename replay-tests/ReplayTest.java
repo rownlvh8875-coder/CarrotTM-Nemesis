@@ -88,6 +88,7 @@ public final class ReplayTest {
         try (ReplaySource reader = new ReplaySource(session)) {
             RoadFrame f = reader.frameAt(0);
             check(f.speedKph == 51 && f.carSignals == 31 && f.leadCue == RoadFrame.LEAD_FCW, "batch of simultaneous packets");
+            check(reader.sampledRaw().freshVision && reader.sampledModelTime() == MONO, "recorded raw model receipt");
             check(reader.frameAt(19).nav == NavInfo.EMPTY, "future GRT unavailable");
             check(reader.sampledWallTime() == WALL + 19, "sample UTC between recorded packets");
             f = reader.frameAt(20);
@@ -98,7 +99,11 @@ public final class ReplayTest {
             check(reader.frameAt(999).carSignals == 31 && reader.frameAt(1000).carSignals == 0, "virtual signal expiry");
             check(reader.frameAt(1200).nav.routePointCount == 2, "state survives rotation");
             check(reader.frameAt(1210).nav.turnM == 333, "nav reset only");
+            reader.frameAt(1250);
+            check(!reader.sampledRaw().freshVision && reader.sampledModelTime() == 0,
+                    "duplicate model frame IDs cannot corroborate an HD match on replay");
             f = reader.frameAt(1500);
+            check(reader.sampledRaw() == null, "primary reset drops raw HD evidence");
             check(f.speedKph == -1 && f.pathX.length == 0 && f.nav.turnM == 333, "primary reset keeps GRT");
             check(reader.frameAt(1600).nav.turnM == 233, "fallback GRT");
             check(reader.frameAt(6999).nav.turnM == 233, "GRT valid just before expiry");

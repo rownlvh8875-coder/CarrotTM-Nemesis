@@ -41,7 +41,7 @@ public final class MainActivity extends Activity {
     private Preview preview;
     private String displayedReplayStatus;
     private final DriveSource source = new DriveSource(this, false);
-    private TextView activeMode, performanceText;
+    private TextView activeMode, performanceText, hdImportStatus;
     private long nextDeviceSample;
     private boolean samplingDevice;
     private String deviceStatus = "기기 상태 측정 중…";
@@ -50,7 +50,7 @@ public final class MainActivity extends Activity {
             handler.removeCallbacks(this);
             if (!resumed || performanceText.getVisibility() != View.VISIBLE) return;
             if (!samplingDevice && SystemClock.elapsedRealtime() >= nextDeviceSample) sampleDevice();
-            String text = deviceStatus + "\n\n" + RenderDiagnostics.display();
+            String text = deviceStatus + "\n\n" + RenderDiagnostics.display() + "\n\n" + HdLaneDiagnostics.display();
             if (!android.text.TextUtils.equals(performanceText.getText(), text)) performanceText.setText(text);
             handler.postDelayed(this, 1000);
         }
@@ -167,6 +167,14 @@ public final class MainActivity extends Activity {
             form.addView(label("복귀 버튼을 표시하지 못했습니다 (" + floatingError + "). 헤드유닛이 다른 앱 위 창을 막았을 수 있습니다.", 13, MUTED));
         scenery = new ScenerySettings(this, source, settings);
         scenery.addControls(form);
+        form.addView(label("차선 지도 출처 · 국토교통부 국토지리정보원 정밀도로지도 (좌표 변환·단순화)", 14, MUTED));
+        Button hdImport = button("USB 정밀차선 지도 가져오기");
+        form.addView(hdImport);
+        hdImportStatus = label("", 14, MUTED);
+        form.addView(hdImportStatus);
+        hdImport.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) { HdLaneStore.importUsb(getApplicationContext()); }
+        });
         recording = new RecordingSettings(this, form);
         form.addView(label("CarrotNavi에서 콤마 IP를 자동으로 읽습니다.", 14, MUTED));
         Button automatic = button("자동 연결 사용");
@@ -539,6 +547,8 @@ public final class MainActivity extends Activity {
     private final UiFrameLoop frames = new UiFrameLoop(RenderDiagnostics.PREVIEW) {
         @Override int sample() {
             source.update(settings);
+            String importStatus = HdLaneStore.message();
+            if (!android.text.TextUtils.equals(hdImportStatus.getText(), importStatus)) hdImportStatus.setText(importStatus);
             boolean simulation = source.simulation();
             boolean automatic = source.automatic();
             String address = source.address();
@@ -588,7 +598,8 @@ public final class MainActivity extends Activity {
             boolean moved = camera.sample(automaticCamera, next, -1, SystemClock.elapsedRealtime());
             renderer.setCameraInMotion(camera.manualGestureActive());
             boolean motionChanged = renderer.sampleMotion(next, source.motionSource());
-            if (!motionChanged && !moved && hasContent && next == frame && width == getWidth() && height == getHeight()
+            boolean hdChanged = renderer.setHdLanes(source.hdLanes());
+            if (!hdChanged && !motionChanged && !moved && hasContent && next == frame && width == getWidth() && height == getHeight()
                     && !renderer.animating()) return false;
             frame = next;
             width = getWidth();

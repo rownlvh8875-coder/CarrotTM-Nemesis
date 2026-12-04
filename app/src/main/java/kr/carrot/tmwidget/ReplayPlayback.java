@@ -15,7 +15,10 @@ final class ReplayPlayback implements Runnable {
     private long requested = -1;
     private boolean stopped;
     private ReplayClock clock;
-    private RoadFrame published;
+    private RoadFrame published, publishedRaw, sampledRaw;
+    private long publishedModelTime, sampledModelTime, publishedModelClock, sampledModelClock;
+    private Scenery.Odometry publishedMotion, sampledMotion;
+    private float publishedYawRate, sampledYawRate;
     private long publishedTime, sampledTime;
     private long publishedWallTime = -1, sampledWallTime = -1;
     private volatile String state = "기록 여는 중";
@@ -35,11 +38,21 @@ final class ReplayPlayback implements Runnable {
             requested = clock.position(SystemClock.elapsedRealtime());
             notifyAll();
         }
+        sampledRaw = publishedRaw;
+        sampledModelTime = publishedModelTime;
+        sampledModelClock = publishedModelClock;
+        sampledMotion = publishedMotion;
+        sampledYawRate = publishedYawRate;
         sampledTime = publishedTime;
         sampledWallTime = publishedWallTime;
         return published;
     }
 
+    RoadFrame sampledRaw() { return sampledRaw; }
+    long sampledModelTime() { return sampledModelTime; }
+    long sampledModelClock() { return sampledModelClock; }
+    Scenery.Odometry sampledMotion() { return sampledMotion; }
+    float sampledYawRate() { return sampledYawRate; }
     long sampledTime() { return sampledTime; }
 
     long sampledWallTime() { return sampledWallTime; }
@@ -86,6 +99,11 @@ final class ReplayPlayback implements Runnable {
                     RoadFrame next = source.frameAt(at);
                     synchronized (this) {
                         published = next;
+                        publishedRaw = source.sampledRaw();
+                        publishedModelTime = source.sampledModelTime();
+                        publishedModelClock = source.sampledModelClock();
+                        publishedMotion = source.sampledMotion();
+                        publishedYawRate = source.sampledYawRate();
                         publishedTime = source.sampledTime();
                         publishedWallTime = source.sampledWallTime();
                     }
@@ -94,7 +112,7 @@ final class ReplayPlayback implements Runnable {
                 state = "재생 완료";
             }
         } catch (IOException | SecurityException invalid) {
-            synchronized (this) { published = null; publishedTime = publishedWallTime = -1; }
+            synchronized (this) { published = publishedRaw = null; publishedMotion = null; publishedTime = publishedWallTime = -1; }
             state = "기록 읽기 실패";
         } catch (InterruptedException closed) {
             Thread.currentThread().interrupt();

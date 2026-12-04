@@ -55,6 +55,7 @@ public final class TmRoadApplication extends Application {
         if (level >= TRIM_MEMORY_RUNNING_LOW) {
             DrivingScenery.shared.clear();
             SceneryStore.trimCache();
+            HdLaneStore.trim();
         }
     }
 

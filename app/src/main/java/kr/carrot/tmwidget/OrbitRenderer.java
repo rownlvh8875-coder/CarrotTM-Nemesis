@@ -60,13 +60,22 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     }
     private LanePath[] lanePaths = new LanePath[4];
     private double lastDashOffset = Double.NaN;
-    private float stripHalf, stripZ;
+    private float stripHalf, stripZ, stripOffset;
     private final RoadPattern.Strip roadStrip = new RoadPattern.Strip() {
         public void segment(float x0,float y0,float x1,float y1) {
+            if (stripOffset != 0) { y0 += stripOffset; y1 += stripOffset; }
             quad(x0,y0+stripHalf,y0-stripHalf,x1,y1+stripHalf,y1-stripHalf,stripZ);
         }
         public void end() { finishBand(); }
     };
+    private final HdLaneClip[] cameraLaneClips = new HdLaneClip[4];
+    private HdLaneMatch.Result hdLanes;
+    private boolean hdChanged, hdDashes;
+    private static final class MarkPath {
+        final Path first = new Path(), second = new Path();
+        final RoadPattern pattern = new RoadPattern();
+    }
+    private MarkPath[] markPaths = new MarkPath[0];
     private final Path[] egoShadows = {new Path(), new Path(), new Path()};
     private final Path[] leadShadows = {new Path(), new Path(), new Path()};
     private float shadowX=Float.NaN, shadowY=Float.NaN;
@@ -181,6 +190,24 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     private int motionMask;
     private Object motionSource;
 
+    boolean setHdLanes(HdLaneMatch.Result result) {
+        HdLaneMatch.Result next = result != null && result.matched ? result : null;
+        if (next == hdLanes) return false;
+        hdLanes = next;
+        hdChanged = true;
+        hdDashes = false;
+        for (HdLaneClip clip : cameraLaneClips) if (clip != null) clip.clear();
+        if (next != null) {
+            for (HdLaneMatch.Mark mark : next.marks) {
+                int i = mark.cameraLane;
+                if (cameraLaneClips[i] == null) cameraLaneClips[i] = new HdLaneClip(roadStrip);
+                cameraLaneClips[i].cover(mark.x[0], mark.x[mark.x.length - 1]);
+                hdDashes |= mark.type % 10 != 1;
+            }
+        }
+        return true;
+    }
+
     void setMotionMask(int mask) {
         if (mask != motionMask) {
             motionMask = mask;
@@ -198,7 +225,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         boolean advanced = motionClock.sample(time, frame == null ? Float.NaN : frame.motionSpeedMps,
                 frame == null ? 0 : frame.motionEpoch);
         boolean bodyChanged = updateBodyMotion(frame, time, motionClock.reanchored());
-        return bodyChanged || advanced && ((motionMask & MotionOption.DASHES.bit) != 0 && LaneDashes.hasDashes(frame)
+        return bodyChanged || advanced && ((motionMask & MotionOption.DASHES.bit) != 0 && (hdDashes || LaneDashes.hasDashes(frame))
                 || (motionMask & MotionOption.POSTS.bit) != 0 && ReflectorPosts.eligible(frame)
                 || (motionMask & MotionOption.FLOW.bit) != 0 && PathFlow.visible(frame));
     }
@@ -218,6 +245,8 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
     void trimCaches() {
         sceneryRenderer = null; // its cached Paths, projected features and fades
         roadFrame = null;
+        markPaths = new MarkPath[0];
+        hdChanged = true;
         ego.trimCache();
         bodyMesh.clear();
         lead.trimCache();
@@ -783,24 +812,31 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
             ribbon(trackPath,f.pathX,f.pathY,theme.routeHalfWidth,.025f);
         }
         boolean dashes = (motionMask & MotionOption.DASHES.bit) != 0;
-        boolean lanesChanged = geometryChanged || (dashes && roadFrame.freshVision != f.freshVision);
+        boolean lanesChanged = geometryChanged || hdChanged || (dashes && roadFrame.freshVision != f.freshVision);
         double offset = -motionClock.metres();
-        if (lanesChanged || (dashes && offset != lastDashOffset)) {
+        boolean phaseChanged = dashes && offset != lastDashOffset;
+        if (lanesChanged || phaseChanged) {
             if (lanePaths.length < lanes) lanePaths = java.util.Arrays.copyOf(lanePaths,lanes);
             for (int i=0; i<lanes; i++) {
                 if (!(f.laneProb[i]>=.5f)) continue;
                 LanePath line = lanePaths[i];
                 if (line == null) lanePaths[i] = line = new LanePath();
                 if (lanesChanged) line.dashed = dashes && LaneDashes.interior(f,i);
+                RoadPattern.Strip strip = i < cameraLaneClips.length && cameraLaneClips[i] != null
+                        && !cameraLaneClips[i].empty() ? cameraLaneClips[i] : roadStrip;
                 if (line.dashed) {
                     patternRibbon(line.pattern,line.projected,f.laneX[i],f.laneY[i],offset,
-                            LaneDashes.LENGTH,LaneDashes.PERIOD,theme.laneHalfWidth,.045f);
+                            LaneDashes.LENGTH,LaneDashes.PERIOD,theme.laneHalfWidth,.045f,strip);
                 } else if (lanesChanged) {
-                    ribbon(line.projected,f.laneX[i],f.laneY[i],theme.laneHalfWidth,.045f);
+                    ribbon(line.projected,f.laneX[i],f.laneY[i],theme.laneHalfWidth,.045f,strip);
                 }
             }
             lastDashOffset = offset;
         }
+        if (hdLanes != null && (carDirty || hdChanged || (hdDashes && phaseChanged) || roadFrame == null)) {
+            buildHdMarkings(dashes ? offset : 0);
+        }
+        hdChanged = false;
         roadFrame = f;
         int direction = AdjacentLaneCue.direction(f);
         int end = direction == 0 ? 0 : Math.min(f.nav.laneM, AdjacentLaneCue.MAX_END_M);
@@ -829,9 +865,43 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
             int alpha=100+Math.round(127*Math.min(1,f.laneProb[i]));
             fill((alpha<<24)|0x00ffffff,lane); c.drawPath(lanePaths[i].projected,paint);
         }
+        if (hdLanes != null) {
+            for (int i = 0; i < hdLanes.marks.length; i++) {
+                HdLaneMatch.Mark mark = hdLanes.marks[i];
+                fill(HdLaneStyle.color(mark.type), null);
+                c.drawPath(markPaths[i].first, paint);
+                if (HdLaneStyle.paired(mark.type)) c.drawPath(markPaths[i].second, paint);
+            }
+        }
         if (direction != 0 && adjacentLane.count > 0) {
             fill(theme == SceneTheme.DAY ? 0xff123d62 : 0xffc6e6ff, null);
             c.drawPath(laneCueArrow,paint);
+        }
+    }
+
+    private void buildHdMarkings(double phase) {
+        if (markPaths.length < hdLanes.marks.length) markPaths = java.util.Arrays.copyOf(markPaths, hdLanes.marks.length);
+        for (int i = 0; i < hdLanes.marks.length; i++) {
+            HdLaneMatch.Mark mark = hdLanes.marks[i];
+            MarkPath lines = markPaths[i];
+            if (lines == null) markPaths[i] = lines = new MarkPath();
+            boolean paired = HdLaneStyle.paired(mark.type);
+            stripOffset = paired ? .13f : 0;
+            hdStroke(lines.first, lines.pattern, mark, true, phase);
+            if (paired) {
+                stripOffset = -.13f;
+                hdStroke(lines.second, lines.pattern, mark, false, phase);
+            }
+        }
+        stripOffset = 0;
+    }
+
+    private void hdStroke(Path target, RoadPattern pattern, HdLaneMatch.Mark mark, boolean left, double phase) {
+        if (HdLaneStyle.dashed(mark.type, left, mark.reversed)) {
+            patternRibbon(pattern, target, mark.x, mark.y, phase, LaneDashes.LENGTH, LaneDashes.PERIOD,
+                    theme.laneHalfWidth, .045f);
+        } else {
+            ribbon(target, mark.x, mark.y, theme.laneHalfWidth, .045f);
         }
     }
 
@@ -983,15 +1053,26 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
 
     private void patternRibbon(RoadPattern pattern, Path target, float[] xs, float[] ys,
                                double offset, float length, float period, float half, float z) {
+        patternRibbon(pattern,target,xs,ys,offset,length,period,half,z,roadStrip);
+    }
+
+    private void patternRibbon(RoadPattern pattern, Path target, float[] xs, float[] ys,
+                               double offset, float length, float period, float half, float z, RoadPattern.Strip strip) {
         path = target;
         path.rewind();
         stripHalf = half;
         stripZ = z;
         pattern.set(xs,ys);
-        pattern.emit(offset,length,period,roadStrip);
+        pattern.emit(offset,length,period,strip);
     }
 
     private void ribbon(Path target,float[] xs,float[] ys,float half,float z) {
+        ribbon(target,xs,ys,half,z,roadStrip);
+    }
+
+    private void ribbon(Path target,float[] xs,float[] ys,float half,float z,RoadPattern.Strip strip) {
+        stripHalf=half;
+        stripZ=z;
         path=target;
         path.rewind();
         if (xs==null || ys==null) return;
@@ -999,7 +1080,7 @@ public final class OrbitRenderer implements NavHud.Projection, SceneryRenderer.C
         for (int i=1;i<n;i++) {
             float x0=xs[i-1],x1=xs[i],y0=ys[i-1],y1=ys[i];
             if (valid(x0,y0) && valid(x1,y1) && x1>x0)
-                quad(x0,y0+half,y0-half,x1,y1+half,y1-half,z);
+                strip.segment(x0,y0,x1,y1);
             else finishBand();
         }
         finishBand();

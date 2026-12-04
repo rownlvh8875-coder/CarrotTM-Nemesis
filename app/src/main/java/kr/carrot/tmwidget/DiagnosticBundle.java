@@ -81,6 +81,7 @@ final class DiagnosticBundle {
                     }
                 }
             }
+            DiagnosticsZip.text(zip, "hd-lanes.txt", HdLaneDiagnostics.exportText());
             DiagnosticsZip.text(zip, "device-metrics.txt", metrics.exportText());
             DiagnosticsZip.text(zip, "rendering-metrics.txt", RenderDiagnostics.exportText());
             DiagnosticsZip.text(zip, "screen-transitions.txt", ScreenTransitions.history(app) + "\n");

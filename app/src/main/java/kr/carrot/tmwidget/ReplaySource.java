@@ -19,6 +19,9 @@ final class ReplaySource implements Closeable {
     private DriveLog.Reader reader;
     private DriveLog.Record next;
     private long sampledTime, sampledWallTime = -1;
+    // Model evidence on this exact replay tick, before display hysteresis and smoothing.
+    private RoadFrame sampledRaw;
+    private long sampledModelTime;
     private long tunnelEventAt = -1, tunnelLossMs;
     private int tunnelState;
     private long deviceSampleAt = -1;
@@ -53,6 +56,11 @@ final class ReplaySource implements Closeable {
     boolean ended() { return next == null; }
     long sampledTime() { return sampledTime; }
     long sampledWallTime() { return sampledWallTime; }
+    RoadFrame sampledRaw() { return sampledRaw; }
+    long sampledModelTime() { return sampledModelTime; }
+    long sampledModelClock() { return origin + sampledTime; }
+    Scenery.Odometry sampledMotion() { return parser.tunnelMotion(sampledModelClock()); }
+    float sampledYawRate() { return parser.tunnelYawRate(sampledModelClock()); }
     int signalStatus() { return signalStatus; }
     void appendSurveyCsv(StringBuilder row) { parser.appendSurveyCsv(row, origin + sampledTime); }
     void appendTunnelCsv(StringBuilder row) {
@@ -112,7 +120,9 @@ final class ReplaySource implements Closeable {
         signalStatus = parser.carSignalStatus(time);
         NavInfo rich = parser.navigation(time);
         frames.navigation(rich, bridge.navigation(sampledWallTime, time), parser.carrotMan(time));
-        return frames.frame(parser.snapshot(time), parser.modelSample(time), rich, Scenery.EMPTY, time);
+        sampledRaw = parser.snapshot(time);
+        sampledModelTime = parser.modelSample(time);
+        return frames.frame(sampledRaw, sampledModelTime, rich, Scenery.EMPTY, time);
     }
 
     private void readAhead() throws IOException {

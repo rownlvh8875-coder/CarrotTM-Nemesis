@@ -20,6 +20,9 @@ final class DriveSource {
     private ReplayPlayback replay;
     private String session = "";
     private int replayStart;
+    private final HdLaneOverlay hdLanes;
+    private RoadFrame lastReplayFrame, lastReplayScene;
+    private Scenery.Area passageAnchorArea;
     private final Scenery.PassageGap passageGap = new Scenery.PassageGap();
     private final TunnelSignalDiagnostics tunnelSignal = new TunnelSignalDiagnostics();
     private boolean independentTunnelAnchor;
@@ -31,9 +34,12 @@ final class DriveSource {
     private NavInfo recordedRich, recordedBridge, recordedMan;
     private long nextHistoryUpdate;
 
-    DriveSource(Context context, boolean drivesMap) {
+    DriveSource(final Context context, boolean drivesMap) {
         this.context = context;
         this.drivesMap = drivesMap;
+        hdLanes = new HdLaneOverlay(new HdLaneOverlay.Tiles() {
+            public HdLaneTile at(double lat, double lon) { return HdLaneStore.at(context, lat, lon); }
+        });
     }
 
     void update(SharedPreferences prefs) {
@@ -87,6 +93,7 @@ final class DriveSource {
 
     long replayWallTime() { return replay == null ? -1 : replay.sampledWallTime(); }
     boolean replaying() { return replay != null; }
+    HdLaneMatch.Result hdLanes() { return hdLanes.result(); }
     int carSignalStatus() {
         return client == null ? CompactParser.SIGNALS_WAITING : client.carSignalStatus();
     }
@@ -100,7 +107,7 @@ final class DriveSource {
     RoadFrame frame() {
         boolean sceneryOn = settings != null && settings.getBoolean("scenery_enabled", true);
         long now = SystemClock.elapsedRealtime();
-        if (replay != null) return replay.frame();
+        if (replay != null) return replayFrame(sceneryOn);
         if (simulation()) {
             double seconds = SimClock.seconds();
             RoadFrame road = SimFrames.at(seconds);
@@ -152,19 +159,48 @@ final class DriveSource {
         if (area == null && streaming && hasPose) {
             area = DrivingScenery.shared.areaAt(combined.latitude, combined.longitude);
         }
-        if (area != null && projector == null) projector = new SceneryProjector();
-        Scenery scenery = projector == null ? Scenery.EMPTY
-                : projector.project(area, combined.latitude, combined.longitude, combined.headingDeg);
-        if (sceneryOn) {
-            if (hasPose) {
-                independentTunnelAnchor = combined.positionSource != NavInfo.CARROTMAN && trackedInterior(scenery.passage);
-            }
-            if (drivesMap) observeTunnelSignal(scenery, hasPose, area != null, now);
-            scenery = passageGap.update(scenery, hasPose, tunnelMotion, yawRate, now);
-        } else {
-            resetPassage();
-        }
+        Scenery scenery = scene(combined, hasPose, area, sceneryOn, tunnelMotion, yawRate, now, drivesMap);
+        hdLanes.update(raw, modelSample, DriveCapture.now(), combined, hasPose, scenery.passage, passageAnchorArea, drivesMap);
         return frames.frame(raw, modelSample, rich, scenery, now);
+    }
+
+    private RoadFrame replayFrame(boolean sceneryOn) {
+        RoadFrame frame = replay.frame();
+        NavInfo nav = frame == null ? NavInfo.EMPTY : frame.nav;
+        boolean hasPose = nav.usableSceneryPose(independentTunnelAnchor);
+        // Use only locally saved scenery. All receipt ages and odometry follow the recording clock.
+        Scenery.Area area = sceneryOn && hasPose ? SceneryStore.areaAt(nav.latitude, nav.longitude) : null;
+        Scenery scenery = scene(nav, hasPose, area, sceneryOn, replay.sampledMotion(), replay.sampledYawRate(),
+                replay.sampledTime(), false);
+        hdLanes.update(replay.sampledRaw(), replay.sampledModelTime(), replay.sampledModelClock(), nav,
+                hasPose, scenery.passage, passageAnchorArea, false);
+        if (scenery == Scenery.EMPTY) {
+            lastReplayFrame = lastReplayScene = null;
+            return frame;
+        }
+        if (lastReplayScene == null || frame != lastReplayFrame || lastReplayScene.scenery != scenery) {
+            lastReplayFrame = frame;
+            lastReplayScene = frame == null ? new RoadFrame() : new RoadFrame(frame);
+            lastReplayScene.scenery = scenery;
+        }
+        return lastReplayScene;
+    }
+
+    private Scenery scene(NavInfo nav, boolean hasPose, Scenery.Area area, boolean enabled,
+                          Scenery.Odometry motion, float yawRate, long now, boolean recordTunnel) {
+        if (!enabled) {
+            resetPassage();
+            return Scenery.EMPTY;
+        }
+        if (area != null && projector == null) projector = new SceneryProjector();
+        Scenery observed = projector == null ? Scenery.EMPTY
+                : projector.project(area, nav.latitude, nav.longitude, nav.headingDeg);
+        if (hasPose) {
+            passageAnchorArea = trackedInterior(observed.passage) ? area : null;
+            independentTunnelAnchor = nav.positionSource != NavInfo.CARROTMAN && passageAnchorArea != null;
+        }
+        if (recordTunnel) observeTunnelSignal(observed, hasPose, area != null, now);
+        return passageGap.update(observed, hasPose, motion, yawRate, now);
     }
 
     private void observeTunnelSignal(Scenery observed, boolean hasPose, boolean hasMap,
@@ -193,6 +229,7 @@ final class DriveSource {
     private void resetPassage() {
         stopTunnelSignal();
         independentTunnelAnchor = false;
+        passageAnchorArea = null;
         passageGap.reset();
     }
 
@@ -214,6 +251,7 @@ final class DriveSource {
     }
 
     void trimScenery() {
+        hdLanes.reset();
         resetPassage();
         projector = null;
         demo = null;
@@ -263,12 +301,16 @@ final class DriveSource {
     }
 
     private void closeReplay() {
+        resetPassage();
+        hdLanes.reset();
+        lastReplayFrame = lastReplayScene = null;
         if (replay != null) replay.close();
         replay = null;
         session = "";
     }
 
     private void releaseClient() {
+        hdLanes.reset();
         resetPassage();
         frames.reset();
         combined = NavInfo.EMPTY;
