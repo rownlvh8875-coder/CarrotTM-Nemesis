@@ -31,7 +31,7 @@ final class DriveFrames {
     RoadFrame frame(RoadFrame raw, long modelSample, NavInfo rich, Scenery scenery, long now) {
         NavInfo nav = lanes.update(raw, combined, now, modelSample);
         // The lane estimator keeps the raw observation; only the drawn lines are stabilized.
-        RoadFrame road = motion.update(laneLines.update(raw, now), now, modelSample);
+        RoadFrame road = motion.update(laneLines.update(raw, now, modelSample), now, modelSample);
         NavInfo timing = rich.turn.isEmpty() ? relayed : rich;
         int displayed = countdown.sample(!nav.suppressManeuver && nav.turnM == timing.turnM && nav.turn.equals(timing.turn)
                 ? timing : NavInfo.EMPTY, road == null ? -1 : road.speedKph, now);
