@@ -376,7 +376,7 @@
               <span>주행 방향 지도 미리 받기</span>
               <input id="offlinePrefetch" class="switch" type="checkbox" aria-describedby="offlinePrefetchHelp">
             </label>
-            <span id="offlinePrefetchHelp" class="k small">실시간 주행 중 필요한 구역 좌표를 OpenStreetMap 조회 서버로 보냅니다. 자동으로 받은 구역은 최대 8개까지 보관합니다.</span>
+            <span id="offlinePrefetchHelp" class="k small">속도에 맞춰 약 30초 앞까지 확인하고, 필요한 구역의 좌표를 Private.coffee에 보냅니다. 국내에서는 서버가 응답하지 않으면 Dresel에 다시 요청합니다. 자동 지도는 64 MiB까지 보관하며 자주 지난 구역을 우선 남깁니다.</span>
             <span id="offlinePrefetchStatus" class="k small" role="status"></span>
             <span id="offlineActiveStatus" class="k small" role="status"></span>
             <div class="map-actions">

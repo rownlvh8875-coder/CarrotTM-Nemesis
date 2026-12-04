@@ -6,9 +6,12 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.net.ssl.HttpsURLConnection;
 
 public final class MapGateway {
@@ -16,6 +19,8 @@ public final class MapGateway {
   private static final String HOST = "appassets.androidplatform.net";
   private static final String LIVE = "/__tm/map/vworld";
   private static final String OFFLINE = "/__tm/map/offline";
+
+  private static final AtomicBoolean offlineBusy = new AtomicBoolean();
 
   private MapGateway() {}
 
@@ -28,7 +33,7 @@ public final class MapGateway {
       String box = request.getQueryParameter("bbox");
       validateBox(box);
       if (LIVE.equals(path)) return vworld(request, box);
-      return offline(box);
+      return offline(box, request.getQueryParameter("provider"));
     } catch (IllegalArgumentException badInput) {
       return error(400, "Bad Request", "INVALID_REQUEST");
     } catch (IOException network) {
@@ -81,7 +86,7 @@ public final class MapGateway {
     if (page == null || !page.matches("[1-4]")) throw new IllegalArgumentException();
     endpoint.appendQueryParameter("page", page);
     endpoint.appendQueryParameter("size", "true".equals(request.getQueryParameter("check")) ? "1" : "500");
-    return get(endpoint.build(), 10000);
+    return get(endpoint.build(), 10000, null);
   }
 
   static String overpassQuery(String box) {
@@ -94,24 +99,45 @@ public final class MapGateway {
         "relation[\"footway\"=\"sidewalk\"][\"type\"=\"multipolygon\"]" + bounds + ";);out geom;";
   }
 
-  private static WebResourceResponse offline(String box) throws IOException {
-    Uri endpoint = Uri.parse("https://ovp.dresel.systems/api-as/interpreter").buildUpon()
-        .appendQueryParameter("data", overpassQuery(box)).build();
-    return get(endpoint, 22000);
+  private static WebResourceResponse offline(String box, String provider) throws IOException {
+    String host;
+    if (provider == null || "coffee".equals(provider)) {
+      host = "https://overpass.private.coffee/api/interpreter";
+    } else if ("asia".equals(provider)) {
+      host = "https://ovp.dresel.systems/api-as/interpreter";
+    } else {
+      throw new IllegalArgumentException();
+    }
+    if (!offlineBusy.compareAndSet(false, true)) return error(503, "Service Unavailable", "LOCAL_BUSY");
+    try {
+      byte[] query = ("data=" + Uri.encode(overpassQuery(box))).getBytes(StandardCharsets.UTF_8);
+      return get(Uri.parse(host), 22000, query);
+    } finally {
+      offlineBusy.set(false);
+    }
   }
 
-  private static WebResourceResponse get(Uri url, int readTimeout) throws IOException {
+  private static WebResourceResponse get(Uri url, int readTimeout, byte[] postBody) throws IOException {
     HttpsURLConnection connection = (HttpsURLConnection) URI.create(url.toString()).toURL().openConnection();
     connection.setConnectTimeout(9000);
     connection.setReadTimeout(readTimeout);
     connection.setInstanceFollowRedirects(false);
     connection.setUseCaches(false);
     connection.setRequestProperty("Accept", "application/json");
-    connection.setRequestProperty("User-Agent", "Carrot-TM-Map/2.15 (Android)");
+    connection.setRequestProperty("User-Agent", "Carrot-TM-Map (Android; +https://github.com/rownlvh8875-coder/CarrotTM-Nemesis)");
     try {
+      if (postBody != null) {
+        connection.setRequestMethod("POST");
+        connection.setDoOutput(true);
+        connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=utf-8");
+        connection.setFixedLengthStreamingMode(postBody.length);
+        try (OutputStream out = connection.getOutputStream()) { out.write(postBody); }
+      }
       int status = connection.getResponseCode();
+      String retry = connection.getHeaderField("Retry-After");
       if (status == 401 || status == 403) return error(status, "Unauthorized", "AUTH_ERROR");
-      if (status == 429) return error(429, "Too Many Requests", "RATE_LIMIT");
+      if (status == 429) return error(429, "Too Many Requests", "RATE_LIMIT", retry);
+      if (status >= 500 || status == 408) return error(503, "Service Unavailable", "TEMPORARY", retry);
       if (status < 200 || status >= 300) return error(502, "Bad Gateway", "UPSTREAM_ERROR");
       try (InputStream input = connection.getInputStream();
           ByteArrayOutputStream data = new ByteArrayOutputStream()) {
@@ -121,7 +147,7 @@ public final class MapGateway {
           if (data.size() + read > MAX_BYTES) return error(422, "Unprocessable Content", "SIZE_LIMIT");
           data.write(buffer, 0, read);
         }
-        return response(200, "OK", data.toByteArray());
+        return response(200, "OK", data.toByteArray(), null);
       }
     } finally {
       connection.disconnect();
@@ -129,12 +155,21 @@ public final class MapGateway {
   }
 
   private static WebResourceResponse error(int status, String reason, String code) {
-    return response(status, reason, ("{\"gatewayError\":\"" + code + "\"}").getBytes(StandardCharsets.UTF_8));
+    return error(status, reason, code, null);
   }
 
-  private static WebResourceResponse response(int status, String reason, byte[] payload) {
+  private static WebResourceResponse error(int status, String reason, String code, String retry) {
+    return response(status, reason, ("{\"gatewayError\":\"" + code + "\"}").getBytes(StandardCharsets.UTF_8), retry);
+  }
+
+  private static WebResourceResponse response(int status, String reason, byte[] payload, String retry) {
+    Map<String, String> headers = new HashMap<>();
+    headers.put("Cache-Control", "no-store");
+    if (retry != null && retry.length() <= 80 && retry.matches("[A-Za-z0-9, :+\\-]+")) {
+      headers.put("Retry-After", retry);
+    }
     return new WebResourceResponse("application/json", "utf-8", status, reason,
-        Collections.singletonMap("Cache-Control", "no-store"),
+        headers,
         new ByteArrayInputStream(payload));
   }
 }

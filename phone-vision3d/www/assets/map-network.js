@@ -1,4 +1,5 @@
 import { parseSceneryMap } from './map-scenery.js';
+import { areaMetadata, listAreas, readArea, saveArea, visitArea, deleteArea } from './map-store.js';
 
 const settingsKey = 'carrot-tm.map-network';
 const initialCenter = { lat: 37.5655, lon: 126.9774 };
@@ -11,10 +12,21 @@ const areaCheckInterval = 320;
 const savedAreaEdge = 80;
 const switchMargin = 35;
 const edgeTolerance = 20;
-const parsedAreaLimit = 2;
-const automaticAreaLimit = 8;
-const automaticAreaRadius = 500;
-const prefetchInterval = 20000;
+const parsedAreaLimit = 3;
+function automaticAreaRadius(speedMps) {
+  return speedMps >= 20 ? 700 : 500;
+}
+const cooldownKey = 'carrot-tm.overpass-cooldown';
+let pauseUntil = 0;
+let preferAsiaUntil = 0;
+
+function prefetchDistance(speedMps) {
+  return Math.max(250, Math.min(1400, speedMps * 30));
+}
+
+function prefetchInterval(speedMps) {
+  return Math.max(8000, Math.min(20000, 250000 / speedMps));
+}
 
 function normalCenter(lat, lon) {
   return Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 84 &&
@@ -38,7 +50,7 @@ const areaDateFormat = new Intl.DateTimeFormat('ko-KR', {
 
 function areaDates(entry) {
   const labels = [];
-  const base = entry.data?.osmBase;
+  const base = entry.osmBase;
   const sourceTime = typeof base === 'string' ? Date.parse(base) : NaN;
   if (Number.isFinite(sourceTime)) labels.push('OSM 기준일 ' + areaDateFormat.format(sourceTime));
   if (Number.isFinite(entry.saved) && entry.saved > 0) labels.push('저장일 ' + areaDateFormat.format(entry.saved));
@@ -108,6 +120,7 @@ function boundsText(box) {
 
 function reason(code) {
   if (/AUTH|KEY|DOMAIN|UNAUTHORIZED|FORBIDDEN/.test(code)) return '브이월드 인증키와 등록 서비스 URL을 확인하세요.';
+  if (code === 'LOCAL_BUSY') return '이전 지도 요청을 마치는 중입니다. 잠시 후 다시 시도하세요.';
   if (code === 'RATE_LIMIT') return '지도 서비스 요청이 많습니다. 잠시 뒤 다시 시도하세요.';
   if (code === 'SIZE_LIMIT') return '이 구역의 지도 용량이 큽니다. 더 작은 범위를 선택하세요.';
   if (code === 'INVALID_REQUEST') return '지도 요청 범위와 설정을 확인하세요.';
@@ -117,12 +130,31 @@ function reason(code) {
 async function gateway(path, box, extra = {}, signal) {
   const url = new URL('/__tm/map/' + path, location.origin);
   url.search = new URLSearchParams({ bbox: boundsText(box), ...extra }).toString();
-  const response = await fetch(url, { signal, cache: 'no-store', credentials: 'omit' });
+  let response;
+  try {
+    response = await fetch(url, { signal, cache: 'no-store', credentials: 'omit' });
+  } catch (cause) {
+    if (signal?.aborted) throw cause;
+    const error = new Error(reason('NETWORK_ERROR'));
+    error.code = 'NETWORK_ERROR';
+    throw error;
+  }
   const data = await response.json().catch(() => null);
   if (!response.ok || !data || data.gatewayError) {
-    const code = data?.gatewayError || (response.status === 401 || response.status === 403
-      ? (path === 'vworld' ? 'AUTH_ERROR' : 'UPSTREAM_ERROR') : 'UPSTREAM_ERROR');
-    throw new Error(path === 'offline' && code === 'AUTH_ERROR' ? reason('UPSTREAM_ERROR') : reason(code));
+    let code = data?.gatewayError;
+    if (!code) {
+      if (response.status === 429) code = 'RATE_LIMIT';
+      else if (path === 'vworld' && [401, 403].includes(response.status)) code = 'AUTH_ERROR';
+      else code = response.status >= 500 || response.ok ? 'TEMPORARY' : 'UPSTREAM_ERROR';
+    }
+    const error = new Error(reason(path === 'offline' && code === 'AUTH_ERROR' ? 'UPSTREAM_ERROR' : code));
+    error.code = code;
+    const header = response.headers.get('Retry-After')?.trim();
+    if (header) {
+      const until = /^\d+$/.test(header) ? Date.now() + Number(header) * 1000 : Date.parse(header);
+      if (Number.isFinite(until)) error.retryAt = until;
+    }
+    throw error;
   }
   return data;
 }
@@ -248,75 +280,57 @@ export function overpassFeatures(data) {
   return result;
 }
 
-function offlineDatabase() {
+function pauseForRetry(signal) {
   return new Promise((resolve, reject) => {
-    const open = indexedDB.open('carrot-tm-offline-areas', 2);
-    open.onupgradeneeded = event => {
-      const store = event.oldVersion < 1 ? open.result.createObjectStore('areas', { keyPath: 'id' })
-        : open.transaction.objectStore('areas');
-      store.createIndex('autoSavedAt', 'autoSavedAt');
+    const abort = () => {
+      clearTimeout(timer);
+      reject(new DOMException('Cancelled', 'AbortError'));
     };
-    open.onsuccess = () => resolve(open.result);
-    open.onerror = () => reject(open.error);
-    open.onblocked = () => reject(new Error('지도 파일 저장소를 열 수 없습니다.'));
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', abort);
+      resolve();
+    }, 2000);
+    if (signal?.aborted) abort();
+    else signal?.addEventListener('abort', abort, { once: true });
   });
 }
 
-async function areas(action, value) {
-  const db = await offlineDatabase();
-  try {
-    return await new Promise((resolve, reject) => {
-      const txn = db.transaction('areas', action === 'list' ? 'readonly' : 'readwrite');
-      const store = txn.objectStore('areas');
-      const request = action === 'list' ? store.getAll() : action === 'save' ? store.put(value) : store.delete(value);
-      txn.oncomplete = () => resolve(request.result);
-      txn.onabort = txn.onerror = () => reject(txn.error);
-    });
-  } finally {
-    db.close();
-  }
+function pausedError(until) {
+  const seconds = Math.max(1, Math.ceil((until - Date.now()) / 1000));
+  const error = new Error('지도 서버 요청을 잠시 쉽니다. ' + seconds + '초 후에 다시 받을 수 있습니다.');
+  error.retryAt = until;
+  return error;
 }
 
-// Adding a downloaded area and expiring older automatic entries are one operation.
-async function saveAutomaticArea(entry, signal, protectedIds) {
-  const db = await offlineDatabase();
-  try {
-    if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
-    return await new Promise((resolve, reject) => {
-      const txn = db.transaction('areas', 'readwrite');
-      const store = txn.objectStore('areas');
-      const removed = [];
-      let inserted = false;
-      const abort = () => { try { txn.abort(); } catch {} };
-      signal.addEventListener('abort', abort, { once: true });
-      const existing = store.getKey(entry.id);
-      existing.onsuccess = () => {
-        if (existing.result !== undefined) return;
-        store.add(entry);
-        inserted = true;
-        const keys = store.index('autoSavedAt').getAllKeys();
-        keys.onsuccess = () => {
-          const count = keys.result.length - automaticAreaLimit;
-          if (count <= 0) return;
-          for (const id of keys.result) {
-            if (id === entry.id || protectedIds.includes(id)) continue;
-            store.delete(id);
-            removed.push(id);
-            if (removed.length >= count) break;
-          }
-        };
-      };
-      txn.oncomplete = () => {
-        signal.removeEventListener('abort', abort);
-        resolve({ inserted, removed });
-      };
-      txn.onabort = () => {
-        signal.removeEventListener('abort', abort);
-        reject(txn.error ?? new DOMException('Cancelled', 'AbortError'));
-      };
-    });
-  } finally {
-    db.close();
+async function offlineFeatures(box, signal, onRetry) {
+  // The regional fallback has an Asia extract. Use it only within the Korean service area.
+  const inKorea = box[0] >= 124 && box[2] <= 132.1 && box[1] >= 32.5 && box[3] <= 43.2;
+  const providers = inKorea ? (Date.now() < preferAsiaUntil ? ['asia', 'coffee'] : ['coffee', 'asia']) : ['coffee'];
+  for (const [i, provider] of providers.entries()) {
+    try { pauseUntil = Math.max(pauseUntil, Number(localStorage.getItem(cooldownKey)) || 0); } catch {}
+    if (Date.now() < pauseUntil) throw pausedError(pauseUntil);
+    try {
+      const raw = await gateway('offline', box, { provider }, signal);
+      if (raw.remark || !Array.isArray(raw.elements)) {
+        const error = new Error(reason('UPSTREAM_ERROR'));
+        error.code = /rate.?limit|too many requests/i.test(raw.remark) ? 'RATE_LIMIT' : 'TEMPORARY';
+        throw error;
+      }
+      const data = overpassFeatures(raw);
+      preferAsiaUntil = provider === 'asia' ? Date.now() + 10 * 60 * 1000 : 0;
+      return data;
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      if (error.code === 'RATE_LIMIT' || error.retryAt > Date.now()) {
+        pauseUntil = Math.max(error.retryAt || 0, Date.now() + 60000);
+        try { localStorage.setItem(cooldownKey, String(pauseUntil)); } catch {}
+        throw pausedError(pauseUntil);
+      }
+      const transient = ['NETWORK_ERROR', 'TEMPORARY'].includes(error.code);
+      if (!transient || i + 1 >= providers.length) throw error;
+      onRetry();
+      await pauseForRetry(signal);
+    }
   }
 }
 
@@ -332,6 +346,7 @@ class NetworkMaps {
     this.libraryReady = false;
     this.prefetchRequest = null;
     this.nextPrefetch = -Infinity;
+    this.lastPrefetch = -Infinity;
     this.prefetchFailures = 0;
     this.motionOrigin = null;
     this.direction = null;
@@ -344,6 +359,9 @@ class NetworkMaps {
     this.manualArea = null;
     this.autoArea = null;
     this.parsedAreas = new Map();
+    this.pendingDisplay = null;
+    this.readingDisplay = false;
+    this.displayedArea = null;
     this.nextAreaCheck = -Infinity;
     this.lastRequested = null;
     this.lastAt = -Infinity;
@@ -476,13 +494,56 @@ class NetworkMaps {
     this.apply(activate);
   }
 
-  mapForArea(area) {
-    if (!area) return null;
-    const map = this.parsedAreas.has(area) ? this.parsedAreas.get(area) : parseSceneryMap(area.data);
-    this.parsedAreas.delete(area);
-    this.parsedAreas.set(area, map);
-    if (this.parsedAreas.size > parsedAreaLimit) this.parsedAreas.delete(this.parsedAreas.keys().next().value);
+  cacheMap(id, map) {
+    this.parsedAreas.delete(id);
+    this.parsedAreas.set(id, map);
+    if (this.parsedAreas.size > parsedAreaLimit) {
+      const oldest = [...this.parsedAreas.keys()].find(key => key !== id && key !== this.displayedArea?.id);
+      this.parsedAreas.delete(oldest);
+    }
     return map;
+  }
+
+  displayArea(area, activate) {
+    const cached = this.parsedAreas.get(area?.id);
+    if (cached || !area) {
+      this.pendingDisplay = null;
+      this.displayedArea = area;
+      this.onMap(cached ? this.cacheMap(area.id, cached) : null, 'offline', activate);
+      return;
+    }
+    if (this.pendingDisplay?.area === area) {
+      this.pendingDisplay.activate ||= activate;
+      return;
+    }
+    this.pendingDisplay = { area, activate };
+    this.loadDisplay();
+  }
+
+  async loadDisplay() {
+    if (this.readingDisplay) return;
+    this.readingDisplay = true;
+    try {
+      while (this.pendingDisplay) {
+        const pending = this.pendingDisplay;
+        const { area } = pending;
+        try {
+          const entry = await readArea(area.id);
+          if (this.pendingDisplay !== pending) continue;
+          const map = parseSceneryMap(entry?.data);
+          this.displayedArea = area;
+          this.onMap(this.cacheMap(area.id, map), 'offline', pending.activate);
+        } catch {
+          if (this.pendingDisplay !== pending) continue;
+          this.displayedArea = null;
+          this.onMap(null, 'offline', pending.activate);
+          this.setText(this.fields.mapDownloadStatus, '저장한 구역을 읽을 수 없습니다. 이 구역을 다시 받아 주세요.');
+        }
+        if (this.pendingDisplay === pending) this.pendingDisplay = null;
+      }
+    } finally {
+      this.readingDisplay = false;
+    }
   }
 
   showOfflineStatus() {
@@ -504,6 +565,10 @@ class NetworkMaps {
   apply(activate = false) {
     const mode = this.options.mode;
     this.showOfflineStatus();
+    if (mode === 'file' || (mode === 'live' && this.live)) {
+      this.pendingDisplay = null;
+      this.displayedArea = null;
+    }
     if (mode === 'file') {
       this.onMap(null, 'map', activate);
       return;
@@ -513,7 +578,7 @@ class NetworkMaps {
       return;
     }
     const area = mode === 'offline' && this.options.autoOffline ? this.autoArea : this.manualArea;
-    this.onMap(this.mapForArea(area), 'offline', activate);
+    this.displayArea(area, activate);
   }
 
   updateOffline(now) {
@@ -525,6 +590,7 @@ class NetworkMaps {
       return;
     }
     this.autoArea = area;
+    if (area?.autoFetched) visitArea(area.id, Date.now()).catch(() => {});
     this.apply();
   }
 
@@ -551,14 +617,26 @@ class NetworkMaps {
     this.motionOrigin = { ...fix, at: now };
   }
 
-  prefetchCenter(fix) {
+  prefetchCenter(fix, speedMps) {
     const current = areaAt(this.downloads, null, fix);
     if (!this.direction) return current ? null : snapPosition(fix);
     const ahead = distance => offsetPosition(fix, this.direction.east * distance, this.direction.north * distance);
-    const probe = ahead(300);
-    if (!probe || (current && areaAt(this.downloads, null, probe))) return null;
-    const target = ahead(current ? 450 : 250);
-    return target ? snapPosition(target) : null;
+    if (!current) {
+      const target = ahead(Math.min(automaticAreaRadius(speedMps) - 160, prefetchDistance(speedMps)));
+      return target ? snapPosition(target) : null;
+    }
+    const lookahead = prefetchDistance(speedMps);
+    const scale = 111320 * Math.cos(fix.lat * Math.PI / 180);
+    // Start at the first uncovered section. A long lookahead must not jump across a short tile.
+    for (let distance = 100; distance < lookahead + 100; distance += 100) {
+      const probeDistance = Math.min(distance, lookahead);
+      const probe = ahead(probeDistance);
+      if (!probe) return null;
+      if (this.downloads.some(area => areaDepth(area, probe, scale) >= savedAreaEdge)) continue;
+      const target = ahead(Math.min(lookahead, probeDistance + automaticAreaRadius(speedMps) - 220));
+      return target ? snapPosition(target) : null;
+    }
+    return null;
   }
 
   updatePrefetch({ fix, enabled, speedMps, now }) {
@@ -574,35 +652,43 @@ class NetworkMaps {
     }
     if (now < this.nextPrefetchCheck) return;
     this.nextPrefetchCheck = now + areaCheckInterval;
-    if (!(speedMps >= 2)) {
+    if (!Number.isFinite(speedMps) || speedMps < 2) {
       this.motionOrigin = null;
       this.direction = null;
       if (!this.prefetchRequest) this.setText(status, '주행 시작 대기 중');
       return;
     }
     this.observeMovement(fix, now);
-    if (!this.libraryReady || this.prefetchRequest || this.fields.mapDownload.disabled || now < this.nextPrefetch) return;
-    const center = this.prefetchCenter(fix);
-    if (!center || areaAt(this.skippedAreas, null, center)) {
-      this.setText(status, '주행 방향의 저장 구역을 확인하고 있습니다.');
+    if (!this.libraryReady || this.prefetchRequest || this.fields.mapDownload.disabled ||
+        now < this.nextPrefetch || now - this.lastPrefetch < prefetchInterval(speedMps)) return;
+    // At highway speeds two fixes usually establish heading before the first second has elapsed.
+    if (!this.direction && speedMps >= 10 && now - this.motionOrigin.at < 1500) return;
+    const center = this.prefetchCenter(fix, speedMps);
+    if (!center) {
+      this.setText(status, this.direction ? '앞쪽 구역은 이미 저장되어 있습니다.' : '주행 방향을 확인하고 있습니다.');
       return;
     }
-    this.nextPrefetch = now + prefetchInterval;
-    this.fetchAutomaticArea(center);
+    if (areaAt(this.skippedAreas, null, center)) {
+      this.setText(status, '최근 조회했거나 지운 구역을 지나면 다음 지도를 받습니다.');
+      return;
+    }
+    this.lastPrefetch = now;
+    this.fetchAutomaticArea(center, automaticAreaRadius(speedMps));
   }
 
   skipArea(id, bounds) {
     this.skippedAreas = [{ id, bounds }, ...this.skippedAreas.filter(area => area.id !== id)].slice(0, 8);
   }
 
-  async fetchAutomaticArea(center) {
+  async fetchAutomaticArea(center, radius) {
     const request = new AbortController();
     this.prefetchRequest = request;
     const status = this.fields.offlinePrefetchStatus;
     this.setText(status, '주행 구역의 OpenStreetMap 지도 받는 중…');
+    const box = range(center, radius);
     try {
-      const box = range(center, automaticAreaRadius);
-      const data = overpassFeatures(await gateway('offline', box, {}, request.signal));
+      const data = await offlineFeatures(box, request.signal, () =>
+        this.setText(status, '지도 서버 응답이 늦어 다른 서버로 다시 요청합니다.'));
       if (request.signal.aborted) return;
       const id = boundsText(box);
       if (!data.features.length) {
@@ -613,15 +699,20 @@ class NetworkMaps {
       }
       const saved = Date.now();
       const entry = { id, saved, autoSavedAt: saved, autoFetched: true, data,
-        name: '자동 · ' + center.lat.toFixed(4) + ', ' + center.lon.toFixed(4) + ' · 500 m' };
-      const indexed = indexArea(entry);
-      this.mapForArea(indexed);
-      const { inserted, removed } = await saveAutomaticArea(entry, request.signal,
-        [this.autoArea?.id, this.manualArea?.id]);
+        name: '자동 · ' + center.lat.toFixed(4) + ', ' + center.lon.toFixed(4) + ' · ' + radius + ' m' };
+      const metadata = areaMetadata(entry);
+      const indexed = indexArea(metadata);
+      const map = parseSceneryMap(data);
+      const { inserted, removed, full } = await saveArea(entry, metadata, request.signal, () =>
+        [this.autoArea?.id, this.manualArea?.id, this.displayedArea?.id]);
+      if (full) {
+        this.skipArea(id, box);
+        this.setText(status, '자동 저장 공간이 부족해 이 구역을 건너뜁니다.');
+        return;
+      }
       if (inserted) {
-        for (const area of this.parsedAreas.keys()) {
-          if (removed.includes(area.id)) this.parsedAreas.delete(area);
-        }
+        for (const id of removed) this.parsedAreas.delete(id);
+        this.cacheMap(entry.id, map);
         this.downloads = [indexed, ...this.downloads.filter(area => area.id !== entry.id && !removed.includes(area.id))];
         this.nextAreaCheck = -Infinity;
         this.drawDownloads();
@@ -631,10 +722,16 @@ class NetworkMaps {
       this.setText(status, '주행 구역의 지도를 저장했습니다.');
     } catch (error) {
       if (request.signal.aborted) return;
+      if (error?.name === 'QuotaExceededError') {
+        this.skipArea(boundsText(box), box);
+        this.setText(status, '휴대폰 저장 공간이 부족해 이 구역을 건너뜁니다.');
+        return;
+      }
       this.prefetchFailures = Math.min(4, this.prefetchFailures + 1);
-      const delay = 30000 * 2 ** this.prefetchFailures;
+      const delay = Math.max(30000 * 2 ** this.prefetchFailures, (error?.retryAt || 0) - Date.now());
       this.nextPrefetch = performance.now() + delay;
-      this.setText(status, (error?.message || '지도를 받지 못했습니다.') + ' ' + Math.round(delay / 1000) + '초 뒤 다시 시도합니다.');
+      this.setText(status, (error?.retryAt ? '지도 서버의 대기 시간입니다.' : error?.message || '지도를 받지 못했습니다.')
+        + ' ' + Math.ceil(delay / 1000) + '초 뒤에 다시 시도합니다.');
     } finally {
       if (this.prefetchRequest === request) this.prefetchRequest = null;
     }
@@ -713,7 +810,7 @@ class NetworkMaps {
 
   async refreshDownloads() {
     try {
-      this.downloads = (await areas('list')).map(indexArea).sort((a, b) => b.saved - a.saved);
+      this.downloads = (await listAreas()).map(indexArea).sort((a, b) => b.saved - a.saved);
       this.libraryReady = true;
       this.selectArea(this.options.area, { activate: false });
     } catch {
@@ -756,18 +853,23 @@ class NetworkMaps {
     this.setText(f.mapDownloadStatus, 'OpenStreetMap 주변 지도 받는 중…');
     try {
       const box = range(center, metres);
-      const data = overpassFeatures(await gateway('offline', box));
+      const data = await offlineFeatures(box, undefined, () =>
+        this.setText(f.mapDownloadStatus, '지도 서버 응답이 늦어 다른 서버로 다시 요청합니다.'));
       const id = boundsText(box);
       const entry = { id, saved: Date.now(), data, name: center.lat.toFixed(4) + ', ' +
         center.lon.toFixed(4) + ' · ' + metres + ' m' };
-      const indexed = indexArea(entry);
-      const map = this.mapForArea(indexed);
-      await areas('save', entry);
+      const metadata = areaMetadata(entry);
+      const indexed = indexArea(metadata);
+      const map = parseSceneryMap(data);
+      await saveArea(entry, metadata);
+      this.cacheMap(id, map);
+      if (this.autoArea?.id === id) this.autoArea = indexed;
       this.downloads = [indexed, ...this.downloads.filter(item => item.id !== id)];
       this.selectArea(id);
       this.setText(f.mapDownloadStatus, '저장 완료 · 건물 ' + map.count.building + '개 · 보도 ' + map.count.sidewalk + '개');
     } catch (error) {
-      this.setText(f.mapDownloadStatus, error?.message || '지도를 저장할 수 없습니다.');
+      this.setText(f.mapDownloadStatus, error?.name === 'QuotaExceededError' ? '휴대폰 저장 공간이 부족합니다.'
+        : error?.message || '지도를 저장할 수 없습니다.');
     } finally {
       f.mapDownload.disabled = false;
     }
@@ -781,8 +883,8 @@ class NetworkMaps {
     if (selected) this.skipArea(id, selected.bounds);
     this.fields.offlineMapDelete.disabled = true;
     try {
-      await areas('delete', id);
-      this.parsedAreas.delete(selected);
+      await deleteArea(id);
+      this.parsedAreas.delete(id);
       this.downloads = this.downloads.filter(entry => entry.id !== id);
       if (this.autoArea?.id === id) this.autoArea = null;
       this.selectArea('', { activate: false });
