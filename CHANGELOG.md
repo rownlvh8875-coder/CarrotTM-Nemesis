@@ -2,6 +2,8 @@
 
 ## 개발 중
 
+- Android Auto 시험 APK `2.19-aa.1`에서 휴대폰의 내장 주행 녹화를 차량용 3D 지도로 재생합니다. [시제품 안내](phone-vision3d/android-auto/README.md)
+
 - 휴대폰 WebGL 화면과 Android 호스트를 소스에서 빌드하고, 콤마 패킷을 앱에 포함된 디코더로 읽습니다. [개발 안내](phone-vision3d/README.md)
 
 ## [2.18](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.18)

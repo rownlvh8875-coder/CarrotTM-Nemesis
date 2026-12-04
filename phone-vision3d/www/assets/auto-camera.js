@@ -181,7 +181,7 @@ export function applyDriveOrbit(pose, camera, rig, fov) {
 }
 
 export class PhoneOrbitCamera extends AutoCamera {
-  constructor(canvas, { savedView, saveView = () => {} } = {}) {
+  constructor(canvas, { savedView, saveView = () => {}, interactive = true } = {}) {
     super();
     this.canvas = canvas;
     this.saveView = saveView;
@@ -198,7 +198,7 @@ export class PhoneOrbitCamera extends AutoCamera {
       this.savedView = { yaw: this.yaw, pitch: this.pitch, zoom: this.zoom };
       this.manualInput(performance.now(), false);
     }
-    this.bindGestures();
+    if (interactive) this.bindGestures();
   }
 
   update({ driving, automatic = true, car, carAge, model, modelAge, nav, navAge,

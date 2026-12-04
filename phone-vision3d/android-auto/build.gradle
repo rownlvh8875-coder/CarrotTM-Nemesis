@@ -1,0 +1,58 @@
+plugins {
+    id 'com.android.application' version '8.8.2'
+}
+
+def webAssets = layout.buildDirectory.dir('generated/phone-assets')
+def stagePhoneAssets = tasks.register('stagePhoneAssets', Sync) {
+    from('../www') { into('www') }
+    into(webAssets)
+}
+
+android {
+    namespace 'com.carrotvision3d.stm'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+
+    defaultConfig {
+        applicationId 'com.carrotvision3d.stm'
+        minSdk 26
+        targetSdk 35
+        versionCode 22
+        versionName '2.19-aa.1'
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile '../android/AndroidManifest.xml'
+            java.srcDirs '../android/com', 'src/main/java'
+            res.srcDirs '../android/res', 'src/main/res'
+            assets.srcDir webAssets
+        }
+        release.manifest.srcFile 'src/main/AndroidManifest.xml'
+    }
+
+    buildTypes.release.vcsInfo.include = false
+
+    testOptions.unitTests.includeAndroidResources = true
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+androidComponents {
+    beforeVariants(selector().withBuildType('debug')) { variant -> variant.enable = false }
+}
+
+tasks.named('preBuild').configure { dependsOn(stagePhoneAssets) }
+
+dependencies {
+    implementation 'androidx.car.app:app:1.7.0'
+    implementation 'androidx.car.app:app-projected:1.7.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'androidx.car.app:app-testing:1.7.0'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+}
+dependencyLocking {
+    lockAllConfigurations()
+}

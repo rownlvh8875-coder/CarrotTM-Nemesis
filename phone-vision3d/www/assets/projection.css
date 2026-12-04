@@ -1,0 +1,10 @@
+html[data-car-projection] body > :not(#car-map) { display: none !important; }
+html[data-car-projection] #car-map {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #15212c;
+}
+html[data-car-projection][data-theme=light] #car-map { background: #d6e0e6; }
+#car-map canvas { display: block; width: 100%; height: 100%; }

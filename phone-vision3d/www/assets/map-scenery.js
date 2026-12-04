@@ -259,9 +259,9 @@ function sidewalkGeometry(engine, item) {
 }
 
 export class SceneryMapLayer {
-  constructor(engine, scene) {
+  constructor(engine, scene, { showStatus = true } = {}) {
     this.engine = engine;
-    this.passage = new PassageLayer(engine, scene);
+    this.passage = new PassageLayer(engine, scene, { showStatus });
     this.placed = new engine.Group();
     this.origin = new engine.Group();
     this.placed.add(this.origin);
@@ -272,7 +272,7 @@ export class SceneryMapLayer {
     this.sidewalk = new engine.BasicMaterial({color: '#626b75', side: 2});
     this.meshes = new Map();
     this.lastScan = -Infinity;
-    this.badge = document.getElementById('mapShown');
+    this.badge = showStatus ? document.getElementById('mapShown') : null;
   }
 
   use(map, source) {
@@ -306,7 +306,7 @@ export class SceneryMapLayer {
     this.lastScan = -Infinity;
     this.pose = null;
     this.placed.visible = false;
-    this.badge.hidden = true;
+    if (this.badge) this.badge.hidden = true;
   }
 
   removeMeshes(keep = new Set()) {
@@ -407,6 +407,7 @@ export class SceneryMapLayer {
       }
       material.opacity = alpha;
     }
+    if (!this.badge) return;
     const badgeState = state || this.placed.visible ? this.source : 'empty';
     if (this.badge.dataset.state !== badgeState || this.attribution !== this.map.attribution) {
       this.badge.dataset.state = badgeState;

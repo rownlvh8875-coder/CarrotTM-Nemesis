@@ -36,8 +36,8 @@ export function passageYawRate(pose, age) {
 }
 
 export class PassageLayer {
-  constructor(engine, scene) {
-    this.badge = document.getElementById('passageStatus');
+  constructor(engine, scene, {showStatus = true} = {}) {
+    this.badge = showStatus ? document.getElementById('passageStatus') : null;
     this.material = new engine.BasicMaterial({color: '#758998', transparent: true, side: 2});
     const shape = new engine.Geometry();
     this.positions = new engine.Attribute(new Float32Array(1100 * 3), 3);
@@ -68,7 +68,7 @@ export class PassageLayer {
     this.active = false;
     this.independent = false;
     this.mesh.visible = false;
-    this.badge.hidden = true;
+    if (this.badge) this.badge.hidden = true;
   }
 
   update(enabled, pose, motion, yawRate, now, theme) {
@@ -84,7 +84,7 @@ export class PassageLayer {
     if (!kind || !geometry.hasTrack()) {
       if (fixed) this.independent = false;
       this.state = null;
-      this.badge.hidden = true;
+      if (this.badge) this.badge.hidden = true;
       this.mesh.visible = false;
       return null;
     }
@@ -111,6 +111,7 @@ export class PassageLayer {
     this.material.color.set(theme === 'light' ? '#7f888b' : '#577081');
     this.material.opacity = state.alpha;
     this.mesh.visible = state.alpha > 0;
+    if (!this.badge) return state;
     const label = state.name || kindNames[kind];
     const distance = entry > 0 ? '입구 ' + Math.round(entry) + ' m' : '출구까지 ' + Math.max(0, Math.round(exit)) + ' m';
     const tracking = recovering ? ' · 위치 복귀 중' : held ? ' · 위치 고정' : estimated ? ' · 위치 추정' : '';

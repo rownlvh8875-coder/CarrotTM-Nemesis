@@ -57,6 +57,7 @@ import { LaneDisplay, ModelFrameClock } from "./lane-display.js";
 import { RoadLaneStatus } from "./road-lane-status.js";
 import { VehiclePreview } from "./vehicle-preview.js";
 (function () {
+  if (document.documentElement.hasAttribute("data-car-projection")) return;
   let e = document.createElement(`link`).relList;
   if (e && e.supports && e.supports(`modulepreload`)) return;
   for (let e of document.querySelectorAll(`link[rel="modulepreload"]`)) n(e);
@@ -7564,1129 +7565,1148 @@ function Pv(e, t, n, r) {
     sub: a ? `콤마에 연결됨 · 주행을 시작하면 화면이 바뀝니다` : t.text,
   };
 }
-var Fv = new URLSearchParams(location.search);
-var Iv = location.port === String(d.LIVE_PORT);
-var Lv = !!window.CarrotNative;
-var $ = ke(Fv, { lockHost: Iv ? location.hostname : null });
-function Rv(e) {
-  if (!e) return null;
-  try {
-    let t = new URL(e, location.href);
-    return t.origin === location.origin ? t.href : null;
-  } catch {
-    return null;
-  }
+if (document.documentElement.hasAttribute("data-car-projection")) {
+  import("./projection-scene.js").then(({startProjection}) => startProjection({
+    World: Lm, Road: Qm, PathRibbon: $m, Ego: Wg,
+    parseReplay: P, roadGeometry: vt, carState: it, loadVehicle: Tg,
+    themes: d.THEMES, accent: d.ACCENT_DEFAULT,
+    vehicle: d.EGO_MODELS.find(model => model.id === "santafe-tm-2021"),
+    projectionFov: (width, height) => wm(width, height).fov,
+    mapEngine: {Group: aa, Mesh: $o, Geometry: co, Attribute: qa, Path: Fc,
+      Shape: Ic, ShapeGeometry: xl, StandardMaterial: Pl, BasicMaterial: Vo},
+  })).catch(() => {
+    const previous = window.__carProjection.snapshot();
+    window.__carProjection.snapshot = () => ({...previous, ready:false, error:"장면 모듈을 열 수 없습니다."});
+  });
+} else {
+  startHandset();
 }
-var zv = new _();
-var Bv = new Pt();
-(Bv.showStationary = $.showStationary), Bv.setNoise($.noise);
-var Vv = 0;
-var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.ROAD_FLOW.wrapCells;
-var Uv = new Ft();
-var Wv = new we(zv);
-var Gv = new Ce(zv);
-const appVersion = "2.19";
-var qv = `carrot-vision3d.sunpos`;
-var Jv = {
-  lat: d.AUTO_THEME.defaultLat,
-  lon: d.AUTO_THEME.defaultLon,
-  savedAt: 0,
-  real: !1,
-  naviRx: -0xe8d4a51000,
-};
-try {
-  let e = JSON.parse(localStorage.getItem(qv) || `null`);
-  e &&
-    Number.isFinite(e.lat) &&
-    Number.isFinite(e.lon) &&
-    Math.abs(e.lat) <= 90 &&
-    Math.abs(e.lon) <= 180 &&
-    ((Jv.lat = e.lat), (Jv.lon = e.lon), (Jv.real = !0));
-} catch {}
-function Yv(e, t) {
-  if (
-    ((Jv.lat = e.lat),
-    (Jv.lon = e.lon),
-    (Jv.real = Ny !== `replay`),
-    Ny === `live` && (t - Jv.savedAt > 6e5 || !Jv.savedAt))
-  ) {
-    Jv.savedAt = t;
+
+function startHandset() {
+  var Fv = new URLSearchParams(location.search);
+  var Iv = location.port === String(d.LIVE_PORT);
+  var Lv = !!window.CarrotNative;
+  var $ = ke(Fv, { lockHost: Iv ? location.hostname : null });
+  function Rv(e) {
+    if (!e) return null;
     try {
-      localStorage.setItem(
-        qv,
-        JSON.stringify({ lat: Math.round(e.lat * 100) / 100, lon: Math.round(e.lon * 100) / 100 }),
+      let t = new URL(e, location.href);
+      return t.origin === location.origin ? t.href : null;
+    } catch {
+      return null;
+    }
+  }
+  var zv = new _();
+  var Bv = new Pt();
+  (Bv.showStationary = $.showStationary), Bv.setNoise($.noise);
+  var Vv = 0;
+  var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.ROAD_FLOW.wrapCells;
+  var Uv = new Ft();
+  var Wv = new we(zv);
+  var Gv = new Ce(zv);
+  const appVersion = "2.19";
+  var qv = `carrot-vision3d.sunpos`;
+  var Jv = {
+    lat: d.AUTO_THEME.defaultLat,
+    lon: d.AUTO_THEME.defaultLon,
+    savedAt: 0,
+    real: !1,
+    naviRx: -0xe8d4a51000,
+  };
+  try {
+    let e = JSON.parse(localStorage.getItem(qv) || `null`);
+    e &&
+      Number.isFinite(e.lat) &&
+      Number.isFinite(e.lon) &&
+      Math.abs(e.lat) <= 90 &&
+      Math.abs(e.lon) <= 180 &&
+      ((Jv.lat = e.lat), (Jv.lon = e.lon), (Jv.real = !0));
+  } catch {}
+  function Yv(e, t) {
+    if (
+      ((Jv.lat = e.lat),
+      (Jv.lon = e.lon),
+      (Jv.real = Ny !== `replay`),
+      Ny === `live` && (t - Jv.savedAt > 6e5 || !Jv.savedAt))
+    ) {
+      Jv.savedAt = t;
+      try {
+        localStorage.setItem(
+          qv,
+          JSON.stringify({ lat: Math.round(e.lat * 100) / 100, lon: Math.round(e.lon * 100) / 100 }),
+        );
+      } catch {}
+    }
+  }
+  var Xv = new Nv();
+  var Zv = `dark`;
+  var Qv = () => S_(Date.now(), Jv.lat, Jv.lon);
+  var $v = () => ($.theme === `auto` ? C_(Qv(), Zv) : $.theme);
+  Zv = $v();
+  var ey = () => d.THEMES[Zv];
+  var ty = new Lm(document.getElementById(`view`), ey(), {
+    savedView: $.orbitView,
+    saveView(view) {
+      $.orbitView = view;
+      Ae('orbitView', view);
+    },
+  });
+  var ny = new Qm(ty, ey());
+  var ry = new $m(ty, $.accent, ey());
+  ry.setStyle($.pathStyle);
+  var iy = 0;
+  let thermalEffects = d.QUALITY.levels.high;
+  let refractionShed = false;
+
+  function updateGlassEffects() {
+    const glass = $.glass !== false && thermalEffects.glass;
+    document.documentElement.dataset.glass = glass ? "on" : "off";
+    by.set(glass && $.refract !== false && thermalEffects.refract && !refractionShed);
+    document.documentElement.dataset.refract = by.enabled ? "on" : "off";
+  }
+
+  function applyRenderQuality(quality, thermalCeiling) {
+    const detail = d.QUALITY.levels[quality];
+    thermalEffects = d.QUALITY.levels[thermalCeiling];
+    ty.setMaxDpr(detail.maxDpr);
+    iy = detail.fps;
+    my.setDetail(detail);
+    ny.setFlowEnabled($.roadFlow !== false && thermalEffects.roadFlow);
+    updateGlassEffects();
+  }
+  var oy = new th(ty, $.accent);
+  var sy = new B_(ty, $.accent);
+  var cy = new iv(ty, $.accent);
+  rv(`./models/signs.glb`)
+    .then((e) => cy.setModels(e))
+    .catch((e) => console.warn(`signs.glb not loaded, flat arrows are used`, e?.message || e));
+  var ly = new sv(ty, $.accent);
+  var uy = { turn: W_(), lc: Y_(), anchor: {}, navRx: -1, nav: null };
+  var dy = new wv(ty, ey());
+  var fy = gv();
+  var py = { route: null, guide: null, rx: 0, placed: ah(), shown: null };
+  var my = new Fg(ty, ey(), $.accent);
+  var hy = new Wg(ty, ey());
+  my.setTemplate(Yg(`car`));
+  var gy = { car: `fallback`, ego: `fallback` };
+  var _y = () => d.EGO_MODELS.find((e) => e.id === $.egoModel) || d.EGO_MODELS[0];
+  var vy = 0;
+  function yy(e = !1) {
+    let t = _y(),
+      n = ++vy;
+    ty.setEgoLength(t.length), e && (hy.setTemplate(Yg(`ego`, t), t), (gy.ego = `fallback`));
+    let r = t.privateFile ? [t.privateFile, t.file] : [t.file],
+      i = (e) =>
+        Tg(`./models/${r[e]}`, r[e] === t.file ? `ego` : `egoPrivate`)
+          .then((t) => ({ t, file: r[e] }))
+          .catch((t) => {
+            if (e + 1 < r.length) return i(e + 1);
+            throw t;
+          });
+    i(0)
+      .then(({ t: e, file: r }) => {
+        n === vy &&
+          (hy.setTemplate(e, t),
+          (gy.ego = `${t.id}:${e.triangles}${r === t.file ? `` : ` (private)`}`));
+      })
+      .catch((e) => {
+        console.warn(`[model] ${t.file} not loaded, using box car:`, e.message || e),
+          n === vy && (hy.setTemplate(Yg(`ego`, t), t), (gy.ego = `fallback`));
+      });
+  }
+  yy(!0);
+  var by = new A_();
+  var xy = new y_();
+  var Sy = new a_();
+  var Cy = new b_(zv);
+  Cy.setEnabled($.debug),
+    Cv(`./models/scenery.glb`)
+      .then((e) => {
+        dy.setModels(e), (gy.scenery = `${e.triangles}`);
+      })
+      .catch((e) =>
+        console.warn(`[model] scenery not loaded, the roadside stays bare:`, e.message || e),
+      ),
+    Tg(`./models/car.glb`, `car`)
+      .then(
+        (e) => (
+          my.setTemplate(e),
+          (gy.car = `${e.triangles}`),
+          Tg(`./models/car_far.glb`, `car_far`).then((e) => {
+            my.setFarTemplate(e), (gy.car += `/${e.triangles}`);
+          })
+        ),
+      )
+      .catch((e) =>
+        console.warn(
+          `[model] car model not (fully) loaded, using what is available:`,
+          e.message || e,
+        ),
       );
-    } catch {}
+  var wy = { everData: !1, parkedView: null };
+  var Ty = Em();
+  var Ey = [`0`, `1`].includes(Fv.get(`park`)) ? Fv.get(`park`) : null;
+  var Dy = [`P`, `R`, `N`, `D`].includes((Fv.get(`gear`) || ``).toUpperCase())
+    ? Fv.get(`gear`).toUpperCase()
+    : null;
+  var Oy = o_(null, null, null);
+  var ky = { length: 0, width: 0, wheelbase: 0, rearAxleXf: null };
+  var Ay = [];
+  function laneClockNow() {
+    return Ny === "replay" ? My.position * 1000 : performance.now();
   }
-}
-var Xv = new Nv();
-var Zv = `dark`;
-var Qv = () => S_(Date.now(), Jv.lat, Jv.lon);
-var $v = () => ($.theme === `auto` ? C_(Qv(), Zv) : $.theme);
-Zv = $v();
-var ey = () => d.THEMES[Zv];
-var ty = new Lm(document.getElementById(`view`), ey(), {
-  savedView: $.orbitView,
-  saveView(view) {
-    $.orbitView = view;
-    Ae('orbitView', view);
-  },
-});
-var ny = new Qm(ty, ey());
-var ry = new $m(ty, $.accent, ey());
-ry.setStyle($.pathStyle);
-var iy = 0;
-let thermalEffects = d.QUALITY.levels.high;
-let refractionShed = false;
-
-function updateGlassEffects() {
-  const glass = $.glass !== false && thermalEffects.glass;
-  document.documentElement.dataset.glass = glass ? "on" : "off";
-  by.set(glass && $.refract !== false && thermalEffects.refract && !refractionShed);
-  document.documentElement.dataset.refract = by.enabled ? "on" : "off";
-}
-
-function applyRenderQuality(quality, thermalCeiling) {
-  const detail = d.QUALITY.levels[quality];
-  thermalEffects = d.QUALITY.levels[thermalCeiling];
-  ty.setMaxDpr(detail.maxDpr);
-  iy = detail.fps;
-  my.setDetail(detail);
-  ny.setFlowEnabled($.roadFlow !== false && thermalEffects.roadFlow);
-  updateGlassEffects();
-}
-var oy = new th(ty, $.accent);
-var sy = new B_(ty, $.accent);
-var cy = new iv(ty, $.accent);
-rv(`./models/signs.glb`)
-  .then((e) => cy.setModels(e))
-  .catch((e) => console.warn(`signs.glb not loaded, flat arrows are used`, e?.message || e));
-var ly = new sv(ty, $.accent);
-var uy = { turn: W_(), lc: Y_(), anchor: {}, navRx: -1, nav: null };
-var dy = new wv(ty, ey());
-var fy = gv();
-var py = { route: null, guide: null, rx: 0, placed: ah(), shown: null };
-var my = new Fg(ty, ey(), $.accent);
-var hy = new Wg(ty, ey());
-my.setTemplate(Yg(`car`));
-var gy = { car: `fallback`, ego: `fallback` };
-var _y = () => d.EGO_MODELS.find((e) => e.id === $.egoModel) || d.EGO_MODELS[0];
-var vy = 0;
-function yy(e = !1) {
-  let t = _y(),
-    n = ++vy;
-  ty.setEgoLength(t.length), e && (hy.setTemplate(Yg(`ego`, t), t), (gy.ego = `fallback`));
-  let r = t.privateFile ? [t.privateFile, t.file] : [t.file],
-    i = (e) =>
-      Tg(`./models/${r[e]}`, r[e] === t.file ? `ego` : `egoPrivate`)
-        .then((t) => ({ t, file: r[e] }))
-        .catch((t) => {
-          if (e + 1 < r.length) return i(e + 1);
-          throw t;
-        });
-  i(0)
-    .then(({ t: e, file: r }) => {
-      n === vy &&
-        (hy.setTemplate(e, t),
-        (gy.ego = `${t.id}:${e.triangles}${r === t.file ? `` : ` (private)`}`));
-    })
-    .catch((e) => {
-      console.warn(`[model] ${t.file} not loaded, using box car:`, e.message || e),
-        n === vy && (hy.setTemplate(Yg(`ego`, t), t), (gy.ego = `fallback`));
-    });
-}
-yy(!0);
-var by = new A_();
-var xy = new y_();
-var Sy = new a_();
-var Cy = new b_(zv);
-Cy.setEnabled($.debug),
-  Cv(`./models/scenery.glb`)
-    .then((e) => {
-      dy.setModels(e), (gy.scenery = `${e.triangles}`);
-    })
-    .catch((e) =>
-      console.warn(`[model] scenery not loaded, the roadside stays bare:`, e.message || e),
-    ),
-  Tg(`./models/car.glb`, `car`)
-    .then(
-      (e) => (
-        my.setTemplate(e),
-        (gy.car = `${e.triangles}`),
-        Tg(`./models/car_far.glb`, `car_far`).then((e) => {
-          my.setFarTemplate(e), (gy.car += `/${e.triangles}`);
-        })
-      ),
-    )
-    .catch((e) =>
-      console.warn(
-        `[model] car model not (fully) loaded, using what is available:`,
-        e.message || e,
-      ),
-    );
-var wy = { everData: !1, parkedView: null };
-var Ty = Em();
-var Ey = [`0`, `1`].includes(Fv.get(`park`)) ? Fv.get(`park`) : null;
-var Dy = [`P`, `R`, `N`, `D`].includes((Fv.get(`gear`) || ``).toUpperCase())
-  ? Fv.get(`gear`).toUpperCase()
-  : null;
-var Oy = o_(null, null, null);
-var ky = { length: 0, width: 0, wheelbase: 0, rearAxleXf: null };
-var Ay = [];
-function laneClockNow() {
-  return Ny === "replay" ? My.position * 1000 : performance.now();
-}
-function jy() {
-  if (!laneDisplay.fresh(laneClockNow())) return null;
-  let e = Uv.samples[Uv.samples.length - 1]?.geo?.path;
-  return e && e.xf.length > 1 ? (t) => Mt(e, t) : null;
-}
-const roadLaneStatus = new RoadLaneStatus(document.getElementById("roadLaneStatus"));
-const laneDisplay = new LaneDisplay();
-const modelFrames = new ModelFrameClock();
-let laneStream;
-let streamStartedAt = -Infinity;
-let laneObservation = null;
-
-function resetLaneScene() {
-  hdOverlay.reset();
-  hdPaint.update(null, 0);
-  laneDisplay.reset();
-  roadLaneStatus.reset();
-  Uv.clear();
-  ny.laneGate = Rm();
-  ny.centre = Wm();
-  laneObservation = null;
-}
-
-function syncLaneStream(receivedAt = performance.now()) {
-  // A rescue socket can replace the original without changing the source selector.
-  const stream = Ny === "live" ? My?.ws : Ny === "replay" ? My?.loops : My;
-  if (stream !== laneStream) {
-    resetLaneScene();
-    modelFrames.reset();
-    mapScenery.resetPose();
-    passageMotion.reset();
-    streamStartedAt = receivedAt;
-    laneStream = stream;
+  function jy() {
+    if (!laneDisplay.fresh(laneClockNow())) return null;
+    let e = Uv.samples[Uv.samples.length - 1]?.geo?.path;
+    return e && e.xf.length > 1 ? (t) => Mt(e, t) : null;
   }
-}
+  const roadLaneStatus = new RoadLaneStatus(document.getElementById("roadLaneStatus"));
+  const laneDisplay = new LaneDisplay();
+  const modelFrames = new ModelFrameClock();
+  let laneStream;
+  let streamStartedAt = -Infinity;
+  let laneObservation = null;
 
-const mapScenery = new SceneryMapLayer(
-  {
-    Group: aa,
-    Mesh: $o,
-    Geometry: co,
-    Attribute: qa,
-    Path: Fc,
-    Shape: Ic,
-    ShapeGeometry: xl,
-    StandardMaterial: Pl,
-    BasicMaterial: Vo,
-  },
-  ty.scene,
-);
-let importedScenery = null;
-let replayScenery = null;
-let simulatedScenery = null;
-let networkScenery = null;
-let networkScenerySource = "map";
-function selectBackdrop() {
-  const userMap = networkScenerySource === "map" ? importedScenery : networkScenery;
-  const map = simulatedScenery?.map ?? replayScenery ?? userMap;
-  const source = simulatedScenery ? "simulation" : replayScenery ? "demo" : networkScenerySource;
-  mapScenery.use(map, source);
-}
-const passageMotion = new PassageMotion();
-const hdOverlay = new HdOverlay();
-const hdPaint = new HdPaint({ Mesh: $o, Geometry: co, Attribute: qa, Material: Vo, Color: J },
-  ty.scene, ny, d.LANE_WIDTH_M / 2);
-const hdStatus = document.getElementById("hdLaneStatus");
-const hdLabels = {
-  off: "", matched: "지도 도색 표시", no_tile: "콤마 차선 · 지도 구간 밖 또는 읽는 중",
-  no_pose: "콤마 차선 · 현재 위치·방향 대기", no_vision: "콤마 차선 · 양쪽 차선 관측 대기",
-  no_link: "콤마 차선 · 같은 방향의 차로 없음", no_boundary: "콤마 차선 · 지도 경계 부족",
-  mismatch: "콤마 차선 · 형상 불일치", ambiguous: "콤마 차선 · 복수 후보",
-};
-const navigationRoad = new NavigationRoadScene(
-  {
-    Geometry: co,
-    Attribute: qa,
-    Material: Vo,
-    Mesh: $o,
-    Vector: W,
-    DynamicDraw: wr,
-  },
-  ty,
-);
-const laneChangeActive = (now) =>
-  zv.age("lateralPlan", now) < 300 && ot(zv.get("lateralPlan")).state >= 2;
-zv.on((e, t) => {
-  syncLaneStream(t);
-  if (e.service === "carState" && Ny === "live") passageMotion.observe(e.decoded?.vEgo, t);
-  if (((wy.everData = !0), e.service === `modelV2`)) {
-    const modelAt = Ny === "replay" ? e.t * 1000 : t;
-    if (modelAt < modelFrames.receipt) {
+  function resetLaneScene() {
+    hdOverlay.reset();
+    hdPaint.update(null, 0);
+    laneDisplay.reset();
+    roadLaneStatus.reset();
+    Uv.clear();
+    ny.laneGate = Rm();
+    ny.centre = Wm();
+    laneObservation = null;
+  }
+
+  function syncLaneStream(receivedAt = performance.now()) {
+    // A rescue socket can replace the original without changing the source selector.
+    const stream = Ny === "live" ? My?.ws : Ny === "replay" ? My?.loops : My;
+    if (stream !== laneStream) {
       resetLaneScene();
       modelFrames.reset();
+      mapScenery.resetPose();
+      passageMotion.reset();
+      streamStartedAt = receivedAt;
+      laneStream = stream;
     }
-    if ($.hdLanePaint === true) hdOverlay.observe(e.decoded, t, d.RADAR_TO_CAMERA_M);
-    if (!modelFrames.accept(e.decoded?.frameId, modelAt)) return;
-    const modelGap = modelAt - laneDisplay.modelAt > d.MODEL_STALE_MS;
-    let n = st(zv.get(`liveCalibration`)),
-      r = it(zv.get(`carState`)),
-      i = (r?.useLaneLineSpeed ?? 0) > 0;
-    const geometry = vt(e.decoded, {
-      height: n.height,
-      lateralPlan: zv.get("lateralPlan"),
-      laneMode: i,
-    });
-    laneObservation = geometry;
-    laneDisplay.observe(geometry, modelAt);
-    roadLaneStatus.observe(geometry, modelAt, laneChangeActive(t));
-    if (modelGap || !geometry) Uv.clear();
-    if (geometry) Uv.push(geometry, t);
-    if (r && !modelGap && zv.age(`radarState`, t) > d.RADAR_STALE_MS) {
-      let n = r.vEgo;
-      Bv.ingest(yt(e.decoded, n), t, n, jy());
-    }
-  } else if (e.service === `carrotNavi`) {
-    if ($.hdLanePaint === true) hdOverlay.navigation(e.decoded, t);
-    (py.route = ih(ut(e.decoded)?.pts)), (py.guide = ht(e.decoded));
-    let n = dt(e.decoded);
-    n && (Yv(n, t), (Jv.naviRx = t)), (py.rx = t);
-  } else if (e.service === `carrotMan`) {
-    if ($.hdLanePaint === true) hdOverlay.vehicle(e.decoded, t);
-    if (t - Jv.naviRx > 5e3) {
-      let n = ft(e.decoded);
-      n && Yv(n, t);
-    }
-  } else if (e.service === `radarState`) {
-    let n = it(zv.get(`carState`));
-    if (!n) return;
-    let r = n.vEgo,
-      i = zv.age(`liveTracks`, t),
-      a = $.tracks && i < d.TRACKS_MAX_AGE_MS,
-      { objects: o } = selectRadarTargets({
-        radarState: e.decoded,
-        liveTracks: a ? zv.get(`liveTracks`) : null,
-        tracksAgeS: a ? i / 1e3 : 0,
-        vEgo: r,
-      }, d);
-    Bv.ingest(o, t, r, jy());
   }
-});
-var My = null;
-var Ny = `sim`;
-var Py = !1;
-function Fy(e, t = {}) {
-  if (e === `live`) return new Ke(zv, { host: t.host ?? $.host, tracks: $.tracks });
-  if (e === `replay`) return new Te(zv, { url: t.url ?? null, file: t.file ?? null, rate: $.rate });
-  let n = new ge(zv, { tracks: $.tracks, intro: !Fv.has(`simStart`) });
-  return (
-    Fv.has(`simStart`) &&
-      n.fastForward(Math.max(0, Math.min(600, Number(Fv.get(`simStart`)) || 0))),
-    n
-  );
-}
-function Iy(e, t = {}) {
-  My?.stop(), resetLaneScene(), modelFrames.reset(), navigationRoad.clear();
-  ty.driveOrbit.reset(performance.now());
-  replayScenery = t.mapDemo ?? null;
-  simulatedScenery = e === "sim" ? new SimulationMap(te, w) : null;
-  selectBackdrop();
-  mapScenery.resetPose();
-  passageMotion.reset();
-  zv.clear(),
-    Bv.reset(),
-    (wy.everData = !1),
-    Object.assign(Ty, Em()),
-    Object.assign(uy.turn, W_()),
-    Object.assign(uy.lc, Y_()),
-    (uy.navRx = -1),
-    (uy.nav = null),
-    (py.route = null),
-    (py.guide = null),
-    (py.rx = 0),
-    (Py = !1),
-    Gv.clear(),
-    (Ny = e),
-    (My = Fy(e, t)),
-    My.start();
-  let n = new URL(location.href);
-  n.searchParams.set(`src`, e),
-    e === `live` && My.host ? n.searchParams.set(`host`, My.host) : n.searchParams.delete(`host`),
-    e !== `replay` && n.searchParams.delete(`file`),
-    history.replaceState(null, ``, n),
-    e !== `replay` && ($.src = e),
-    Ry?.setSourceKind(e);
-}
-function Ly() {
-  let e = ey(),
-    t = {
-      "--sky": e.sky,
-      "--text": e.text,
-      "--muted": e.muted,
-      "--ok": e.ok,
-      "--ok-bg": e.okBg,
-      "--track": e.track,
-      "--bar": e.bar,
-      "--accent": $.accent,
-      "--warn": e.warn,
-      "--danger": e.danger,
+
+  const mapScenery = new SceneryMapLayer(
+    {
+      Group: aa,
+      Mesh: $o,
+      Geometry: co,
+      Attribute: qa,
+      Path: Fc,
+      Shape: Ic,
+      ShapeGeometry: xl,
+      StandardMaterial: Pl,
+      BasicMaterial: Vo,
     },
-    n = document.documentElement;
-  for (let [e, r] of Object.entries(t)) n.style.setProperty(e, r);
-  (n.dataset.theme = Zv),
-    updateGlassEffects(),
-    hy.setColor(F($.egoColor)),
-    document.querySelector(`meta[name="theme-color"]`)?.setAttribute(`content`, e.sky),
-    ty.setTheme(e),
-    ny.setTheme(e),
-    my.setTheme(e),
-    hy.setTheme(e),
-    dy.setTheme(e),
-    ry.setAccent($.accent),
-    oy.setAccent($.accent),
-    my.setAccent($.accent),
-    sy.setAccent($.accent),
-    cy.setAccent($.accent),
-    ly.setAccent($.accent),
-    ry.setTheme(e);
-}
-var Ry = new je($, {
-  onChange(e, t) {
-    if (e === "refract") refractionShed = false;
-    e === `theme` && (Zv = $v()),
-      e === `egoModel` && (yy(), Ly()),
-      (e === `theme` || e === `accent` || e === `egoColor` || e === `glass` || e === `refract`) &&
-        Ly(),
-      e === `tracks` && My?.setTracks?.(t),
-      e === "hdLanePaint" && hdOverlay.reset(),
-      e === `showStationary` && (Bv.showStationary = t),
-      e === `noise` && Bv.setNoise(t),
-      e === `pathStyle` && ry.setStyle(t),
-      e === `quality` && phoneDiagnostics.refreshQuality(),
-      e === `roadFlow` && ny.setFlowEnabled(t !== false && thermalEffects.roadFlow),
-      e === `layout` && Qy(),
-      e === `debug` && Cy.setEnabled(t),
-      e === `rate` && My instanceof Te && My.setRate(t);
-  },
-  onSource(e, t) {
-    Iy(e, t), e !== `replay` && Ae(`src`, e);
-  },
-  refractionSupported: O_,
-  canFind: () => fb(),
-  onFind() {
-    hb(!0);
-  },
-  onSaveAgain() {
-    Wv.last && zy(Wv.last);
-  },
-  onRecord() {
-    if (Wv.active) {
-      let e = Wv.stop();
-      (wy.recUi = !1), e ? zy(e) : Ry.setRecording(!1, ``, !1);
-    } else
-      Wv.start({
-        source: Ny,
-        services: My?.services?.() ?? d.SERVICES,
-        decoder: Re,
-        carrotCommit: `171f80b`,
-      }),
-        Ry.setRecording(!0, `녹화 중`),
-        (wy.recUi = !0);
-  },
-});
-const networkMaps = connectNetworkMaps((map, source, activate) => {
-  networkScenery = map;
-  networkScenerySource = source;
-  if (activate) {
-    replayScenery = null;
-    Ry.set("scenery", "map");
+    ty.scene,
+  );
+  let importedScenery = null;
+  let replayScenery = null;
+  let simulatedScenery = null;
+  let networkScenery = null;
+  let networkScenerySource = "map";
+  function selectBackdrop() {
+    const userMap = networkScenerySource === "map" ? importedScenery : networkScenery;
+    const map = simulatedScenery?.map ?? replayScenery ?? userMap;
+    const source = simulatedScenery ? "simulation" : replayScenery ? "demo" : networkScenerySource;
+    mapScenery.use(map, source);
   }
-  selectBackdrop();
-});
-connectScenerySettings(
-  (map, activate) => {
-    importedScenery = map;
+  const passageMotion = new PassageMotion();
+  const hdOverlay = new HdOverlay();
+  const hdPaint = new HdPaint({ Mesh: $o, Geometry: co, Attribute: qa, Material: Vo, Color: J },
+    ty.scene, ny, d.LANE_WIDTH_M / 2);
+  const hdStatus = document.getElementById("hdLaneStatus");
+  const hdLabels = {
+    off: "", matched: "지도 도색 표시", no_tile: "콤마 차선 · 지도 구간 밖 또는 읽는 중",
+    no_pose: "콤마 차선 · 현재 위치·방향 대기", no_vision: "콤마 차선 · 양쪽 차선 관측 대기",
+    no_link: "콤마 차선 · 같은 방향의 차로 없음", no_boundary: "콤마 차선 · 지도 경계 부족",
+    mismatch: "콤마 차선 · 형상 불일치", ambiguous: "콤마 차선 · 복수 후보",
+  };
+  const navigationRoad = new NavigationRoadScene(
+    {
+      Geometry: co,
+      Attribute: qa,
+      Material: Vo,
+      Mesh: $o,
+      Vector: W,
+      DynamicDraw: wr,
+    },
+    ty,
+  );
+  const laneChangeActive = (now) =>
+    zv.age("lateralPlan", now) < 300 && ot(zv.get("lateralPlan")).state >= 2;
+  zv.on((e, t) => {
+    syncLaneStream(t);
+    if (e.service === "carState" && Ny === "live") passageMotion.observe(e.decoded?.vEgo, t);
+    if (((wy.everData = !0), e.service === `modelV2`)) {
+      const modelAt = Ny === "replay" ? e.t * 1000 : t;
+      if (modelAt < modelFrames.receipt) {
+        resetLaneScene();
+        modelFrames.reset();
+      }
+      if ($.hdLanePaint === true) hdOverlay.observe(e.decoded, t, d.RADAR_TO_CAMERA_M);
+      if (!modelFrames.accept(e.decoded?.frameId, modelAt)) return;
+      const modelGap = modelAt - laneDisplay.modelAt > d.MODEL_STALE_MS;
+      let n = st(zv.get(`liveCalibration`)),
+        r = it(zv.get(`carState`)),
+        i = (r?.useLaneLineSpeed ?? 0) > 0;
+      const geometry = vt(e.decoded, {
+        height: n.height,
+        lateralPlan: zv.get("lateralPlan"),
+        laneMode: i,
+      });
+      laneObservation = geometry;
+      laneDisplay.observe(geometry, modelAt);
+      roadLaneStatus.observe(geometry, modelAt, laneChangeActive(t));
+      if (modelGap || !geometry) Uv.clear();
+      if (geometry) Uv.push(geometry, t);
+      if (r && !modelGap && zv.age(`radarState`, t) > d.RADAR_STALE_MS) {
+        let n = r.vEgo;
+        Bv.ingest(yt(e.decoded, n), t, n, jy());
+      }
+    } else if (e.service === `carrotNavi`) {
+      if ($.hdLanePaint === true) hdOverlay.navigation(e.decoded, t);
+      (py.route = ih(ut(e.decoded)?.pts)), (py.guide = ht(e.decoded));
+      let n = dt(e.decoded);
+      n && (Yv(n, t), (Jv.naviRx = t)), (py.rx = t);
+    } else if (e.service === `carrotMan`) {
+      if ($.hdLanePaint === true) hdOverlay.vehicle(e.decoded, t);
+      if (t - Jv.naviRx > 5e3) {
+        let n = ft(e.decoded);
+        n && Yv(n, t);
+      }
+    } else if (e.service === `radarState`) {
+      let n = it(zv.get(`carState`));
+      if (!n) return;
+      let r = n.vEgo,
+        i = zv.age(`liveTracks`, t),
+        a = $.tracks && i < d.TRACKS_MAX_AGE_MS,
+        { objects: o } = selectRadarTargets({
+          radarState: e.decoded,
+          liveTracks: a ? zv.get(`liveTracks`) : null,
+          tracksAgeS: a ? i / 1e3 : 0,
+          vEgo: r,
+        }, d);
+      Bv.ingest(o, t, r, jy());
+    }
+  });
+  var My = null;
+  var Ny = `sim`;
+  var Py = !1;
+  function Fy(e, t = {}) {
+    if (e === `live`) return new Ke(zv, { host: t.host ?? $.host, tracks: $.tracks });
+    if (e === `replay`) return new Te(zv, { url: t.url ?? null, file: t.file ?? null, rate: $.rate });
+    let n = new ge(zv, { tracks: $.tracks, intro: !Fv.has(`simStart`) });
+    return (
+      Fv.has(`simStart`) &&
+        n.fastForward(Math.max(0, Math.min(600, Number(Fv.get(`simStart`)) || 0))),
+      n
+    );
+  }
+  function Iy(e, t = {}) {
+    My?.stop(), resetLaneScene(), modelFrames.reset(), navigationRoad.clear();
+    ty.driveOrbit.reset(performance.now());
+    replayScenery = t.mapDemo ?? null;
+    simulatedScenery = e === "sim" ? new SimulationMap(te, w) : null;
+    selectBackdrop();
+    mapScenery.resetPose();
+    passageMotion.reset();
+    zv.clear(),
+      Bv.reset(),
+      (wy.everData = !1),
+      Object.assign(Ty, Em()),
+      Object.assign(uy.turn, W_()),
+      Object.assign(uy.lc, Y_()),
+      (uy.navRx = -1),
+      (uy.nav = null),
+      (py.route = null),
+      (py.guide = null),
+      (py.rx = 0),
+      (Py = !1),
+      Gv.clear(),
+      (Ny = e),
+      (My = Fy(e, t)),
+      My.start();
+    let n = new URL(location.href);
+    n.searchParams.set(`src`, e),
+      e === `live` && My.host ? n.searchParams.set(`host`, My.host) : n.searchParams.delete(`host`),
+      e !== `replay` && n.searchParams.delete(`file`),
+      history.replaceState(null, ``, n),
+      e !== `replay` && ($.src = e),
+      Ry?.setSourceKind(e);
+  }
+  function Ly() {
+    let e = ey(),
+      t = {
+        "--sky": e.sky,
+        "--text": e.text,
+        "--muted": e.muted,
+        "--ok": e.ok,
+        "--ok-bg": e.okBg,
+        "--track": e.track,
+        "--bar": e.bar,
+        "--accent": $.accent,
+        "--warn": e.warn,
+        "--danger": e.danger,
+      },
+      n = document.documentElement;
+    for (let [e, r] of Object.entries(t)) n.style.setProperty(e, r);
+    (n.dataset.theme = Zv),
+      updateGlassEffects(),
+      hy.setColor(F($.egoColor)),
+      document.querySelector(`meta[name="theme-color"]`)?.setAttribute(`content`, e.sky),
+      ty.setTheme(e),
+      ny.setTheme(e),
+      my.setTheme(e),
+      hy.setTheme(e),
+      dy.setTheme(e),
+      ry.setAccent($.accent),
+      oy.setAccent($.accent),
+      my.setAccent($.accent),
+      sy.setAccent($.accent),
+      cy.setAccent($.accent),
+      ly.setAccent($.accent),
+      ry.setTheme(e);
+  }
+  var Ry = new je($, {
+    onChange(e, t) {
+      if (e === "refract") refractionShed = false;
+      e === `theme` && (Zv = $v()),
+        e === `egoModel` && (yy(), Ly()),
+        (e === `theme` || e === `accent` || e === `egoColor` || e === `glass` || e === `refract`) &&
+          Ly(),
+        e === `tracks` && My?.setTracks?.(t),
+        e === "hdLanePaint" && hdOverlay.reset(),
+        e === `showStationary` && (Bv.showStationary = t),
+        e === `noise` && Bv.setNoise(t),
+        e === `pathStyle` && ry.setStyle(t),
+        e === `quality` && phoneDiagnostics.refreshQuality(),
+        e === `roadFlow` && ny.setFlowEnabled(t !== false && thermalEffects.roadFlow),
+        e === `layout` && Qy(),
+        e === `debug` && Cy.setEnabled(t),
+        e === `rate` && My instanceof Te && My.setRate(t);
+    },
+    onSource(e, t) {
+      Iy(e, t), e !== `replay` && Ae(`src`, e);
+    },
+    refractionSupported: O_,
+    canFind: () => fb(),
+    onFind() {
+      hb(!0);
+    },
+    onSaveAgain() {
+      Wv.last && zy(Wv.last);
+    },
+    onRecord() {
+      if (Wv.active) {
+        let e = Wv.stop();
+        (wy.recUi = !1), e ? zy(e) : Ry.setRecording(!1, ``, !1);
+      } else
+        Wv.start({
+          source: Ny,
+          services: My?.services?.() ?? d.SERVICES,
+          decoder: Re,
+          carrotCommit: `171f80b`,
+        }),
+          Ry.setRecording(!0, `녹화 중`),
+          (wy.recUi = !0);
+    },
+  });
+  const networkMaps = connectNetworkMaps((map, source, activate) => {
+    networkScenery = map;
+    networkScenerySource = source;
     if (activate) {
       replayScenery = null;
-      networkMaps.selectMode("file", false);
       Ry.set("scenery", "map");
     }
     selectBackdrop();
-  },
-  (map) => {
-    Ry.set("scenery", "map");
-    Iy("replay", { url: new URL("./demo/map-demo.ndjson", location.href).href, mapDemo: map });
-    Ry.close();
-  },
-);
-function zy(e) {
-  Lv
-    ? (Ry.setRecording(!1, `저장 중…`, !1),
-      we
-        .saveNative(e)
-        .then((e) => Ry.setRecording(!1, `저장됨: ${e}`, !0))
-        .catch(() => Ry.setRecording(!1, `저장하지 못했습니다`, !0)))
-    : (we.download(e), Ry.setRecording(!1, e.filename, !0));
-}
-var By = 0;
-function Vy(e, t = 5e3) {
-  (document.getElementById(`toastText`).textContent = e),
-    (document.getElementById(`toast`).hidden = !1),
-    clearTimeout(By),
-    (By = setTimeout(() => {
-      document.getElementById(`toastText`).textContent === e &&
-        (document.getElementById(`toast`).hidden = !0);
-    }, t));
-}
-var Hy = !1;
-async function Uy() {
-  if (Hy) return;
-  let e = Gv.export({
-    app: appVersion,
-    source: Ny,
-    services: My?.services?.() ?? d.SERVICES,
-    decoder: Re,
-    settings: {
-      noise: $.noise,
-      quality: $.quality,
-      tracks: $.tracks,
-      showStationary: $.showStationary,
-      egoModel: $.egoModel,
-    },
-    device: navigator.userAgent,
   });
-  if (!e || e.seconds < 3) Vy(`저장할 주행 데이터가 아직 없습니다.`);
-  else {
-    Hy = !0;
-    try {
-      let t = await xe(e),
-        n = t.filename;
-      Lv ? (n = await we.saveNative(t)) : we.download(t),
-        Vy(`최근 ${Math.round(t.seconds)}초를 저장했습니다 · ${n}`, 6e3);
-    } catch {
-      Vy(`저장하지 못했습니다.`);
-    }
-    Hy = !1;
-  }
-}
-const phoneDiagnostics = startPhoneDiagnostics({
-  getQuality: () => $.quality,
-  applyQuality: applyRenderQuality,
-});
-document.getElementById(`btnSnap`).addEventListener(`click`, Uy),
-  document.getElementById(`btnSnapSheet`).addEventListener(`click`, Uy),
-  (document.getElementById(`appVersion`).textContent =
-    `Carrot Vision 3D v${appVersion} · 싼타페 TM${u ? ` · 개인용` : ``}`),
-  (window.__cvBack = () => !Ry.sheet.hidden && (Ry.close(), !0)),
-  Ly(),
-  setInterval(() => {
-    let e = $v();
-    e !== Zv && ((Zv = e), Ly());
-  }, d.AUTO_THEME.checkMs),
-  (ty.onShedLoad = () =>
-    by.enabled
-      ? ((refractionShed = true),
-        updateGlassEffects(),
-        console.info(`[perf] frame rate dropped: glass refraction switched off for this session`),
-        !0)
-      : !1);
-var Wy = document.getElementById(`view`);
-var Gy = document.querySelector(`#connect .connect-card`);
-var Ky = document.getElementById(`cardStatus`);
-var qy = document.querySelector(`.hud-tl`);
-var Jy = ``;
-var Yy = !1;
-var Xy = 0;
-var Zy = 0;
-function Qy() {
-  let e = j_(window.innerWidth, window.innerHeight, $.layout),
-    t = document.documentElement;
-  e !== Jy && ((Jy = e), (t.dataset.layout = Jy), t.toggleAttribute(`data-compact`, M_(Jy))),
-    (Yy = N_(window.innerWidth, Jy)),
-    t.toggleAttribute(`data-narrow`, Yy);
-}
-window.addEventListener(`resize`, Qy), Qy();
-var $y = Fv.get(`src`) || (Iv || $.src !== `sim` ? `live` : `sim`);
-Iy([`sim`, `live`, `replay`].includes($y) ? $y : `sim`, { url: Rv(Fv.get(`file`)) });
-var eb = Jm(null);
-var tb = Jm(null);
-var nb = new W();
-var rb = { x: 0, y: 0 };
-function ib(e) {
-  let t = 0,
-    n = Z.length - 1;
-  for (; n - t > 1; ) {
-    let r = (t + n) >> 1;
-    Z[r] <= e ? (t = r) : (n = r);
-  }
-  return t;
-}
-function ab(e, t) {
-  if (!e.count) return 0;
-  let n = Math.min(ib(t), e.count - 2);
-  if (n < 0) return e.yl[0];
-  let r = Math.max(0, Math.min(1, (t - Z[n]) / (Z[n + 1] - Z[n])));
-  return e.yl[n] + (e.yl[n + 1] - e.yl[n]) * r;
-}
-var ob = (e) => ab(tb, e);
-function sb(e) {
-  if (eb.count < 3) return 0;
-  let t = Math.max(1, Math.min(ib(Math.min(e, d.REF_MAX_M)), eb.count - 2));
-  return Math.atan2(eb.yl[t + 1] - eb.yl[t - 1], Z[t + 1] - Z[t - 1]);
-}
-function cb(e) {
-  let t = e?.lanes?.[1],
-    n = e?.lanes?.[2];
-  if (t && n && t.prob > 0.3 && n.prob > 0.3 && t.xf.length > 1 && n.xf.length > 1) {
-    let e = Jm(t, Z, eb),
-      r = Jm(n, Z, tb);
-    for (let t = 0; t < Z.length; t += 1)
-      (e.yl[t] = (e.yl[t] + r.yl[t]) / 2), (e.valid[t] = e.valid[t] && r.valid[t]);
-    e.count = Math.min(e.count, r.count);
-  } else e?.path?.xf.length > 1 ? Jm(e.path, Z, eb) : (eb.count = 0);
-  e?.path?.xf.length > 1 ? Jm(e.path, Z, tb) : (tb.count = 0);
-}
-var lb = { since: 0, left: !1, right: !1 };
-function ub(e, t) {
-  if (!(e && (e.leftBlinker || e.rightBlinker)))
-    return (lb.since = 0), (lb.left = !1), (lb.right = !1), lb;
-  lb.since || (lb.since = t);
-  let n = (t - lb.since) % d.BLINK.periodMs < d.BLINK.onMs;
-  return (lb.left = n && !!e.leftBlinker), (lb.right = n && !!e.rightBlinker), lb;
-}
-var db = () => typeof window.CarrotNative?.openNavi == `function`;
-function fb() {
-  return !Iv && typeof window.CarrotNative?.findDevices == `function`;
-}
-var pb = {
-  busy: !1,
-  manual: !1,
-  last: -1e9,
-  downSince: 0,
-  timer: 0,
-  misses: 0,
-  result: ``,
-  hosts: [],
-};
-var mb = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
-function hb(e = !1) {
-  if (!fb() || pb.busy) return !1;
-  (pb.busy = !0), (pb.manual = e), (pb.last = performance.now()), Ry.setFound(`searching`);
-  try {
-    window.CarrotNative.findDevices();
-  } catch {
-    return (pb.busy = !1), !1;
-  }
-  return (
-    clearTimeout(pb.timer),
-    (pb.timer = setTimeout(() => {
-      pb.busy && window.__cvDevices([]);
-    }, d.FIND.timeoutMs)),
-    !0
-  );
-}
-window.__cvDevices = (e) => {
-  clearTimeout(pb.timer), (pb.busy = !1);
-  let t = [...new Set((Array.isArray(e) ? e : []).map(Oe).filter((e) => mb.test(e)))].slice(0, 8);
-  if (
-    ((pb.misses = t.length ? 0 : pb.misses + 1),
-    (pb.result = t.length === 0 ? `none` : t.length === 1 ? `one` : `many`),
-    (pb.hosts = t),
-    Ry.setFound(`done`, t, $.host),
-    t.length !== 1)
-  )
-    return;
-  let n = t[0];
-  if ((Ny === `live` && My?.host === n) || (!pb.manual && Ny !== `live`)) return;
-  let r = Py;
-  _b(n),
-    r &&
-      ((document.getElementById(`toastText`).textContent = `콤마를 찾아 연결합니다 · ${n}`),
-      (Pb.hidden = !1),
-      setTimeout(() => {
-        document.getElementById(`toastText`).textContent.startsWith(`콤마를 찾아`) &&
-          (Pb.hidden = !0);
-      }, 5e3));
-};
-function gb(e, t) {
-  if (Ny !== `live` || e.state === `live`) {
-    (pb.downSince = 0), (pb.misses = 0);
-    return;
-  }
-  pb.downSince || (pb.downSince = t);
-  let n = Math.min(d.FIND.everyMs * 2 ** pb.misses, d.FIND.maxEveryMs),
-    r = My?.host ? d.FIND.afterMs : 300;
-  t - pb.downSince > r && t - pb.last > n && !My?.paused && hb(!1);
-}
-function _b(e) {
-  ($.host = e),
-    Ae(`host`, e),
-    Ae(`src`, `live`),
-    (pb.result = ``),
-    Iy(`live`, { host: e }),
-    Ry.refresh();
-}
-var vb = new L_({
-  onRetry() {
-    (pb.misses = 0), hb(!0);
-  },
-  onSim() {
-    Iy(`sim`);
-  },
-  onHost(e) {
-    _b(e);
-  },
-});
-function yb(e, t) {
-  if (Ny !== `live` || (t && (Py = !0), Py)) return null;
-  let n = My?.host || ``,
-    r = { host: n, canFind: fb() };
-  if (e.state === `live` || e.state === `open`) return null;
-  if (pb.busy) return { ...r, kind: `finding` };
-  if (!n)
-    return r.canFind
-      ? pb.result === `many`
-        ? { ...r, kind: `many`, hosts: pb.hosts }
-        : { ...r, kind: pb.result === `none` ? `notfound` : `finding` }
-      : { ...r, kind: `needhost` };
-  if (pb.result === `many`) return { ...r, kind: `many`, hosts: pb.hosts };
-  let i = e.state === `waiting`;
-  return {
-    ...r,
-    kind: `connecting`,
-    detail: `${n} · ${i ? `응답이 없습니다. 다시 시도하는 중` : `연결 중`}`,
-  };
-}
-var bb = 0;
-var xb = !1;
-var Sb = 0;
-var Cb = 0;
-var wb = 0;
-var Tb = 0;
-var Eb = 0;
-function Db(e) {
-  if (xb && ((bb = requestAnimationFrame(Db)), !(iy > 0 && e - Eb < 1e3 / iy - 3))) {
-    Eb = e;
-    try {
-      kb(e), (Tb = 0);
-    } catch (e) {
-      (Tb += 1),
-        Tb === 1 && console.error(`[render]`, e),
-        Tb >= 30 &&
-          (jb(),
-          xy.update({
-            ego: null,
-            sd: null,
-            nav: null,
-            lc: null,
-            stale: { title: `화면 오류`, sub: `앱을 다시 열어 주세요` },
-          }));
-    }
-  }
-}
-function Ob(e) {
-  if (tb.count < 2) return null;
-  let t = (e?.edges || []).filter((e) => e && e.xf.length > 1 && e.std <= d.NOISE.edgeMaxStd);
-  return t.length
-    ? (e) => {
-        let n = ob(e),
-          r = null,
-          i = null;
-        for (let a of t) {
-          let t = Mt(a, e) - n;
-          t > 0 ? (r = r === null ? t : Math.min(r, t)) : (i = i === null ? t : Math.max(i, t));
-        }
-        return { left: r, right: i };
+  connectScenerySettings(
+    (map, activate) => {
+      importedScenery = map;
+      if (activate) {
+        replayScenery = null;
+        networkMaps.selectMode("file", false);
+        Ry.set("scenery", "map");
       }
-    : null;
-}
-function kb(e) {
-  let t = Sb ? Math.min(0.1, (e - Sb) / 1e3) : 1 / 60;
-  Sb = e;
-  let n = it(zv.get(`carState`));
-  n && Dy && (n.gear = Dy), Dm(Ty, n, zv.age(`carState`, e), e);
-  let r = Ey ? Ey === `1` : Ty.parked;
-  ty.setParked(r), ty.setReverse(!r && Ty.reverse);
-  let i = ty.reverseLevel,
-    a = ty.sceneLevel * (1 - i);
-  ny.setLevel(a), ry.setLevel(a), oy.setLevel(a), hy.setSceneLevel(ty.sceneLevel);
-  syncLaneStream();
-  const modelClock = laneClockNow();
-  const sampled = Uv.sample(e);
-  const painted = laneDisplay.paint(sampled, modelClock);
-  let o = painted ? sampled : null;
-  cb(o),
-    (ny.kerbsOn = thermalEffects.scenery !== "off" && ($.scenery === `trees` || $.scenery === `full`)),
-    (ny.centreOn = $.centreLine !== !1);
-  let s = Bv.traffic(tb.count > 1 ? ob : null);
-  (ny.traffic = ny.centreOn ? s : null), ny.update(painted, t, laneObservation);
-  let c = Bv.sample(e, tb.count > 1 ? ob : null, Ob(o)),
-    l = ty.vehicleLevel * (1 - i),
-    u = l >= 0.999 ? c : l <= 0.01 ? Ay : c.map((e) => ({ ...e, opacity: e.opacity * l })),
-    f = my.update(u, sb, t);
-  ry.update(o?.path, f && f.leadBlend > 0.5 ? f.xf : null, t, Vv);
-  let p = zv.age(`modelV2`, e),
-    m = My?.connection ?? { state: `idle`, text: `` };
-  const laneClock = performance.now();
-  roadLaneStatus.update({
-    traffic: s,
-    changingLanes: laneChangeActive(laneClock),
-    now: modelClock,
-    driving:
-      !r &&
-      !Ty.reverse &&
-      zv.age("carState", laneClock) < 500 &&
-      ["D", "S", "L", "B", "E", "M"].includes(n?.gear),
-    nav: zv.get("carrotNavi"),
-    navAge: zv.age("carrotNavi", laneClock),
-  });
-  gb(m, e);
-  let h = Pv(p, m, My?.recovery, Ny),
-    g = h ? null : at(zv.get(`selfdriveState`));
-  if (
-    (ry.setEngaged(!!g?.enabled),
-    (py.shown = null),
-    (py.placed.n = 0),
-    py.route && !h && e - py.rx < d.ROUTE.staleMs)
-  ) {
-    let t = tb.count > 1 && o?.path?.xf.length > 1,
-      r = t ? Math.min(o.path.xf[o.path.xf.length - 1], d.MAX_RANGE_M - 4) : 0,
-      i = f && f.leadBlend > 0.5 ? 1 / 0 : Math.min(r, 110);
-    py.shown = oh(py.route, ((n?.vEgo ?? 0) * (e - py.rx)) / 1e3, t ? ob : null, i, r, py.placed);
-  }
-  oy.draw(py.shown, t);
-  let _ = zv.entry(`carrotMan`)?.rx ?? -1;
-  _ !== uy.navRx && ((uy.navRx = _), (uy.nav = ct(zv.get(`carrotMan`))));
-  let v = !h && zv.age(`carrotMan`, e) < d.INTENT.turn.maxAgeMs,
-    y = G_(uy.turn, v ? (uy.nav?.turn ?? null) : null, n?.vEgo ?? 0, t),
-    b = y === null ? 0 : q_(y) * a;
-  cy.update(
-    b > 0.01 ? U_(uy.turn.code) : null,
-    b > 0.01 ? K_(y, py.placed, tb.count > 1 ? ob : null, uy.anchor) : null,
-    b,
+      selectBackdrop();
+    },
+    (map) => {
+      Ry.set("scenery", "map");
+      Iy("replay", { url: new URL("./demo/map-demo.ndjson", location.href).href, mapDemo: map });
+      Ry.close();
+    },
   );
-  let x = !h && zv.age(`lateralPlan`, e) < 1e3 ? ot(zv.get(`lateralPlan`)) : null,
-    S = x && x.dir ? o?.lanes?.[x.dir === 1 ? 1 : 2] : null,
-    C = X_(uy.lc, x, S && S.xf.length > 1 ? Mt(S, 3) : null, t);
-  ly.update(C * a, uy.lc.dir, o, ny.laneGate.on),
-    dy.update(t, {
-      level: h ? 0 : a,
-      travelM: Vv,
-      bounds: ny.bounds,
-      assumed: ny.assumed,
-      objects: u,
-      mode:
-        thermalEffects.scenery === "off" || $.scenery === `map`
-          ? `off`
-          : simulatedScenery && $.scenery === `full`
-            ? `trees`
-            : $.scenery,
-      limitKph: v ? (uy.nav?.roadLimitKph ?? null) : null,
-      closed: _v(fy, h ? null : s, t),
-    }),
-    !h && n && ((Vv = (Vv + n.vEgo * t) % Hv), ny.setTravel(Vv, n.vEgo, t));
-  let w = ub(h ? null : n, e);
-  if (((hy.night = Zv === `dark`), hy.update(h ? null : n, t, e, w), i > 0.01)) {
-    let e = _y();
-    (ky.length = e.length),
-      (ky.width = e.width),
-      (ky.wheelbase = e.wheelbase),
-      (ky.rearAxleXf = hy.rearAxleXf);
+  function zy(e) {
+    Lv
+      ? (Ry.setRecording(!1, `저장 중…`, !1),
+        we
+          .saveNative(e)
+          .then((e) => Ry.setRecording(!1, `저장됨: ${e}`, !0))
+          .catch(() => Ry.setRecording(!1, `저장하지 못했습니다`, !0)))
+      : (we.download(e), Ry.setRecording(!1, e.filename, !0));
   }
-  sy.update(h ? 0 : i, n?.steerDeg ?? 0, Oy.steerRatio, ky),
-    xy.setBlink(w.left, w.right);
-  ty.driveOrbit.update({
-    now: laneClock,
-    driving: !r && !Ty.reverse && n?.gear !== 'P' && n?.gear !== 'R',
-    automatic: $.automaticCamera !== false,
-    car: zv.get('carState'), carAge: zv.age('carState', laneClock),
-    model: zv.get('modelV2'), modelAge: zv.age('modelV2', laneClock),
-    nav: zv.get('carrotNavi'), navAge: zv.age('carrotNavi', laneClock),
-    man: zv.get('carrotMan'), manAge: zv.age('carrotMan', laneClock), displayManM: y,
-  });
-  ty.updateCamera(t, ab(tb, 10), ab(tb, d.CAMERA.lookAhead));
-  let T = ty.showcase > 0.5;
-  const navAge = zv.entry("carrotNavi")?.rx >= streamStartedAt ? zv.age("carrotNavi", laneClock) : Infinity;
-  const carStateAge = zv.age("carState", laneClock);
-  const forwardGear = ["D", "S", "L", "B", "E", "M"].includes(n?.gear);
-  const roadActive =
-    o !== null &&
-    !h &&
-    !r &&
-    !T &&
-    !Ty.reverse &&
-    i < 0.1 &&
-    forwardGear &&
-    carStateAge < 650 &&
-    zv.age("modelV2", laneClock) < 600;
-  const roadGuide = roadActive && navAge >= 0 && navAge < 1800 ? py.guide : null;
-  const vehicleNavAge = zv.entry("carrotMan")?.rx >= streamStartedAt ? zv.age("carrotMan", laneClock) : Infinity;
-  const mapFix =
-    Ny === "live"
-      ? mapPosition(zv.get("carrotNavi"), navAge, zv.get("carrotMan"), vehicleNavAge, mapScenery.passage.independent)
-      : null;
-  const mapSpeed = forwardGear && carStateAge >= 0 && carStateAge < 1500 ? n.vEgo : 0;
-  networkMaps.update({
-    fix: mapFix,
-    speedMps: mapSpeed,
-    enabled: Ny === "live" && $.scenery === "map",
-    now: laneClock,
-  });
-  const reportedJunction =
-    roadGuide?.junction ?? readVehicleJunction(zv.get("carrotMan"), vehicleNavAge);
-  const travelAfter = (age) =>
-    Number.isFinite(age) ? (Math.max(0, n?.vEgo ?? 0) * Math.max(0, age)) / 1000 : 0;
-  navigationRoad.update({
-    active: roadActive,
-    geo: o,
-    route: roadGuide && py.route ? py.placed : null,
-    nav: roadGuide,
-    junction: reportedJunction,
-    estimate: roadLaneStatus.estimate,
-    theme: Zv,
-    navTravel: travelAfter(navAge),
-    junctionTravel: travelAfter(roadGuide?.junction ? navAge : vehicleNavAge),
-  });
-  const continuingPassage = Ny === "live" && mapScenery.passageState?.confirmedInside &&
-    (carStateAge >= 650 || forwardGear) && !Ty.reverse;
-  const useSceneryMap =
-    (roadActive || continuingPassage) && ($.scenery === "map" || (simulatedScenery && $.scenery === "full"));
-  const sceneryPose = !useSceneryMap
-    ? null
-    : simulatedScenery
-      ? simulatedScenery.pose(My?.ego)
-      : mapPose(zv.get("carrotNavi"), navAge, zv.get("carrotMan"), vehicleNavAge, n?.vEgo);
-  mapScenery.update({
-    enabled: useSceneryMap,
-    trackPassage: Ny === "live",
-    motion: passageMotion.at(laneClock),
-    yawRate: passageYawRate(zv.get("livePose"), zv.age("livePose", laneClock)),
-    now: laneClock,
-    dt: t,
-    theme: Zv,
-    low: phoneDiagnostics.effectiveQuality === "low",
-    pose: sceneryPose,
-  });
-  const hd = hdOverlay.sample($.hdLanePaint === true && roadActive, laneClock, mapScenery.passageState);
-  hdPaint.update(hd, Vv);
-  if (hdStatus.dataset.status !== hd.status) {
-    hdStatus.dataset.status = hd.status;
-    hdStatus.textContent = hdLabels[hd.status] || "";
+  var By = 0;
+  function Vy(e, t = 5e3) {
+    (document.getElementById(`toastText`).textContent = e),
+      (document.getElementById(`toast`).hidden = !1),
+      clearTimeout(By),
+      (By = setTimeout(() => {
+        document.getElementById(`toastText`).textContent === e &&
+          (document.getElementById(`toast`).hidden = !0);
+      }, t));
   }
-  if (
-    (T !== wy.parkedView && ((wy.parkedView = T), Wy.classList.toggle(`is-parked`, T)),
-    ty.adaptResolution(t, e),
-    ty.render() && phoneDiagnostics.frame(),
-    f
-      ? (Xe(f.xf + my.length * 0.5, f.yl, 2.25, nb),
-        xy.placeLeadTag(ty.project(nb, rb), f.xf, f.leadBlend * f.opacity))
-      : xy.placeLeadTag(null),
-    e - Cb > 50 &&
-      ((Cb = e),
-      xy.update({
-        ego: n,
-        sd: g,
-        nav: ct(zv.get(`carrotMan`)),
-        guide:
-          roadGuide?.signal && !roadGuide.signal.known ? { ...roadGuide, signal: null } : roadGuide,
-        carSignal:
-          !h && zv.age(`longitudinalPlan`, e) < 1500 ? gt(zv.get(`longitudinalPlan`)) : null,
-        lc: zv.age(`lateralPlan`, e) < 1e3 ? ot(zv.get(`lateralPlan`)) : null,
-        stale: h,
-        view: T ? `parked` : i > 0.5 && Ty.reverse ? `reverse` : `driving`,
-      })),
-    e - wb > 200)
-  ) {
-    (wb = e), vb.set(yb(m, Number.isFinite(p)));
-    let t = vb.visible && !M_(Jy) ? Gy.getBoundingClientRect().top : 0,
-      n = t > 0 ? Math.max(0, Math.round(window.innerHeight - t + 8)) : 0;
-    Math.abs(n - Xy) > 1 && ((Xy = n), ty.setLift(n, !0));
-    let r = zv.hz(`modelV2`, e),
-      a = st(zv.get(`liveCalibration`)),
-      o = (t) => (zv.age(t, e) < d.STATUS.maxAgeMs ? zv.get(t) : null);
-    Oy = o_(o(`deviceState`), o(`peripheralState`), o(`liveParameters`));
-    let s = $.weather !== !1,
-      c = Jv.real && Ny !== `replay` ? Jv : null,
-      l = T && Jy !== `mini`;
-    Xv.update(e, s, l, c);
-    let u =
-      !h && a.known && a.status !== `calibrated`
-        ? ` · 카메라 보정 중${a.perc === null ? `` : ` ${a.perc}%`}`
-        : ``;
-    Sy.update({
-      connText:
-        m.text +
-        u +
-        (r > 0 && Number.isFinite(p) ? ` · ${r.toFixed(0)} Hz · ${Math.round(p)} ms` : ``),
-      parked: T,
-      reverse: !T && i > 0.5,
-      weather: l ? Xv.view(e, s, c) : null,
-      status: l ? s_({ device: Oy, calib: o(`liveCalibration`) ? a : null, sd: g }) : null,
-      naviApp: db(),
-      nav: h ? null : ct(zv.get(`carrotMan`)),
+  var Hy = !1;
+  async function Uy() {
+    if (Hy) return;
+    let e = Gv.export({
+      app: appVersion,
+      source: Ny,
+      services: My?.services?.() ?? d.SERVICES,
+      decoder: Re,
+      settings: {
+        noise: $.noise,
+        quality: $.quality,
+        tracks: $.tracks,
+        showStationary: $.showStationary,
+        egoModel: $.egoModel,
+      },
+      device: navigator.userAgent,
     });
-    let f = T && Ky.offsetParent ? Ky.getBoundingClientRect() : null,
-      _ = f
-        ? Math.round(
-            Tm(window.innerHeight, Yy ? qy.getBoundingClientRect().bottom + 8 : 0, f.top - 8),
-          )
-        : 0;
-    Math.abs(_ - Zy) > 1 && ((Zy = _), ty.setRise(_, !0)),
-      Wv.active
-        ? (Ry.setRecording(
-            !0,
-            `녹화 중 ${Math.floor(Wv.elapsed)}초 · ${Wv.count} 프레임 · ${(Wv.bytes / 1048576).toFixed(1)} MB`,
-          ),
-          (wy.recUi = !0))
-        : wy.recUi && (Ry.setRecording(!1, ``, !!Wv.last), (wy.recUi = !1)),
-      My instanceof Te && Ry.setReplayInfo(m.text);
-  }
-  let E = ty.info;
-  Cy.draw(e, {
-    sourceLabel: My?.label ?? ``,
-    connText: m.text,
-    calls: E.calls,
-    triangles: E.triangles,
-    dpr: ty.dpr,
-    tracker: Bv.stats,
-    tracksOn: $.tracks,
-    recording: Wv.active ? `${Math.floor(Wv.elapsed)} s, ${Wv.count} frames` : ``,
-    extra: `theme:${$.theme === `auto` ? `auto→${Zv} (sun ${Qv().toFixed(1)}°)` : Zv}  route:${py.route ? (py.shown ? `from ${py.shown.startS.toFixed(0)} m, fit ${py.shown.fitDeg.toFixed(1)}°` : `on path`) : `-`}  models car:${gy.car} ego:${gy.ego}${My instanceof Ke ? `  decoder:${Re ?? `-`} reconnects:${Math.max(0, My.connects - 1)} (${My.rescues} quiet) decodeErr:${My.decodeErrors}` : ``}`,
-  });
-}
-function Ab() {
-  xb || ((xb = !0), (Sb = 0), (bb = requestAnimationFrame(Db)));
-}
-function jb() {
-  (xb = !1), cancelAnimationFrame(bb);
-}
-var Mb = 0;
-document.addEventListener(`visibilitychange`, () => {
-  resetLaneScene();
-  if (document.hidden) {
-    mapScenery.resetPose();
-    passageMotion.reset();
-  }
-  clearTimeout(Mb),
-    document.hidden
-      ? (jb(),
-        ty.driveOrbit.pause(performance.now()),
-        (Mb = setTimeout(() => {
-          document.hidden && !Wv.active && My?.pause?.();
-        }, d.HIDDEN_DISCONNECT_MS)))
-      : (My?.resume?.(), Ab(), Ib());
-}),
-  Ab();
-var Nb = new T_.default();
-var Pb = document.getElementById(`toast`);
-var Fb = !1;
-async function Ib(e = !1) {
-  if (Lv || (Nb.isEnabled && !document.hidden)) return !0;
-  try {
-    return await Nb.enable(), (Pb.hidden = !0), !0;
-  } catch {
-    if (e) {
-      let e = !1;
+    if (!e || e.seconds < 3) Vy(`저장할 주행 데이터가 아직 없습니다.`);
+    else {
+      Hy = !0;
       try {
-        e = localStorage.getItem(`carrot-vision3d.wakeNotice`) === `1`;
-      } catch {}
-      if (e) Pb.hidden = !0;
-      else {
-        (document.getElementById(`toastText`).textContent =
-          `이 브라우저에서는 화면 꺼짐 방지를 쓸 수 없습니다. 아이패드 설정 › 디스플레이 및 밝기 › 자동 잠금을 ‘안 함’으로 바꿔 주세요.`),
-          (Pb.hidden = !1);
-        try {
-          localStorage.setItem(`carrot-vision3d.wakeNotice`, `1`);
-        } catch {}
+        let t = await xe(e),
+          n = t.filename;
+        Lv ? (n = await we.saveNative(t)) : we.download(t),
+          Vy(`최근 ${Math.round(t.seconds)}초를 저장했습니다 · ${n}`, 6e3);
+      } catch {
+        Vy(`저장하지 못했습니다.`);
       }
-    } else
-      Fb ||
-        ((Fb = !0),
-        (document.getElementById(`toastText`).textContent =
-          `화면을 한 번 터치하면 주행 중 화면이 꺼지지 않습니다.`),
-        (Pb.hidden = !1));
-    return !1;
+      Hy = !1;
+    }
   }
-}
-document.getElementById(`toastOk`).addEventListener(`click`, () => {
-  Pb.hidden = !0;
-}),
-  window.addEventListener(
-    `pointerdown`,
-    () => {
-      !Lv && !Nb.isEnabled && Ib(!0);
-    },
-    { passive: !0 },
-  ),
-  Ib();
-var Lb = { tmap: `당근내비(TMap)`, naver: `네이버 지도(CarrotNM)` };
-var Rb = () => (Lb[$.naviApp] ? $.naviApp : `tmap`);
-var zb = Fv.has(`navi`) && !db();
-function Bb(e) {
-  if (zb)
+  const phoneDiagnostics = startPhoneDiagnostics({
+    getQuality: () => $.quality,
+    applyQuality: applyRenderQuality,
+  });
+  document.getElementById(`btnSnap`).addEventListener(`click`, Uy),
+    document.getElementById(`btnSnapSheet`).addEventListener(`click`, Uy),
+    (document.getElementById(`appVersion`).textContent =
+      `Carrot Vision 3D v${appVersion} · 싼타페 TM${u ? ` · 개인용` : ``}`),
+    (window.__cvBack = () => !Ry.sheet.hidden && (Ry.close(), !0)),
+    Ly(),
+    setInterval(() => {
+      let e = $v();
+      e !== Zv && ((Zv = e), Ly());
+    }, d.AUTO_THEME.checkMs),
+    (ty.onShedLoad = () =>
+      by.enabled
+        ? ((refractionShed = true),
+          updateGlassEffects(),
+          console.info(`[perf] frame rate dropped: glass refraction switched off for this session`),
+          !0)
+        : !1);
+  var Wy = document.getElementById(`view`);
+  var Gy = document.querySelector(`#connect .connect-card`);
+  var Ky = document.getElementById(`cardStatus`);
+  var qy = document.querySelector(`.hud-tl`);
+  var Jy = ``;
+  var Yy = !1;
+  var Xy = 0;
+  var Zy = 0;
+  function Qy() {
+    let e = j_(window.innerWidth, window.innerHeight, $.layout),
+      t = document.documentElement;
+    e !== Jy && ((Jy = e), (t.dataset.layout = Jy), t.toggleAttribute(`data-compact`, M_(Jy))),
+      (Yy = N_(window.innerWidth, Jy)),
+      t.toggleAttribute(`data-narrow`, Yy);
+  }
+  window.addEventListener(`resize`, Qy), Qy();
+  var $y = Fv.get(`src`) || (Iv || $.src !== `sim` ? `live` : `sim`);
+  Iy([`sim`, `live`, `replay`].includes($y) ? $y : `sim`, { url: Rv(Fv.get(`file`)) });
+  var eb = Jm(null);
+  var tb = Jm(null);
+  var nb = new W();
+  var rb = { x: 0, y: 0 };
+  function ib(e) {
+    let t = 0,
+      n = Z.length - 1;
+    for (; n - t > 1; ) {
+      let r = (t + n) >> 1;
+      Z[r] <= e ? (t = r) : (n = r);
+    }
+    return t;
+  }
+  function ab(e, t) {
+    if (!e.count) return 0;
+    let n = Math.min(ib(t), e.count - 2);
+    if (n < 0) return e.yl[0];
+    let r = Math.max(0, Math.min(1, (t - Z[n]) / (Z[n + 1] - Z[n])));
+    return e.yl[n] + (e.yl[n + 1] - e.yl[n]) * r;
+  }
+  var ob = (e) => ab(tb, e);
+  function sb(e) {
+    if (eb.count < 3) return 0;
+    let t = Math.max(1, Math.min(ib(Math.min(e, d.REF_MAX_M)), eb.count - 2));
+    return Math.atan2(eb.yl[t + 1] - eb.yl[t - 1], Z[t + 1] - Z[t - 1]);
+  }
+  function cb(e) {
+    let t = e?.lanes?.[1],
+      n = e?.lanes?.[2];
+    if (t && n && t.prob > 0.3 && n.prob > 0.3 && t.xf.length > 1 && n.xf.length > 1) {
+      let e = Jm(t, Z, eb),
+        r = Jm(n, Z, tb);
+      for (let t = 0; t < Z.length; t += 1)
+        (e.yl[t] = (e.yl[t] + r.yl[t]) / 2), (e.valid[t] = e.valid[t] && r.valid[t]);
+      e.count = Math.min(e.count, r.count);
+    } else e?.path?.xf.length > 1 ? Jm(e.path, Z, eb) : (eb.count = 0);
+    e?.path?.xf.length > 1 ? Jm(e.path, Z, tb) : (tb.count = 0);
+  }
+  var lb = { since: 0, left: !1, right: !1 };
+  function ub(e, t) {
+    if (!(e && (e.leftBlinker || e.rightBlinker)))
+      return (lb.since = 0), (lb.left = !1), (lb.right = !1), lb;
+    lb.since || (lb.since = t);
+    let n = (t - lb.since) % d.BLINK.periodMs < d.BLINK.onMs;
+    return (lb.left = n && !!e.leftBlinker), (lb.right = n && !!e.rightBlinker), lb;
+  }
+  var db = () => typeof window.CarrotNative?.openNavi == `function`;
+  function fb() {
+    return !Iv && typeof window.CarrotNative?.findDevices == `function`;
+  }
+  var pb = {
+    busy: !1,
+    manual: !1,
+    last: -1e9,
+    downSince: 0,
+    timer: 0,
+    misses: 0,
+    result: ``,
+    hosts: [],
+  };
+  var mb = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+  function hb(e = !1) {
+    if (!fb() || pb.busy) return !1;
+    (pb.busy = !0), (pb.manual = e), (pb.last = performance.now()), Ry.setFound(`searching`);
+    try {
+      window.CarrotNative.findDevices();
+    } catch {
+      return (pb.busy = !1), !1;
+    }
     return (
-      (document.getElementById(`toastText`).textContent =
-        `내비 앱은 안드로이드 앱(APK)에서만 열 수 있습니다. 여기는 미리보기입니다.`),
-      (Pb.hidden = !1),
-      !1
+      clearTimeout(pb.timer),
+      (pb.timer = setTimeout(() => {
+        pb.busy && window.__cvDevices([]);
+      }, d.FIND.timeoutMs)),
+      !0
     );
-  if (!db()) return;
-  let t = Rb(),
-    n = !1;
-  try {
-    n =
-      typeof window.CarrotNative.openNaviApp == `function`
-        ? window.CarrotNative.openNaviApp(t, !!e) === !0
-        : t === `tmap` && window.CarrotNative.openNavi(!!e) === !0;
-  } catch {
-    n = !1;
   }
-  return (
-    n ||
-      ((document.getElementById(`toastText`).textContent =
-        `${Lb[t]}: 이 기기에 설치되어 있지 않습니다.`),
-      (Pb.hidden = !1)),
-    n
-  );
-}
-function Vb() {
-  let e = Rb();
-  for (let t of document.querySelectorAll(`[data-navi-opt]`))
-    t.setAttribute(`aria-checked`, String(t.dataset.naviOpt === e));
-  document.getElementById(`btnNavi`).textContent = `${Lb[e]} 열기`;
-}
-for (let e of document.querySelectorAll(`[data-navi-opt]`))
-  e.addEventListener(`click`, () => {
-    ($.naviApp = e.dataset.naviOpt), Ae(`naviApp`, $.naviApp), Vb();
-  });
-Vb(),
-  document.getElementById(`btnNavi`).addEventListener(`click`, () => Bb(!0)),
-  document.getElementById(`btnNaviSplit`).addEventListener(`click`, () => {
-    Bb(!0) && Ry.close();
-  }),
-  document.getElementById(`btnNaviFull`).addEventListener(`click`, () => Bb(!1)),
-  (document.getElementById(`naviGroup`).hidden = !db() && !zb),
-  document.addEventListener(`gesturestart`, (e) => e.preventDefault()),
-  (window.__cv = {
-    bus: zv,
-    tracker: Bv,
-    world: ty,
-    geoBuf: Uv,
-    get source() {
-      return My;
+  window.__cvDevices = (e) => {
+    clearTimeout(pb.timer), (pb.busy = !1);
+    let t = [...new Set((Array.isArray(e) ? e : []).map(Oe).filter((e) => mb.test(e)))].slice(0, 8);
+    if (
+      ((pb.misses = t.length ? 0 : pb.misses + 1),
+      (pb.result = t.length === 0 ? `none` : t.length === 1 ? `one` : `many`),
+      (pb.hosts = t),
+      Ry.setFound(`done`, t, $.host),
+      t.length !== 1)
+    )
+      return;
+    let n = t[0];
+    if ((Ny === `live` && My?.host === n) || (!pb.manual && Ny !== `live`)) return;
+    let r = Py;
+    _b(n),
+      r &&
+        ((document.getElementById(`toastText`).textContent = `콤마를 찾아 연결합니다 · ${n}`),
+        (Pb.hidden = !1),
+        setTimeout(() => {
+          document.getElementById(`toastText`).textContent.startsWith(`콤마를 찾아`) &&
+            (Pb.hidden = !0);
+        }, 5e3));
+  };
+  function gb(e, t) {
+    if (Ny !== `live` || e.state === `live`) {
+      (pb.downSince = 0), (pb.misses = 0);
+      return;
+    }
+    pb.downSince || (pb.downSince = t);
+    let n = Math.min(d.FIND.everyMs * 2 ** pb.misses, d.FIND.maxEveryMs),
+      r = My?.host ? d.FIND.afterMs : 300;
+    t - pb.downSince > r && t - pb.last > n && !My?.paused && hb(!1);
+  }
+  function _b(e) {
+    ($.host = e),
+      Ae(`host`, e),
+      Ae(`src`, `live`),
+      (pb.result = ``),
+      Iy(`live`, { host: e }),
+      Ry.refresh();
+  }
+  var vb = new L_({
+    onRetry() {
+      (pb.misses = 0), hb(!0);
     },
-    settings: $,
-    recorder: Wv,
-    rolling: Gv,
-    config: d,
-    vehicles: my,
-    ego: hy,
-    road: ny,
-    drive: Ty,
-    reverseGuide: sy,
-    weather: Xv,
+    onSim() {
+      Iy(`sim`);
+    },
+    onHost(e) {
+      _b(e);
+    },
   });
+  function yb(e, t) {
+    if (Ny !== `live` || (t && (Py = !0), Py)) return null;
+    let n = My?.host || ``,
+      r = { host: n, canFind: fb() };
+    if (e.state === `live` || e.state === `open`) return null;
+    if (pb.busy) return { ...r, kind: `finding` };
+    if (!n)
+      return r.canFind
+        ? pb.result === `many`
+          ? { ...r, kind: `many`, hosts: pb.hosts }
+          : { ...r, kind: pb.result === `none` ? `notfound` : `finding` }
+        : { ...r, kind: `needhost` };
+    if (pb.result === `many`) return { ...r, kind: `many`, hosts: pb.hosts };
+    let i = e.state === `waiting`;
+    return {
+      ...r,
+      kind: `connecting`,
+      detail: `${n} · ${i ? `응답이 없습니다. 다시 시도하는 중` : `연결 중`}`,
+    };
+  }
+  var bb = 0;
+  var xb = !1;
+  var Sb = 0;
+  var Cb = 0;
+  var wb = 0;
+  var Tb = 0;
+  var Eb = 0;
+  function Db(e) {
+    if (xb && ((bb = requestAnimationFrame(Db)), !(iy > 0 && e - Eb < 1e3 / iy - 3))) {
+      Eb = e;
+      try {
+        kb(e), (Tb = 0);
+      } catch (e) {
+        (Tb += 1),
+          Tb === 1 && console.error(`[render]`, e),
+          Tb >= 30 &&
+            (jb(),
+            xy.update({
+              ego: null,
+              sd: null,
+              nav: null,
+              lc: null,
+              stale: { title: `화면 오류`, sub: `앱을 다시 열어 주세요` },
+            }));
+      }
+    }
+  }
+  function Ob(e) {
+    if (tb.count < 2) return null;
+    let t = (e?.edges || []).filter((e) => e && e.xf.length > 1 && e.std <= d.NOISE.edgeMaxStd);
+    return t.length
+      ? (e) => {
+          let n = ob(e),
+            r = null,
+            i = null;
+          for (let a of t) {
+            let t = Mt(a, e) - n;
+            t > 0 ? (r = r === null ? t : Math.min(r, t)) : (i = i === null ? t : Math.max(i, t));
+          }
+          return { left: r, right: i };
+        }
+      : null;
+  }
+  function kb(e) {
+    let t = Sb ? Math.min(0.1, (e - Sb) / 1e3) : 1 / 60;
+    Sb = e;
+    let n = it(zv.get(`carState`));
+    n && Dy && (n.gear = Dy), Dm(Ty, n, zv.age(`carState`, e), e);
+    let r = Ey ? Ey === `1` : Ty.parked;
+    ty.setParked(r), ty.setReverse(!r && Ty.reverse);
+    let i = ty.reverseLevel,
+      a = ty.sceneLevel * (1 - i);
+    ny.setLevel(a), ry.setLevel(a), oy.setLevel(a), hy.setSceneLevel(ty.sceneLevel);
+    syncLaneStream();
+    const modelClock = laneClockNow();
+    const sampled = Uv.sample(e);
+    const painted = laneDisplay.paint(sampled, modelClock);
+    let o = painted ? sampled : null;
+    cb(o),
+      (ny.kerbsOn = thermalEffects.scenery !== "off" && ($.scenery === `trees` || $.scenery === `full`)),
+      (ny.centreOn = $.centreLine !== !1);
+    let s = Bv.traffic(tb.count > 1 ? ob : null);
+    (ny.traffic = ny.centreOn ? s : null), ny.update(painted, t, laneObservation);
+    let c = Bv.sample(e, tb.count > 1 ? ob : null, Ob(o)),
+      l = ty.vehicleLevel * (1 - i),
+      u = l >= 0.999 ? c : l <= 0.01 ? Ay : c.map((e) => ({ ...e, opacity: e.opacity * l })),
+      f = my.update(u, sb, t);
+    ry.update(o?.path, f && f.leadBlend > 0.5 ? f.xf : null, t, Vv);
+    let p = zv.age(`modelV2`, e),
+      m = My?.connection ?? { state: `idle`, text: `` };
+    const laneClock = performance.now();
+    roadLaneStatus.update({
+      traffic: s,
+      changingLanes: laneChangeActive(laneClock),
+      now: modelClock,
+      driving:
+        !r &&
+        !Ty.reverse &&
+        zv.age("carState", laneClock) < 500 &&
+        ["D", "S", "L", "B", "E", "M"].includes(n?.gear),
+      nav: zv.get("carrotNavi"),
+      navAge: zv.age("carrotNavi", laneClock),
+    });
+    gb(m, e);
+    let h = Pv(p, m, My?.recovery, Ny),
+      g = h ? null : at(zv.get(`selfdriveState`));
+    if (
+      (ry.setEngaged(!!g?.enabled),
+      (py.shown = null),
+      (py.placed.n = 0),
+      py.route && !h && e - py.rx < d.ROUTE.staleMs)
+    ) {
+      let t = tb.count > 1 && o?.path?.xf.length > 1,
+        r = t ? Math.min(o.path.xf[o.path.xf.length - 1], d.MAX_RANGE_M - 4) : 0,
+        i = f && f.leadBlend > 0.5 ? 1 / 0 : Math.min(r, 110);
+      py.shown = oh(py.route, ((n?.vEgo ?? 0) * (e - py.rx)) / 1e3, t ? ob : null, i, r, py.placed);
+    }
+    oy.draw(py.shown, t);
+    let _ = zv.entry(`carrotMan`)?.rx ?? -1;
+    _ !== uy.navRx && ((uy.navRx = _), (uy.nav = ct(zv.get(`carrotMan`))));
+    let v = !h && zv.age(`carrotMan`, e) < d.INTENT.turn.maxAgeMs,
+      y = G_(uy.turn, v ? (uy.nav?.turn ?? null) : null, n?.vEgo ?? 0, t),
+      b = y === null ? 0 : q_(y) * a;
+    cy.update(
+      b > 0.01 ? U_(uy.turn.code) : null,
+      b > 0.01 ? K_(y, py.placed, tb.count > 1 ? ob : null, uy.anchor) : null,
+      b,
+    );
+    let x = !h && zv.age(`lateralPlan`, e) < 1e3 ? ot(zv.get(`lateralPlan`)) : null,
+      S = x && x.dir ? o?.lanes?.[x.dir === 1 ? 1 : 2] : null,
+      C = X_(uy.lc, x, S && S.xf.length > 1 ? Mt(S, 3) : null, t);
+    ly.update(C * a, uy.lc.dir, o, ny.laneGate.on),
+      dy.update(t, {
+        level: h ? 0 : a,
+        travelM: Vv,
+        bounds: ny.bounds,
+        assumed: ny.assumed,
+        objects: u,
+        mode:
+          thermalEffects.scenery === "off" || $.scenery === `map`
+            ? `off`
+            : simulatedScenery && $.scenery === `full`
+              ? `trees`
+              : $.scenery,
+        limitKph: v ? (uy.nav?.roadLimitKph ?? null) : null,
+        closed: _v(fy, h ? null : s, t),
+      }),
+      !h && n && ((Vv = (Vv + n.vEgo * t) % Hv), ny.setTravel(Vv, n.vEgo, t));
+    let w = ub(h ? null : n, e);
+    if (((hy.night = Zv === `dark`), hy.update(h ? null : n, t, e, w), i > 0.01)) {
+      let e = _y();
+      (ky.length = e.length),
+        (ky.width = e.width),
+        (ky.wheelbase = e.wheelbase),
+        (ky.rearAxleXf = hy.rearAxleXf);
+    }
+    sy.update(h ? 0 : i, n?.steerDeg ?? 0, Oy.steerRatio, ky),
+      xy.setBlink(w.left, w.right);
+    ty.driveOrbit.update({
+      now: laneClock,
+      driving: !r && !Ty.reverse && n?.gear !== 'P' && n?.gear !== 'R',
+      automatic: $.automaticCamera !== false,
+      car: zv.get('carState'), carAge: zv.age('carState', laneClock),
+      model: zv.get('modelV2'), modelAge: zv.age('modelV2', laneClock),
+      nav: zv.get('carrotNavi'), navAge: zv.age('carrotNavi', laneClock),
+      man: zv.get('carrotMan'), manAge: zv.age('carrotMan', laneClock), displayManM: y,
+    });
+    ty.updateCamera(t, ab(tb, 10), ab(tb, d.CAMERA.lookAhead));
+    let T = ty.showcase > 0.5;
+    const navAge = zv.entry("carrotNavi")?.rx >= streamStartedAt ? zv.age("carrotNavi", laneClock) : Infinity;
+    const carStateAge = zv.age("carState", laneClock);
+    const forwardGear = ["D", "S", "L", "B", "E", "M"].includes(n?.gear);
+    const roadActive =
+      o !== null &&
+      !h &&
+      !r &&
+      !T &&
+      !Ty.reverse &&
+      i < 0.1 &&
+      forwardGear &&
+      carStateAge < 650 &&
+      zv.age("modelV2", laneClock) < 600;
+    const roadGuide = roadActive && navAge >= 0 && navAge < 1800 ? py.guide : null;
+    const vehicleNavAge = zv.entry("carrotMan")?.rx >= streamStartedAt ? zv.age("carrotMan", laneClock) : Infinity;
+    const mapFix =
+      Ny === "live"
+        ? mapPosition(zv.get("carrotNavi"), navAge, zv.get("carrotMan"), vehicleNavAge, mapScenery.passage.independent)
+        : null;
+    const mapSpeed = forwardGear && carStateAge >= 0 && carStateAge < 1500 ? n.vEgo : 0;
+    networkMaps.update({
+      fix: mapFix,
+      speedMps: mapSpeed,
+      enabled: Ny === "live" && $.scenery === "map",
+      now: laneClock,
+    });
+    const reportedJunction =
+      roadGuide?.junction ?? readVehicleJunction(zv.get("carrotMan"), vehicleNavAge);
+    const travelAfter = (age) =>
+      Number.isFinite(age) ? (Math.max(0, n?.vEgo ?? 0) * Math.max(0, age)) / 1000 : 0;
+    navigationRoad.update({
+      active: roadActive,
+      geo: o,
+      route: roadGuide && py.route ? py.placed : null,
+      nav: roadGuide,
+      junction: reportedJunction,
+      estimate: roadLaneStatus.estimate,
+      theme: Zv,
+      navTravel: travelAfter(navAge),
+      junctionTravel: travelAfter(roadGuide?.junction ? navAge : vehicleNavAge),
+    });
+    const continuingPassage = Ny === "live" && mapScenery.passageState?.confirmedInside &&
+      (carStateAge >= 650 || forwardGear) && !Ty.reverse;
+    const useSceneryMap =
+      (roadActive || continuingPassage) && ($.scenery === "map" || (simulatedScenery && $.scenery === "full"));
+    const sceneryPose = !useSceneryMap
+      ? null
+      : simulatedScenery
+        ? simulatedScenery.pose(My?.ego)
+        : mapPose(zv.get("carrotNavi"), navAge, zv.get("carrotMan"), vehicleNavAge, n?.vEgo);
+    mapScenery.update({
+      enabled: useSceneryMap,
+      trackPassage: Ny === "live",
+      motion: passageMotion.at(laneClock),
+      yawRate: passageYawRate(zv.get("livePose"), zv.age("livePose", laneClock)),
+      now: laneClock,
+      dt: t,
+      theme: Zv,
+      low: phoneDiagnostics.effectiveQuality === "low",
+      pose: sceneryPose,
+    });
+    const hd = hdOverlay.sample($.hdLanePaint === true && roadActive, laneClock, mapScenery.passageState);
+    hdPaint.update(hd, Vv);
+    if (hdStatus.dataset.status !== hd.status) {
+      hdStatus.dataset.status = hd.status;
+      hdStatus.textContent = hdLabels[hd.status] || "";
+    }
+    if (
+      (T !== wy.parkedView && ((wy.parkedView = T), Wy.classList.toggle(`is-parked`, T)),
+      ty.adaptResolution(t, e),
+      ty.render() && phoneDiagnostics.frame(),
+      f
+        ? (Xe(f.xf + my.length * 0.5, f.yl, 2.25, nb),
+          xy.placeLeadTag(ty.project(nb, rb), f.xf, f.leadBlend * f.opacity))
+        : xy.placeLeadTag(null),
+      e - Cb > 50 &&
+        ((Cb = e),
+        xy.update({
+          ego: n,
+          sd: g,
+          nav: ct(zv.get(`carrotMan`)),
+          guide:
+            roadGuide?.signal && !roadGuide.signal.known ? { ...roadGuide, signal: null } : roadGuide,
+          carSignal:
+            !h && zv.age(`longitudinalPlan`, e) < 1500 ? gt(zv.get(`longitudinalPlan`)) : null,
+          lc: zv.age(`lateralPlan`, e) < 1e3 ? ot(zv.get(`lateralPlan`)) : null,
+          stale: h,
+          view: T ? `parked` : i > 0.5 && Ty.reverse ? `reverse` : `driving`,
+        })),
+      e - wb > 200)
+    ) {
+      (wb = e), vb.set(yb(m, Number.isFinite(p)));
+      let t = vb.visible && !M_(Jy) ? Gy.getBoundingClientRect().top : 0,
+        n = t > 0 ? Math.max(0, Math.round(window.innerHeight - t + 8)) : 0;
+      Math.abs(n - Xy) > 1 && ((Xy = n), ty.setLift(n, !0));
+      let r = zv.hz(`modelV2`, e),
+        a = st(zv.get(`liveCalibration`)),
+        o = (t) => (zv.age(t, e) < d.STATUS.maxAgeMs ? zv.get(t) : null);
+      Oy = o_(o(`deviceState`), o(`peripheralState`), o(`liveParameters`));
+      let s = $.weather !== !1,
+        c = Jv.real && Ny !== `replay` ? Jv : null,
+        l = T && Jy !== `mini`;
+      Xv.update(e, s, l, c);
+      let u =
+        !h && a.known && a.status !== `calibrated`
+          ? ` · 카메라 보정 중${a.perc === null ? `` : ` ${a.perc}%`}`
+          : ``;
+      Sy.update({
+        connText:
+          m.text +
+          u +
+          (r > 0 && Number.isFinite(p) ? ` · ${r.toFixed(0)} Hz · ${Math.round(p)} ms` : ``),
+        parked: T,
+        reverse: !T && i > 0.5,
+        weather: l ? Xv.view(e, s, c) : null,
+        status: l ? s_({ device: Oy, calib: o(`liveCalibration`) ? a : null, sd: g }) : null,
+        naviApp: db(),
+        nav: h ? null : ct(zv.get(`carrotMan`)),
+      });
+      let f = T && Ky.offsetParent ? Ky.getBoundingClientRect() : null,
+        _ = f
+          ? Math.round(
+              Tm(window.innerHeight, Yy ? qy.getBoundingClientRect().bottom + 8 : 0, f.top - 8),
+            )
+          : 0;
+      Math.abs(_ - Zy) > 1 && ((Zy = _), ty.setRise(_, !0)),
+        Wv.active
+          ? (Ry.setRecording(
+              !0,
+              `녹화 중 ${Math.floor(Wv.elapsed)}초 · ${Wv.count} 프레임 · ${(Wv.bytes / 1048576).toFixed(1)} MB`,
+            ),
+            (wy.recUi = !0))
+          : wy.recUi && (Ry.setRecording(!1, ``, !!Wv.last), (wy.recUi = !1)),
+        My instanceof Te && Ry.setReplayInfo(m.text);
+    }
+    let E = ty.info;
+    Cy.draw(e, {
+      sourceLabel: My?.label ?? ``,
+      connText: m.text,
+      calls: E.calls,
+      triangles: E.triangles,
+      dpr: ty.dpr,
+      tracker: Bv.stats,
+      tracksOn: $.tracks,
+      recording: Wv.active ? `${Math.floor(Wv.elapsed)} s, ${Wv.count} frames` : ``,
+      extra: `theme:${$.theme === `auto` ? `auto→${Zv} (sun ${Qv().toFixed(1)}°)` : Zv}  route:${py.route ? (py.shown ? `from ${py.shown.startS.toFixed(0)} m, fit ${py.shown.fitDeg.toFixed(1)}°` : `on path`) : `-`}  models car:${gy.car} ego:${gy.ego}${My instanceof Ke ? `  decoder:${Re ?? `-`} reconnects:${Math.max(0, My.connects - 1)} (${My.rescues} quiet) decodeErr:${My.decodeErrors}` : ``}`,
+    });
+  }
+  function Ab() {
+    xb || ((xb = !0), (Sb = 0), (bb = requestAnimationFrame(Db)));
+  }
+  function jb() {
+    (xb = !1), cancelAnimationFrame(bb);
+  }
+  var Mb = 0;
+  document.addEventListener(`visibilitychange`, () => {
+    resetLaneScene();
+    if (document.hidden) {
+      mapScenery.resetPose();
+      passageMotion.reset();
+    }
+    clearTimeout(Mb),
+      document.hidden
+        ? (jb(),
+          ty.driveOrbit.pause(performance.now()),
+          (Mb = setTimeout(() => {
+            document.hidden && !Wv.active && My?.pause?.();
+          }, d.HIDDEN_DISCONNECT_MS)))
+        : (My?.resume?.(), Ab(), Ib());
+  }),
+    Ab();
+  var Nb = new T_.default();
+  var Pb = document.getElementById(`toast`);
+  var Fb = !1;
+  async function Ib(e = !1) {
+    if (Lv || (Nb.isEnabled && !document.hidden)) return !0;
+    try {
+      return await Nb.enable(), (Pb.hidden = !0), !0;
+    } catch {
+      if (e) {
+        let e = !1;
+        try {
+          e = localStorage.getItem(`carrot-vision3d.wakeNotice`) === `1`;
+        } catch {}
+        if (e) Pb.hidden = !0;
+        else {
+          (document.getElementById(`toastText`).textContent =
+            `이 브라우저에서는 화면 꺼짐 방지를 쓸 수 없습니다. 아이패드 설정 › 디스플레이 및 밝기 › 자동 잠금을 ‘안 함’으로 바꿔 주세요.`),
+            (Pb.hidden = !1);
+          try {
+            localStorage.setItem(`carrot-vision3d.wakeNotice`, `1`);
+          } catch {}
+        }
+      } else
+        Fb ||
+          ((Fb = !0),
+          (document.getElementById(`toastText`).textContent =
+            `화면을 한 번 터치하면 주행 중 화면이 꺼지지 않습니다.`),
+          (Pb.hidden = !1));
+      return !1;
+    }
+  }
+  document.getElementById(`toastOk`).addEventListener(`click`, () => {
+    Pb.hidden = !0;
+  }),
+    window.addEventListener(
+      `pointerdown`,
+      () => {
+        !Lv && !Nb.isEnabled && Ib(!0);
+      },
+      { passive: !0 },
+    ),
+    Ib();
+  var Lb = { tmap: `당근내비(TMap)`, naver: `네이버 지도(CarrotNM)` };
+  var Rb = () => (Lb[$.naviApp] ? $.naviApp : `tmap`);
+  var zb = Fv.has(`navi`) && !db();
+  function Bb(e) {
+    if (zb)
+      return (
+        (document.getElementById(`toastText`).textContent =
+          `내비 앱은 안드로이드 앱(APK)에서만 열 수 있습니다. 여기는 미리보기입니다.`),
+        (Pb.hidden = !1),
+        !1
+      );
+    if (!db()) return;
+    let t = Rb(),
+      n = !1;
+    try {
+      n =
+        typeof window.CarrotNative.openNaviApp == `function`
+          ? window.CarrotNative.openNaviApp(t, !!e) === !0
+          : t === `tmap` && window.CarrotNative.openNavi(!!e) === !0;
+    } catch {
+      n = !1;
+    }
+    return (
+      n ||
+        ((document.getElementById(`toastText`).textContent =
+          `${Lb[t]}: 이 기기에 설치되어 있지 않습니다.`),
+        (Pb.hidden = !1)),
+      n
+    );
+  }
+  function Vb() {
+    let e = Rb();
+    for (let t of document.querySelectorAll(`[data-navi-opt]`))
+      t.setAttribute(`aria-checked`, String(t.dataset.naviOpt === e));
+    document.getElementById(`btnNavi`).textContent = `${Lb[e]} 열기`;
+  }
+  for (let e of document.querySelectorAll(`[data-navi-opt]`))
+    e.addEventListener(`click`, () => {
+      ($.naviApp = e.dataset.naviOpt), Ae(`naviApp`, $.naviApp), Vb();
+    });
+  Vb(),
+    document.getElementById(`btnNavi`).addEventListener(`click`, () => Bb(!0)),
+    document.getElementById(`btnNaviSplit`).addEventListener(`click`, () => {
+      Bb(!0) && Ry.close();
+    }),
+    document.getElementById(`btnNaviFull`).addEventListener(`click`, () => Bb(!1)),
+    (document.getElementById(`naviGroup`).hidden = !db() && !zb),
+    document.addEventListener(`gesturestart`, (e) => e.preventDefault()),
+    (window.__cv = {
+      bus: zv,
+      tracker: Bv,
+      world: ty,
+      geoBuf: Uv,
+      get source() {
+        return My;
+      },
+      settings: $,
+      recorder: Wv,
+      rolling: Gv,
+      config: d,
+      vehicles: my,
+      ego: hy,
+      road: ny,
+      drive: Ty,
+      reverseGuide: sy,
+      weather: Xv,
+    });
+}
