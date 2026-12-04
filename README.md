@@ -2,7 +2,7 @@
 
 갤럭시 등 Android 8.0 이상 휴대폰을 2021년식 더 뉴 싼타페 TM의 3D 주행 화면으로 사용합니다. 휴대폰이 콤마에서 차선과 차량 관측값을 직접 받고, 주행 방향의 지도 풍경을 내려받아 표시합니다.
 
-**[휴대폰용 2.18 APK 다운로드](https://raw.githubusercontent.com/rownlvh8875-coder/CarrotTM-Nemesis/01edd53e1f5c5dc06de2ebeccfff0429f909667b/phone-v2.18/carrot-vision3d-v2.18-santafe-tm.apk)** · [설치·콤마 연결·지도 설정](docs/phone-vision3d.md) · [휴대폰 릴리스](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/latest)
+**[휴대폰용 2.20 APK 다운로드](https://raw.githubusercontent.com/rownlvh8875-coder/CarrotTM-Nemesis/b2b72118f7409ed10132cb5125e501ac930c0dd7/phone-v2.20/carrot-vision3d-v2.20-santafe-tm.apk)** · [설치·콤마 연결·지도 설정](docs/phone-vision3d.md) · [휴대폰 릴리스](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/latest)
 
 앱을 열고 **시뮬레이션 보기**를 누르면 차에 가지 않아도 화면을 확인할 수 있습니다. 실시간 주행에서는 휴대폰 핫스팟에 콤마를 연결합니다.
 

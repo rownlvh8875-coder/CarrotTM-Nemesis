@@ -1,6 +1,6 @@
-# 안드로이드 휴대폰용 당근 TM 2.18
+# 안드로이드 휴대폰용 당근 TM 2.20
 
-휴대폰 한 대에서 콤마 수신, 지도 저장, 3D 표시를 함께 처리합니다. 2.16을 쓰던 휴대폰에는 같은 패키지와 인증서로 서명한 2.18을 업데이트 설치할 수 있습니다. [휴대폰 APK 다운로드](https://raw.githubusercontent.com/rownlvh8875-coder/CarrotTM-Nemesis/01edd53e1f5c5dc06de2ebeccfff0429f909667b/phone-v2.18/carrot-vision3d-v2.18-santafe-tm.apk) · [SHA-256 체크섬](https://raw.githubusercontent.com/rownlvh8875-coder/CarrotTM-Nemesis/01edd53e1f5c5dc06de2ebeccfff0429f909667b/phone-v2.18/SHA256SUMS.txt)
+휴대폰 한 대에서 콤마 수신, 지도 저장, 3D 표시를 함께 처리합니다. 2.18과 Android Auto 시험판 2.19-aa.1 위에 업데이트하면 저장한 지도와 설정을 유지할 수 있습니다. 2.20은 휴대폰 단독판입니다. 기존 시험판에 있던 차량용 녹화 데모는 업데이트 후 Android Auto 앱 목록에서 사라집니다. [휴대폰 APK 다운로드](https://raw.githubusercontent.com/rownlvh8875-coder/CarrotTM-Nemesis/b2b72118f7409ed10132cb5125e501ac930c0dd7/phone-v2.20/carrot-vision3d-v2.20-santafe-tm.apk) · [SHA-256 체크섬](https://raw.githubusercontent.com/rownlvh8875-coder/CarrotTM-Nemesis/b2b72118f7409ed10132cb5125e501ac930c0dd7/phone-v2.20/SHA256SUMS.txt)
 
 ## 설치와 콤마 연결
 
@@ -16,13 +16,13 @@
 
 ## 확인한 범위
 
-브라우저에서 APK에 포함된 화면 코드를 실행하고 콤마 위치와 지도 서버 응답을 모의 입력했습니다. 저장 구역 경계에 닿기 전에 앞쪽 구역을 받았고, 다시 실행한 뒤 오프라인에서도 해당 구역을 표시했습니다. 실제 갤럭시의 장시간 FPS·발열·앱 종료 여부는 실측 전입니다.
+브라우저에서 APK에 포함된 화면 코드를 실행하고 콤마 위치와 지도 서버 응답을 모의 입력했습니다. 저장 구역 경계에 닿기 전에 앞쪽 구역을 받았고, 다시 실행한 뒤 오프라인에서도 해당 구역을 표시했습니다. 2.20은 소스 빌드, 자동 테스트 46개, 공개 APK의 서명과 해시를 검증했습니다. 실제 갤럭시의 업데이트 설치와 장시간 FPS·발열은 실측 전입니다. [갤럭시 실주행 측정 방법](../phone-vision3d/docs/galaxy-performance.md)
 
 | 배포 항목 | 값 |
 | --- | --- |
 | Android 패키지 | `com.carrotvision3d.stm` |
-| 앱 버전 | `2.18` (versionCode 20) |
-| APK SHA-256 | `e35bd0bf2e30481323ab63756f99f34a9cc8db7fddc5dcbe66fde9cbaf68dcc3` |
+| 앱 버전 | `2.20` (versionCode 23) |
+| APK SHA-256 | `e30548bed505ce9442b63ff01c2563d08bccea0b31a7fd40dbd956d860ba20a1` |
 | 휴대폰판 서명 인증서 SHA-256 | `f9013fbd8a558edb76acdced5156823b77b212ec3ebfa104f9a427af5cdcc80c` |
 
 휴대폰판 화면과 콤마 디코더, 지도 모듈, 시뮬레이션 자료는 [휴대폰 개발 폴더](../phone-vision3d/)에 있습니다.
