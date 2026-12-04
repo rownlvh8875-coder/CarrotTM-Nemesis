@@ -1,0 +1,17 @@
+# 콤마 경로를 휴대폰에 그리기
+
+확인한 송신 코드는 차에 설치된 것으로 안내받은 `recording-first-publication`의 `dee6cc5`입니다. 설치된 커밋과 실차에서 비어 있지 않은 `naviPaths`의 수신 빈도는 아직 확인할 수 없었습니다. 앱에 포함된 `map-demo.ndjson` 등은 합성 녹화입니다. 앱에서 공유용 녹화 옵션을 선택하면 기존 위치 제거 처리에서 `naviPaths`를 비웁니다.
+
+| 항목 | 송신 코드에서 확인한 값 |
+| --- | --- |
+| compact 서비스 | `carrotMan` 5의 UTF-8 text, 권장 전송 간격 0.1초 |
+| 좌표계 | 선택된 경로에 스냅한 위치가 원점. 차의 방위각 기준으로 전방 +x, 오른쪽 +y, 단위 m |
+| 형식 | `x,y,d;x,y,d;…`에서 `d`는 원점부터의 경로 누적거리. 각 값은 소수 둘째 자리까지 기록 |
+| 범위 | 경로에서 약 300m를 잘라 10m 간격으로 재표본화. 300m 경로는 보통 30~31점이고 종점 가까이에서는 줄어듦 |
+| 빈 값 | 오프로드 또는 선택 가능한 경로가 없는 경우 등에는 좌표 목록을 비움 |
+
+[경로 재표본화와 좌표 변환](https://github.com/rownlvh8875-coder/carrotpilot-autotune/blob/dee6cc5dc86fd98b9d8fe76fdba9d154c2ecc056/openpilot/selfdrive/carrot/carrot_man.py#L205-L283) · [경로 선택과 생성](https://github.com/rownlvh8875-coder/carrotpilot-autotune/blob/dee6cc5dc86fd98b9d8fe76fdba9d154c2ecc056/openpilot/selfdrive/carrot/carrot_man.py#L487-L536) · [텍스트 생성](https://github.com/rownlvh8875-coder/carrotpilot-autotune/blob/dee6cc5dc86fd98b9d8fe76fdba9d154c2ecc056/openpilot/selfdrive/carrot/carrot_serv.py#L1644-L1649) · [compact 간격](https://github.com/rownlvh8875-coder/carrotpilot-autotune/blob/dee6cc5dc86fd98b9d8fe76fdba9d154c2ecc056/openpilot/selfdrive/carrot/realtime/compact_state.py#L442-L470)
+
+휴대폰은 서비스 21의 유효한 경로를 우선 사용하고, 비어 있으면 서비스 5의 상대 좌표를 씁니다. 신호가 1.5초 이상 끊기거나 경로가 취소·이탈하면 중계 경로를 숨깁니다. 좌우 부호를 앱 좌표로 변환하고 시작점과 구간 길이를 검사합니다. 순정 내비의 안내 종류와 콤마에 전달된 경로의 출처는 차량의 내비 구성에 따라 달라질 수 있습니다.
+
+좌우 변환용 단위 테스트는 공개 송신 함수에 합성 위경도를 넣어 만든 오른쪽 90도 예시와 그 대칭 값을 사용합니다. 실차에서는 지도 경로가 실제 회전과 일치하는지, 안내 취소 직후 사라지는지 확인할 수 있습니다.
