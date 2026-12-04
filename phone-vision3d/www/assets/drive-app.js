@@ -49,6 +49,7 @@ import { SimulationMap } from "./simulation-map.js";
 import { SceneryMapLayer, mapPose, mapPosition, connectScenerySettings } from "./map-scenery.js";
 import { connectNetworkMaps } from "./map-network.js";
 import { NavigationRoadScene, readNavigationRoad, readVehicleJunction } from "./navigation-road.js";
+import { LaneDisplay } from "./lane-display.js";
 import { RoadLaneStatus } from "./road-lane-status.js";
 import { VehiclePreview } from "./vehicle-preview.js";
 (function () {
@@ -391,10 +392,6 @@ var d = {
   },
   LANE_WIDTH_M: 0.15,
   LANES: {
-    showProb: 0.5,
-    hideProb: 0.3,
-    egoShowProb: 0.35,
-    egoHideProb: 0.2,
     minLaneM: 2.3,
     maxLaneM: 4.8,
     edgeGapM: 0.5,
@@ -3986,34 +3983,27 @@ function zm(e, t, n, r = d.LANES) {
     let e = a(t);
     e > s ? (c = c === null ? e : Math.min(c, e)) : (l = l === null ? e : Math.max(l, e));
   }
-  let u = [!1, !1, !1, !1],
-    f = (e, n) => {
-      let a = i[e]?.prob ?? 0;
-      if (o[e] === null) return !1;
-      let s = n ? r.egoShowProb : r.showProb,
-        c = n ? r.egoHideProb : r.hideProb;
-      return t.on[e] ? a >= c : a >= s;
-    };
-  (u[1] = f(1, !0) && !(c !== null && o[1] > c + r.edgeGapM)),
-    (u[2] = f(2, !0) && !(l !== null && o[2] < l - r.edgeGapM));
+  const u = [false, false, false, false];
+  const visible = (index) => o[index] !== null && i[index].prob >= 0.5;
+  u[1] = visible(1) && !(c !== null && o[1] > c + r.edgeGapM);
+  u[2] = visible(2) && !(l !== null && o[2] < l - r.edgeGapM);
   let p = (e, t) => Math.abs(o[e] - o[t]);
   (u[0] =
     u[1] &&
-    f(0, !1) &&
+    visible(0) &&
     p(0, 1) >= r.minLaneM &&
     p(0, 1) <= r.maxLaneM &&
     !(c !== null && o[0] > c - r.edgeGapM)),
     (u[3] =
       u[2] &&
-      f(3, !1) &&
+      visible(3) &&
       p(3, 2) >= r.minLaneM &&
       p(3, 2) <= r.maxLaneM &&
       !(l !== null && o[3] < l + r.edgeGapM));
   let m = t.ready ? Math.max(0, n) / r.fadeS : 1;
   for (let e = 0; e < 4; e += 1) {
     t.on[e] = u[e];
-    let n = +!!u[e];
-    t.level[e] += Math.sign(n - t.level[e]) * Math.min(m, Math.abs(n - t.level[e]));
+    t.level[e] = u[e] ? Math.min(1, t.level[e] + m) : 0;
   }
   return (t.ready = !0), t.level;
 }
@@ -4402,13 +4392,15 @@ vFlow = vec2(-position.z, -position.x);`,
     let i = Um(this.grainState, t, n);
     this.grain.value.set(i.len[0], i.len[1], i.phase[1]), (this.flow.value.w = i.phase[0]);
   }
-  update(e, t = 1 / 60) {
+  update(e, t = 1 / 60, observation = e) {
     if (!e) {
       for (let e = 0; e < 6; e += 1) this.lines.hide(e);
       (this.surface.mesh.visible = !1),
         this.lines.commit(),
         (this.edgeCount = 0),
         (this.laneCount = 0),
+        this.laneGate.on.fill(false),
+        this.laneGate.level.fill(0),
         (this.laneGate.ready = !1),
         this.centre.t > 0 && (this.centre = Wm()),
         (this.bounds = null);
@@ -4417,7 +4409,8 @@ vFlow = vec2(-position.z, -position.x);`,
     let n = d.LANE_WIDTH_M / 2,
       r = zm(e, this.laneGate, t);
     this.laneCount = Bm(this.laneGate);
-    let i = Km(this.centre, e, this.laneGate.on, this.traffic, t, this.centreOn);
+    const measured = this.laneGate.on.map((on, index) => on && observation?.lanes[index]?.prob >= 0.5);
+    let i = Km(this.centre, observation, measured, this.traffic, t, this.centreOn);
     for (let t = 0; t < 4; t += 1) {
       let a = e.lanes[t];
       if (!a || a.xf.length < 2 || r[t] <= 0.01) {
@@ -7721,11 +7714,37 @@ var Dy = [`P`, `R`, `N`, `D`].includes((Fv.get(`gear`) || ``).toUpperCase())
 var Oy = o_(null, null, null);
 var ky = { length: 0, width: 0, wheelbase: 0, rearAxleXf: null };
 var Ay = [];
+function laneClockNow() {
+  return Ny === "replay" ? My.position * 1000 : performance.now();
+}
 function jy() {
+  if (!laneDisplay.fresh(laneClockNow())) return null;
   let e = Uv.samples[Uv.samples.length - 1]?.geo?.path;
   return e && e.xf.length > 1 ? (t) => Mt(e, t) : null;
 }
 const roadLaneStatus = new RoadLaneStatus(document.getElementById("roadLaneStatus"));
+const laneDisplay = new LaneDisplay();
+let laneStream;
+let laneObservation = null;
+
+function resetLaneScene() {
+  laneDisplay.reset();
+  roadLaneStatus.reset();
+  Uv.clear();
+  ny.laneGate = Rm();
+  ny.centre = Wm();
+  laneObservation = null;
+}
+
+function syncLaneStream() {
+  // A rescue socket can replace the original without changing the source selector.
+  const stream = Ny === "live" ? My?.ws : Ny === "replay" ? My?.loops : My;
+  if (stream !== laneStream) {
+    resetLaneScene();
+    laneStream = stream;
+  }
+}
+
 const mapScenery = new SceneryMapLayer(
   {
     Group: aa,
@@ -7774,9 +7793,14 @@ zv.on((e, t) => {
       lateralPlan: zv.get("lateralPlan"),
       laneMode: i,
     });
-    roadLaneStatus.observe(geometry, t, laneChangeActive(t));
-    Uv.push(geometry, t);
+    syncLaneStream();
+    const modelAt = Ny === "replay" ? e.t * 1000 : t;
+    laneObservation = geometry;
+    laneDisplay.observe(geometry, modelAt);
+    roadLaneStatus.observe(geometry, modelAt, laneChangeActive(t));
     let a = t - (zv.entry(`modelV2`)?.prevRx || 0) > d.MODEL_STALE_MS;
+    if (a || !geometry) Uv.clear();
+    if (geometry) Uv.push(geometry, t);
     if (r && !a && zv.age(`radarState`, t) > d.RADAR_STALE_MS) {
       let n = r.vEgo;
       Bv.ingest(yt(e.decoded, n), t, n, jy());
@@ -7819,14 +7843,13 @@ function Fy(e, t = {}) {
   );
 }
 function Iy(e, t = {}) {
-  My?.stop(), roadLaneStatus.reset(), navigationRoad.clear();
+  My?.stop(), resetLaneScene(), navigationRoad.clear();
   replayScenery = t.mapDemo ?? null;
   simulatedScenery = e === "sim" ? new SimulationMap(te, w) : null;
   selectBackdrop();
   mapScenery.resetPose();
   zv.clear(),
     Bv.reset(),
-    Uv.clear(),
     (wy.everData = !1),
     Object.assign(Ty, Em()),
     Object.assign(uy.turn, W_()),
@@ -8241,12 +8264,16 @@ function kb(e) {
   let i = ty.reverseLevel,
     a = ty.sceneLevel * (1 - i);
   ny.setLevel(a), ry.setLevel(a), oy.setLevel(a), hy.setSceneLevel(ty.sceneLevel);
-  let o = Uv.sample(e);
+  syncLaneStream();
+  const modelClock = laneClockNow();
+  const sampled = Uv.sample(e);
+  const painted = laneDisplay.paint(sampled, modelClock);
+  let o = painted ? sampled : null;
   cb(o),
     (ny.kerbsOn = thermalEffects.scenery !== "off" && ($.scenery === `trees` || $.scenery === `full`)),
     (ny.centreOn = $.centreLine !== !1);
   let s = Bv.traffic(tb.count > 1 ? ob : null);
-  (ny.traffic = ny.centreOn ? s : null), ny.update(o, t);
+  (ny.traffic = ny.centreOn ? s : null), ny.update(painted, t, laneObservation);
   let c = Bv.sample(e, tb.count > 1 ? ob : null, Ob(o)),
     l = ty.vehicleLevel * (1 - i),
     u = l >= 0.999 ? c : l <= 0.01 ? Ay : c.map((e) => ({ ...e, opacity: e.opacity * l })),
@@ -8258,7 +8285,7 @@ function kb(e) {
   roadLaneStatus.update({
     traffic: s,
     changingLanes: laneChangeActive(laneClock),
-    now: laneClock,
+    now: modelClock,
     driving:
       !r &&
       !Ty.reverse &&
@@ -8468,6 +8495,7 @@ function jb() {
 }
 var Mb = 0;
 document.addEventListener(`visibilitychange`, () => {
+  resetLaneScene();
   clearTimeout(Mb),
     document.hidden
       ? (jb(),
