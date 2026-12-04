@@ -1,5 +1,7 @@
 import { startPhoneDiagnostics } from "./phone-diagnostics.js";
 import { PhoneOrbitCamera } from './auto-camera.js';
+import { HdOverlay } from "./hd-lanes/overlay.mjs";
+import { HdPaint } from "./hd-lanes/paint.mjs";
 import { compactDecoder } from './compact-decoder.js';
 import { selectRadarTargets } from './radar-targets.mjs';
 import {
@@ -2054,6 +2056,7 @@ var De = {
   refract: !0,
   tracks: !1,
   showStationary: !1,
+  hdLanePaint: false,
   debug: !1,
   host: ``,
   src: `live`,
@@ -2243,6 +2246,7 @@ var je = class {
       R(`optRefract`).addEventListener(`change`, (e) => this.set(`refract`, e.target.checked)),
       (R(`rowRefract`).hidden = !this.h.refractionSupported),
       R(`optTracks`).addEventListener(`change`, (e) => this.set(`tracks`, e.target.checked)),
+      R("optHdLanePaint").addEventListener("change", e => this.set("hdLanePaint", e.target.checked)),
       R(`optStationary`).addEventListener(`change`, (e) =>
         this.set(`showStationary`, e.target.checked),
       ),
@@ -2364,6 +2368,7 @@ var je = class {
       (R(`optRefract`).checked = e.refract !== !1 && e.glass !== !1),
       (R(`optRefract`).disabled = e.glass === !1),
       (R(`optTracks`).checked = !!e.tracks),
+      (R("optHdLanePaint").checked = e.hdLanePaint === true),
       (R(`optStationary`).checked = !!e.showStationary),
       (R(`optFlow`).checked = e.roadFlow !== !1),
       (R('optAutomaticCamera').checked = e.automaticCamera !== false),
@@ -7744,6 +7749,8 @@ let streamStartedAt = -Infinity;
 let laneObservation = null;
 
 function resetLaneScene() {
+  hdOverlay.reset();
+  hdPaint.update(null, 0);
   laneDisplay.reset();
   roadLaneStatus.reset();
   Uv.clear();
@@ -7791,6 +7798,16 @@ function selectBackdrop() {
   mapScenery.use(map, source);
 }
 const passageMotion = new PassageMotion();
+const hdOverlay = new HdOverlay();
+const hdPaint = new HdPaint({ Mesh: $o, Geometry: co, Attribute: qa, Material: Vo, Color: J },
+  ty.scene, ny, d.LANE_WIDTH_M / 2);
+const hdStatus = document.getElementById("hdLaneStatus");
+const hdLabels = {
+  off: "", matched: "지도 도색 표시", no_tile: "콤마 차선 · 지도 구간 밖 또는 읽는 중",
+  no_pose: "콤마 차선 · 현재 위치·방향 대기", no_vision: "콤마 차선 · 양쪽 차선 관측 대기",
+  no_link: "콤마 차선 · 같은 방향의 차로 없음", no_boundary: "콤마 차선 · 지도 경계 부족",
+  mismatch: "콤마 차선 · 형상 불일치", ambiguous: "콤마 차선 · 복수 후보",
+};
 const navigationRoad = new NavigationRoadScene(
   {
     Geometry: co,
@@ -7813,6 +7830,7 @@ zv.on((e, t) => {
       resetLaneScene();
       modelFrames.reset();
     }
+    if ($.hdLanePaint === true) hdOverlay.observe(e.decoded, t, d.RADAR_TO_CAMERA_M);
     if (!modelFrames.accept(e.decoded?.frameId, modelAt)) return;
     const modelGap = modelAt - laneDisplay.modelAt > d.MODEL_STALE_MS;
     let n = st(zv.get(`liveCalibration`)),
@@ -7833,10 +7851,12 @@ zv.on((e, t) => {
       Bv.ingest(yt(e.decoded, n), t, n, jy());
     }
   } else if (e.service === `carrotNavi`) {
+    if ($.hdLanePaint === true) hdOverlay.navigation(e.decoded, t);
     (py.route = ih(ut(e.decoded)?.pts)), (py.guide = ht(e.decoded));
     let n = dt(e.decoded);
     n && (Yv(n, t), (Jv.naviRx = t)), (py.rx = t);
   } else if (e.service === `carrotMan`) {
+    if ($.hdLanePaint === true) hdOverlay.vehicle(e.decoded, t);
     if (t - Jv.naviRx > 5e3) {
       let n = ft(e.decoded);
       n && Yv(n, t);
@@ -7942,6 +7962,7 @@ var Ry = new je($, {
       (e === `theme` || e === `accent` || e === `egoColor` || e === `glass` || e === `refract`) &&
         Ly(),
       e === `tracks` && My?.setTracks?.(t),
+      e === "hdLanePaint" && hdOverlay.reset(),
       e === `showStationary` && (Bv.showStationary = t),
       e === `noise` && Bv.setNoise(t),
       e === `pathStyle` && ry.setStyle(t),
@@ -8450,6 +8471,12 @@ function kb(e) {
     low: phoneDiagnostics.effectiveQuality === "low",
     pose: sceneryPose,
   });
+  const hd = hdOverlay.sample($.hdLanePaint === true && roadActive, laneClock, mapScenery.passageState);
+  hdPaint.update(hd, Vv);
+  if (hdStatus.dataset.status !== hd.status) {
+    hdStatus.dataset.status = hd.status;
+    hdStatus.textContent = hdLabels[hd.status] || "";
+  }
   if (
     (T !== wy.parkedView && ((wy.parkedView = T), Wy.classList.toggle(`is-parked`, T)),
     ty.adaptResolution(t, e),
