@@ -1,5 +1,6 @@
 import { startPhoneDiagnostics } from "./phone-diagnostics.js";
 import { compactDecoder } from './compact-decoder.js';
+import { selectRadarTargets } from './radar-targets.mjs';
 import {
   wr,
   U,
@@ -3012,149 +3013,6 @@ function yt(e, t) {
     }),
     i
   );
-}
-var bt = [`leadOne`, `leadTwo`, `leadLeft`, `leadRight`];
-var xt = [`leadsLeft`, `leadsCenter`, `leadsRight`, `leadsLeft2`, `leadsRight2`, `leadsCutIn`];
-var St = {
-  frontradar: `front`,
-  front: `front`,
-  scc: `scc`,
-  corner235: `corner`,
-  corner180: `corner`,
-  corner430: `corner`,
-  corner: `corner`,
-};
-var Ct = [`front`, `scc`, `corner`, `corner`];
-function wt(e) {
-  return z(e) ? Ct[Math.max(0, Math.min(3, e))] : St[String(e || ``).toLowerCase()] || `front`;
-}
-var Tt = (e, t, n, r) => Math.abs(e.xf - t.xf) < n && Math.abs(e.yl - t.yl) < r;
-function Et({ radarState: e, liveTracks: t = null, tracksAgeS: n = 0, vEgo: r = 0 }) {
-  let i = d.NOISE,
-    a = (e, t) =>
-      Math.abs(e.xf - t.xf) < i.sccTwinRangeM && Math.abs(e.vRel - t.vRel) < i.sccTwinSpeedMps,
-    o = [],
-    s = (e, t) => {
-      if (!e || e.status === !1) return;
-      let n = e.dRel,
-        i = e.yRel;
-      if (!z(n) || !z(i) || n < -30 || n > d.MAX_RANGE_M) return;
-      let a = z(e.radarTrackId) && e.radarTrackId >= 0 ? e.radarTrackId : null,
-        s = !!e.radar && e.yRel === 0 && Je(e.dPath) === 0 && Je(e.vLat) === 0;
-      o.push({
-        onPath: s,
-        id: a === null ? null : `r${a}`,
-        trackId: a,
-        xf: n,
-        yl: i,
-        vRel: Je(e.vRel),
-        vLead: z(e.vLead) ? e.vLead : r + Je(e.vRel),
-        lead: t === `leadOne` ? 1 : t === `leadTwo` ? 2 : 0,
-        radar: !!e.radar,
-        vision: Je(e.modelProb) > d.MODEL_LEAD_MIN_PROB,
-        modelProb: Je(e.modelProb),
-        key: t,
-      });
-    };
-  if (e) {
-    for (let t of bt) s(e[t], t);
-    for (let t of xt) for (let n of Array.isArray(e[t]) ? e[t] : []) s(n, t);
-  }
-  let c = (Array.isArray(t?.points) ? t.points : [])
-    .filter((e) => z(e?.dRel) && z(e?.yRel))
-    .map((e) => {
-      let t = Je(e.vRel);
-      return {
-        p: e,
-        tid: z(e.trackId) ? e.trackId : null,
-        vRel: t,
-        xf: e.dRel + t * n,
-        yl: e.yRel,
-        scc: wt(e.radarSource) === `scc`,
-      };
-    });
-  for (let e of o) {
-    if (!e.onPath) continue;
-    let t = null;
-    for (let n of o)
-      n !== e &&
-        !n.onPath &&
-        a(n, e) &&
-        (!t || Math.abs(n.xf - e.xf) < Math.abs(t.xf - e.xf)) &&
-        (t = n);
-    if (t) {
-      e.lead && (!t.lead || e.lead < t.lead) && (t.lead = e.lead),
-        (t.vision = t.vision || e.vision),
-        (e.gone = !0);
-      continue;
-    }
-    let n = null;
-    for (let t of c)
-      !t.scc &&
-        t.tid !== null &&
-        a(t, e) &&
-        (!n || Math.abs(t.xf - e.xf) < Math.abs(n.xf - e.xf)) &&
-        (n = t);
-    n && ((e.trackId = n.tid), (e.id = `r${n.tid}`), (e.yl = n.yl), (e.onPath = !1));
-  }
-  let l = [];
-  for (let e of o) {
-    if (e.gone) continue;
-    let t = e.trackId,
-      n = l.find((n) => (t !== null && n.trackId === t) || Tt(n, e, 2.5, 1));
-    n
-      ? (n.trackId === null && t !== null && ((n.trackId = t), (n.id = e.id)),
-        e.lead && (!n.lead || e.lead < n.lead) && (n.lead = e.lead),
-        (n.radar = n.radar || e.radar),
-        (n.vision = n.vision || e.vision))
-      : l.push(e);
-  }
-  let u = l.map((e) => ({
-    id: e.id,
-    xf: e.xf,
-    yl: e.yl,
-    vRel: e.vRel,
-    lead: e.lead,
-    radar: e.radar,
-    vision: e.vision,
-    onPath: e.onPath,
-    source: e.radar && e.vision ? `fusion` : e.radar ? `radar` : `vision`,
-  }));
-  if (c.length) {
-    let e = new Set(l.filter((e) => e.trackId !== null).map((e) => e.trackId));
-    for (let t of c)
-      (t.tid !== null && e.has(t.tid)) ||
-        t.xf < -30 ||
-        t.xf > d.MAX_RANGE_M ||
-        l.some((e) => Tt(e, t, 2, 1)) ||
-        (t.scc && (l.some((e) => a(e, t)) || c.some((e) => e !== t && !e.scc && a(e, t)))) ||
-        u.push({
-          id: t.tid === null ? null : `r${t.tid}`,
-          xf: t.xf,
-          yl: t.yl,
-          vRel: t.vRel,
-          lead: 0,
-          radar: !0,
-          vision: !1,
-          source: wt(t.p.radarSource),
-          measured: !!t.p.measured,
-          onPath: t.scc,
-        });
-  }
-  let f = l.find((e) => e.lead === 1) || null;
-  return {
-    objects: u,
-    lead: f
-      ? {
-          distM: f.xf,
-          yl: f.yl,
-          vRel: f.vRel,
-          vLead: f.vLead,
-          source: f.radar && f.vision ? `fusion` : f.radar ? `radar` : `vision`,
-          id: f.id,
-        }
-      : null,
-  };
 }
 function Dt(e, t, n, r) {
   let i = r;
@@ -7938,12 +7796,12 @@ zv.on((e, t) => {
     let r = n.vEgo,
       i = zv.age(`liveTracks`, t),
       a = $.tracks && i < d.TRACKS_MAX_AGE_MS,
-      { objects: o } = Et({
+      { objects: o } = selectRadarTargets({
         radarState: e.decoded,
         liveTracks: a ? zv.get(`liveTracks`) : null,
         tracksAgeS: a ? i / 1e3 : 0,
         vEgo: r,
-      });
+      }, d);
     Bv.ingest(o, t, r, jy());
   }
 });
