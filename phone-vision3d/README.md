@@ -20,4 +20,4 @@ python3 -m http.server --bind 127.0.0.1 --directory phone-vision3d/www 8080
 
 WebGL 2 지원 브라우저에서 [싼타페 시뮬레이션](http://127.0.0.1:8080/?src=sim&ego=santafe-tm-2021&scenery=map)을 엽니다. 콤마 연결과 Android 지도 요청 경로를 시험하려면 휴대폰에 APK를 설치합니다. [휴대폰 설치 안내](../docs/phone-vision3d.md)
 
-현재 확보한 네이티브 소스는 지도 요청 모듈입니다. Android 호스트 전체를 소스에서 빌드하는 프로젝트는 복원 전이며, 2.18을 설치할 때는 배포된 서명 APK를 사용합니다.
+Android 호스트 전체와 웹 자산을 함께 빌드하는 명령과 서명 확인 방법은 [휴대폰 APK 빌드 안내](BUILD.md)에 있습니다.
