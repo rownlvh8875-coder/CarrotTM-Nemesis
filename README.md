@@ -1,8 +1,14 @@
 # 당근 TM 3D 내비
 
+## 안드로이드 휴대폰용 2.18
+
+갤럭시 등 Android 8.0 이상 휴대폰에서 콤마에 직접 연결해 2021년식 싼타페 TM, 차선, 주변 차량과 지도 풍경을 3D로 표시합니다. 지도는 휴대폰에서 받아 저장합니다. 설치 후 `시뮬레이션 보기`에서 먼저 화면을 확인할 수 있습니다. [휴대폰 APK 다운로드](https://raw.githubusercontent.com/rownlvh8875-coder/CarrotTM-Nemesis/01edd53e1f5c5dc06de2ebeccfff0429f909667b/phone-v2.18/carrot-vision3d-v2.18-santafe-tm.apk) · [휴대폰 설치와 지도 설정](docs/phone-vision3d.md)
+
+## 네메시스 헤드유닛용
+
 2021년형 더 뉴 싼타페 TM의 네메시스용 전체화면 내비 표시 앱입니다. 순정 내비에서 설정한 목적지의 다음 회전, 거리와 추천 차로를 3D 주행 장면 위에서 확인할 수 있습니다. CarrotNavi로 들어온 내비 안내와 콤마의 도로 관측 데이터를 사용합니다.
 
-**현재 정식판은 2.12.3입니다.** 릴리스 상단의 네메시스 USB 설치 ZIP을 USB 최상위에 풀어 설치하세요. 2.12.2을 쓰고 있다면 같은 방법으로 바로 업데이트할 수 있습니다. [정식 릴리스 및 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/latest) · [설치·조작 안내](docs/작업순서.md) · [변경 이력](CHANGELOG.md)
+**네메시스 정식판은 2.12.3입니다.** 릴리스 상단의 네메시스 USB 설치 ZIP을 USB 최상위에 풀어 설치하세요. 2.12.2을 쓰고 있다면 같은 방법으로 바로 업데이트할 수 있습니다. [정식 릴리스 및 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/latest) · [설치·조작 안내](docs/작업순서.md) · [변경 이력](CHANGELOG.md)
 
 주행 중 휴대폰 핫스팟으로 앞쪽 구역 지도를 받아 재사용하고, 지도에서 확인한 터널·지하차도와 주변 풍경을 표시합니다. 순정 안내의 현재 지명·목적지, 복귀 버튼, 주행감 효과와 실차 진단을 함께 제공합니다. [터널 표시와 수신 진단](docs/tunnel-position.md) · [주행감 비교 영상](docs/previews/2.12/motion/sequence.mp4) · [렌더링 진단 화면](docs/previews/2.12/device-diagnostics.png) · [2시간 측정 결과](docs/validation/rc9-soak.md)
 
