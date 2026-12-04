@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -14,6 +15,7 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.TextView;
 
 public final class MainActivity extends Activity {
   private static final int OPEN_DOCUMENT = 18;
@@ -30,7 +32,22 @@ public final class MainActivity extends Activity {
       layout.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
       getWindow().setAttributes(layout);
     }
-    web = new WebView(this);
+    try {
+      web = new WebView(this);
+    } catch (RuntimeException unavailable) {
+      if (WebView.getCurrentWebViewPackage() != null) throw unavailable;
+      TextView recovery = new TextView(this);
+      recovery.setGravity(Gravity.CENTER);
+      recovery.setPadding(32, 32, 32, 32);
+      recovery.setTextColor(0xfff3f4f5);
+      recovery.setBackgroundColor(0xff0c0f12);
+      recovery.setTextSize(18);
+      recovery.setText("주행 화면을 열려면 Android 시스템 WebView가 필요합니다.\n"
+          + "휴대폰에서 WebView 또는 Chrome을 사용 설정하고 업데이트한 뒤 당근 TM을 다시 여세요.");
+      setContentView(recovery);
+      getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+      return;
+    }
     web.setBackgroundColor(0xff0c0f12);
     web.setOverScrollMode(View.OVER_SCROLL_NEVER);
     setContentView(web);
@@ -120,33 +137,39 @@ public final class MainActivity extends Activity {
   @Override
   protected void onStart() {
     super.onStart();
-    web.onResume();
+    if (web != null) web.onResume();
   }
 
   @Override
   protected void onStop() {
-    web.onPause();
+    if (web != null) web.onPause();
     super.onStop();
   }
 
   @Override
   protected void onSaveInstanceState(Bundle saved) {
     super.onSaveInstanceState(saved);
-    web.saveState(saved);
+    if (web != null) web.saveState(saved);
   }
 
   @Override
   protected void onDestroy() {
     finishSelection(null);
-    web.removeJavascriptInterface("CarrotNative");
-    bridge.cancelSave();
-    web.destroy();
-    web = null;
+    if (web != null) {
+      web.removeJavascriptInterface("CarrotNative");
+      bridge.cancelSave();
+      web.destroy();
+      web = null;
+    }
     super.onDestroy();
   }
 
   @Override
   public void onBackPressed() {
+    if (web == null) {
+      finish();
+      return;
+    }
     web.evaluateJavascript("(window.__cvBack && window.__cvBack()) === true", handled -> {
       if (!"true".equals(handled)) finish();
     });
