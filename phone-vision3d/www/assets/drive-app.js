@@ -1,3 +1,4 @@
+import { startPhoneDiagnostics } from "./phone-diagnostics.js";
 import { compactDecoder } from './compact-decoder.js';
 import {
   wr,
@@ -4098,7 +4099,9 @@ var Lm = class {
       this.fill && (this.fill.intensity = d.SHOWCASE.fillLight * t.b);
   }
   render() {
+    const before = this.renderer.info.render.frame;
     this.renderer.render(this.scene, this.camera);
+    return this.renderer.info.render.frame !== before;
   }
   project(e, t = { x: 0, y: 0 }) {
     let n = this.tmp.copy(e).project(this.camera);
@@ -6384,18 +6387,11 @@ var b_ = class {
     (this.bus = e),
       (this.el = document.getElementById(`debug`)),
       (this.enabled = !1),
-      (this.frames = 0),
-      (this.fps = 0),
-      (this.fpsT0 = performance.now()),
+      (this.stats = document.getElementById("debugStats")),
       (this.lastDraw = 0);
   }
   setEnabled(e) {
     (this.enabled = !!e), (this.el.hidden = !this.enabled);
-  }
-  tick(e) {
-    (this.frames += 1),
-      e - this.fpsT0 >= 1e3 &&
-        ((this.fps = (this.frames * 1e3) / (e - this.fpsT0)), (this.frames = 0), (this.fpsT0 = e));
   }
   draw(e, t) {
     if (!this.enabled || e - this.lastDraw < 250) return;
@@ -6403,7 +6399,7 @@ var b_ = class {
     let n = [];
     n.push(`${t.sourceLabel}  ${t.connText}`),
       n.push(
-        `FPS ${this.fps.toFixed(0).padStart(3)}   draw ${t.calls}   tris ${(t.triangles / 1e3).toFixed(1)}k   dpr ${t.dpr}`,
+        `draw ${t.calls}   tris ${(t.triangles / 1e3).toFixed(1)}k   dpr ${t.dpr}`,
       ),
       n.push(`service          Hz   nominal  age ms   frames`);
     let r = [...d.SERVICES];
@@ -6422,7 +6418,7 @@ var b_ = class {
     ),
       t.recording && n.push(`REC ${t.recording}`),
       t.extra && n.push(t.extra),
-      (this.el.textContent = n.join(`
+      (this.stats.textContent = n.join(`
 `));
   }
 };
@@ -7767,13 +7763,27 @@ Zv = $v();
 var ey = () => d.THEMES[Zv];
 var ty = new Lm(document.getElementById(`view`), ey());
 var ny = new Qm(ty, ey());
-ny.setFlowEnabled($.roadFlow !== !1);
 var ry = new $m(ty, $.accent, ey());
 ry.setStyle($.pathStyle);
 var iy = 0;
-function ay() {
-  let e = d.QUALITY.levels[$.quality] || d.QUALITY.levels[d.QUALITY.default];
-  ty.setMaxDpr(e.maxDpr), (iy = e.fps), my.setDetail(e);
+let thermalEffects = d.QUALITY.levels.high;
+let refractionShed = false;
+
+function updateGlassEffects() {
+  const glass = $.glass !== false && thermalEffects.glass;
+  document.documentElement.dataset.glass = glass ? "on" : "off";
+  by.set(glass && $.refract !== false && thermalEffects.refract && !refractionShed);
+  document.documentElement.dataset.refract = by.enabled ? "on" : "off";
+}
+
+function applyRenderQuality(quality, thermalCeiling) {
+  const detail = d.QUALITY.levels[quality];
+  thermalEffects = d.QUALITY.levels[thermalCeiling];
+  ty.setMaxDpr(detail.maxDpr);
+  iy = detail.fps;
+  my.setDetail(detail);
+  ny.setFlowEnabled($.roadFlow !== false && thermalEffects.roadFlow);
+  updateGlassEffects();
 }
 var oy = new th(ty, $.accent);
 var sy = new B_(ty, $.accent);
@@ -7998,9 +8008,7 @@ function Ly() {
     n = document.documentElement;
   for (let [e, r] of Object.entries(t)) n.style.setProperty(e, r);
   (n.dataset.theme = Zv),
-    (n.dataset.glass = $.glass === !1 ? `off` : `on`),
-    by.set($.glass !== !1 && $.refract !== !1),
-    (n.dataset.refract = by.enabled ? `on` : `off`),
+    updateGlassEffects(),
     hy.setColor(F($.egoColor)),
     document.querySelector(`meta[name="theme-color"]`)?.setAttribute(`content`, e.sky),
     ty.setTheme(e),
@@ -8018,6 +8026,7 @@ function Ly() {
 }
 var Ry = new je($, {
   onChange(e, t) {
+    if (e === "refract") refractionShed = false;
     e === `theme` && (Zv = $v()),
       e === `egoModel` && (yy(), Ly()),
       (e === `theme` || e === `accent` || e === `egoColor` || e === `glass` || e === `refract`) &&
@@ -8026,8 +8035,8 @@ var Ry = new je($, {
       e === `showStationary` && (Bv.showStationary = t),
       e === `noise` && Bv.setNoise(t),
       e === `pathStyle` && ry.setStyle(t),
-      e === `quality` && ay(),
-      e === `roadFlow` && ny.setFlowEnabled(t !== !1),
+      e === `quality` && phoneDiagnostics.refreshQuality(),
+      e === `roadFlow` && ny.setFlowEnabled(t !== false && thermalEffects.roadFlow),
       e === `layout` && Qy(),
       e === `debug` && Cy.setEnabled(t),
       e === `rate` && My instanceof Te && My.setRate(t);
@@ -8133,22 +8142,24 @@ async function Uy() {
     Hy = !1;
   }
 }
+const phoneDiagnostics = startPhoneDiagnostics({
+  getQuality: () => $.quality,
+  applyQuality: applyRenderQuality,
+});
 document.getElementById(`btnSnap`).addEventListener(`click`, Uy),
   document.getElementById(`btnSnapSheet`).addEventListener(`click`, Uy),
   (document.getElementById(`appVersion`).textContent =
     `Carrot Vision 3D v${appVersion} · 싼타페 TM${u ? ` · 개인용` : ``}`),
   (window.__cvBack = () => !Ry.sheet.hidden && (Ry.close(), !0)),
   Ly(),
-  ay(),
   setInterval(() => {
     let e = $v();
     e !== Zv && ((Zv = e), Ly());
   }, d.AUTO_THEME.checkMs),
   (ty.onShedLoad = () =>
     by.enabled
-      ? (($.refract = !1),
-        Ly(),
-        Ry.refresh(),
+      ? ((refractionShed = true),
+        updateGlassEffects(),
         console.info(`[perf] frame rate dropped: glass refraction switched off for this session`),
         !0)
       : !1);
@@ -8374,7 +8385,7 @@ function kb(e) {
   ny.setLevel(a), ry.setLevel(a), oy.setLevel(a), hy.setSceneLevel(ty.sceneLevel);
   let o = Uv.sample(e);
   cb(o),
-    (ny.kerbsOn = $.scenery === `trees` || $.scenery === `full`),
+    (ny.kerbsOn = thermalEffects.scenery !== "off" && ($.scenery === `trees` || $.scenery === `full`)),
     (ny.centreOn = $.centreLine !== !1);
   let s = Bv.traffic(tb.count > 1 ? ob : null);
   (ny.traffic = ny.centreOn ? s : null), ny.update(o, t);
@@ -8434,7 +8445,7 @@ function kb(e) {
       assumed: ny.assumed,
       objects: u,
       mode:
-        $.scenery === `map`
+        thermalEffects.scenery === "off" || $.scenery === `map`
           ? `off`
           : simulatedScenery && $.scenery === `full`
             ? `trees`
@@ -8507,14 +8518,13 @@ function kb(e) {
     now: laneClock,
     dt: t,
     theme: Zv,
-    low: $.quality === "low",
+    low: phoneDiagnostics.effectiveQuality === "low",
     pose: sceneryPose,
   });
   if (
     (T !== wy.parkedView && ((wy.parkedView = T), Wy.classList.toggle(`is-parked`, T)),
     ty.adaptResolution(t, e),
-    ty.render(),
-    Cy.tick(e),
+    ty.render() && phoneDiagnostics.frame(),
     f
       ? (Xe(f.xf + my.length * 0.5, f.yl, 2.25, nb),
         xy.placeLeadTag(ty.project(nb, rb), f.xf, f.leadBlend * f.opacity))

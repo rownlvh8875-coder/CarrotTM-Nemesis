@@ -297,6 +297,7 @@
           <button type="button" role="radio" data-quality-opt="medium">보통</button>
           <button type="button" role="radio" data-quality-opt="low">낮음</button>
         </div>
+        <span class="num small" id="phoneDiagnostics" aria-label="휴대폰 렌더링 상태">휴대폰 상태 확인 중</span>
         <span class="k small">높음: 전체 효과. 보통: 해상도를 조금 낮추고 굴절 효과를 끔. 낮음: 해상도 절반, 초당 30장, 유리 흐림·노면 흐름·배경 장식을 끄고 먼 차는 가벼운 모델로 — 발열과 배터리 소모가 가장 적습니다.</span>
       </div>
       <div class="row">
@@ -467,7 +468,7 @@
     <button type="button" class="btn" id="toastOk">확인</button>
   </div>
 
-  <div class="debug glass num" id="debug" hidden></div>
+  <div class="debug glass num" id="debug" hidden><div id="debugPhone"></div><div id="debugStats"></div></div>
 
 </body>
 </html>
