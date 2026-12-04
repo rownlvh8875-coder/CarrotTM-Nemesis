@@ -24,9 +24,11 @@ test('carrotMan records from the older append-only schema retain navigation valu
   assert.equal(decoded.vehicleNaviJunctionType,undefined);
 });
 
-test('the displayed application version matches the packaged Android version', async () => {
+test('the phone release upgrades the prototype and displays its packaged version', async () => {
   const manifest = await readFile(new URL('../android/AndroidManifest.xml', import.meta.url), 'utf8');
   const source = await readFile(new URL('../www/assets/drive-app.js', import.meta.url), 'utf8');
+  const versionCode = Number(/android:versionCode="(\d+)"/.exec(manifest)[1]);
+  assert.ok(versionCode >= 23, 'the phone release must upgrade the versionCode 22 prototype');
   const version = /android:versionName="([^"]+)"/.exec(manifest)[1];
   assert.ok(source.includes('const appVersion = "' + version + '"'));
 });

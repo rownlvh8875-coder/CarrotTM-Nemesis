@@ -4,7 +4,7 @@
 
 ## 도구 준비
 
-Linux에서 Python 3.9 이상, OpenJDK 21 JDK와 Android SDK를 준비합니다. `java`, `keytool`이 있는 JDK를 사용합니다. Android Studio의 SDK Manager 또는 다음 명령으로 Android SDK Platform 35와 Build Tools 35.0.0을 설치합니다.
+Linux 또는 Windows에서 Python 3.9 이상, OpenJDK 21 JDK와 Android SDK를 준비합니다. `java`, `keytool`이 있는 JDK를 사용합니다. Android Studio의 SDK Manager 또는 다음 명령으로 Android SDK Platform 35와 Build Tools 35.0.0을 설치합니다.
 
 ```sh
 sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
@@ -21,7 +21,7 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 python3 tools/build_apk.py
 ```
 
-결과는 `build/carrot-vision3d-v2.19-santafe-tm-unsigned.apk`입니다. 스크립트가 `aapt2`로 매니페스트와 리소스를 컴파일하고, Java 소스를 컴파일한 뒤 D8으로 DEX를 만듭니다. `www/` 전체를 `assets/www/`에 넣고 `zipalign`을 실행합니다. 다른 경로에서 생성한 웹 파일을 사용할 때는 `--assets /경로/웹루트`를 지정합니다. 버전 이름과 코드는 `android/AndroidManifest.xml`에서 관리합니다.
+Windows PowerShell에서는 `py tools/build_apk.py`를 실행합니다. 결과는 `build/carrot-vision3d-v2.20-santafe-tm-unsigned.apk`입니다. 스크립트가 `aapt2`로 매니페스트와 리소스를 컴파일하고, Java 소스를 컴파일한 뒤 D8으로 DEX를 만듭니다. `www/` 전체를 `assets/www/`에 넣고 `zipalign`을 실행합니다. 다른 경로에서 생성한 웹 파일을 사용할 때는 `--assets /경로/웹루트`를 지정합니다. 버전 이름과 코드는 `android/AndroidManifest.xml`에서 관리합니다.
 
 ## 휴대폰 서명과 업데이트 확인
 
@@ -29,15 +29,15 @@ python3 tools/build_apk.py
 
 ```sh
 python3 tools/build_apk.py --sign
-apk=build/carrot-vision3d-v2.19-santafe-tm.apk
+apk=build/carrot-vision3d-v2.20-santafe-tm.apk
 "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
 "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk"
 sha256sum "$apk"
 ```
 
-서명 전에 공개 인증서의 SHA-256을 검사하고 서명 뒤 완성된 APK의 인증서를 다시 검사합니다. 패키지는 `com.carrotvision3d.stm`, 이 개발판 버전은 `2.19` / `21`, 휴대폰 인증서는 `f9013fbd8a558edb76acdced5156823b77b212ec3ebfa104f9a427af5cdcc80c`입니다. Android 8.0 이상에서 사용할 수 있게 APK 서명 방식 v2와 v3를 사용합니다.
+서명 전에 공개 인증서의 SHA-256을 검사하고 서명 뒤 완성된 APK의 인증서를 다시 검사합니다. 패키지는 `com.carrotvision3d.stm`, 이 휴대폰판 후보 버전은 `2.20` / `23`, 휴대폰 인증서는 `f9013fbd8a558edb76acdced5156823b77b212ec3ebfa104f9a427af5cdcc80c`입니다. Android 8.0 이상에서 사용할 수 있게 APK 서명 방식 v2와 v3를 사용합니다.
 
-같은 커밋의 독립된 두 체크아웃을 동일한 JDK, SDK, Python, zlib로 빌드한 뒤 APK를 `cmp`로 비교할 수 있습니다. 빌드는 파일의 수정 시각과 체크아웃 경로를 ZIP에 기록하지 않습니다. 로컬 USB 시험에서 기존 2.18 앱 위에 설치하고 실행하려면 다음 명령을 사용합니다.
+같은 커밋의 독립된 두 체크아웃을 동일한 JDK, SDK, Python, zlib로 빌드한 뒤 APK를 `cmp`로 비교할 수 있습니다. 빌드는 파일의 수정 시각과 체크아웃 경로를 ZIP에 기록하지 않습니다. 로컬 USB 시험에서는 기존 앱을 유지한 채 업데이트합니다. `2.20`의 versionCode 23은 Android Auto 시제품 `2.19-aa.1`의 22보다 높으며, 패키지와 서명 인증서가 같으면 저장된 지도와 설정을 유지합니다.
 
 ```sh
 adb install -r "$apk"

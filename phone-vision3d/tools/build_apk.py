@@ -31,10 +31,16 @@ def put(archive, name, data, compression):
     archive.writestr(item, data, compress_type=compression, compresslevel=9)
 
 
+def native_tool(directory, name):
+    return directory / (name + (".exe" if os.name == "nt" else ""))
+
+
 def build(sdk, assets, work):
     tools = sdk / "build-tools" / "35.0.0"
     platform = sdk / "platforms" / "android-35" / "android.jar"
-    for path in (tools / "aapt2", tools / "zipalign", tools / "lib/d8.jar",
+    aapt2 = native_tool(tools, "aapt2")
+    zipalign = native_tool(tools, "zipalign")
+    for path in (aapt2, zipalign, tools / "lib/d8.jar",
                  tools / "core-lambda-stubs.jar", platform):
         if not path.is_file():
             raise ValueError(f"Install Android SDK Platform 35 and Build Tools 35.0.0. Missing {path}")
@@ -43,8 +49,8 @@ def build(sdk, assets, work):
 
     resources = work / "res.zip"
     linked = work / "resources.apk"
-    run(tools / "aapt2", "compile", "--dir", ANDROID / "res", "-o", resources)
-    run(tools / "aapt2", "link", "-o", linked, "-I", platform, "--manifest", MANIFEST, resources)
+    run(aapt2, "compile", "--dir", ANDROID / "res", "-o", resources)
+    run(aapt2, "link", "-o", linked, "-I", platform, "--manifest", MANIFEST, resources)
 
     classes = work / "classes"
     dex = work / "dex"
@@ -73,8 +79,8 @@ def build(sdk, assets, work):
             if path.is_file():
                 put(output, "assets/www/" + path.relative_to(assets).as_posix(), path.read_bytes(), ZIP_DEFLATED)
     aligned = work / "aligned.apk"
-    run(tools / "zipalign", "-f", "4", raw, aligned)
-    run(tools / "zipalign", "-c", "4", aligned)
+    run(zipalign, "-f", "4", raw, aligned)
+    run(zipalign, "-c", "4", aligned)
     return aligned
 
 
@@ -100,7 +106,7 @@ def sign(apk, tools, work):
     fingerprints = re.findall(r"^Signer #\d+ certificate SHA-256 digest: (\w+)$", report, re.MULTILINE)
     if fingerprints != [CERTIFICATE]:
         raise ValueError("Signed artifact did not verify with the single published phone certificate.")
-    run(tools / "zipalign", "-c", "4", signed)
+    run(native_tool(tools, "zipalign"), "-c", "4", signed)
     print(f"Verified phone release certificate SHA-256 {CERTIFICATE}")
     return signed
 
