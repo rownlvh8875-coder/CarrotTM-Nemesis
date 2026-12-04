@@ -80,6 +80,7 @@ jobs:
           ./motion-tests/test-cues.sh
           ./carrotman-tests/test-carrotman.sh
           ./radar-tests/test-radar.sh
+          ./lane-tests/test-lane-stability.sh
           ./floating-tests/test-floating.sh
           ./car-state-tests/test-car-state.sh
           ./survey-tests/test-survey.sh

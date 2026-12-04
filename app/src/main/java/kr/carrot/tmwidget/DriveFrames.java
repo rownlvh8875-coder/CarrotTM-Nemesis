@@ -3,6 +3,7 @@ package kr.carrot.tmwidget;
 /** One display's merge, lane estimation, smoothing and guidance state, on its source clock. */
 final class DriveFrames {
     private final LaneEstimator lanes = new LaneEstimator();
+    private final LaneStability laneLines = new LaneStability();
     private final MotionFilter motion = new MotionFilter();
     private final TurnCountdown countdown = new TurnCountdown();
     private final GuidanceDisplay guidance = new GuidanceDisplay();
@@ -12,6 +13,7 @@ final class DriveFrames {
 
     void reset() {
         motion.reset();
+        laneLines.reset();
         lanes.reset();
         countdown.reset();
         guidance.reset();
@@ -28,7 +30,8 @@ final class DriveFrames {
 
     RoadFrame frame(RoadFrame raw, long modelSample, NavInfo rich, Scenery scenery, long now) {
         NavInfo nav = lanes.update(raw, combined, now, modelSample);
-        RoadFrame road = motion.update(raw, now, modelSample);
+        // The lane estimator keeps the raw observation; only the drawn lines are stabilized.
+        RoadFrame road = motion.update(laneLines.update(raw, now, modelSample), now, modelSample);
         NavInfo timing = rich.turn.isEmpty() ? relayed : rich;
         int displayed = countdown.sample(!nav.suppressManeuver && nav.turnM == timing.turnM && nav.turn.equals(timing.turn)
                 ? timing : NavInfo.EMPTY, road == null ? -1 : road.speedKph, now);
