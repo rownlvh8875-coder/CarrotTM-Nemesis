@@ -1,8 +1,10 @@
-# 당근 TM 3D 내비
+# 당근 TM 3D 내비 · 네메시스 보관본
+
+네메시스 개발은 종료했습니다. 이 브랜치에는 마지막 정밀차선 시험판의 소스, 테스트와 설치 자료를 보관합니다. 현재 개발 중인 앱은 [안드로이드 휴대폰용 당근 TM](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis)입니다.
 
 2021년형 더 뉴 싼타페 TM의 네메시스용 전체화면 내비 표시 앱입니다. 순정 내비에서 설정한 목적지의 다음 회전, 거리와 추천 차로를 3D 주행 장면 위에서 확인할 수 있습니다. CarrotNavi로 들어온 내비 안내와 콤마의 도로 관측 데이터를 사용합니다.
 
-**현재 정식판은 2.12.3입니다.** 릴리스 상단의 네메시스 USB 설치 ZIP을 USB 최상위에 풀어 설치하세요. 2.12.2을 쓰고 있다면 같은 방법으로 바로 업데이트할 수 있습니다. [정식 릴리스 및 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/latest) · [설치·조작 안내](docs/작업순서.md) · [변경 이력](CHANGELOG.md)
+**마지막 네메시스 정식판은 2.12.3입니다.** 릴리스 상단의 네메시스 USB 설치 ZIP을 USB 최상위에 풀어 설치하세요. 2.12.2을 쓰고 있다면 같은 방법으로 바로 업데이트할 수 있습니다. [정식 릴리스 및 설치 ZIP](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.3) · [설치·조작 안내](docs/작업순서.md) · [변경 이력](CHANGELOG.md)
 
 **정밀차선 시험판 2.13.0-rc.1**에는 판교JC~조남JC 타일을 내장했습니다. 신선한 콤마 차선 두 개와 지도 형상이 맞으면 차선의 실제 도색을 표시합니다. [시험판 설치](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.13.0-rc.1) · [적용 구간과 USB 지도 가져오기](docs/ngii-hd-lanes.md)
 
@@ -90,7 +92,7 @@ bash phone/build.sh
 | APK 서명 디렉터리 (`TM_WIDGET_SIGNING_DIR`) | `/workspace/scratch/tm-widget-signing` |
 | HMG-API 작성자 키 (`package-mod.sh`의 두 번째 인수) | `/workspace/scratch/tm-road-signing/author.key` |
 
-공식 릴리스를 빌드하기 전에 APK 서명 폴더의 `widget.p12`, `password`와 HMG-API 작성자 키가 있는지 확인합니다. APK 키가 없는 경로에서 빌드하면 새 키가 생성되고, 그 키로 서명한 APK는 기존 공식 설치본을 업데이트할 수 없습니다. 새 작업 환경에서 공식 릴리스를 만들려면 기존 키가 등록된 환경을 사용합니다. 키와 암호는 로컬 서명 디렉터리에 보관합니다. 설치 테스트에 사용할 서명된 ZIP은 GitHub에서 받을 수 있습니다. [공식 릴리스](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/latest)
+공식 릴리스를 빌드하기 전에 APK 서명 폴더의 `widget.p12`, `password`와 HMG-API 작성자 키가 있는지 확인합니다. APK 키가 없는 경로에서 빌드하면 새 키가 생성되고, 그 키로 서명한 APK는 기존 공식 설치본을 업데이트할 수 없습니다. 새 작업 환경에서 공식 릴리스를 만들려면 기존 키가 등록된 환경을 사용합니다. 키와 암호는 로컬 서명 디렉터리에 보관합니다. 설치 테스트에 사용할 서명된 ZIP은 GitHub에서 받을 수 있습니다. [공식 릴리스](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/v2.12.3)
 
 ### GitHub Actions 서명 릴리스
 
