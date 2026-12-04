@@ -5,6 +5,28 @@ const maxModelGapMs = 1000;
 const visionLifetimeMs = 1250;
 const emptyLanes = Object.freeze([]);
 
+// A transport heartbeat can contain an old camera frame. Keep its identity even
+// after the road expires so another heartbeat cannot make it current again.
+export class ModelFrameClock {
+  constructor() {
+    this.reset();
+  }
+
+  reset() {
+    this.id = null;
+    this.receipt = -Infinity;
+  }
+
+  accept(id, at) {
+    if (!Number.isFinite(at) || at < 0) return false;
+    const indexed = Number.isInteger(id) && id >= 0 && id <= 0xffffffff;
+    const repeated = indexed && id === this.id;
+    this.id = indexed ? id : null;
+    this.receipt = at;
+    return !repeated;
+  }
+}
+
 function hasPoints(line) {
   return line?.xf?.length >= 2 && line.xf.length === line.yl?.length;
 }
