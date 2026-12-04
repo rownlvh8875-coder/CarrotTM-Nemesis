@@ -1,4 +1,4 @@
-import { chooseRoute, readRelayRoute } from './route-guidance.js';
+import { chooseRoute, readRelayRoute, readManeuver, turnProgress } from './route-guidance.js';
 import { startPhoneDiagnostics } from "./phone-diagnostics.js";
 import { PhoneOrbitCamera } from './auto-camera.js';
 import { compactDecoder } from './compact-decoder.js';
@@ -247,20 +247,16 @@ var d = {
   },
   INTENT: {
     turn: {
-      showM: 170,
+      showM: 300,
       fadeInM: 25,
       goneM: 4,
       fadeOutM: 10,
       snapM: 40,
       gain: 0.4,
       maxAgeMs: 3e3,
-      sizeM: [2.2, 7],
+      sizeM: [2.8, 6],
       sizePerM: 0.04,
       sizeFromM: 30,
-      liftFrac: 1.6,
-      rimFrac: 0.035,
-      discFrac: 0.3,
-      poleFrac: 0.035,
       opacity: 0.95,
     },
     laneChange: {
@@ -5892,6 +5888,7 @@ var a_ = class {
       navCamLimit: Xg(`navCamLimit`),
       navTurn: Xg(`navTurn`),
       navTurnIcon: Xg(`navTurnIcon`),
+      turnProgress: Xg(`turnProgress`),
       navTurnText: Xg(`navTurnText`),
       navTurnDist: Xg(`navTurnDist`),
       navDest: Xg(`navDest`),
@@ -5979,6 +5976,9 @@ var a_ = class {
         t.navCamText.classList.toggle(`has-limit`, !!i.limitKph),
         Zg(t.navCamDist, i_(i.distM)));
     let a = r?.turn;
+    const progress = U_(a?.code) ? turnProgress(a.distM) : null;
+    Qg(t.turnProgress, !a || progress === null);
+    if (progress !== null && t.turnProgress.value !== progress) t.turnProgress.value = progress;
     Qg(t.navTurn, !a),
       a &&
         (this.turnCode !== a.code &&
@@ -6704,12 +6704,14 @@ function U_(e) {
   return H_[e] || null;
 }
 function W_() {
-  return { d: null, code: 0, report: null };
+  return { d: null, code: 0, report: null, source: null };
 }
 function G_(e, t, n, r, i = d.INTENT.turn) {
-  if (!t || !U_(t.code)) return (e.d = null), (e.code = 0), (e.report = null), null;
-  if (e.d === null || e.code !== t.code)
-    return (e.d = t.distM), (e.code = t.code), (e.report = t.distM), e.d;
+  if (!t) return (e.d = null), (e.code = 0), (e.report = null), null;
+  if (e.d === null || e.code !== t.code || e.source !== t.source) {
+    Object.assign(e, { d: t.distM, code: t.code, report: t.distM, source: t.source });
+    return e.d;
+  }
   if (((e.d -= Math.max(0, n) * r), t.distM !== e.report)) {
     e.report = t.distM;
     let n = t.distM - e.d;
@@ -6717,19 +6719,24 @@ function G_(e, t, n, r, i = d.INTENT.turn) {
   }
   return e.d;
 }
-function K_(e, t, n, r = {}) {
-  if (t && t.n >= 3 && e <= t.s[t.n - 1]) {
-    let n = 1;
-    for (; n < t.n - 1 && t.s[n] < e; ) n += 1;
-    let i = V_((e - t.s[n - 1]) / Math.max(0.001, t.s[n] - t.s[n - 1]));
-    return (
-      (r.xf = t.x[n - 1] + (t.x[n] - t.x[n - 1]) * i),
-      (r.yl = t.y[n - 1] + (t.y[n] - t.y[n - 1]) * i),
-      (r.onRoute = !0),
-      r
-    );
+function K_(distance, route, vision, result) {
+  result.side = 0;
+  if (route.n >= 3 && distance <= route.s[route.n - 1]) {
+    let index = 1;
+    while (index < route.n - 1 && route.s[index] < distance) index++;
+    const before = index - 1;
+    const ratio = V_((distance - route.s[before]) / Math.max(0.001, route.s[index] - route.s[before]));
+    const lead = Math.max(0, before - 2);
+    result.xf = route.x[before] + (route.x[index] - route.x[before]) * ratio;
+    result.yl = route.y[before] + (route.y[index] - route.y[before]) * ratio;
+    result.side = Math.atan2(route.y[before] - route.y[lead], route.x[before] - route.x[lead]);
+    return result;
   }
-  return (r.xf = e), (r.yl = n ? n(Math.min(e, d.REF_MAX_M)) : 0), (r.onRoute = !1), r;
+  if (!vision || distance > vision.xf.at(-1)) return null;
+  result.xf = distance;
+  result.yl = Mt(vision, distance);
+  result.side = Math.atan2(result.yl - Mt(vision, Math.max(0, distance - 5)), 5);
+  return result;
 }
 function q_(e, t = d.INTENT.turn) {
   return e === null || !(e > t.goneM) || e > t.showM
@@ -6832,175 +6839,36 @@ function ev(e, t, n, r) {
     ...o.reverse(),
   ];
 }
-function tv(e, t) {
-  let n = [],
-    r = [],
-    i = Q_[e][0][0],
-    a = (e, a, o) => {
-      let s = new xl(new Ic(e.map(([e, t]) => new U(e, t)))),
-        c = s.attributes.position,
-        l = s.index;
-      for (let e = 0; e < l.count; e += 1) {
-        let s = l.getX(e);
-        n.push(c.getX(s) - i, c.getY(s) + t.liftFrac, a), r.push(o);
-      }
-      s.dispose();
-    };
-  a(ev(Q_[e], 0.2 + t.rimFrac * 2, 0.5 + t.rimFrac * 3.2, 0.3 + t.rimFrac * 2.4), -0.012, 0),
-    a(ev(Q_[e], 0.2, 0.5, 0.3), 0, 1);
-  let o = t.poleFrac / 2;
-  n.push(
-    -o,
-    0.02,
-    -0.006,
-    o,
-    0.02,
-    -0.006,
-    o,
-    t.liftFrac,
-    -0.006,
-    -o,
-    0.02,
-    -0.006,
-    o,
-    t.liftFrac,
-    -0.006,
-    -o,
-    t.liftFrac,
-    -0.006,
-  ),
-    r.push(1, 1, 1, 1, 1, 1);
-  let s = t.discFrac;
-  for (let e = 0; e < 20; e += 1) {
-    let t = (e / 20) * Math.PI * 2,
-      i = ((e + 1) / 20) * Math.PI * 2;
-    n.push(
-      0,
-      0.012,
-      0,
-      s * Math.cos(t),
-      0.012,
-      s * Math.sin(t),
-      s * Math.cos(i),
-      0.012,
-      s * Math.sin(i),
-    ),
-      r.push(1, 1, 1);
+class GroundManeuver {
+  constructor(world, accent) {
+    this.shapes = Object.fromEntries(Object.entries(Q_).map(([name, line]) => {
+      const outline = ev(line, 0.21, 0.55, 0.34);
+      const geometry = new xl(new Ic(outline.map(([side, forward]) => new U(side - line[0][0], forward - 0.46))));
+      geometry.rotateX(-Math.PI / 2);
+      return [name, geometry];
+    }));
+    this.material = new Vo({ color: accent, transparent: true, depthWrite: false, side: 2 });
+    this.mesh = new $o(this.shapes.right, this.material);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 4;
+    this.mesh.visible = false;
+    world.scene.add(this.mesh);
   }
-  let c = new co();
-  return (
-    c.setAttribute(`position`, new Xa(n, 3)),
-    c.setAttribute(`color`, new Xa(new Float32Array(r.length * 3), 3)),
-    (c.userData.kind = r),
-    c
-  );
+
+  setAccent(accent) {
+    this.material.color.set(accent).lerp(new J('#ffffff'), 0.67);
+  }
+
+  update(kind, anchor, opacity) {
+    this.mesh.visible = !!(kind && anchor && opacity > 0.01);
+    if (!this.mesh.visible) return;
+    this.mesh.geometry = this.shapes[kind];
+    Xe(anchor.xf, anchor.yl, d.GROUND_LIFT_M + 0.035, this.mesh.position);
+    this.mesh.scale.setScalar(J_(anchor.xf));
+    this.mesh.rotation.y = anchor.side;
+    this.material.opacity = d.INTENT.turn.opacity * opacity;
+  }
 }
-var nv = {
-  right: `Turn_right`,
-  left: `Turn_left`,
-  forkRight: `Turn_forkRight`,
-  forkLeft: `Turn_forkLeft`,
-  uturn: `Turn_uturn`,
-};
-async function rv(e) {
-  let t = await new fh().loadAsync(e);
-  t.scene.updateWorldMatrix(!0, !0);
-  let n = {};
-  for (let [e, r] of Object.entries(nv)) {
-    let i = t.scene.getObjectByName(r);
-    if (!i) throw Error(`signs: ${r} is missing`);
-    let a = new q().copy(i.matrixWorld).invert(),
-      o = [],
-      s = [];
-    if (
-      (i.traverse((e) => {
-        if (!e.isMesh) return;
-        let t = e.geometry.index ? e.geometry.toNonIndexed() : e.geometry.clone();
-        t.applyMatrix4(new q().multiplyMatrices(a, e.matrixWorld));
-        for (let e of Object.keys(t.attributes))
-          e !== `position` && e !== `normal` && t.deleteAttribute(e);
-        o.push(t);
-        let n = +(e.material?.name === `Arrow`);
-        for (let e = 0; e < t.attributes.position.count; e += 1) s.push(n);
-      }),
-      !o.length)
-    )
-      throw Error(`signs: ${r} has no mesh`);
-    let c = sh(o);
-    c.setAttribute(`color`, new Xa(new Float32Array(s.length * 3), 3)),
-      (c.userData.kind = s),
-      (n[e] = c);
-  }
-  return n;
-}
-var iv = class {
-  constructor(e, t) {
-    let n = d.INTENT.turn;
-    (this.world = e),
-      (this.geos = Object.fromEntries(Object.keys(Q_).map((e) => [e, tv(e, n)]))),
-      (this.mat = new Vo({
-        vertexColors: !0,
-        transparent: !0,
-        opacity: 0,
-        depthWrite: !1,
-        side: 2,
-        fog: !1,
-      })),
-      (this.mesh = new $o(this.geos.right, this.mat)),
-      (this.mesh.frustumCulled = !1),
-      (this.mesh.renderOrder = 4),
-      (this.mesh.visible = !1),
-      e.scene.add(this.mesh),
-      (this.p = new W()),
-      (this.glyph = `right`),
-      (this.solid = !1),
-      this.setAccent(t);
-  }
-  setModels(e) {
-    for (let e of Object.values(this.geos)) e.dispose();
-    (this.geos = e),
-      (this.solid = !0),
-      this.mat.dispose(),
-      (this.mat = new Pl({
-        vertexColors: !0,
-        roughness: 0.36,
-        metalness: 0,
-        transparent: !0,
-        opacity: 0,
-        fog: !1,
-      })),
-      (this.mesh.material = this.mat),
-      (this.mesh.geometry = this.geos[this.glyph] || this.geos.right),
-      this.setAccent(this.accent);
-  }
-  setAccent(e) {
-    this.accent = e;
-    let t = new J(e);
-    this.solid && this.mat.emissive.copy(t).multiplyScalar(0.3);
-    for (let e of Object.values(this.geos)) {
-      let n = e.attributes.color,
-        r = e.userData.kind;
-      for (let e = 0; e < r.length; e += 1)
-        n.setXYZ(e, r[e] ? t.r : 1, r[e] ? t.g : 1, r[e] ? t.b : 1);
-      n.needsUpdate = !0;
-    }
-  }
-  update(e, t, n) {
-    if (!e || !t || !(n > 0.01) || !this.geos[e]) {
-      this.mesh.visible = !1;
-      return;
-    }
-    e !== this.glyph && ((this.glyph = e), (this.mesh.geometry = this.geos[e]));
-    let r = this.world.camera.position;
-    Xe(t.xf, t.yl, 0, this.p);
-    let i = J_(Math.hypot(r.x - this.p.x, r.z - this.p.z));
-    this.mesh.position.copy(this.p),
-      this.mesh.scale.setScalar(i),
-      (this.mesh.rotation.y = Math.atan2(r.x - this.p.x, r.z - this.p.z)),
-      (this.mat.opacity = d.INTENT.turn.opacity * n),
-      (this.mesh.visible = !0);
-  }
-};
 var av = [
   [-0.5, 0.5],
   [-0.04, 0.5],
@@ -7653,12 +7521,10 @@ function applyRenderQuality(quality, thermalCeiling) {
 }
 var oy = new th(ty, $.accent);
 var sy = new B_(ty, $.accent);
-var cy = new iv(ty, $.accent);
-rv(`./models/signs.glb`)
-  .then((e) => cy.setModels(e))
-  .catch((e) => console.warn(`signs.glb not loaded, flat arrows are used`, e?.message || e));
+var cy = new GroundManeuver(ty, $.accent);
+cy.setAccent($.accent);
 var ly = new sv(ty, $.accent);
-var uy = { turn: W_(), lc: Y_(), anchor: {}, navRx: -1, nav: null };
+var uy = { turn: W_(), lc: Y_(), anchor: {} };
 var dy = new wv(ty, ey());
 var fy = gv();
 var py = { route: null, guide: null, relay: null, relayText: null, placed: ah(), shown: null };
@@ -7889,8 +7755,6 @@ function Iy(e, t = {}) {
     Object.assign(Ty, Em()),
     Object.assign(uy.turn, W_()),
     Object.assign(uy.lc, Y_()),
-    (uy.navRx = -1),
-    (uy.nav = null),
     (py.route = null),
     (py.guide = null),
     (py.relay = null),
@@ -8354,15 +8218,15 @@ function kb(e) {
     oy.level = oy.count = 0;
   }
   oy.draw(py.shown, t);
-  let _ = zv.entry(`carrotMan`)?.rx ?? -1;
-  _ !== uy.navRx && ((uy.navRx = _), (uy.nav = ct(zv.get(`carrotMan`))));
-  let v = !h && zv.age(`carrotMan`, e) < d.INTENT.turn.maxAgeMs,
-    y = G_(uy.turn, v ? (uy.nav?.turn ?? null) : null, n?.vEgo ?? 0, t),
-    b = y === null ? 0 : q_(y) * a;
+  const freshRelay = vehicleNavAge >= 0 && vehicleNavAge < 1500;
+  const maneuver = h || r || Ty.reverse ? null : readManeuver(
+    zv.get("carrotNavi"), navAge, zv.get("carrotMan"), vehicleNavAge);
+  const displayedTurnM = G_(uy.turn, maneuver, n?.vEgo ?? 0, t);
+  const turnAlpha = q_(displayedTurnM) * a;
   cy.update(
-    b > 0.01 ? U_(uy.turn.code) : null,
-    b > 0.01 ? K_(y, py.placed, tb.count > 1 ? ob : null, uy.anchor) : null,
-    b,
+    turnAlpha > 0.01 ? U_(uy.turn.code) : null,
+    turnAlpha > 0.01 ? K_(displayedTurnM, py.placed, o?.path, uy.anchor) : null,
+    turnAlpha,
   );
   let x = !h && zv.age(`lateralPlan`, e) < 1e3 ? ot(zv.get(`lateralPlan`)) : null,
     S = x && x.dir ? o?.lanes?.[x.dir === 1 ? 1 : 2] : null,
@@ -8380,7 +8244,7 @@ function kb(e) {
           : simulatedScenery && $.scenery === `full`
             ? `trees`
             : $.scenery,
-      limitKph: v ? (uy.nav?.roadLimitKph ?? null) : null,
+      limitKph: freshRelay ? ct(zv.get("carrotMan"))?.roadLimitKph : null,
       closed: _v(fy, h ? null : s, t),
     }),
     !h && n && ((Vv = (Vv + n.vEgo * t) % Hv), ny.setTravel(Vv, n.vEgo, t));
@@ -8396,12 +8260,13 @@ function kb(e) {
     xy.setBlink(w.left, w.right);
   ty.driveOrbit.update({
     now: laneClock,
-    driving: !r && !Ty.reverse && n?.gear !== 'P' && n?.gear !== 'R',
+    driving: !h && !r && !Ty.reverse && n?.gear !== 'P' && n?.gear !== 'R',
     automatic: $.automaticCamera !== false,
     car: zv.get('carState'), carAge: zv.age('carState', laneClock),
     model: zv.get('modelV2'), modelAge: zv.age('modelV2', laneClock),
-    nav: zv.get('carrotNavi'), navAge: zv.age('carrotNavi', laneClock),
-    man: zv.get('carrotMan'), manAge: zv.age('carrotMan', laneClock), displayManM: y,
+    nav: zv.get('carrotNavi'), navAge,
+    man: zv.get('carrotMan'), manAge: vehicleNavAge,
+    displayManM: maneuver?.source === 'relay' ? displayedTurnM : null,
   });
   ty.updateCamera(t, ab(tb, 10), ab(tb, d.CAMERA.lookAhead));
   let T = ty.showcase > 0.5;
@@ -8514,7 +8379,10 @@ function kb(e) {
       weather: l ? Xv.view(e, s, c) : null,
       status: l ? s_({ device: Oy, calib: o(`liveCalibration`) ? a : null, sd: g }) : null,
       naviApp: db(),
-      nav: h ? null : ct(zv.get(`carrotMan`)),
+      nav: h ? null : {
+        ...(freshRelay ? ct(zv.get('carrotMan')) : null),
+        turn: maneuver && { ...maneuver, distM: Math.max(0, Math.round(displayedTurnM)) },
+      },
     });
     let f = T && Ky.offsetParent ? Ky.getBoundingClientRect() : null,
       _ = f
