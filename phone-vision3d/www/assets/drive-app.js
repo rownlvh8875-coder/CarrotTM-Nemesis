@@ -1,4 +1,5 @@
 import { startPhoneDiagnostics } from "./phone-diagnostics.js";
+import { PhoneOrbitCamera } from './auto-camera.js';
 import { compactDecoder } from './compact-decoder.js';
 import { selectRadarTargets } from './radar-targets.mjs';
 import {
@@ -2057,6 +2058,7 @@ var De = {
   rate: 1,
   roadFlow: !0,
   centreLine: !0,
+  automaticCamera: true,
   naviApp: `tmap`,
   layout: `auto`,
   egoModel: d.EGO_MODELS[0].id,
@@ -2243,6 +2245,7 @@ var je = class {
         this.set(`showStationary`, e.target.checked),
       ),
       R(`optFlow`).addEventListener(`change`, (e) => this.set(`roadFlow`, e.target.checked)),
+      R('optAutomaticCamera').addEventListener('change', event => this.set('automaticCamera', event.target.checked)),
       R(`optCentre`).addEventListener(`change`, (e) => this.set(`centreLine`, e.target.checked)),
       R(`optWeather`).addEventListener(`change`, (e) => this.set(`weather`, e.target.checked)),
       R(`optDebug`).addEventListener(`change`, (e) => this.set(`debug`, e.target.checked));
@@ -2361,6 +2364,7 @@ var je = class {
       (R(`optTracks`).checked = !!e.tracks),
       (R(`optStationary`).checked = !!e.showStationary),
       (R(`optFlow`).checked = e.roadFlow !== !1),
+      (R('optAutomaticCamera').checked = e.automaticCamera !== false),
       (R(`optCentre`).checked = e.centreLine !== !1),
       (R(`optWeather`).checked = e.weather !== !1),
       (R(`optDebug`).checked = !!e.debug),
@@ -3717,7 +3721,7 @@ function Fm(e) {
 }
 var Im = (e, t, n) => (Math.abs(t - e) < 0.5 ? t : e + (t - e) * n);
 var Lm = class {
-  constructor(e, t) {
+  constructor(e, t, orbitOptions) {
     (this.container = e),
       (this.renderer = new ym({ antialias: !0, powerPreference: `high-performance`, alpha: !1 })),
       (this.dprLimit = d.MAX_DPR),
@@ -3750,6 +3754,7 @@ var Lm = class {
       (this.reverse = !1),
       (this.rev = 0),
       (this.revPose = {}),
+      (this.driveOrbit = new PhoneOrbitCamera(this.renderer.domElement, orbitOptions)),
       this.placeCamera(),
       (this.hemi = new Su(16777215, 4210752, 0.35)),
       this.scene.add(this.hemi),
@@ -3947,6 +3952,7 @@ var Lm = class {
         length: this.egoCenterZ * 2,
       },
       t = Nm(this.showcase, e, this.pose);
+    this.driveOrbit.apply(t, e, this.camera.fov);
     this.rev > 0 && Mm(t, jm(e, this.revPose), Am(this.rev)),
       this.camera.position.set(t.px, t.py, t.pz),
       this.lookTarget.set(t.tx, t.ty, t.tz),
@@ -7612,7 +7618,13 @@ var Qv = () => S_(Date.now(), Jv.lat, Jv.lon);
 var $v = () => ($.theme === `auto` ? C_(Qv(), Zv) : $.theme);
 Zv = $v();
 var ey = () => d.THEMES[Zv];
-var ty = new Lm(document.getElementById(`view`), ey());
+var ty = new Lm(document.getElementById(`view`), ey(), {
+  savedView: $.orbitView,
+  saveView(view) {
+    $.orbitView = view;
+    Ae('orbitView', view);
+  },
+});
 var ny = new Qm(ty, ey());
 var ry = new $m(ty, $.accent, ey());
 ry.setStyle($.pathStyle);
@@ -7844,6 +7856,7 @@ function Fy(e, t = {}) {
 }
 function Iy(e, t = {}) {
   My?.stop(), resetLaneScene(), navigationRoad.clear();
+  ty.driveOrbit.reset(performance.now());
   replayScenery = t.mapDemo ?? null;
   simulatedScenery = e === "sim" ? new SimulationMap(te, w) : null;
   selectBackdrop();
@@ -8348,8 +8361,17 @@ function kb(e) {
       (ky.rearAxleXf = hy.rearAxleXf);
   }
   sy.update(h ? 0 : i, n?.steerDeg ?? 0, Oy.steerRatio, ky),
-    xy.setBlink(w.left, w.right),
-    ty.updateCamera(t, ab(tb, 10), ab(tb, d.CAMERA.lookAhead));
+    xy.setBlink(w.left, w.right);
+  ty.driveOrbit.update({
+    now: laneClock,
+    driving: !r && !Ty.reverse && n?.gear !== 'P' && n?.gear !== 'R',
+    automatic: $.automaticCamera !== false,
+    car: zv.get('carState'), carAge: zv.age('carState', laneClock),
+    model: zv.get('modelV2'), modelAge: zv.age('modelV2', laneClock),
+    nav: zv.get('carrotNavi'), navAge: zv.age('carrotNavi', laneClock),
+    man: zv.get('carrotMan'), manAge: zv.age('carrotMan', laneClock), displayManM: y,
+  });
+  ty.updateCamera(t, ab(tb, 10), ab(tb, d.CAMERA.lookAhead));
   let T = ty.showcase > 0.5;
   const navAge = zv.age("carrotNavi", laneClock);
   const carStateAge = zv.age("carState", laneClock);
@@ -8499,6 +8521,7 @@ document.addEventListener(`visibilitychange`, () => {
   clearTimeout(Mb),
     document.hidden
       ? (jb(),
+        ty.driveOrbit.pause(performance.now()),
         (Mb = setTimeout(() => {
           document.hidden && !Wv.active && My?.pause?.();
         }, d.HIDDEN_DISCONNECT_MS)))
