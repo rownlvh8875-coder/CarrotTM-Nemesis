@@ -21,6 +21,7 @@ public final class PhoneBridge {
   private final MainActivity activity;
   private final ContentResolver resolver;
   private final AtomicBoolean finding = new AtomicBoolean(false);
+  private volatile boolean closed;
   private OutputStream out;
   private Uri pendingUri;
   private File pendingFile;
@@ -34,7 +35,7 @@ public final class PhoneBridge {
 
   @JavascriptInterface
   public void findDevices() {
-    if (!finding.compareAndSet(false, true)) return;
+    if (closed || !finding.compareAndSet(false, true)) return;
     new Thread(() -> {
       String result = "[]";
       try {
@@ -43,7 +44,7 @@ public final class PhoneBridge {
         // Manual IP entry stays available when Android limits discovery.
       } finally {
         finding.set(false);
-        activity.deliverDevices(result);
+        activity.deliverDevices(this, result);
       }
     }, "device-finder").start();
   }
@@ -55,6 +56,7 @@ public final class PhoneBridge {
 
   @JavascriptInterface
   public boolean openNaviApp(String app, boolean adjacent) {
+    if (closed) return false;
     String pkg;
     if ("tmap".equals(app)) pkg = "com.skt.tmap.ku";
     else if ("naver".equals(app)) pkg = "com.nhn.android.nmap";
@@ -65,7 +67,7 @@ public final class PhoneBridge {
     if (adjacent) intent.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT);
     activity.runOnUiThread(() -> {
       try {
-        activity.startActivity(intent);
+        if (!closed) activity.startActivity(intent);
       } catch (RuntimeException unavailable) {
         // The package may have been disabled between resolving and launching.
       }
@@ -75,6 +77,7 @@ public final class PhoneBridge {
 
   @JavascriptInterface
   public synchronized boolean saveBegin(String filename) {
+    if (closed) return false;
     cancelSave();
     String name = filename == null ? "" : filename.replaceAll("[^A-Za-z0-9._-]", "_");
     if (name.isEmpty() || name.length() > 80 || name.startsWith(".")) name = "carrot-rec.jsonl";
@@ -140,7 +143,12 @@ public final class PhoneBridge {
     }
   }
 
-  synchronized void cancelSave() {
+  synchronized void close() {
+    closed = true;
+    cancelSave();
+  }
+
+  private void cancelSave() {
     if (out != null) {
       try { out.close(); } catch (IOException ignored) { }
       out = null;
