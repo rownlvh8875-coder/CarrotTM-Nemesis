@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LaneDisplay, LaneMotion, LaneStability } from '../www/assets/lane-display.js';
+import { LaneDisplay, LaneMotion, LaneStability, ModelFrameClock } from '../www/assets/lane-display.js';
 
 function frame(offset, ...probs) {
   return probs.map((prob, index) => ({
@@ -218,4 +218,40 @@ test('source switches, changing slot counts, rewinds and render gaps clear histo
   assert.ok(!drawn(display.paint(low, 1200).lanes));
   display.observe(null, 1201);
   assert.equal(display.paint(low, 1201), null);
+});
+
+test('transport heartbeats cannot promote lanes or resurrect a frozen camera after expiry', () => {
+  const clock = new ModelFrameClock();
+  const display = new LaneDisplay();
+  const geometry = { lanes: frame(0, 0.9) };
+  let independentSamples = 0;
+  function receive(id, at) {
+    if (at < clock.receipt) {
+      display.reset();
+      clock.reset();
+    }
+    if (clock.accept(id, at)) {
+      independentSamples++;
+      display.observe(geometry, at);
+    }
+    return display.paint(geometry, at);
+  }
+  assert.equal(receive(0, 0), geometry);
+  for (let t = 50; t < 1250; t += 50) assert.equal(receive(0, t), geometry);
+  assert.equal(receive(0, 1250), null);
+  assert.equal(receive(0, 1800), null);
+  assert.equal(independentSamples, 1);
+  assert.equal(receive(1, 1850), geometry);
+  display.reset(); // Hidden/resumed while the same socket re-sends the old model.
+  assert.equal(receive(1, 2000), null);
+  clock.reset(); // A new source/socket/loop may reuse the same ID.
+  assert.equal(receive(1, 0), geometry);
+  assert.equal(receive(1, 100), geometry);
+  assert.equal(receive(1, 50), geometry); // Explicit backward seek within the recording.
+  assert.equal(independentSamples, 4);
+  assert.ok(clock.accept(0xffffffff, 90));
+  assert.ok(clock.accept(0, 120));
+  // Older NDJSON recordings omit frameId entirely.
+  assert.ok(clock.accept(undefined, 180));
+  assert.ok(clock.accept(undefined, 240));
 });

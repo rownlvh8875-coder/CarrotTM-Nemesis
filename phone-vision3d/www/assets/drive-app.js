@@ -49,7 +49,7 @@ import { SimulationMap } from "./simulation-map.js";
 import { SceneryMapLayer, mapPose, mapPosition, connectScenerySettings } from "./map-scenery.js";
 import { connectNetworkMaps } from "./map-network.js";
 import { NavigationRoadScene, readNavigationRoad, readVehicleJunction } from "./navigation-road.js";
-import { LaneDisplay } from "./lane-display.js";
+import { LaneDisplay, ModelFrameClock } from "./lane-display.js";
 import { RoadLaneStatus } from "./road-lane-status.js";
 import { VehiclePreview } from "./vehicle-preview.js";
 (function () {
@@ -7724,6 +7724,7 @@ function jy() {
 }
 const roadLaneStatus = new RoadLaneStatus(document.getElementById("roadLaneStatus"));
 const laneDisplay = new LaneDisplay();
+const modelFrames = new ModelFrameClock();
 let laneStream;
 let laneObservation = null;
 
@@ -7741,6 +7742,7 @@ function syncLaneStream() {
   const stream = Ny === "live" ? My?.ws : Ny === "replay" ? My?.loops : My;
   if (stream !== laneStream) {
     resetLaneScene();
+    modelFrames.reset();
     laneStream = stream;
   }
 }
@@ -7785,6 +7787,14 @@ const laneChangeActive = (now) =>
   zv.age("lateralPlan", now) < 300 && ot(zv.get("lateralPlan")).state >= 2;
 zv.on((e, t) => {
   if (((wy.everData = !0), e.service === `modelV2`)) {
+    syncLaneStream();
+    const modelAt = Ny === "replay" ? e.t * 1000 : t;
+    if (modelAt < modelFrames.receipt) {
+      resetLaneScene();
+      modelFrames.reset();
+    }
+    if (!modelFrames.accept(e.decoded?.frameId, modelAt)) return;
+    const modelGap = modelAt - laneDisplay.modelAt > d.MODEL_STALE_MS;
     let n = st(zv.get(`liveCalibration`)),
       r = it(zv.get(`carState`)),
       i = (r?.useLaneLineSpeed ?? 0) > 0;
@@ -7793,15 +7803,12 @@ zv.on((e, t) => {
       lateralPlan: zv.get("lateralPlan"),
       laneMode: i,
     });
-    syncLaneStream();
-    const modelAt = Ny === "replay" ? e.t * 1000 : t;
     laneObservation = geometry;
     laneDisplay.observe(geometry, modelAt);
     roadLaneStatus.observe(geometry, modelAt, laneChangeActive(t));
-    let a = t - (zv.entry(`modelV2`)?.prevRx || 0) > d.MODEL_STALE_MS;
-    if (a || !geometry) Uv.clear();
+    if (modelGap || !geometry) Uv.clear();
     if (geometry) Uv.push(geometry, t);
-    if (r && !a && zv.age(`radarState`, t) > d.RADAR_STALE_MS) {
+    if (r && !modelGap && zv.age(`radarState`, t) > d.RADAR_STALE_MS) {
       let n = r.vEgo;
       Bv.ingest(yt(e.decoded, n), t, n, jy());
     }
@@ -7843,7 +7850,7 @@ function Fy(e, t = {}) {
   );
 }
 function Iy(e, t = {}) {
-  My?.stop(), resetLaneScene(), navigationRoad.clear();
+  My?.stop(), resetLaneScene(), modelFrames.reset(), navigationRoad.clear();
   replayScenery = t.mapDemo ?? null;
   simulatedScenery = e === "sim" ? new SimulationMap(te, w) : null;
   selectBackdrop();
@@ -8355,6 +8362,7 @@ function kb(e) {
   const carStateAge = zv.age("carState", laneClock);
   const forwardGear = ["D", "S", "L", "B", "E", "M"].includes(n?.gear);
   const roadActive =
+    o !== null &&
     !h &&
     !r &&
     !T &&
