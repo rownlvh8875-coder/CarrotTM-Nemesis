@@ -50,13 +50,13 @@ public final class PhoneBridge {
   }
 
   @JavascriptInterface
-  public void openSmallWindow() {
-    if (!closed) activity.openSmallWindow(this);
+  public void openSmallWindow(boolean withSpeech) {
+    if (!closed) activity.openSmallWindow(this, withSpeech);
   }
 
   @JavascriptInterface
-  public void speakNavigation(String text, int volume) {
-    if (!closed) speech.speak(text, volume);
+  public boolean speakNavigation(String text, int volume) {
+    return !closed && speech.speak(text, volume);
   }
 
   @JavascriptInterface

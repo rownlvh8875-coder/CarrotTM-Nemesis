@@ -1,5 +1,36 @@
 const relayFreshMs = 1500;
 
+export class RelayRouteDiagnostics {
+  constructor() { this.reset(); }
+
+  reset() {
+    this.valid = this.invalid = this.empty = this.expired = 0;
+    this.lastAt = -Infinity;
+    this.state = 'waiting';
+  }
+
+  advance(now) {
+    if (this.state === 'valid' && now - this.lastAt >= relayFreshMs) {
+      this.expired++;
+      this.state = 'expired';
+    }
+  }
+
+  receive(value, parsed, now) {
+    this.advance(now);
+    this.state = parsed ? 'valid' : value == null || value === '' ? 'empty' : 'invalid';
+    this[this.state]++;
+    this.lastAt = now;
+  }
+
+  summary() {
+    const status = {
+      waiting: '대기 중', valid: '수신 중', empty: '빈 경로', invalid: '형식 불일치', expired: '수신 만료',
+    }[this.state];
+    return `콤마 중계 경로 ${status} · 정상 ${this.valid} · 빈 값 ${this.empty} · 형식 불일치 ${this.invalid} · 만료 ${this.expired}`;
+  }
+}
+
 // carrot_man.py first projects the location onto the selected route, then
 // samples the route every 10 m in the heading-relative coordinate frame.
 export function readRelayRoute(value) {

@@ -43,6 +43,10 @@ function track(previous, point, now, resetBelow, resetJump, timeout) {
   return previous;
 }
 
+export function allowsNavigationSpeech(enabled, volume, smallWindow, allowInSmallWindow) {
+  return enabled === true && volume > 0 && (!smallWindow || allowInSmallWindow === true);
+}
+
 export class NavigationVoice {
   constructor() { this.reset(); }
 
@@ -54,9 +58,9 @@ export class NavigationVoice {
     this.lastSpeech = -Infinity;
   }
 
-  update({ now, maneuver, turnM, camera, limit, speedKph }) {
+  update({ now, maneuver, turnM, camera, limit, speedKph }, speak = () => true) {
     const command = turnCommands[maneuver?.code];
-    const turn = command && turnM >= 0 && turnM <= 650
+    const turn = command && Number.isFinite(turnM) && turnM >= 0 && turnM <= 650
       ? { key: String(maneuver.code), distance: turnM } : null;
     this.turn = track(this.turn, turn, now, 60, 130, 12000);
     this.camera = track(this.camera, camera, now, 90, 120, 10000);
@@ -70,21 +74,28 @@ export class NavigationVoice {
 
     if (now - this.lastSpeech < speechGapMs) return null;
     const stage = !turn ? 0 : turnM <= 20 ? 3 : turnM <= 150 ? 2 : turnM <= 500 ? 1 : 0;
-    if (stage > (this.turn?.announced ?? 0)) {
+    const newTurn = stage > (this.turn?.announced ?? 0);
+    const newCamera = camera && !this.camera.announced;
+    let phrase;
+    // Imminent/near turns take precedence. A camera within its approach window
+    // comes before a 500 m turn. Pending cues are reevaluated on fresh data.
+    if (newTurn && (stage >= 2 || !newCamera)) {
+      phrase = stage === 3 ? `곧 ${command}.`
+        : `약 ${Math.max(10, Math.round(turnM / 10) * 10)}미터 앞에서 ${command}.`;
+      if (!speak(phrase)) return null;
       this.turn.announced = stage;
-      this.lastSpeech = now;
-      return stage === 3 ? `곧 ${command}.` : `약 ${Math.max(10, Math.round(turnM / 10) * 10)}미터 앞에서 ${command}.`;
-    }
-    if (camera && !this.camera.announced) {
+    } else if (newCamera) {
+      phrase = camera.section ? '구간 단속 중입니다.' : '전방에 단속 카메라가 있습니다.';
+      if (!speak(phrase)) return null;
       this.camera.announced = 1;
-      this.lastSpeech = now;
-      return camera.section ? '구간 단속 중입니다.' : '전방에 단속 카메라가 있습니다.';
-    }
-    if (!this.overAnnounced && this.overSince !== null && now - this.overSince >= 1800) {
+    } else if (!this.overAnnounced && this.overSince !== null && now - this.overSince >= 1800) {
+      phrase = `제한 속도 시속 ${limit}킬로미터를 초과했습니다.`;
+      if (!speak(phrase)) return null;
       this.overAnnounced = true;
-      this.lastSpeech = now;
-      return `제한 속도 시속 ${limit}킬로미터를 초과했습니다.`;
+    } else {
+      return null;
     }
-    return null;
+    this.lastSpeech = now;
+    return phrase;
   }
 }

@@ -1,5 +1,5 @@
-import { NavigationVoice, speedAdvice } from './navigation-voice.js';
-import { chooseRoute, readRelayRoute, readManeuver, turnProgress } from './route-guidance.js';
+import { allowsNavigationSpeech, NavigationVoice, speedAdvice } from './navigation-voice.js';
+import { chooseRoute, readRelayRoute, readManeuver, RelayRouteDiagnostics, turnProgress } from './route-guidance.js';
 import { startPhoneDiagnostics } from "./phone-diagnostics.js";
 import { PhoneOrbitCamera } from './auto-camera.js';
 import { compactDecoder } from './compact-decoder.js';
@@ -2060,6 +2060,7 @@ var De = {
   centreLine: !0,
   automaticCamera: true,
   navVoice: false,
+  navVoicePip: false,
   navVolume: 70,
   naviApp: `tmap`,
   layout: `auto`,
@@ -2247,6 +2248,7 @@ var je = class {
         this.set(`showStationary`, e.target.checked),
       ),
       R(`optFlow`).addEventListener(`change`, (e) => this.set(`roadFlow`, e.target.checked)),
+      R('optNavVoicePip').addEventListener('change', event => this.set('navVoicePip', event.target.checked)),
       R('optNavVoice').addEventListener('change', event => this.set('navVoice', event.target.checked)),
       R('optNavVolume').addEventListener('change', event => this.set('navVolume', Number(event.target.value))),
       R('optAutomaticCamera').addEventListener('change', event => this.set('automaticCamera', event.target.checked)),
@@ -2370,6 +2372,9 @@ var je = class {
       (R(`optFlow`).checked = e.roadFlow !== !1),
       (R('smallWindowSetting').hidden = !window.CarrotNative?.supportsSmallWindow?.()),
       (R('voiceSettings').hidden = typeof window.CarrotNative?.speakNavigation !== 'function'),
+      (R('navVoicePipSetting').hidden = !window.CarrotNative?.supportsSmallWindow?.()),
+      (R('optNavVoicePip').checked = e.navVoicePip === true),
+      (R('optNavVoicePip').disabled = e.navVoice !== true),
       (R('optNavVoice').checked = e.navVoice === true),
       (R('optNavVolume').value = e.navVolume),
       (R('optNavVolume').disabled = e.navVoice !== true),
@@ -7461,7 +7466,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.21-rc.1";
+const appVersion = "2.21-rc.2";
 var qv = `carrot-vision3d.sunpos`;
 var Jv = {
   lat: d.AUTO_THEME.defaultLat,
@@ -7539,7 +7544,8 @@ var ly = new sv(ty, $.accent);
 var uy = { turn: W_(), lc: Y_(), anchor: {} };
 var dy = new wv(ty, ey());
 var fy = gv();
-var py = { route: null, guide: null, relay: null, relayText: null, placed: ah(), shown: null };
+var py = { route: null, guide: null, relay: null, relayText: null, relayParsed: false, placed: ah(), shown: null };
+const relayReception = new RelayRouteDiagnostics();
 var my = new Fg(ty, ey(), $.accent);
 var hy = new Wg(ty, ey());
 my.setTemplate(Yg(`car`));
@@ -7726,8 +7732,11 @@ zv.on((e, t) => {
     const relayText = e.decoded?.naviPaths;
     if (relayText !== py.relayText) {
       py.relayText = relayText;
-      py.relay = ih(readRelayRoute(relayText), { ...d.ROUTE, snapM: 0.1, maxHeadingErrDeg: 55 });
+      const points = readRelayRoute(relayText);
+      py.relayParsed = !!points;
+      py.relay = ih(points, { ...d.ROUTE, snapM: 0.1, maxHeadingErrDeg: 55 });
     }
+    relayReception.receive(relayText, py.relayParsed, t);
     if (t - Jv.naviRx > 5e3) {
       let n = ft(e.decoded);
       n && Yv(n, t);
@@ -7762,6 +7771,7 @@ function Fy(e, t = {}) {
 }
 function Iy(e, t = {}) {
   stopVoice(true);
+  relayReception.reset();
   My?.stop(), resetLaneScene(), modelFrames.reset(), navigationRoad.clear();
   ty.driveOrbit.reset(performance.now());
   replayScenery = t.mapDemo ?? null;
@@ -7779,6 +7789,7 @@ function Iy(e, t = {}) {
     (py.guide = null),
     (py.relay = null),
     (py.relayText = null),
+    (py.relayParsed = false),
     (Py = !1),
     Gv.clear(),
     (Ny = e),
@@ -7945,6 +7956,10 @@ async function Uy() {
   }
 }
 const phoneDiagnostics = startPhoneDiagnostics({
+  getRouteSummary() {
+    relayReception.advance(performance.now());
+    return relayReception.summary();
+  },
   getQuality: () => $.quality,
   applyQuality: applyRenderQuality,
 });
@@ -8351,19 +8366,18 @@ function kb(e) {
     pose: sceneryPose,
   });
   if (e - wb > 200) {
-    const audible = Ny === 'live' && $.navVoice === true && $.navVolume > 0
-      && !document.hidden && !smallWindow && !h && !T && !Ty.reverse && forwardGear && carStateAge < 650;
+    const audible = Ny === 'live' && allowsNavigationSpeech($.navVoice, $.navVolume, smallWindow, $.navVoicePip)
+      && !document.hidden && !h && !T && !Ty.reverse && forwardGear && carStateAge < 650;
     if (audible) {
       const advice = speedAdvice(zv.get('carrotNavi'), navAge, zv.get('carrotMan'), vehicleNavAge);
       const liveNavigation = navAge < 1500 ? zv.get('carrotNavi')?.navigationStatus : null;
       if (voiceActive && (liveNavigation?.offRoute || (!maneuver && !advice.camera && !advice.limit))) {
         stopVoice();
       }
-      const phrase = voiceGuidance.update({
+      voiceGuidance.update({
         now: laneClock, maneuver, turnM: displayedTurnM,
         camera: advice.camera, limit: advice.limit, speedKph: n.vEgo * 3.6,
-      });
-      if (phrase) window.CarrotNative?.speakNavigation?.(phrase, $.navVolume);
+      }, phrase => window.CarrotNative?.speakNavigation?.(phrase, $.navVolume) === true);
     } else if (voiceActive) stopVoice();
     voiceActive = audible;
   }
@@ -8482,11 +8496,14 @@ window.__cvPipChanged = enabled => {
   document.documentElement.classList.toggle('is-pip', enabled);
   if (enabled) {
     Ry.close();
-    stopVoice();
+    if (!$.navVoicePip) stopVoice();
   }
 };
 window.__cvPipChanged(window.CarrotNative?.isInSmallWindow?.() === true);
-R('openSmallWindow').addEventListener('click', () => window.CarrotNative?.openSmallWindow?.());
+R('openSmallWindow').addEventListener('click', () => {
+  const withSpeech = allowsNavigationSpeech($.navVoice, $.navVolume, true, $.navVoicePip);
+  window.CarrotNative?.openSmallWindow?.(withSpeech);
+});
 window.__cvPipRejected = () => {
   R('toastText').textContent = '휴대폰 설정에서 당근 TM의 화면 속 화면을 허용해 주세요.';
   Pb.hidden = false;
