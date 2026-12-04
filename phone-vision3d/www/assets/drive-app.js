@@ -1,3 +1,4 @@
+import { NavigationVoice, speedAdvice } from './navigation-voice.js';
 import { chooseRoute, readRelayRoute, readManeuver, turnProgress } from './route-guidance.js';
 import { startPhoneDiagnostics } from "./phone-diagnostics.js";
 import { PhoneOrbitCamera } from './auto-camera.js';
@@ -2058,6 +2059,8 @@ var De = {
   roadFlow: !0,
   centreLine: !0,
   automaticCamera: true,
+  navVoice: false,
+  navVolume: 70,
   naviApp: `tmap`,
   layout: `auto`,
   egoModel: d.EGO_MODELS[0].id,
@@ -2244,6 +2247,8 @@ var je = class {
         this.set(`showStationary`, e.target.checked),
       ),
       R(`optFlow`).addEventListener(`change`, (e) => this.set(`roadFlow`, e.target.checked)),
+      R('optNavVoice').addEventListener('change', event => this.set('navVoice', event.target.checked)),
+      R('optNavVolume').addEventListener('change', event => this.set('navVolume', Number(event.target.value))),
       R('optAutomaticCamera').addEventListener('change', event => this.set('automaticCamera', event.target.checked)),
       R(`optCentre`).addEventListener(`change`, (e) => this.set(`centreLine`, e.target.checked)),
       R(`optWeather`).addEventListener(`change`, (e) => this.set(`weather`, e.target.checked)),
@@ -2363,6 +2368,10 @@ var je = class {
       (R(`optTracks`).checked = !!e.tracks),
       (R(`optStationary`).checked = !!e.showStationary),
       (R(`optFlow`).checked = e.roadFlow !== !1),
+      (R('voiceSettings').hidden = typeof window.CarrotNative?.speakNavigation !== 'function'),
+      (R('optNavVoice').checked = e.navVoice === true),
+      (R('optNavVolume').value = e.navVolume),
+      (R('optNavVolume').disabled = e.navVoice !== true),
       (R('optAutomaticCamera').checked = e.automaticCamera !== false),
       (R(`optCentre`).checked = e.centreLine !== !1),
       (R(`optWeather`).checked = e.weather !== !1),
@@ -7658,6 +7667,12 @@ function selectBackdrop() {
   mapScenery.use(map, source);
 }
 const passageMotion = new PassageMotion();
+const voiceGuidance = new NavigationVoice();
+function stopVoice(reset = false) {
+  if (reset) voiceGuidance.reset();
+  window.CarrotNative?.stopNavigationSpeech?.();
+}
+let voiceActive = false;
 const navigationRoad = new NavigationRoadScene(
   {
     Geometry: co,
@@ -7742,6 +7757,7 @@ function Fy(e, t = {}) {
   );
 }
 function Iy(e, t = {}) {
+  stopVoice(true);
   My?.stop(), resetLaneScene(), modelFrames.reset(), navigationRoad.clear();
   ty.driveOrbit.reset(performance.now());
   replayScenery = t.mapDemo ?? null;
@@ -7807,6 +7823,7 @@ function Ly() {
 }
 var Ry = new je($, {
   onChange(e, t) {
+    if ((e === "navVoice" && !t) || (e === "navVolume" && t === 0)) stopVoice(true);
     if (e === "refract") refractionShed = false;
     e === `theme` && (Zv = $v()),
       e === `egoModel` && (yy(), Ly()),
@@ -8329,6 +8346,23 @@ function kb(e) {
     low: phoneDiagnostics.effectiveQuality === "low",
     pose: sceneryPose,
   });
+  if (e - wb > 200) {
+    const audible = Ny === 'live' && $.navVoice === true && $.navVolume > 0
+      && !document.hidden && !h && !T && !Ty.reverse && forwardGear && carStateAge < 650;
+    if (audible) {
+      const advice = speedAdvice(zv.get('carrotNavi'), navAge, zv.get('carrotMan'), vehicleNavAge);
+      const liveNavigation = navAge < 1500 ? zv.get('carrotNavi')?.navigationStatus : null;
+      if (voiceActive && (liveNavigation?.offRoute || (!maneuver && !advice.camera && !advice.limit))) {
+        stopVoice();
+      }
+      const phrase = voiceGuidance.update({
+        now: laneClock, maneuver, turnM: displayedTurnM,
+        camera: advice.camera, limit: advice.limit, speedKph: n.vEgo * 3.6,
+      });
+      if (phrase) window.CarrotNative?.speakNavigation?.(phrase, $.navVolume);
+    } else if (voiceActive) stopVoice();
+    voiceActive = audible;
+  }
   if (
     (T !== wy.parkedView && ((wy.parkedView = T), Wy.classList.toggle(`is-parked`, T)),
     ty.adaptResolution(t, e),
@@ -8423,6 +8457,7 @@ var Mb = 0;
 document.addEventListener(`visibilitychange`, () => {
   resetLaneScene();
   if (document.hidden) {
+    stopVoice();
     mapScenery.resetPose();
     passageMotion.reset();
   }
