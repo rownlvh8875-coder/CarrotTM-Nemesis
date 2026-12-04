@@ -1,0 +1,169 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as core from '../www/assets/generated/passage.js';
+import {PassageMotion, passageYawRate} from '../www/assets/passage-layer.js';
+import {SceneryMapLayer, mapPose, parseSceneryMap} from '../www/assets/map-scenery.js';
+import {overpassFeatures} from '../www/assets/map-network.js';
+import {passageTags} from '../www/assets/passage-tags.js';
+import {aa as Group, $o as Mesh, co as Geometry, qa as Attribute, Fc as Path,
+  Ic as Shape, xl as ShapeGeometry, Pl as StandardMaterial, Vo as BasicMaterial} from '../www/assets/three-runtime.js';
+
+const engine = {Group, Mesh, Geometry, Attribute, Path, Shape, ShapeGeometry, StandardMaterial, BasicMaterial};
+const lat0 = 37, lon0 = 127;
+const w = Math.sqrt(1 - .0066943799901413165 * Math.sin(lat0 * Math.PI/180) ** 2);
+const mLat = Math.PI/180 * 6378137 * (1 - .0066943799901413165) / w**3;
+const mLon = Math.PI/180 * 6378137 * Math.cos(lat0*Math.PI/180) / w;
+const ll = (e, n) => [lon0+e/mLon, lat0+n/mLat];
+const tags = {highway:'primary', tunnel:'yes', 'tunnel:name:ko':'측정 터널', width:'13m'};
+const close = (actual, expected, tolerance=.15) =>
+  assert.ok(Math.abs(actual-expected) < tolerance, `${actual} vs ${expected} (±${tolerance})`);
+
+function setup(ways) {
+  core.clearMap();
+  for (const [kind, points] of ways) {
+    const coords = points.map(([e,n]) => ll(e,n));
+    core.addWay(kind,'남산',0,3,coords.map(p => p[1]),coords.map(p => p[0]));
+  }
+  core.finishMap();
+}
+function update(point, heading, speed, now, metres=0, epoch=1) {
+  return core.updatePassage(!!point,point?.[1] ?? NaN,point?.[0] ?? NaN,heading,speed,NaN,now,epoch,metres);
+}
+
+// Reference values from archive/nemesis SceneryGeometryTest.nearExitAfterNinetySeconds.
+for (const reverse of [false, true]) test(`1.5 km mapped tunnel, 90 seconds and GPS recovery, reverse=${reverse}`, () => {
+  setup([[4,[[0,0],[0,1500]]]]);
+  const heading = reverse ? 180 : 0;
+  assert.equal(update(ll(0, reverse?1430:70),heading,15,0),4);
+  for (let sec=1; sec<=90; sec++) {
+    assert.equal(update(null,0,15,sec*1000,sec*15),4);
+    assert.equal(core.passageEstimated(),true);
+  }
+  close(core.passageExit(),80);
+  assert.equal(core.passageLossMs(),90000);
+  const gps = ll(0,reverse?74:1426);
+  update(gps,heading,15,90010,1350); close(core.passageExit(),80);
+  update(gps,heading,15,90260,1350); close(core.passageExit(),77);
+  assert.equal(core.passageRecovering(),true);
+  update(gps,heading,15,90510,1350); close(core.passageExit(),74);
+  assert.equal(core.passageRecovering(),false);
+});
+
+for (const reverse of [false,true]) test(`joined curved centreline over 90 seconds, reverse=${reverse}`, () => {
+  setup([[4,[[0,-40],[0,560]]],[4,[[600,1360],[0,560]]],[4,[[600,1360],[1200,1360]]]]);
+  const heading = reverse ? 270 : 0;
+  update(reverse ? ll(1160,1360) : ll(0,0),heading,60/3.6,0);
+  for (let sec=1; sec<=90; sec++) {
+    update(null,0,60/3.6,sec*1000,sec*60/3.6);
+    close(core.passageExit(),2160-sec*60/3.6,.3);
+  }
+  assert.ok(Math.abs(core.centerLeft(96))>12);
+});
+
+test('ambiguous, approaching and cutting ways never acquire a gap', () => {
+  for (const [ways, pose] of [
+    [[[4,[[0,0],[0,120]]]],ll(0,-20)],
+    [[[6,[[0,0],[0,120]]]],ll(0,50)],
+    [[[4,[[0,0],[0,120]]],[4,[[2,0],[2,120]]]],ll(1,50)],
+  ]) {
+    setup(ways); update(pose,0,10,0);
+    assert.equal(update(null,0,10,500,5),0);
+  }
+});
+
+test('stopped odometry, bounded exit + 50, epoch discontinuity and 0.38 hold', () => {
+  setup([[4,[[0,-20],[0,30]]]]);
+  update(ll(0,0),0,10,0);
+  update(null,0,0,500,0); close(core.passageExit(),30);
+  for (let sec=1; sec<=10; sec++) update(null,0,10,1000*sec,sec*10);
+  close(core.passageExit(),-50); close(core.passageAlpha(),.38,.00001);
+  assert.equal(core.passageHeld(),true);
+  core.resetPassage();
+  update(ll(0,0),0,10,0); update(null,0,10,500,5);
+  update(null,0,10,1500,25,2);
+  close(core.passageExit(),25); assert.equal(core.passageHeld(),true);
+  core.resetPassage(); assert.equal(update(null,0,10,1800,30),0);
+});
+
+test('Overpass and imported way-only GeoJSON classify and validate motor roads', () => {
+  const point = [[127,37],[127,37.01]];
+  const elements = [
+    {highway:'residential',tunnel:'building_passage',name:'지하차도',width:'40ft',lanes:'2','tunnel:name:ko':'한강'},
+    {highway:'motorway_link',cutting:'yes','name:ko':'정상 이름','tunnel:name':'금지\u202E'},
+    {highway:'footway',tunnel:'yes'}, {highway:'rail',cutting:'yes'},
+    {highway:'secondary',tunnel:'no'}, {highway:'unclassified',cutting:'no'},
+  ].map((tags,id)=>({type:'way',id,tags,geometry:point.map(([lon,lat])=>({lat,lon}))}));
+  const map = parseSceneryMap(overpassFeatures({elements}));
+  assert.deepEqual(map.count, {building:0,sidewalk:0,passage:2});
+  const [under, cut] = map.passages;
+  assert.equal(under.kind,'underpass'); assert.equal(under.name,'한강'); close(under.width,12.192,.001);
+  assert.equal(under.lanes,2); assert.equal(cut.name,'정상 이름'); assert.equal(cut.kind,'cutting');
+  assert.equal(passageTags({...tags,width:'99',lanes:'3;2'}).width,0);
+  assert.equal(passageTags({...tags,lanes:'13'}).lanes,0);
+  assert.equal(passageTags({highway:'primary',tunnel:'culvert'}),null);
+  const bad = {type:'way',tags,geometry:[{lat:37,lon:127},{lat:999,lon:127},{lat:37.1,lon:127}]};
+  assert.equal(overpassFeatures({elements:[bad]}).features.length,0);
+});
+
+test('odometry integrates both endpoints; stale speed and uncertain gyroscope stay unavailable', () => {
+  const motion = new PassageMotion();
+  motion.observe(5,0); motion.observe(15,200); close(motion.at(200).metres,2);
+  const old = motion.at(200).epoch;
+  assert.equal(motion.at(1200),null);
+  motion.observe(10,1500); assert.notEqual(motion.at(1500).epoch,old);
+  motion.observe(-1,1700); assert.equal(motion.at(1700),null);
+  const axis = {valid:true,x:0,y:0,z:.2,xStd:.1,yStd:.1,zStd:.1};
+  const pose = {inputsOK:true,posenetOK:true,sensorsOK:true,orientationNED:axis,angularVelocityDevice:axis};
+  close(passageYawRate(pose,100),.2);
+  assert.ok(Number.isNaN(passageYawRate(pose,250)));
+  assert.ok(Number.isNaN(passageYawRate({...pose,sensorsOK:false},0)));
+  assert.ok(Number.isNaN(passageYawRate({...pose,angularVelocityDevice:{...axis,zStd:.13}},0)));
+});
+
+test('Three scene submits portal and walls, keeps nearby scenery on tracking loss, and clears on reset', () => {
+  const badges = new Map();
+  globalThis.document = {getElementById(id) {
+    if (!badges.has(id)) badges.set(id,{dataset:{},hidden:true});
+    return badges.get(id);
+  }};
+  try {
+    const route = (e,n) => ({longitude:ll(e,n)[0],latitude:ll(e,n)[1],headingDeg:0,present:true});
+    const map = parseSceneryMap({type:'FeatureCollection',features:[
+      {type:'Feature',properties:tags,geometry:{type:'LineString',coordinates:[ll(0,0),ll(0,1500)]}},
+      {type:'Feature',properties:{building:'yes'},geometry:{type:'Polygon',coordinates:[
+        [[8,1460],[16,1460],[16,1470],[8,1470],[8,1460]].map(([e,n])=>ll(e,n))]}},
+    ]});
+    const view = new SceneryMapLayer(engine,new Group());
+    view.use(map,'offline');
+    const options = {enabled:true,trackPassage:true,low:false,theme:'dark',dt:.05,yawRate:NaN};
+    const pose = mapPose({connected:true,vehicle:route(0,70)},0,null,Infinity,15);
+    const tick = (now, nav, metres, extra={}) => view.update({...options,now,pose:nav,motion:{speed:15,epoch:1,metres},...extra});
+    let scans = 0;
+    const scan = view.scan.bind(view);
+    view.scan = (...args) => { scans++; scan(...args); };
+    tick(0,pose,0); assert.equal(view.passageState.confirmedInside,true);
+    assert.ok(view.passage.mesh.geometry.drawRange.count > 0);
+    for (let ms=16; ms<=960; ms+=16) tick(ms,null,15*ms/1000);
+    assert.equal(scans,3); // initial, then 336 ms and 672 ms, despite 60 estimated frames
+    for (let sec=1; sec<=90; sec++) {
+      const fallback = {...pose, source:'carrotMan'};
+      tick(sec*1000,fallback,sec*15);
+    }
+    close(view.passageState.exit,80); assert.equal(view.passageState.estimated,true);
+    assert.equal(view.passageState.lossStart,0); assert.ok(view.placed.visible);
+    assert.match(badges.get('passageStatus').textContent,/측정 터널.*출구까지 80 m.*신호 끊김 90초/);
+    const nextMap = {...map, attribution:'새 구역'};
+    view.use(nextMap,'offline');
+    assert.equal(view.map,map);
+    tick(91000,null,1350,{motion:null}); assert.equal(view.passageState.held,true);
+    close(view.wall.opacity,.38,.00001);
+    const back = mapPose({connected:true,vehicle:route(0,1426)},0,null,Infinity,15);
+    tick(91100,back,1350);
+    assert.ok(view.passageState.recovering);
+    tick(91600,back,1350);
+    assert.equal(view.map,nextMap);
+    close(view.passageState.exit,74);
+    view.resetPose(); assert.equal(view.passageState,null); assert.equal(view.passage.mesh.visible,false);
+    tick(92000,pose,1500,{trackPassage:false}); assert.equal(view.passageState,null);
+  } finally { delete globalThis.document; }
+});

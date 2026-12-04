@@ -1,3 +1,6 @@
+import { passageTags } from './passage-tags.js';
+import { PassageLayer } from './passage-layer.js';
+
 const metresPerRadian = 6378137;
 const radians = Math.PI / 180;
 const maxFileBytes = 20 * 1024 * 1024;
@@ -81,11 +84,29 @@ export function parseSceneryMap(input) {
     throw new Error('GeoJSON FeatureCollection 파일이 필요합니다.');
   }
   const objects = [];
-  const count = { building: 0, sidewalk: 0 };
+  const passages = [];
+  const count = { building: 0, sidewalk: 0, passage: 0 };
   let origin = null;
+  let passagePoints = 0;
   for (const feature of data.features) {
     if (feature?.type !== 'Feature') continue;
     const p = feature.properties || {};
+    const passage = passageTags(p);
+    if (passage) {
+      const geometry = feature.geometry;
+      const parts = geometry?.type === 'LineString' ? [geometry.coordinates]
+        : geometry?.type === 'MultiLineString' && Array.isArray(geometry.coordinates) ? geometry.coordinates : [];
+      for (const part of parts) {
+        const points = pathCoordinates(part, false);
+        if (!points) continue;
+        passagePoints += points.length;
+        if (passages.length >= 1500 || passagePoints > 24000) throw new Error('터널·절개지 좌표가 너무 많습니다. 구역을 나눠 가져오세요.');
+        origin ??= mercator(...points[0]);
+        passages.push({...passage, points});
+        count.passage++;
+      }
+      continue;
+    }
     const kind = geometryKind(p);
     if (!kind) continue;
     const tag = key => p[key] ?? p.tags?.[key];
@@ -111,9 +132,9 @@ export function parseSceneryMap(input) {
       if (objects.length > maxObjects) throw new Error('건물·보도가 너무 많습니다. 주행할 구역을 나눠 가져오세요.');
     }
   }
-  if (!objects.length) throw new Error('지원하는 건물 외곽선이나 보도 좌표를 찾지 못했습니다.');
+  if (!objects.length && !passages.length) throw new Error('건물·보도 또는 차량용 터널·절개지 좌표를 찾지 못했습니다.');
   return {
-    origin, objects, count,
+    origin, objects, passages, count,
     attribution: typeof data.attribution === 'string' ? data.attribution.trim().slice(0, 110) : '',
   };
 }
@@ -122,12 +143,12 @@ function freshPosition(lon, lat, age) {
   return validPosition(lon, lat) && (lat !== 0 || lon !== 0) && age >= 0 && age < maxHeadingAge;
 }
 
-export function mapPosition(nav, navAge, vehicle, vehicleAge) {
+export function mapPosition(nav, navAge, vehicle, vehicleAge, independentOnly = false) {
   const v = nav?.vehicle;
   if (nav?.connected && v?.present && freshPosition(v.longitude, v.latitude, navAge)) {
     return { lat: v.latitude, lon: v.longitude };
   }
-  if (freshPosition(vehicle?.xPosLon, vehicle?.xPosLat, vehicleAge)) {
+  if (!independentOnly && freshPosition(vehicle?.xPosLon, vehicle?.xPosLat, vehicleAge)) {
     return { lat: vehicle.xPosLat, lon: vehicle.xPosLon };
   }
   return null;
@@ -135,23 +156,27 @@ export function mapPosition(nav, navAge, vehicle, vehicleAge) {
 
 export function mapPose(nav, navAge, vehicle, vehicleAge, speed) {
   const v = nav?.vehicle;
-  let lon, lat, heading, age;
+  let lon, lat, heading, age, source;
   if (nav?.connected && v?.present && v.headingValid !== false && Number.isFinite(v.headingDeg) &&
       freshPosition(v.longitude, v.latitude, navAge)) {
     ({ longitude: lon, latitude: lat, headingDeg: heading } = v);
     age = navAge;
+    source = 'navigation';
   } else if (Number.isFinite(vehicle?.xPosAngle) && vehicle.positionHeadingValid !== false &&
       freshPosition(vehicle.xPosLon, vehicle.xPosLat, vehicleAge)) {
     ({ xPosLon: lon, xPosLat: lat, xPosAngle: heading } = vehicle);
     age = vehicleAge;
+    source = 'carrotMan';
   } else {
     return null;
   }
+  if (heading < 0 || heading > 360) return null;
   const course = heading * radians;
   const scale = Math.cos(lat * radians);
   const distance = Math.max(0, Number.isFinite(speed) ? speed : 0) * Math.min(age, 800) / 1000 / scale;
   const [x, y] = mercator(lon, lat);
-  return { x: x + Math.sin(course) * distance, y: y + Math.cos(course) * distance, course, scale };
+  return { lat, lon, heading, source,
+    x: x + Math.sin(course) * distance, y: y + Math.cos(course) * distance, course, scale };
 }
 
 function fillPath(path, points, center) {
@@ -236,6 +261,7 @@ function sidewalkGeometry(engine, item) {
 export class SceneryMapLayer {
   constructor(engine, scene) {
     this.engine = engine;
+    this.passage = new PassageLayer(engine, scene);
     this.placed = new engine.Group();
     this.origin = new engine.Group();
     this.placed.add(this.origin);
@@ -250,14 +276,33 @@ export class SceneryMapLayer {
   }
 
   use(map, source) {
-    if (this.map === map && this.source === source) return;
+    if (this.map === map && this.source === source) {
+      this.pendingOfflineMap = null;
+      return;
+    }
+    if (map && source === 'offline' && this.source === source &&
+        (this.passage.state?.estimated || this.passage.state?.recovering)) {
+      // A prefetch can complete during a loss. Keep the confirmed track and its
+      // surroundings until the old map finishes its GPS correction.
+      this.pendingOfflineMap = map;
+      return;
+    }
+    this.pendingOfflineMap = null;
     this.map = map;
+    this.passage.use(map?.passages);
     this.source = source;
     this.resetPose();
     this.removeMeshes();
   }
 
+  get passageState() { return this.passage.state; }
+
   resetPose() {
+    this.passage.reset();
+    this.hidePose();
+  }
+
+  hidePose() {
     this.lastScan = -Infinity;
     this.pose = null;
     this.placed.visible = false;
@@ -308,15 +353,30 @@ export class SceneryMapLayer {
     }
   }
 
-  update({ enabled, pose, now, dt, low, theme }) {
-    if (!enabled || !this.map || !pose) {
-      this.resetPose();
+  update({ enabled, pose, now, dt, low, theme, trackPassage, motion, yawRate }) {
+    if (!enabled || !this.map) {
+      if (this.passage.active) this.passage.reset();
+      this.hidePose();
+      return;
+    }
+    let state = this.passage.update(trackPassage, pose, motion, yawRate, now, theme);
+    if (this.pendingOfflineMap && !state?.estimated && !state?.recovering) {
+      this.use(this.pendingOfflineMap, this.source);
+      state = this.passage.update(trackPassage, pose, motion, yawRate, now, theme);
+    }
+    if (state && (state.estimated || state.held || state.recovering)) {
+      const [x, y] = mercator(state.lon, state.lat);
+      pose = {x, y, course: state.heading * radians, scale: Math.cos(state.lat * radians)};
+    }
+    if (!pose) {
+      this.hidePose();
       return;
     }
     const previous = this.pose;
-    if (!previous || Math.hypot(pose.x - previous.x, pose.y - previous.y) * pose.scale > 24) {
+    const jumped = !previous || Math.hypot(pose.x - previous.x, pose.y - previous.y) * pose.scale > 24;
+    if (jumped || state?.estimated || state?.recovering) {
       this.pose = {...pose};
-      this.lastScan = -Infinity;
+      if (jumped) this.lastScan = -Infinity;
     } else {
       const alpha = 1 - Math.exp(-Math.min(0.12, dt) * 8);
       const turn = Math.atan2(Math.sin(pose.course - previous.course), Math.cos(pose.course - previous.course));
@@ -339,11 +399,19 @@ export class SceneryMapLayer {
     this.placed.scale.set(local.scale, 1, local.scale);
     this.origin.position.set(this.map.origin[0] - local.x, 0, local.y - this.map.origin[1]);
     this.placed.visible = this.meshes.size > 0;
-    const state = this.placed.visible ? this.source : 'empty';
-    if (this.badge.dataset.state !== state || this.attribution !== this.map.attribution) {
-      this.badge.dataset.state = state;
+    const alpha = state?.alpha ?? 1;
+    for (const material of [this.wall, this.sidewalk]) {
+      if (material.transparent !== (alpha < 1)) {
+        material.transparent = alpha < 1;
+        material.needsUpdate = true;
+      }
+      material.opacity = alpha;
+    }
+    const badgeState = state || this.placed.visible ? this.source : 'empty';
+    if (this.badge.dataset.state !== badgeState || this.attribution !== this.map.attribution) {
+      this.badge.dataset.state = badgeState;
       this.attribution = this.map.attribution;
-      this.badge.textContent = state === 'simulation' ? '시뮬레이션 지도' : state === 'demo' ? '지도 데모' : state === 'empty' ? '이 구간의 지도 요소 없음'
+      this.badge.textContent = badgeState === 'simulation' ? '시뮬레이션 지도' : badgeState === 'demo' ? '지도 데모' : badgeState === 'empty' ? '이 구간의 지도 요소 없음'
         : this.attribution || '지도 건물·보도';
     }
     this.badge.hidden = false;
@@ -391,7 +459,7 @@ export function connectScenerySettings(onUse, onDemo) {
     clear.disabled = busy || !selected;
     demo.disabled = busy;
     status.textContent = message ?? (selected
-      ? selected.name + ' · 건물 ' + selected.map.count.building + '개 · 보도 ' + selected.map.count.sidewalk + '개'
+      ? selected.name + ' · 건물 ' + selected.map.count.building + '개 · 보도 ' + selected.map.count.sidewalk + '개 · 도로 구간 ' + selected.map.count.passage + '개'
       : '선택된 지도 파일 없음');
   }
 

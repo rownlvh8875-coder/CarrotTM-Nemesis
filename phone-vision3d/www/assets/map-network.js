@@ -1,3 +1,4 @@
+import { passageTags } from './passage-tags.js';
 import { parseSceneryMap } from './map-scenery.js';
 import { areaMetadata, listAreas, readArea, saveArea, visitArea, deleteArea } from './map-store.js';
 
@@ -263,8 +264,22 @@ export function overpassFeatures(data) {
     for (const member of element.members) if (member.type === 'way') used.add(kind + '/' + member.ref);
   }
   for (const element of data.elements) {
+    if (element.type !== 'way') continue;
+    const passage = passageTags(element.tags);
+    if (passage) {
+      const points = osmPoints(element.geometry);
+      // Dropping an invalid vertex would manufacture a road linking both sides.
+      if (points.length >= 2 && points.length === element.geometry.length) {
+        const properties = {};
+        for (const key of ['highway', 'tunnel', 'cutting', 'tunnel:name:ko', 'tunnel:name', 'name:ko', 'name', 'width', 'lanes']) {
+          if (element.tags[key] != null) properties[key] = element.tags[key];
+        }
+        features.push({type: 'Feature', geometry: {type: 'LineString', coordinates: points}, properties});
+      }
+      continue;
+    }
     const kind = osmKind(element.tags);
-    if (element.type !== 'way' || !kind || used.has(kind + '/' + element.id)) continue;
+    if (!kind || used.has(kind + '/' + element.id)) continue;
     const points = osmPoints(element.geometry);
     if (kind === 'building' || element.tags.area === 'yes') {
       if (closed(points)) features.push(osmFeature(kind, element.tags, 'Polygon', [points]));

@@ -46,6 +46,7 @@ import {
   fh,
 } from "./three-runtime.js";
 import { T_ } from "./wake-runtime.js";
+import { PassageMotion, passageYawRate } from "./passage-layer.js";
 import { SimulationMap } from "./simulation-map.js";
 import { SceneryMapLayer, mapPose, mapPosition, connectScenerySettings } from "./map-scenery.js";
 import { connectNetworkMaps } from "./map-network.js";
@@ -102,6 +103,7 @@ var d = {
   ],
   TRACK_SERVICE: `liveTracks`,
   OPTIONAL_SERVICES: [
+    `livePose`,
     `carrotNavi`,
     `deviceState`,
     `peripheralState`,
@@ -7738,6 +7740,7 @@ const roadLaneStatus = new RoadLaneStatus(document.getElementById("roadLaneStatu
 const laneDisplay = new LaneDisplay();
 const modelFrames = new ModelFrameClock();
 let laneStream;
+let streamStartedAt = -Infinity;
 let laneObservation = null;
 
 function resetLaneScene() {
@@ -7749,12 +7752,15 @@ function resetLaneScene() {
   laneObservation = null;
 }
 
-function syncLaneStream() {
+function syncLaneStream(receivedAt = performance.now()) {
   // A rescue socket can replace the original without changing the source selector.
   const stream = Ny === "live" ? My?.ws : Ny === "replay" ? My?.loops : My;
   if (stream !== laneStream) {
     resetLaneScene();
     modelFrames.reset();
+    mapScenery.resetPose();
+    passageMotion.reset();
+    streamStartedAt = receivedAt;
     laneStream = stream;
   }
 }
@@ -7784,6 +7790,7 @@ function selectBackdrop() {
   const source = simulatedScenery ? "simulation" : replayScenery ? "demo" : networkScenerySource;
   mapScenery.use(map, source);
 }
+const passageMotion = new PassageMotion();
 const navigationRoad = new NavigationRoadScene(
   {
     Geometry: co,
@@ -7798,8 +7805,9 @@ const navigationRoad = new NavigationRoadScene(
 const laneChangeActive = (now) =>
   zv.age("lateralPlan", now) < 300 && ot(zv.get("lateralPlan")).state >= 2;
 zv.on((e, t) => {
+  syncLaneStream(t);
+  if (e.service === "carState" && Ny === "live") passageMotion.observe(e.decoded?.vEgo, t);
   if (((wy.everData = !0), e.service === `modelV2`)) {
-    syncLaneStream();
     const modelAt = Ny === "replay" ? e.t * 1000 : t;
     if (modelAt < modelFrames.receipt) {
       resetLaneScene();
@@ -7868,6 +7876,7 @@ function Iy(e, t = {}) {
   simulatedScenery = e === "sim" ? new SimulationMap(te, w) : null;
   selectBackdrop();
   mapScenery.resetPose();
+  passageMotion.reset();
   zv.clear(),
     Bv.reset(),
     (wy.everData = !1),
@@ -8380,7 +8389,7 @@ function kb(e) {
   });
   ty.updateCamera(t, ab(tb, 10), ab(tb, d.CAMERA.lookAhead));
   let T = ty.showcase > 0.5;
-  const navAge = zv.age("carrotNavi", laneClock);
+  const navAge = zv.entry("carrotNavi")?.rx >= streamStartedAt ? zv.age("carrotNavi", laneClock) : Infinity;
   const carStateAge = zv.age("carState", laneClock);
   const forwardGear = ["D", "S", "L", "B", "E", "M"].includes(n?.gear);
   const roadActive =
@@ -8394,10 +8403,10 @@ function kb(e) {
     carStateAge < 650 &&
     zv.age("modelV2", laneClock) < 600;
   const roadGuide = roadActive && navAge >= 0 && navAge < 1800 ? py.guide : null;
-  const vehicleNavAge = zv.age("carrotMan", laneClock);
+  const vehicleNavAge = zv.entry("carrotMan")?.rx >= streamStartedAt ? zv.age("carrotMan", laneClock) : Infinity;
   const mapFix =
     Ny === "live"
-      ? mapPosition(zv.get("carrotNavi"), navAge, zv.get("carrotMan"), vehicleNavAge)
+      ? mapPosition(zv.get("carrotNavi"), navAge, zv.get("carrotMan"), vehicleNavAge, mapScenery.passage.independent)
       : null;
   const mapSpeed = forwardGear && carStateAge >= 0 && carStateAge < 1500 ? n.vEgo : 0;
   networkMaps.update({
@@ -8421,8 +8430,10 @@ function kb(e) {
     navTravel: travelAfter(navAge),
     junctionTravel: travelAfter(roadGuide?.junction ? navAge : vehicleNavAge),
   });
+  const continuingPassage = Ny === "live" && mapScenery.passageState?.confirmedInside &&
+    (carStateAge >= 650 || forwardGear) && !Ty.reverse;
   const useSceneryMap =
-    roadActive && ($.scenery === "map" || (simulatedScenery && $.scenery === "full"));
+    (roadActive || continuingPassage) && ($.scenery === "map" || (simulatedScenery && $.scenery === "full"));
   const sceneryPose = !useSceneryMap
     ? null
     : simulatedScenery
@@ -8430,6 +8441,9 @@ function kb(e) {
       : mapPose(zv.get("carrotNavi"), navAge, zv.get("carrotMan"), vehicleNavAge, n?.vEgo);
   mapScenery.update({
     enabled: useSceneryMap,
+    trackPassage: Ny === "live",
+    motion: passageMotion.at(laneClock),
+    yawRate: passageYawRate(zv.get("livePose"), zv.age("livePose", laneClock)),
     now: laneClock,
     dt: t,
     theme: Zv,
@@ -8526,6 +8540,10 @@ function jb() {
 var Mb = 0;
 document.addEventListener(`visibilitychange`, () => {
   resetLaneScene();
+  if (document.hidden) {
+    mapScenery.resetPose();
+    passageMotion.reset();
+  }
   clearTimeout(Mb),
     document.hidden
       ? (jb(),

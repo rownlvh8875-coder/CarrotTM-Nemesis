@@ -93,7 +93,9 @@ public final class MapGateway {
     validateBox(box);
     String[] c = box.split(",");
     String bounds = "(" + c[1] + "," + c[0] + "," + c[3] + "," + c[2] + ")";
-    return "[out:json][timeout:15];(way[\"building\"]" + bounds + ";" +
+    String road = "way[\"highway\"~\"^((motorway|trunk|primary|secondary|tertiary)(_link)?|unclassified|residential|living_street|service)$\"]";
+    return "[out:json][timeout:15];(" + road + "[\"tunnel\"~\"^(yes|building_passage)$\"]" + bounds + ";" +
+        road + "[\"cutting\"=\"yes\"]" + bounds + ";way[\"building\"]" + bounds + ";" +
         "relation[\"building\"][\"type\"=\"multipolygon\"]" + bounds + ";" +
         "way[\"footway\"=\"sidewalk\"]" + bounds + ";" +
         "relation[\"footway\"=\"sidewalk\"][\"type\"=\"multipolygon\"]" + bounds + ";);out geom;";
