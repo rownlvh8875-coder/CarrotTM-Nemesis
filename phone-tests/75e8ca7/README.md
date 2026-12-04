@@ -7,3 +7,11 @@ Android 8 이상에서 사용하는 당근 TM 휴대폰용 시험 APK입니다. 
 **판교JC–조남JC 정밀차선 (실험)**은 기본으로 꺼져 있습니다. 정차 중 설정에서 켠 뒤 ‘녹화 파일 열기’로 동봉한 합성 녹화 파일을 열면 측량 도색이 나타나고, 카메라와 지도 형상이 달라지는 후반부에는 콤마 차선으로 돌아갑니다. [실험 설명](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/blob/75e8ca717f60128e00eb6dc222921b6415ec7790/docs/phone-hd-lanes.md)
 
 패키지 com.carrotvision3d.stm, versionCode 21. 휴대폰 서명 인증서 SHA-256은 `f9013fbd8a558edb76acdced5156823b77b212ec3ebfa104f9a427af5cdcc80c`입니다.
+
+## 합성 주행 화면
+
+게시된 APK의 웹 자산을 Chromium WebGL 2에서 재생한 장면입니다. 왼쪽에서는 전방 2~30m의 측량 경계와 카메라가 맞습니다. 오른쪽에서는 입력 차선이 휘어져 맞춤이 풀리고 카메라 관측을 표시합니다.
+
+| 지도 맞춤 | 콤마 차선 복귀 |
+| --- | --- |
+| ![맞춤이 확인된 도색](hd-match.png) | ![형상이 달라진 뒤 카메라 차선](hd-fallback.png) |
