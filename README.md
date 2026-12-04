@@ -1,9 +1,7 @@
-# 당근 TM 다운로드
+# 당근 TM 휴대폰 다운로드
 
-당근 TM 네메시스의 버전별 설치 ZIP, 소스 ZIP, 주행 미리보기와 SHA-256입니다. 설치용 파일과 작업순서는 릴리스 페이지에서 선택할 수 있습니다.
+Android 8.0 이상 휴대폰에 APK를 설치한 뒤 시뮬레이션을 열거나 콤마를 연결합니다. [2.18 APK와 SHA-256](phone-v2.18/) · [최신 휴대폰 릴리스](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/latest) · [설치·지도 설정 안내](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/blob/main/docs/phone-vision3d.md)
 
-[최신 릴리스](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/latest) · [프로젝트 소스](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/tree/main)
+## 네메시스 설치 파일 보관본
 
-## 휴대폰용 당근 TM
-
-안드로이드 8.0 이상 휴대폰에 설치하는 독립형 3D 주행 앱입니다. [2.18 APK 및 체크섬](phone-v2.18/) · [휴대폰 설치와 지도 설정](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/blob/main/docs/phone-vision3d.md)
+기존 `v1.*`, `v2.*` 및 `nav-probe-*` 폴더는 헤드유닛용 설치·진단 파일입니다. [네메시스 소스·문서](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/tree/archive/nemesis) · [마지막 정식판](v2.12.3/) · [정밀차선 시험판](v2.13.0-rc.1/)
