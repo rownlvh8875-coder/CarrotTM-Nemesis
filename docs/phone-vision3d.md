@@ -25,4 +25,4 @@
 | APK SHA-256 | `e35bd0bf2e30481323ab63756f99f34a9cc8db7fddc5dcbe66fde9cbaf68dcc3` |
 | 휴대폰판 서명 인증서 SHA-256 | `f9013fbd8a558edb76acdced5156823b77b212ec3ebfa104f9a427af5cdcc80c` |
 
-휴대폰판 화면과 콤마 디코더, 지도 모듈, 시뮬레이션 자료는 [휴대폰 개발 폴더](../mobile/)에 있습니다.
+휴대폰판 화면과 콤마 디코더, 지도 모듈, 시뮬레이션 자료는 [휴대폰 개발 폴더](../phone-vision3d/)에 있습니다.
