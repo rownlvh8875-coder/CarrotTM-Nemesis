@@ -1,3 +1,5 @@
+import { laneMatchConfidence } from '../lane-estimator.js';
+
 // NGII A2 directed lane links and B2 paint. All comparisons use vehicle
 // coordinates in metres (+x forward, +y left) against unfiltered modelV2.
 const first = 2, step = 2, last = 30, stations = 15;
@@ -113,16 +115,66 @@ function complete(lane) {
   });
 }
 
-function outer(lane, side, lanes) {
+function adjacent(lane, side, lanes) {
   const otherSide = side === "left" ? "right" : "left";
   const neighbor = lane.center.line[side], shared = lane[side];
   if (!neighbor || neighbor !== shared.line[side]) return null;
   return lanes.find(other => other.center.line.id === neighbor && complete(other)
-    && other.center.line[otherSide] === lane.center.line.id && other[otherSide] === shared)?.[side] || null;
+    && other.center.line[otherSide] === lane.center.line.id && other[otherSide] === shared) || null;
 }
 
 function edge(lane, side) {
   return lane[side].line[side] === 0 && lane.center.line[side] === 0 && [501, 505].includes(lane[side].line.kind);
+}
+
+function laneNumber(lane) {
+  const value = lane?.center.line.laneNo;
+  return Number.isInteger(value) && value >= 1 && value <= 20 ? value : null;
+}
+
+function laneInfo(lane, lanes, road) {
+  const number = laneNumber(lane);
+  const mark = lane.left.line;
+  const colour = Math.trunc(mark.type / 100);
+  // B2 color refers to paint. In particular, white Kind 501 is not yellow.
+  const yellow = colour === 1 && mark.kind === 501 && edge(lane, "left");
+  const blue = colour === 3 && mark.kind === 504 && laneNumber(adjacent(lane, "left", lanes)) === 1;
+  const anchor = yellow ? 1 : blue ? 2 : null;
+  if (number && anchor && number !== anchor) return null;
+  if (!number && !anchor) return null;
+  return { current_lane: number ?? anchor, total_lanes: road?.total_lanes ?? null,
+    leftBoundary: yellow ? "yellow" : blue ? "blue" : null };
+}
+
+// Only use LaneNo to disambiguate lanes from one fully linked carriageway.
+// A graph with gaps, branches, bad numbering or an unobserved end is inconclusive.
+function carriageway(lane, lanes) {
+  if (!laneNumber(lane)) return null;
+  let left = lane, right = lane;
+  while (laneNumber(left) > 1) {
+    const next = adjacent(left, "left", lanes);
+    if (laneNumber(next) !== laneNumber(left) - 1) return null;
+    left = next;
+  }
+  if (!edge(left, "left")) return null;
+  while (!edge(right, "right")) {
+    const next = adjacent(right, "right", lanes);
+    if (laneNumber(next) !== laneNumber(right) + 1) return null;
+    right = next;
+  }
+  return { id: left.center.line.id, total_lanes: laneNumber(right) };
+}
+
+function chooseAlias(candidates, hint, lanes) {
+  if (!(hint?.confidence >= laneMatchConfidence) || !Number.isInteger(hint.current_lane)
+      || !Number.isInteger(hint.total_lanes)) return null;
+  const checked = candidates.map(({ lane, fit }) => ({ lane, fit, road: carriageway(lane, lanes) }));
+  const road = checked[0].road;
+  if (!road || road.total_lanes !== hint.total_lanes
+      || checked.some(candidate => candidate.road?.id !== road.id || candidate.road.total_lanes !== road.total_lanes)) return null;
+  const supported = checked.filter(candidate =>
+    laneInfo(candidate.lane, lanes, candidate.road)?.current_lane === hint.current_lane);
+  return supported.length === 1 && supported[0].fit.error <= 0.5 ? supported[0] : null;
 }
 
 // Compare vertices from both polylines, including camera peaks between survey
@@ -170,7 +222,7 @@ function solve(camera, marks) {
   return { marks, error, aliasError, rotation, shift };
 }
 
-function result(fit) {
+function result(fit, lane, lanes, resolvedByLane) {
   const { cos, sin } = fit.rotation;
   const marks = [];
   fit.marks.forEach((profile, cameraLane) => {
@@ -183,10 +235,11 @@ function result(fit) {
     }
     marks.push({ type: profile.line.type, kind: profile.line.kind, cameraLane, reversed: profile.direction < 0, x, y });
   });
-  return { status: "matched", matched: true, error: fit.error, marks };
+  return { status: "matched", matched: true, error: fit.error, marks,
+    laneInfo: laneInfo(lane, lanes, carriageway(lane, lanes)), resolvedByLane };
 }
 
-export function fitHdLanes(tile, pose, rawLanes) {
+export function fitHdLanes(tile, pose, rawLanes, hint) {
   if (!tile) return unavailable("no_tile");
   if (!pose || !(pose.lat > -90 && pose.lat < 90 && pose.lon >= -180 && pose.lon <= 180
     && pose.heading >= 0 && pose.heading < 360)) return unavailable("no_pose");
@@ -218,20 +271,27 @@ export function fitHdLanes(tile, pose, rawLanes) {
     }
   }
   const center = (at(camera[1], first) + at(camera[2], first)) / 2;
-  let hasPair = false, plausible = 0, nearest = Infinity, winner, winnerLane;
+  let hasPair = false, nearest = Infinity, winner, winnerLane, resolvedByLane = false;
+  const plausible = [];
   for (const lane of lanes) {
     if (Math.abs(lane.center.y[0] - center) > 6 || !complete(lane)) continue;
     hasPair = true;
     if ((camera[0] && edge(lane, "left")) || (camera[3] && edge(lane, "right"))) continue;
-    const marks = [outer(lane, "left", lanes), lane.left, lane.right, outer(lane, "right", lanes)];
+    const marks = [adjacent(lane, "left", lanes)?.left, lane.left, lane.right, adjacent(lane, "right", lanes)?.right];
     const fit = solve(camera, marks);
     nearest = Math.min(nearest, fit.error);
-    if (fit.aliasError <= 0.5) plausible++;
+    if (fit.aliasError <= 0.5) plausible.push({ lane, fit });
     if (fit.error <= 0.5) { winner = fit; winnerLane = lane; }
   }
-  if (plausible > 1) return unavailable("ambiguous");
+  if (plausible.length > 1) {
+    const selected = chooseAlias(plausible, hint, lanes);
+    if (!selected) return unavailable("ambiguous");
+    winner = selected.fit;
+    winnerLane = selected.lane;
+    resolvedByLane = true;
+  }
   if (!winner) return unavailable(hasPair ? "mismatch" : "no_boundary", Number.isFinite(nearest) ? nearest : NaN);
   if (lanes.some(other => other !== winnerLane && Math.abs(other.center.y[0] - winnerLane.center.y[0]) < 1.2
     && Math.abs(other.center.y[2] - winnerLane.center.y[2]) < 1.2)) return unavailable("ambiguous");
-  return result(winner);
+  return result(winner, winnerLane, lanes, resolvedByLane);
 }

@@ -290,3 +290,68 @@ test("fresh carrotNavi takes precedence, provider changes need a fresh camera, a
   overlay.observe({ ...model, frameId: 5 }, 1960, 1.52);
   assert.equal(status(1960), "matched"); assert.equal(checkedLat.at(-1), data.xPosLat);
 });
+
+test("strong independent lane estimate resolves only a reciprocal A2 alias with a valid geometric fit", () => {
+  const map = [
+    { ...line(10, 11, 0, 0, 0, 0), laneNo: 1 },
+    { ...line(11, 0, 10, 0, 0, -width), laneNo: 2 },
+    line(20, 10, 0, 111, 501, width / 2), line(21, 11, 10, 212, 503, -width / 2),
+    line(22, 0, 11, 211, 505, -1.5 * width),
+  ];
+  const camera = observe();
+  const hint = { total_lanes: 2, current_lane: 1, confidence: 0.86 };
+  assert.equal(fitHdLanes(map, pose, camera).status, "ambiguous");
+  assert.equal(fitHdLanes(map, pose, camera, { ...hint, confidence: 0.79 }).status, "ambiguous");
+  const match = fitHdLanes(map, pose, camera, hint);
+  assert.equal(match.status, "matched");
+  assert.ok(match.resolvedByLane);
+  assert.deepEqual(match.laneInfo, { current_lane: 1, total_lanes: 2, leftBoundary: "yellow" });
+  assert.equal(fitHdLanes(map, pose, camera, { ...hint, current_lane: 2 }).status, "ambiguous",
+    "lane preference cannot enlarge the 1.8 m geometry search");
+  assert.equal(fitHdLanes(map, pose, camera, { ...hint, total_lanes: 3 }).status, "ambiguous");
+
+  const unnumbered = map.map(feature => ({ ...feature, laneNo: null }));
+  assert.equal(fitHdLanes(unnumbered, pose, camera, hint).status, "ambiguous");
+  const otherLevel = { ...line(12, 0, 0, 0, 0, 0.1), laneNo: 1 };
+  assert.equal(fitHdLanes([...map, otherLevel], pose, camera, hint).status, "ambiguous",
+    "an overlapping centerline still cannot resolve the road level");
+});
+
+test("a blue bus boundary beside lane 1 supports lane 2; white paint does not imply yellow", () => {
+  const map = [
+    { ...line(10, 11, 0, 0, 0, width), laneNo: 1 },
+    { ...line(11, 0, 10, 0, 0, 0), laneNo: 2 },
+    line(20, 10, 0, 211, 501, 1.5 * width), line(21, 11, 10, 311, 504, width / 2),
+    line(22, 0, 11, 211, 505, -width / 2),
+  ];
+  const camera = observe();
+  camera[0].prob = 0.9;
+  assert.deepEqual(fitHdLanes(map, pose, camera).laneInfo, {
+    current_lane: 2, total_lanes: 2, leftBoundary: "blue",
+  });
+  map[3].type = 211;
+  assert.equal(fitHdLanes(map, pose, camera).laneInfo.leftBoundary, null);
+  const white = single();
+  white[1].type = 211;
+  assert.equal(fitHdLanes(white, pose, observe()).laneInfo, null);
+});
+
+test("the current tile index preserves 815 numbered A2 links from the published map", async () => {
+  const manifest = JSON.parse(await readFile(new URL("manifest.json", assets), "utf8"));
+  const numbers = manifest.a2LaneNumbers;
+  assert.equal(numbers.length, manifest.layers.A2_LINK.features + 1);
+  assert.equal(numbers.slice(1).filter(Boolean).length, 815);
+  const ids = new Set();
+  for (const name of Object.keys(manifest.tiles)) {
+    const tile = decodeTile(await readFile(new URL(name, assets)), numbers);
+    for (const feature of tile) {
+      if (feature.kind === 0 && feature.type === 0) {
+        assert.equal(feature.laneNo, numbers[feature.id] || null);
+        ids.add(feature.id);
+      } else {
+        assert.equal(feature.laneNo, null, 'do not attach A2 numbering to B2 paint');
+      }
+    }
+  }
+  assert.equal(ids.size, 818);
+});

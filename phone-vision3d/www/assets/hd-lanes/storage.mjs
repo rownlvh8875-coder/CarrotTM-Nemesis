@@ -5,7 +5,7 @@ const cell = degrees => Math.floor(Math.round(degrees * 1e7) / cellE7);
 export const tileName = (lat, lon) => `${cell(lat)}_${cell(lon)}.hlt`;
 
 // HLT1 uses network byte order and signed E7 coordinates.
-export function decodeTile(bytes) {
+export function decodeTile(bytes, laneNumbers) {
   if (bytes.byteLength < 8 || bytes.byteLength > maxBytes) throw Error("HLT1 size");
   const data = ArrayBuffer.isView(bytes)
     ? new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new DataView(bytes);
@@ -29,7 +29,8 @@ export function decodeTile(bytes) {
       south = Math.min(south, lat[p]); north = Math.max(north, lat[p]);
       west = Math.min(west, lon[p]); east = Math.max(east, lon[p]);
     }
-    lines.push({ id, right, left, type, kind, lat, lon, south, north, west, east });
+    const laneNo = type === 0 && kind === 0 ? laneNumbers?.[id] || null : null;
+    lines.push({ id, right, left, type, kind, laneNo, lat, lon, south, north, west, east });
   }
   if (offset !== data.byteLength) throw Error("HLT1 trailing bytes");
   return lines;
@@ -61,10 +62,15 @@ export class TileStore {
       const manifest = await response.json();
       if (manifest.format !== "HLT1" || manifest.tileSizeE7 !== cellE7 || !manifest.tiles) throw Error("HD manifest");
       this.files = manifest.tiles;
+      const numbers = manifest.a2LaneNumbers;
+      if (Array.isArray(numbers) && numbers.length <= 16384 && numbers[0] === 0
+          && numbers.every(value => Number.isInteger(value) && value >= 0 && value <= 20)) {
+        this.laneNumbers = numbers;
+      }
     } else {
       const bytes = await response.arrayBuffer();
       if (bytes.byteLength !== this.files[key]) throw Error("HD tile length");
-      const tile = decodeTile(bytes);
+      const tile = decodeTile(bytes, this.laneNumbers);
       if (this.cache.size >= 4) this.cache.delete(this.cache.keys().next().value);
       this.cache.set(key, tile);
     }

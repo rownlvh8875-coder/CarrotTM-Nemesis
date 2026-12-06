@@ -1,3 +1,4 @@
+import { laneMatchConfidence } from "../lane-estimator.js";
 import { fitHdLanes, unavailable } from "./match.mjs";
 import { TileStore } from "./storage.mjs";
 
@@ -96,7 +97,7 @@ export class HdOverlay {
       this.vehicleFix = { ...pose, receipt };
     }
   }
-  sample(active, now, passage) {
+  sample(active, now, passage, laneHint) {
     if (!active) return off;
     const model = this.model;
     if (!model?.lanes || !fresh(model.receipt, now)) return noVision;
@@ -117,12 +118,15 @@ export class HdOverlay {
 
     const tile = this.tiles.at(pose.lat, pose.lon, now);
     if (!tile) return noTile;
+    const hint = laneHint?.confidence >= laneMatchConfidence && laneHint.current_lane
+      ? laneHint.total_lanes * 100 + laneHint.current_lane : null;
     if (this.last) {
       if (source !== this.last.source || tile !== this.last.tile || !withinErrorBudget(this.last.pose, pose, this.last.result)) return noVision;
-      return this.last.result;
+      if (this.last.result.resolvedByLane && this.last.hint !== hint) return unavailable("ambiguous");
+      if (this.last.result.status !== "ambiguous" || this.last.hint === hint) return this.last.result;
     }
-    const result = fitHdLanes(tile, pose, model.lanes);
-    this.last = { tile, source, pose: { lat: pose.lat, lon: pose.lon, heading: pose.heading }, result };
+    const result = fitHdLanes(tile, pose, model.lanes, laneHint);
+    this.last = { tile, source, hint, pose: { lat: pose.lat, lon: pose.lon, heading: pose.heading }, result };
     return result;
   }
 }

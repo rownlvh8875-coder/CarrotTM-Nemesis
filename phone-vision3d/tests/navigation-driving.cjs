@@ -12,7 +12,16 @@ const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascrip
 async function run() {
   const records = (await fs.readFile(path.join(root, 'demo/map-demo.ndjson'), 'utf8'))
     .trim().split('\n').map(line => JSON.parse(line));
-  const frames = records.filter(row => row.meta || (row.t < 15 && !['carrotNavi', 'carrotMan'].includes(row.service)));
+  const frames = records.filter(row => row.meta || (row.t < 15 && !['carrotNavi', 'carrotMan', 'radarState'].includes(row.service)));
+  for (const row of frames) {
+    if (row.service !== 'modelV2') continue;
+    const { x, y } = row.decoded.position;
+    const line = offset => ({ x, y: y.map(value => value - offset), z: x.map(() => 0) });
+    row.decoded.laneLines = [5.25, 1.75, -1.75, -5.25].map(line);
+    row.decoded.laneLineProbs = [0.96, 0.96, 0.96, 0.96];
+    row.decoded.roadEdges = [5.4, -8.9].map(line);
+    row.decoded.roadEdgeStds = [0.24, 0.24];
+  }
   for (let i = 0; i < 54; ++i) {
     frames.push({ t: i / 10, service: 'carrotMan', decoded: {
       activeCarrot: 2, xTurnInfo: 2, xDistToTurn: 40,
@@ -62,6 +71,11 @@ async function run() {
       const scene = window.__cv?.world.scene;
       return scene?.getObjectByName('navigation-route').visible
         && scene.getObjectByName('navigation-turn').visible && !document.getElementById('turnProgress').hidden;
+    }, null, { timeout: 20000 });
+    await page.waitForFunction(() => {
+      const lane = window.__cv.laneEstimate;
+      return lane?.current_lane === 2 && lane.total_lanes === 4 && lane.confidence >= 0.8
+        && document.querySelector('#laneDiagnostics').textContent.includes('추정 차로 2/4');
     }, null, { timeout: 20000 });
     const curve = await page.evaluate(() => {
       const route = window.__cv.world.scene.getObjectByName('navigation-route');

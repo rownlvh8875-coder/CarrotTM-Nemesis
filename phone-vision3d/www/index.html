@@ -301,6 +301,7 @@
         </div>
         <span class="num small" id="phoneDiagnostics" aria-label="휴대폰 렌더링 상태">휴대폰 상태 확인 중</span>
         <span class="num small" id="routeDiagnostics">콤마 중계 경로 대기 중</span>
+        <span class="num small" id="laneDiagnostics">추정 차로 –/– · 신뢰도 –</span>
         <span class="k small">높음: 전체 효과. 보통: 해상도를 조금 낮추고 굴절 효과를 끔. 낮음: 해상도 절반, 초당 30장, 유리 흐림·노면 흐름·배경 장식을 끄고 먼 차는 가벼운 모델로 — 발열과 배터리 소모가 가장 적습니다.</span>
       </div>
       <div class="row">
@@ -484,7 +485,7 @@
     <button type="button" class="btn" id="toastOk">확인</button>
   </div>
 
-  <div class="debug glass num" id="debug" hidden><div id="debugPhone"></div><div id="debugRoute"></div><div id="debugStats"></div></div>
+  <div class="debug glass num" id="debug" hidden><div id="debugPhone"></div><div id="debugRoute"></div><div id="debugLane"></div><div id="debugStats"></div></div>
 
 </body>
 </html>

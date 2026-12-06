@@ -57,6 +57,7 @@ import { connectNetworkMaps } from "./map-network.js";
 import { NavigationRoadScene, readNavigationRoad, readVehicleJunction } from "./navigation-road.js";
 import { LaneDisplay, ModelFrameClock } from "./lane-display.js";
 import { RoadLaneStatus } from "./road-lane-status.js";
+import { navigationLaneCount } from "./lane-estimator.js";
 import { VehiclePreview } from "./vehicle-preview.js";
 (function () {
   let e = document.createElement(`link`).relList;
@@ -7632,6 +7633,7 @@ const modelFrames = new ModelFrameClock();
 let laneStream;
 let streamStartedAt = -Infinity;
 let laneObservation = null;
+let laneRadar = null;
 
 function resetLaneScene() {
   hdOverlay.reset();
@@ -7642,6 +7644,7 @@ function resetLaneScene() {
   ny.laneGate = Rm();
   ny.centre = Wm();
   laneObservation = null;
+  laneRadar = null;
 }
 
 function syncLaneStream(receivedAt = performance.now()) {
@@ -7711,8 +7714,14 @@ const navigationRoad = new NavigationRoadScene(
   },
   ty,
 );
+const streamAge = (service, now) =>
+  zv.entry(service)?.rx >= streamStartedAt ? zv.age(service, now) : Infinity;
 const laneChangeActive = (now) =>
-  zv.age("lateralPlan", now) < 300 && ot(zv.get("lateralPlan")).state >= 2;
+  streamAge("lateralPlan", now) < 300 && ot(zv.get("lateralPlan")).state >= 2;
+const currentGuideCount = now => navigationLaneCount(
+  zv.get("carrotNavi"), streamAge("carrotNavi", now),
+  zv.get("carrotMan"), streamAge("carrotMan", now),
+);
 zv.on((e, t) => {
   syncLaneStream(t);
   if (e.service === "carState" && Ny === "live") passageMotion.observe(e.decoded?.vEgo, t);
@@ -7735,7 +7744,11 @@ zv.on((e, t) => {
     });
     laneObservation = geometry;
     laneDisplay.observe(geometry, modelAt);
-    roadLaneStatus.observe(geometry, modelAt, laneChangeActive(t));
+    roadLaneStatus.estimator.observe({
+      geometry, now: modelAt, changing: laneChangeActive(t), guideCount: currentGuideCount(t),
+      tracks: laneRadar && streamAge("radarState", t) < 300 ? laneRadar : null,
+      speed: streamAge("carState", t) < 500 ? r?.vEgo : null,
+    });
     if (modelGap || !geometry) Uv.clear();
     if (geometry) Uv.push(geometry, t);
     if (r && !modelGap && zv.age(`radarState`, t) > d.RADAR_STALE_MS) {
@@ -7761,7 +7774,11 @@ zv.on((e, t) => {
       let n = ft(e.decoded);
       n && Yv(n, t);
     }
+  } else if (e.service === "lateralPlan") {
+    const change = ot(e.decoded);
+    if (change) roadLaneStatus.estimator.laneChange(change.state, change.dir, Ny === "replay" ? e.t * 1000 : t);
   } else if (e.service === `radarState`) {
+    laneRadar = null;
     let n = it(zv.get(`carState`));
     if (!n) return;
     let r = n.vEgo,
@@ -7773,6 +7790,8 @@ zv.on((e, t) => {
         tracksAgeS: a ? i / 1e3 : 0,
         vEgo: r,
       }, d);
+    // Count only radarState evidence. Optional renderer liveTracks stay separate.
+    laneRadar = a ? selectRadarTargets({ radarState: e.decoded, vEgo: r }, d).objects : o;
     Bv.ingest(o, t, r, jy());
   }
 });
@@ -7977,6 +7996,7 @@ async function Uy() {
   }
 }
 const phoneDiagnostics = startPhoneDiagnostics({
+  getLaneSummary: () => roadLaneStatus.diagnostics || "추정 차로 –/– · 신뢰도 –",
   getRouteSummary() {
     relayReception.advance(performance.now());
     return relayReception.summary();
@@ -8239,18 +8259,6 @@ function kb(e) {
   let p = zv.age(`modelV2`, e),
     m = My?.connection ?? { state: `idle`, text: `` };
   const laneClock = performance.now();
-  roadLaneStatus.update({
-    traffic: s,
-    changingLanes: laneChangeActive(laneClock),
-    now: modelClock,
-    driving:
-      !r &&
-      !Ty.reverse &&
-      zv.age("carState", laneClock) < 500 &&
-      ["D", "S", "L", "B", "E", "M"].includes(n?.gear),
-    nav: zv.get("carrotNavi"),
-    navAge: zv.age("carrotNavi", laneClock),
-  });
   gb(m, e);
   let h = Pv(p, m, My?.recovery, Ny),
     g = h ? null : at(zv.get(`selfdriveState`));
@@ -8355,17 +8363,6 @@ function kb(e) {
     roadGuide?.junction ?? readVehicleJunction(zv.get("carrotMan"), vehicleNavAge);
   const travelAfter = (age) =>
     Number.isFinite(age) ? (Math.max(0, n?.vEgo ?? 0) * Math.max(0, age)) / 1000 : 0;
-  navigationRoad.update({
-    active: roadActive,
-    geo: o,
-    route: roadGuide && py.route ? py.placed : null,
-    nav: roadGuide,
-    junction: reportedJunction,
-    estimate: roadLaneStatus.estimate,
-    theme: Zv,
-    navTravel: travelAfter(navAge),
-    junctionTravel: travelAfter(roadGuide?.junction ? navAge : vehicleNavAge),
-  });
   const continuingPassage = Ny === "live" && mapScenery.passageState?.confirmedInside &&
     (carStateAge >= 650 || forwardGear) && !Ty.reverse;
   const useSceneryMap =
@@ -8386,12 +8383,29 @@ function kb(e) {
     low: phoneDiagnostics.effectiveQuality === "low",
     pose: sceneryPose,
   });
-  const hd = hdOverlay.sample($.hdLanePaint === true && roadActive, laneClock, mapScenery.passageState);
+  const changingLanes = laneChangeActive(laneClock);
+  const laneHint = roadActive ? roadLaneStatus.estimator.mapPrior(modelClock, changingLanes) : null;
+  const hd = hdOverlay.sample(
+    $.hdLanePaint === true && roadActive, laneClock, mapScenery.passageState, laneHint);
+  roadLaneStatus.display({
+    now: modelClock, driving: !r && !h && !Ty.reverse && carStateAge < 500 && forwardGear,
+    changing: changingLanes, guideCount: currentGuideCount(laneClock),
+  }, hd);
+  navigationRoad.update({
+    active: roadActive,
+    geo: o,
+    route: roadGuide && py.route ? py.placed : null,
+    nav: roadGuide,
+    junction: reportedJunction,
+    estimate: roadLaneStatus.estimate,
+    theme: Zv,
+    navTravel: travelAfter(navAge),
+    junctionTravel: travelAfter(roadGuide?.junction ? navAge : vehicleNavAge),
+  });
   hdPaint.update(hd, Vv);
-  if (hdStatus.dataset.status !== hd.status) {
-    hdStatus.dataset.status = hd.status;
-    hdStatus.textContent = hdLabels[hd.status] || "";
-  }
+  if (hdStatus.dataset.status !== hd.status) hdStatus.dataset.status = hd.status;
+  const hdExplanation = hd.resolvedByLane ? "정밀차선 · 추정 차로로 후보 확인" : hdLabels[hd.status] || "";
+  if (hdStatus.textContent !== hdExplanation) hdStatus.textContent = hdExplanation;
   if (e - wb > 200) {
     const audible = Ny === 'live' && allowsNavigationSpeech($.navVoice, $.navVolume, smallWindow, $.navVoicePip)
       && !document.hidden && !h && !T && !Ty.reverse && forwardGear && carStateAge < 650;
@@ -8638,6 +8652,7 @@ Vb(),
     vehicles: my,
     ego: hy,
     road: ny,
+    get laneEstimate() { return roadLaneStatus.result; },
     drive: Ty,
     reverseGuide: sy,
     weather: Xv,
