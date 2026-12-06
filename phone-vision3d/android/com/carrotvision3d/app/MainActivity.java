@@ -24,6 +24,7 @@ public final class MainActivity extends Activity {
   private static final int OPEN_DOCUMENT = 18;
   private static final String RENDERER_STOPPED = "rendererStopped";
   private boolean rendererStopped;
+  private boolean started;
   private WebView web;
   private PhoneBridge bridge;
   private ValueCallback<Uri[]> fileSelection;
@@ -92,6 +93,7 @@ public final class MainActivity extends Activity {
       }
     });
     bridge = new PhoneBridge(this);
+    bridge.setVisible(started);
     web.addJavascriptInterface(bridge, "CarrotNative");
     if (saved == null || web.restoreState(saved) == null) web.loadUrl(AssetClient.START_URL);
   }
@@ -194,11 +196,15 @@ public final class MainActivity extends Activity {
   @Override
   protected void onStart() {
     super.onStart();
+    started = true;
+    if (bridge != null) bridge.setVisible(true);
     if (web != null) web.onResume();
   }
 
   @Override
   protected void onStop() {
+    started = false;
+    if (bridge != null) bridge.setVisible(false);
     if (web != null) web.onPause();
     super.onStop();
   }
