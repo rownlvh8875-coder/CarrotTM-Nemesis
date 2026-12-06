@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NavigationVoice, speedAdvice } from '../www/assets/navigation-voice.js';
+import { allowsNavigationSpeech, NavigationVoice, speedAdvice } from '../www/assets/navigation-voice.js';
 
 test('camera approach overrides a road limit only in 1–300 m', () => {
   const speed = { roadLimitValid: true, roadLimitKph: 60, sdiPresent: true,
@@ -47,4 +47,35 @@ test('camera announces once and overspeed needs a sustained crossing and recover
   assert.equal(at(15000, 59), null);
   assert.equal(at(18000, 63), null);
   assert.match(at(20000, 64), /초과/);
+});
+
+
+test('near turn wins over camera while camera wins over 500 m turn and overspeed', () => {
+  const voice = new NavigationVoice();
+  const camera = { key: 'native:1', distance: 200 };
+  const guidance = { maneuver: { code: 2 }, camera, speedKph: 85, limit: 60 };
+  assert.match(voice.update({ ...guidance, now: 0, turnM: 450 }), /단속 카메라/);
+  assert.match(voice.update({ ...guidance, now: 3100, turnM: 390 }), /우회전/);
+  voice.reset();
+  assert.match(voice.update({ ...guidance, now: 0, turnM: 145 }), /우회전/);
+  assert.match(voice.update({ ...guidance, now: 3100, turnM: 60 }), /단속 카메라/);
+  assert.match(voice.update({ ...guidance, now: 6200, turnM: 8 }), /곧 우회전/);
+  assert.match(voice.update({ ...guidance, now: 9400, turnM: 0 }), /속도를 초과|킬로미터를 초과/);
+});
+
+test('a busy speaker does not mark the next cue as announced', () => {
+  const voice = new NavigationVoice();
+  const guidance = { maneuver: { code: 1 }, turnM: 18 };
+  assert.equal(voice.update({ ...guidance, now: 0 }, () => false), null);
+  assert.match(voice.update({ ...guidance, now: 200 }, () => true), /곧 좌회전/);
+  assert.equal(voice.update({ ...guidance, now: 5000 }, () => assert.fail('duplicate speech')), null);
+});
+
+test('small-window speech requires a separate opt-in, enabled voice and audible volume', () => {
+  assert.ok(allowsNavigationSpeech(true, 70, false, undefined));
+  assert.equal(allowsNavigationSpeech(true, 70, true, undefined), false);
+  assert.equal(allowsNavigationSpeech(true, 70, true, false), false);
+  assert.ok(allowsNavigationSpeech(true, 70, true, true));
+  assert.equal(allowsNavigationSpeech(false, 70, true, true), false);
+  assert.equal(allowsNavigationSpeech(true, 0, true, true), false);
 });

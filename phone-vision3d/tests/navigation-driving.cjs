@@ -12,13 +12,14 @@ const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascrip
 async function run() {
   const records = (await fs.readFile(path.join(root, 'demo/map-demo.ndjson'), 'utf8'))
     .trim().split('\n').map(line => JSON.parse(line));
-  const frames = records.filter(row => row.meta || (row.t < 15 && row.service !== 'carrotNavi'));
+  const frames = records.filter(row => row.meta || (row.t < 15 && !['carrotNavi', 'carrotMan'].includes(row.service)));
   for (let i = 0; i < 54; ++i) {
     frames.push({ t: i / 10, service: 'carrotMan', decoded: {
       activeCarrot: 2, xTurnInfo: 2, xDistToTurn: 40,
       naviPaths: '0.00,0.00,0.00;10.00,0.00,10.00;20.00,0.00,20.00;30.00,0.00,30.00;40.00,0.00,40.00;40.00,10.00,50.00;40.00,20.00,60.00;40.00,30.00,70.00',
     } });
   }
+  frames.push({ t: 8, service: 'carrotMan', decoded: { naviPaths: 'bad packet' } });
   const replay = frames.map(row => JSON.stringify(row)).join('\n');
   const server = http.createServer(async (req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname;
@@ -47,7 +48,10 @@ async function run() {
     await page.addInitScript(() => {
       window.CarrotNative = {
         supportsSmallWindow: () => true,
-        openSmallWindow: () => window.__cvPipChanged(true),
+        openSmallWindow: withSpeech => {
+          (window.pipSpeechRequests ??= []).push(withSpeech);
+          window.__cvPipChanged(true);
+        },
         speakNavigation: () => { throw new Error('Replay must be silent'); },
         stopNavigationSpeech: () => {},
       };
@@ -68,8 +72,14 @@ async function run() {
     await page.locator('#btnSettings').evaluate(button => button.click());
     await page.locator('#openSmallWindow').evaluate(button => button.click());
     assert.ok(await page.locator('html').evaluate(node => node.classList.contains('is-pip')));
+    assert.deepEqual(await page.evaluate(() => window.pipSpeechRequests), [false]);
     assert.equal(await page.locator('.hud').isVisible(), false);
     assert.equal(await page.locator('#view canvas').first().isVisible(), true);
+    await page.evaluate(() => window.__cvPipChanged(false));
+    await page.locator('#btnSettings').evaluate(button => button.click());
+    await page.locator('#optNavVoicePip').check();
+    await page.locator('#openSmallWindow').evaluate(button => button.click());
+    assert.deepEqual(await page.evaluate(() => window.pipSpeechRequests), [false, true]);
     await page.evaluate(() => window.__cvPipChanged(false));
     await page.waitForFunction(() => {
       const scene = window.__cv.world.scene;
@@ -77,6 +87,10 @@ async function run() {
         && !scene.getObjectByName('navigation-route').visible
         && !scene.getObjectByName('navigation-turn').visible && document.getElementById('turnProgress').hidden;
     }, null, { timeout: 20000 });
+    await page.waitForFunction(() => {
+      const diagnostics = document.querySelector('#routeDiagnostics').textContent;
+      return diagnostics.includes('형식 불일치 1 · 만료 1');
+    });
     assert.deepEqual(errors, []);
     console.log('Relay route and right-turn arrow, expiry, and small-window WebView layout passed.');
   } finally {

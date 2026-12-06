@@ -70,11 +70,13 @@ export class RenderRate {
   }
 }
 
-export function startPhoneDiagnostics({getQuality, applyQuality}) {
+export function startPhoneDiagnostics({getQuality, applyQuality, getRouteSummary}) {
   const thermal = new ThermalQuality();
   const rate = new RenderRate();
   const settings = document.getElementById("phoneDiagnostics");
   const debug = document.getElementById("debugPhone");
+  const routeSettings = document.getElementById("routeDiagnostics");
+  const routeDebug = document.getElementById("debugRoute");
   let displayTimer = null;
   let pollTimer = null;
   let activeRequest = null;
@@ -90,6 +92,11 @@ export function startPhoneDiagnostics({getQuality, applyQuality}) {
     const line = `${fps === null ? "–" : fps.toFixed(1)} FPS · ${summary}`;
     if (settings.textContent !== line) settings.textContent = line;
     if (debug.textContent !== line) debug.textContent = line;
+    if (getRouteSummary) {
+      const route = getRouteSummary();
+      if (routeSettings.textContent !== route) routeSettings.textContent = route;
+      if (routeDebug.textContent !== route) routeDebug.textContent = route;
+    }
   }
 
   function refreshQuality() {
