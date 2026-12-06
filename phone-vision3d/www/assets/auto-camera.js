@@ -1,3 +1,4 @@
+import { readManeuver } from './route-guidance.js';
 // Nemesis AutoCamera / EgoBodyMotion. All angles are degrees and times are monotonic ms.
 const neutral = { yaw: 0, pitch: 38, zoom: 0.41 };
 const radians = Math.PI / 180;
@@ -114,41 +115,13 @@ export class AutoCamera {
   }
 }
 
-// Service 21 uses raw TMap maneuver codes. Service 5 uses carrot_serv's xTurnInfo classes.
-const compactLeft = new Set([12, 16, 7, 17, 44, 75, 76, 102, 105, 112, 115, 118, 1000, 1002, 1006]);
-const compactRight = new Set([13, 19, 6, 43, 73, 74, 101, 104, 111, 114, 117, 123, 124, 1001, 1003, 1007]);
-const leftLabels = new Set(['좌회전', '급좌회전', '완만한 좌회전', '좌측 분기', '왼쪽 연결로',
-  'left', 'turn left', 'slight left', 'keep left']);
-const rightLabels = new Set(['우회전', '급우회전', '완만한 우회전', '우측 분기', '오른쪽 연결로',
-  'right', 'turn right', 'slight right', 'keep right']);
-
 function phoneTurn(nav, navAge, man, manAge, speed, displayManM) {
-  const relay = fresh(manAge, 1500) && man?.xDistToTurn > 0;
-  const relaySide = relay && [1, 3].includes(man.xTurnInfo) ? -1
-    : relay && [2, 4].includes(man.xTurnInfo) ? 1 : 0;
-  const travel = age => Number.isFinite(speed) ? speed * age / 1000 : 0;
-  if (fresh(navAge, 1500) && nav?.connected) {
-    if (nav.navigationStatus?.offRoute || !nav.navigationStatus?.guidanceActive) return null;
-    const turn = nav.guidanceCurrent;
-    if (turn?.present) {
-      const code = turn.turnType;
-      const label = String(turn.mainText ?? '').split(' · ', 1)[0].trim().toLowerCase();
-      let side = 0;
-      if (compactLeft.has(code)) side = -1;
-      else if (compactRight.has(code)) side = 1;
-      else if (![11, 14, 201].includes(code)) {
-        if (leftLabels.has(label)) side = -1;
-        else if (rightLabels.has(label)) side = 1;
-        // The 2.18 simulator uses the compact value 4 plus a confirmed service-5 fork.
-        else if (relay && code === man.xTurnInfo && Math.abs(turn.distanceM - man.xDistToTurn) <= 15) side = relaySide;
-      }
-      return { turnSide: side, turnM: turn.distanceM,
-        displayTurnM: Math.max(0, Math.round(turn.distanceM - travel(navAge))) };
-    }
-  }
-  if (!relaySide) return null;
-  const distance = Number.isFinite(displayManM) ? displayManM : man.xDistToTurn - travel(manAge);
-  return { turnSide: relaySide, turnM: man.xDistToTurn, displayTurnM: Math.max(0, Math.round(distance)) };
+  const turn = readManeuver(nav, navAge, man, manAge);
+  if (!turn || ![1, 2, 3, 4].includes(turn.code)) return null;
+  const side = [1, 3].includes(turn.code) ? -1 : 1;
+  const adjusted = turn.source === 'relay' && Number.isFinite(displayManM)
+    ? displayManM : turn.distM - (Number.isFinite(speed) ? speed * turn.age / 1000 : 0);
+  return { turnSide: side, turnM: turn.distM, displayTurnM: Math.max(0, Math.round(adjusted)) };
 }
 
 function validView(view) {
