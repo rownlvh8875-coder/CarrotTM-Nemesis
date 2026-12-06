@@ -1,3 +1,4 @@
+import { chooseRoute, readRelayRoute } from './route-guidance.js';
 import { startPhoneDiagnostics } from "./phone-diagnostics.js";
 import { PhoneOrbitCamera } from './auto-camera.js';
 import { compactDecoder } from './compact-decoder.js';
@@ -7660,7 +7661,7 @@ var ly = new sv(ty, $.accent);
 var uy = { turn: W_(), lc: Y_(), anchor: {}, navRx: -1, nav: null };
 var dy = new wv(ty, ey());
 var fy = gv();
-var py = { route: null, guide: null, rx: 0, placed: ah(), shown: null };
+var py = { route: null, guide: null, relay: null, relayText: null, placed: ah(), shown: null };
 var my = new Fg(ty, ey(), $.accent);
 var hy = new Wg(ty, ey());
 my.setTemplate(Yg(`car`));
@@ -7835,8 +7836,13 @@ zv.on((e, t) => {
   } else if (e.service === `carrotNavi`) {
     (py.route = ih(ut(e.decoded)?.pts)), (py.guide = ht(e.decoded));
     let n = dt(e.decoded);
-    n && (Yv(n, t), (Jv.naviRx = t)), (py.rx = t);
+    if (n) (Yv(n, t), (Jv.naviRx = t));
   } else if (e.service === `carrotMan`) {
+    const relayText = e.decoded?.naviPaths;
+    if (relayText !== py.relayText) {
+      py.relayText = relayText;
+      py.relay = ih(readRelayRoute(relayText), { ...d.ROUTE, snapM: 0.1, maxHeadingErrDeg: 55 });
+    }
     if (t - Jv.naviRx > 5e3) {
       let n = ft(e.decoded);
       n && Yv(n, t);
@@ -7887,7 +7893,8 @@ function Iy(e, t = {}) {
     (uy.nav = null),
     (py.route = null),
     (py.guide = null),
-    (py.rx = 0),
+    (py.relay = null),
+    (py.relayText = null),
     (Py = !1),
     Gv.clear(),
     (Ny = e),
@@ -8326,16 +8333,25 @@ function kb(e) {
   gb(m, e);
   let h = Pv(p, m, My?.recovery, Ny),
     g = h ? null : at(zv.get(`selfdriveState`));
-  if (
-    (ry.setEngaged(!!g?.enabled),
-    (py.shown = null),
-    (py.placed.n = 0),
-    py.route && !h && e - py.rx < d.ROUTE.staleMs)
-  ) {
-    let t = tb.count > 1 && o?.path?.xf.length > 1,
-      r = t ? Math.min(o.path.xf[o.path.xf.length - 1], d.MAX_RANGE_M - 4) : 0,
-      i = f && f.leadBlend > 0.5 ? 1 / 0 : Math.min(r, 110);
-    py.shown = oh(py.route, ((n?.vEgo ?? 0) * (e - py.rx)) / 1e3, t ? ob : null, i, r, py.placed);
+  const navAge = zv.entry("carrotNavi")?.rx >= streamStartedAt ? zv.age("carrotNavi", laneClock) : Infinity;
+  const vehicleNavAge = zv.entry("carrotMan")?.rx >= streamStartedAt ? zv.age("carrotMan", laneClock) : Infinity;
+  const route = h || r || Ty.reverse ? null : chooseRoute({
+    nav: zv.get("carrotNavi"), navAge, routed: py.route,
+    relay: py.relay, relayAge: vehicleNavAge, navFreshMs: d.ROUTE.staleMs,
+  });
+  ry.setEngaged(!!g?.enabled);
+  py.shown = null;
+  py.placed.n = 0;
+  if (route) {
+    const hasVision = tb.count > 1 && o?.path?.xf.length > 1;
+    const fitRange = hasVision ? Math.min(o.path.xf.at(-1), d.MAX_RANGE_M - 4) : 0;
+    const overlap = route.fromRelay ? 0 : f?.leadBlend > 0.5 ? Infinity : Math.min(fitRange, 110);
+    py.shown = oh(route.path, (n?.vEgo ?? 0) * route.age / 1000,
+      hasVision ? ob : null, overlap, fitRange, py.placed);
+  } else {
+    // Invalid/expired navigation should never leave a route across the intersection.
+    oy.mesh.visible = false;
+    oy.level = oy.count = 0;
   }
   oy.draw(py.shown, t);
   let _ = zv.entry(`carrotMan`)?.rx ?? -1;
@@ -8389,7 +8405,6 @@ function kb(e) {
   });
   ty.updateCamera(t, ab(tb, 10), ab(tb, d.CAMERA.lookAhead));
   let T = ty.showcase > 0.5;
-  const navAge = zv.entry("carrotNavi")?.rx >= streamStartedAt ? zv.age("carrotNavi", laneClock) : Infinity;
   const carStateAge = zv.age("carState", laneClock);
   const forwardGear = ["D", "S", "L", "B", "E", "M"].includes(n?.gear);
   const roadActive =
@@ -8403,7 +8418,6 @@ function kb(e) {
     carStateAge < 650 &&
     zv.age("modelV2", laneClock) < 600;
   const roadGuide = roadActive && navAge >= 0 && navAge < 1800 ? py.guide : null;
-  const vehicleNavAge = zv.entry("carrotMan")?.rx >= streamStartedAt ? zv.age("carrotMan", laneClock) : Infinity;
   const mapFix =
     Ny === "live"
       ? mapPosition(zv.get("carrotNavi"), navAge, zv.get("carrotMan"), vehicleNavAge, mapScenery.passage.independent)
@@ -8528,7 +8542,7 @@ function kb(e) {
     tracker: Bv.stats,
     tracksOn: $.tracks,
     recording: Wv.active ? `${Math.floor(Wv.elapsed)} s, ${Wv.count} frames` : ``,
-    extra: `theme:${$.theme === `auto` ? `auto→${Zv} (sun ${Qv().toFixed(1)}°)` : Zv}  route:${py.route ? (py.shown ? `from ${py.shown.startS.toFixed(0)} m, fit ${py.shown.fitDeg.toFixed(1)}°` : `on path`) : `-`}  models car:${gy.car} ego:${gy.ego}${My instanceof Ke ? `  decoder:${Re ?? `-`} reconnects:${Math.max(0, My.connects - 1)} (${My.rescues} quiet) decodeErr:${My.decodeErrors}` : ``}`,
+    extra: `theme:${$.theme === `auto` ? `auto→${Zv} (sun ${Qv().toFixed(1)}°)` : Zv}  route:${route ? (py.shown ? `from ${py.shown.startS.toFixed(0)} m, fit ${py.shown.fitDeg.toFixed(1)}°` : `on path`) : `-`}  models car:${gy.car} ego:${gy.ego}${My instanceof Ke ? `  decoder:${Re ?? `-`} reconnects:${Math.max(0, My.connects - 1)} (${My.rescues} quiet) decodeErr:${My.decodeErrors}` : ``}`,
   });
 }
 function Ab() {
