@@ -12,7 +12,16 @@ const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascrip
 async function run() {
   const records = (await fs.readFile(path.join(root, 'demo/map-demo.ndjson'), 'utf8'))
     .trim().split('\n').map(line => JSON.parse(line));
-  const frames = records.filter(row => row.meta || (row.t < 15 && !['carrotNavi', 'carrotMan'].includes(row.service)));
+  const frames = records.filter(row => row.meta || (row.t < 15 && !['carrotNavi', 'carrotMan', 'radarState'].includes(row.service)));
+  for (const row of frames) {
+    if (row.service !== 'modelV2') continue;
+    const { x, y } = row.decoded.position;
+    const line = offset => ({ x, y: y.map(value => value - offset), z: x.map(() => 0) });
+    row.decoded.laneLines = [5.25, 1.75, -1.75, -5.25].map(line);
+    row.decoded.laneLineProbs = [0.96, 0.96, 0.96, 0.96];
+    row.decoded.roadEdges = [5.4, -8.9].map(line);
+    row.decoded.roadEdgeStds = [0.24, 0.24];
+  }
   for (let i = 0; i < 54; ++i) {
     frames.push({ t: i / 10, service: 'carrotMan', decoded: {
       activeCarrot: 2, xTurnInfo: 2, xDistToTurn: 40,
@@ -63,6 +72,11 @@ async function run() {
       return scene?.getObjectByName('navigation-route').visible
         && scene.getObjectByName('navigation-turn').visible && !document.getElementById('turnProgress').hidden;
     }, null, { timeout: 20000 });
+    await page.waitForFunction(() => {
+      const lane = window.__cv.laneEstimate;
+      return lane?.current_lane === 2 && lane.total_lanes === 4 && lane.confidence >= 0.8
+        && /추정 차로 2\/4.*안정 추정 [1-9]/.test(document.querySelector('#laneDiagnostics').textContent);
+    }, null, { timeout: 20000 });
     const curve = await page.evaluate(() => {
       const route = window.__cv.world.scene.getObjectByName('navigation-route');
       return Math.max(...route.geometry.getAttribute('position').array.filter((_, i) => i % 3 === 0));
@@ -70,6 +84,13 @@ async function run() {
     assert.ok(curve > 10, 'right turn runs toward positive scene X');
     if (process.env.CARROT_NAV_SCREEN) await page.screenshot({ path: process.env.CARROT_NAV_SCREEN });
     await page.locator('#btnSettings').evaluate(button => button.click());
+    assert.equal(await page.locator('#hdLaneTrial').isVisible(), false);
+    await page.locator('#optHdLanePaint').evaluate(button => button.click());
+    await page.waitForFunction(() => {
+      const summary = document.querySelector('#hdLaneTrial');
+      return !summary.hidden && /맞춤 0\/[1-9]\d*.*위치 대기 [1-9]/.test(summary.textContent);
+    });
+    await page.locator('#optHdLanePaint').evaluate(button => button.click());
     await page.locator('#openSmallWindow').evaluate(button => button.click());
     assert.ok(await page.locator('html').evaluate(node => node.classList.contains('is-pip')));
     assert.deepEqual(await page.evaluate(() => window.pipSpeechRequests), [false]);
@@ -92,7 +113,7 @@ async function run() {
       return diagnostics.includes('형식 불일치 1 · 만료 1');
     });
     assert.deepEqual(errors, []);
-    console.log('Relay route and right-turn arrow, expiry, and small-window WebView layout passed.');
+    console.log('Relay route, turn arrow, expiry, lane trial diagnostics and small-window layout passed.');
   } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));

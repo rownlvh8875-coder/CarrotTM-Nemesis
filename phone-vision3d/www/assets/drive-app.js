@@ -2,6 +2,8 @@ import { allowsNavigationSpeech, NavigationVoice, speedAdvice } from './navigati
 import { chooseRoute, readRelayRoute, readManeuver, RelayRouteDiagnostics, turnProgress } from './route-guidance.js';
 import { startPhoneDiagnostics } from "./phone-diagnostics.js";
 import { PhoneOrbitCamera } from './auto-camera.js';
+import { HdOverlay } from "./hd-lanes/overlay.mjs";
+import { HdPaint } from "./hd-lanes/paint.mjs";
 import { compactDecoder } from './compact-decoder.js';
 import { selectRadarTargets } from './radar-targets.mjs';
 import {
@@ -55,6 +57,8 @@ import { connectNetworkMaps } from "./map-network.js";
 import { NavigationRoadScene, readNavigationRoad, readVehicleJunction } from "./navigation-road.js";
 import { LaneDisplay, ModelFrameClock } from "./lane-display.js";
 import { RoadLaneStatus } from "./road-lane-status.js";
+import { navigationLaneCount } from "./lane-estimator.js";
+import { LaneTrialDiagnostics } from "./lane-trial-diagnostics.js";
 import { VehiclePreview } from "./vehicle-preview.js";
 (function () {
   let e = document.createElement(`link`).relList;
@@ -2052,6 +2056,7 @@ var De = {
   refract: !0,
   tracks: !1,
   showStationary: !1,
+  hdLanePaint: false,
   debug: !1,
   host: ``,
   src: `live`,
@@ -2244,6 +2249,7 @@ var je = class {
       R(`optRefract`).addEventListener(`change`, (e) => this.set(`refract`, e.target.checked)),
       (R(`rowRefract`).hidden = !this.h.refractionSupported),
       R(`optTracks`).addEventListener(`change`, (e) => this.set(`tracks`, e.target.checked)),
+      R("optHdLanePaint").addEventListener("change", e => this.set("hdLanePaint", e.target.checked)),
       R(`optStationary`).addEventListener(`change`, (e) =>
         this.set(`showStationary`, e.target.checked),
       ),
@@ -2368,6 +2374,7 @@ var je = class {
       (R(`optRefract`).checked = e.refract !== !1 && e.glass !== !1),
       (R(`optRefract`).disabled = e.glass === !1),
       (R(`optTracks`).checked = !!e.tracks),
+      (R("optHdLanePaint").checked = e.hdLanePaint === true),
       (R(`optStationary`).checked = !!e.showStationary),
       (R(`optFlow`).checked = e.roadFlow !== !1),
       (R('smallWindowSetting').hidden = !window.CarrotNative?.supportsSmallWindow?.()),
@@ -7466,7 +7473,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.21-rc.2";
+const appVersion = "2.21";
 var qv = `carrot-vision3d.sunpos`;
 var Jv = {
   lat: d.AUTO_THEME.defaultLat,
@@ -7624,20 +7631,27 @@ function jy() {
 const roadLaneStatus = new RoadLaneStatus(document.getElementById("roadLaneStatus"));
 const laneDisplay = new LaneDisplay();
 const modelFrames = new ModelFrameClock();
+const laneTrial = new LaneTrialDiagnostics();
+let laneFrameRevision = 0;
 let laneStream;
 let streamStartedAt = -Infinity;
 let laneObservation = null;
+let laneRadar = null;
 
 function resetLaneScene() {
+  hdOverlay.reset();
+  hdPaint.update(null, 0);
   laneDisplay.reset();
   roadLaneStatus.reset();
   Uv.clear();
   ny.laneGate = Rm();
   ny.centre = Wm();
   laneObservation = null;
+  laneRadar = null;
 }
 
 function syncLaneStream(receivedAt = performance.now()) {
+  laneTrial.selectSource(My);
   // A rescue socket can replace the original without changing the source selector.
   const stream = Ny === "live" ? My?.ws : Ny === "replay" ? My?.loops : My;
   if (stream !== laneStream) {
@@ -7683,6 +7697,16 @@ function stopVoice(reset = false) {
 }
 let voiceActive = false;
 let smallWindow = false;
+const hdOverlay = new HdOverlay();
+const hdPaint = new HdPaint({ Mesh: $o, Geometry: co, Attribute: qa, Material: Vo, Color: J },
+  ty.scene, ny, d.LANE_WIDTH_M / 2);
+const hdStatus = document.getElementById("hdLaneStatus");
+const hdLabels = {
+  off: "", matched: "지도 도색 표시", no_tile: "콤마 차선 · 지도 구간 밖 또는 읽는 중",
+  no_pose: "콤마 차선 · 현재 위치·방향 대기", no_vision: "콤마 차선 · 양쪽 차선 관측 대기",
+  no_link: "콤마 차선 · 같은 방향의 차로 없음", no_boundary: "콤마 차선 · 지도 경계 부족",
+  mismatch: "콤마 차선 · 형상 불일치", ambiguous: "콤마 차선 · 복수 후보",
+};
 const navigationRoad = new NavigationRoadScene(
   {
     Geometry: co,
@@ -7694,8 +7718,14 @@ const navigationRoad = new NavigationRoadScene(
   },
   ty,
 );
+const streamAge = (service, now) =>
+  zv.entry(service)?.rx >= streamStartedAt ? zv.age(service, now) : Infinity;
 const laneChangeActive = (now) =>
-  zv.age("lateralPlan", now) < 300 && ot(zv.get("lateralPlan")).state >= 2;
+  streamAge("lateralPlan", now) < 300 && ot(zv.get("lateralPlan")).state >= 2;
+const currentGuideCount = now => navigationLaneCount(
+  zv.get("carrotNavi"), streamAge("carrotNavi", now),
+  zv.get("carrotMan"), streamAge("carrotMan", now),
+);
 zv.on((e, t) => {
   syncLaneStream(t);
   if (e.service === "carState" && Ny === "live") passageMotion.observe(e.decoded?.vEgo, t);
@@ -7705,7 +7735,9 @@ zv.on((e, t) => {
       resetLaneScene();
       modelFrames.reset();
     }
+    if ($.hdLanePaint === true) hdOverlay.observe(e.decoded, t, d.RADAR_TO_CAMERA_M);
     if (!modelFrames.accept(e.decoded?.frameId, modelAt)) return;
+    laneFrameRevision++;
     const modelGap = modelAt - laneDisplay.modelAt > d.MODEL_STALE_MS;
     let n = st(zv.get(`liveCalibration`)),
       r = it(zv.get(`carState`)),
@@ -7717,7 +7749,11 @@ zv.on((e, t) => {
     });
     laneObservation = geometry;
     laneDisplay.observe(geometry, modelAt);
-    roadLaneStatus.observe(geometry, modelAt, laneChangeActive(t));
+    roadLaneStatus.estimator.observe({
+      geometry, now: modelAt, changing: laneChangeActive(t), guideCount: currentGuideCount(t),
+      tracks: laneRadar && streamAge("radarState", t) < 300 ? laneRadar : null,
+      speed: streamAge("carState", t) < 500 ? r?.vEgo : null,
+    });
     if (modelGap || !geometry) Uv.clear();
     if (geometry) Uv.push(geometry, t);
     if (r && !modelGap && zv.age(`radarState`, t) > d.RADAR_STALE_MS) {
@@ -7725,6 +7761,7 @@ zv.on((e, t) => {
       Bv.ingest(yt(e.decoded, n), t, n, jy());
     }
   } else if (e.service === `carrotNavi`) {
+    if ($.hdLanePaint === true) hdOverlay.navigation(e.decoded, t);
     (py.route = ih(ut(e.decoded)?.pts)), (py.guide = ht(e.decoded));
     let n = dt(e.decoded);
     if (n) (Yv(n, t), (Jv.naviRx = t));
@@ -7737,11 +7774,16 @@ zv.on((e, t) => {
       py.relay = ih(points, { ...d.ROUTE, snapM: 0.1, maxHeadingErrDeg: 55 });
     }
     relayReception.receive(relayText, py.relayParsed, t);
+    if ($.hdLanePaint === true) hdOverlay.vehicle(e.decoded, t);
     if (t - Jv.naviRx > 5e3) {
       let n = ft(e.decoded);
       n && Yv(n, t);
     }
+  } else if (e.service === "lateralPlan") {
+    const change = ot(e.decoded);
+    if (change) roadLaneStatus.estimator.laneChange(change.state, change.dir, Ny === "replay" ? e.t * 1000 : t);
   } else if (e.service === `radarState`) {
+    laneRadar = null;
     let n = it(zv.get(`carState`));
     if (!n) return;
     let r = n.vEgo,
@@ -7753,6 +7795,8 @@ zv.on((e, t) => {
         tracksAgeS: a ? i / 1e3 : 0,
         vEgo: r,
       }, d);
+    // Count only radarState evidence. Optional renderer liveTracks stay separate.
+    laneRadar = a ? selectRadarTargets({ radarState: e.decoded, vEgo: r }, d).objects : o;
     Bv.ingest(o, t, r, jy());
   }
 });
@@ -7845,6 +7889,7 @@ var Ry = new je($, {
       (e === `theme` || e === `accent` || e === `egoColor` || e === `glass` || e === `refract`) &&
         Ly(),
       e === `tracks` && My?.setTracks?.(t),
+      e === "hdLanePaint" && hdOverlay.reset(),
       e === `showStationary` && (Bv.showStationary = t),
       e === `noise` && Bv.setNoise(t),
       e === `pathStyle` && ry.setStyle(t),
@@ -7956,6 +8001,11 @@ async function Uy() {
   }
 }
 const phoneDiagnostics = startPhoneDiagnostics({
+  getLaneSummary: () => {
+    const current = roadLaneStatus.diagnostics || "추정 차로 –/– · 신뢰도 –";
+    return laneTrial.frames ? `${current} · 안정 추정 ${laneTrial.trusted}/${laneTrial.frames}` : current;
+  },
+  getHdLaneSummary: () => $.hdLanePaint === true ? laneTrial.hdSummary() : "",
   getRouteSummary() {
     relayReception.advance(performance.now());
     return relayReception.summary();
@@ -8218,18 +8268,6 @@ function kb(e) {
   let p = zv.age(`modelV2`, e),
     m = My?.connection ?? { state: `idle`, text: `` };
   const laneClock = performance.now();
-  roadLaneStatus.update({
-    traffic: s,
-    changingLanes: laneChangeActive(laneClock),
-    now: modelClock,
-    driving:
-      !r &&
-      !Ty.reverse &&
-      zv.age("carState", laneClock) < 500 &&
-      ["D", "S", "L", "B", "E", "M"].includes(n?.gear),
-    nav: zv.get("carrotNavi"),
-    navAge: zv.age("carrotNavi", laneClock),
-  });
   gb(m, e);
   let h = Pv(p, m, My?.recovery, Ny),
     g = h ? null : at(zv.get(`selfdriveState`));
@@ -8334,17 +8372,6 @@ function kb(e) {
     roadGuide?.junction ?? readVehicleJunction(zv.get("carrotMan"), vehicleNavAge);
   const travelAfter = (age) =>
     Number.isFinite(age) ? (Math.max(0, n?.vEgo ?? 0) * Math.max(0, age)) / 1000 : 0;
-  navigationRoad.update({
-    active: roadActive,
-    geo: o,
-    route: roadGuide && py.route ? py.placed : null,
-    nav: roadGuide,
-    junction: reportedJunction,
-    estimate: roadLaneStatus.estimate,
-    theme: Zv,
-    navTravel: travelAfter(navAge),
-    junctionTravel: travelAfter(roadGuide?.junction ? navAge : vehicleNavAge),
-  });
   const continuingPassage = Ny === "live" && mapScenery.passageState?.confirmedInside &&
     (carStateAge >= 650 || forwardGear) && !Ty.reverse;
   const useSceneryMap =
@@ -8365,6 +8392,30 @@ function kb(e) {
     low: phoneDiagnostics.effectiveQuality === "low",
     pose: sceneryPose,
   });
+  const changingLanes = laneChangeActive(laneClock);
+  const laneHint = roadActive ? roadLaneStatus.estimator.mapPrior(modelClock, changingLanes) : null;
+  const hd = hdOverlay.sample(
+    $.hdLanePaint === true && roadActive, laneClock, mapScenery.passageState, laneHint);
+  if (roadActive && Ny !== "sim") laneTrial.observe(laneFrameRevision, laneHint, hd);
+  roadLaneStatus.display({
+    now: modelClock, driving: !r && !h && !Ty.reverse && carStateAge < 500 && forwardGear,
+    changing: changingLanes, guideCount: currentGuideCount(laneClock),
+  }, hd);
+  navigationRoad.update({
+    active: roadActive,
+    geo: o,
+    route: roadGuide && py.route ? py.placed : null,
+    nav: roadGuide,
+    junction: reportedJunction,
+    estimate: roadLaneStatus.estimate,
+    theme: Zv,
+    navTravel: travelAfter(navAge),
+    junctionTravel: travelAfter(roadGuide?.junction ? navAge : vehicleNavAge),
+  });
+  hdPaint.update(hd, Vv);
+  if (hdStatus.dataset.status !== hd.status) hdStatus.dataset.status = hd.status;
+  const hdExplanation = hd.resolvedByLane ? "정밀차선 · 추정 차로로 후보 확인" : hdLabels[hd.status] || "";
+  if (hdStatus.textContent !== hdExplanation) hdStatus.textContent = hdExplanation;
   if (e - wb > 200) {
     const audible = Ny === 'live' && allowsNavigationSpeech($.navVoice, $.navVolume, smallWindow, $.navVoicePip)
       && !document.hidden && !h && !T && !Ty.reverse && forwardGear && carStateAge < 650;
@@ -8611,6 +8662,7 @@ Vb(),
     vehicles: my,
     ego: hy,
     road: ny,
+    get laneEstimate() { return roadLaneStatus.result; },
     drive: Ty,
     reverseGuide: sy,
     weather: Xv,

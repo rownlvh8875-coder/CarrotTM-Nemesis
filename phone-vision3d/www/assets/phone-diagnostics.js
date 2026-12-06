@@ -70,13 +70,17 @@ export class RenderRate {
   }
 }
 
-export function startPhoneDiagnostics({getQuality, applyQuality, getRouteSummary}) {
+export function startPhoneDiagnostics({getQuality, applyQuality, getRouteSummary, getLaneSummary, getHdLaneSummary}) {
   const thermal = new ThermalQuality();
   const rate = new RenderRate();
   const settings = document.getElementById("phoneDiagnostics");
   const debug = document.getElementById("debugPhone");
   const routeSettings = document.getElementById("routeDiagnostics");
   const routeDebug = document.getElementById("debugRoute");
+  const laneSettings = document.getElementById("laneDiagnostics");
+  const laneDebug = document.getElementById("debugLane");
+  const hdLaneSettings = document.getElementById("hdLaneTrial");
+  const hdLaneDebug = document.getElementById("debugHdLane");
   let displayTimer = null;
   let pollTimer = null;
   let activeRequest = null;
@@ -96,6 +100,17 @@ export function startPhoneDiagnostics({getQuality, applyQuality, getRouteSummary
       const route = getRouteSummary();
       if (routeSettings.textContent !== route) routeSettings.textContent = route;
       if (routeDebug.textContent !== route) routeDebug.textContent = route;
+    }
+    if (getLaneSummary) {
+      const lanes = getLaneSummary();
+      if (laneSettings.textContent !== lanes) laneSettings.textContent = lanes;
+      if (laneDebug.textContent !== lanes) laneDebug.textContent = lanes;
+    }
+    if (getHdLaneSummary) {
+      const lanes = getHdLaneSummary();
+      if (hdLaneSettings.textContent !== lanes) hdLaneSettings.textContent = lanes;
+      if (hdLaneDebug.textContent !== lanes) hdLaneDebug.textContent = lanes;
+      hdLaneSettings.hidden = hdLaneDebug.hidden = !lanes;
     }
   }
 
