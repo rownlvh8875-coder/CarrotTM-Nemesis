@@ -411,6 +411,7 @@
       </div>
       <label class="row"><span class="row-label">판교JC–조남JC 정밀차선 (실험)</span><input class="switch" type="checkbox" id="optHdLanePaint" aria-describedby="hdLaneHelp"></label>
       <div class="row row-note"><span id="hdLaneHelp" class="k small">원본 양쪽 차선과 지도가 맞는 구간에 지도 도색을 표시합니다. 국토교통부 국토지리정보원 정밀도로지도 · 공공누리 제1유형 · A2·B2 변환. <span id="hdLaneStatus"></span></span></div>
+      <div class="row row-note k small" id="hdLaneTrial" hidden></div>
       <label class="row"><span class="row-label">정지 물체 표시 (작은 기둥)</span><input class="switch" type="checkbox" id="optStationary"></label>
       <div class="row" id="smallWindowSetting" hidden>
         <span class="row-label">다른 앱 위에 3D 보기</span>
@@ -485,7 +486,7 @@
     <button type="button" class="btn" id="toastOk">확인</button>
   </div>
 
-  <div class="debug glass num" id="debug" hidden><div id="debugPhone"></div><div id="debugRoute"></div><div id="debugLane"></div><div id="debugStats"></div></div>
+  <div class="debug glass num" id="debug" hidden><div id="debugPhone"></div><div id="debugRoute"></div><div id="debugLane"></div><div id="debugHdLane" hidden></div><div id="debugStats"></div></div>
 
 </body>
 </html>

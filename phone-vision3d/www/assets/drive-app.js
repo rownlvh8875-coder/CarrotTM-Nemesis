@@ -58,6 +58,7 @@ import { NavigationRoadScene, readNavigationRoad, readVehicleJunction } from "./
 import { LaneDisplay, ModelFrameClock } from "./lane-display.js";
 import { RoadLaneStatus } from "./road-lane-status.js";
 import { navigationLaneCount } from "./lane-estimator.js";
+import { LaneTrialDiagnostics } from "./lane-trial-diagnostics.js";
 import { VehiclePreview } from "./vehicle-preview.js";
 (function () {
   let e = document.createElement(`link`).relList;
@@ -7472,7 +7473,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.21-rc.2";
+const appVersion = "2.21-rc.3";
 var qv = `carrot-vision3d.sunpos`;
 var Jv = {
   lat: d.AUTO_THEME.defaultLat,
@@ -7630,6 +7631,8 @@ function jy() {
 const roadLaneStatus = new RoadLaneStatus(document.getElementById("roadLaneStatus"));
 const laneDisplay = new LaneDisplay();
 const modelFrames = new ModelFrameClock();
+const laneTrial = new LaneTrialDiagnostics();
+let laneFrameRevision = 0;
 let laneStream;
 let streamStartedAt = -Infinity;
 let laneObservation = null;
@@ -7648,6 +7651,7 @@ function resetLaneScene() {
 }
 
 function syncLaneStream(receivedAt = performance.now()) {
+  laneTrial.selectSource(My);
   // A rescue socket can replace the original without changing the source selector.
   const stream = Ny === "live" ? My?.ws : Ny === "replay" ? My?.loops : My;
   if (stream !== laneStream) {
@@ -7733,6 +7737,7 @@ zv.on((e, t) => {
     }
     if ($.hdLanePaint === true) hdOverlay.observe(e.decoded, t, d.RADAR_TO_CAMERA_M);
     if (!modelFrames.accept(e.decoded?.frameId, modelAt)) return;
+    laneFrameRevision++;
     const modelGap = modelAt - laneDisplay.modelAt > d.MODEL_STALE_MS;
     let n = st(zv.get(`liveCalibration`)),
       r = it(zv.get(`carState`)),
@@ -7996,7 +8001,11 @@ async function Uy() {
   }
 }
 const phoneDiagnostics = startPhoneDiagnostics({
-  getLaneSummary: () => roadLaneStatus.diagnostics || "추정 차로 –/– · 신뢰도 –",
+  getLaneSummary: () => {
+    const current = roadLaneStatus.diagnostics || "추정 차로 –/– · 신뢰도 –";
+    return laneTrial.frames ? `${current} · 안정 추정 ${laneTrial.trusted}/${laneTrial.frames}` : current;
+  },
+  getHdLaneSummary: () => $.hdLanePaint === true ? laneTrial.hdSummary() : "",
   getRouteSummary() {
     relayReception.advance(performance.now());
     return relayReception.summary();
@@ -8387,6 +8396,7 @@ function kb(e) {
   const laneHint = roadActive ? roadLaneStatus.estimator.mapPrior(modelClock, changingLanes) : null;
   const hd = hdOverlay.sample(
     $.hdLanePaint === true && roadActive, laneClock, mapScenery.passageState, laneHint);
+  if (roadActive && Ny !== "sim") laneTrial.observe(laneFrameRevision, laneHint, hd);
   roadLaneStatus.display({
     now: modelClock, driving: !r && !h && !Ty.reverse && carStateAge < 500 && forwardGear,
     changing: changingLanes, guideCount: currentGuideCount(laneClock),

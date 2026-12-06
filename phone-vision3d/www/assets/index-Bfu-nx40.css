@@ -167,4 +167,4 @@
 .is-pip #toast,
 .is-pip #sheet,
 .is-pip #sheetBackdrop { display: none !important; }
-#smallWindowSetting[hidden] { display: none; }
+#smallWindowSetting[hidden], #hdLaneTrial[hidden] { display: none; }

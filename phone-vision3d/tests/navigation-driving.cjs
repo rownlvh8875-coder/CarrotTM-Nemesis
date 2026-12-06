@@ -75,7 +75,7 @@ async function run() {
     await page.waitForFunction(() => {
       const lane = window.__cv.laneEstimate;
       return lane?.current_lane === 2 && lane.total_lanes === 4 && lane.confidence >= 0.8
-        && document.querySelector('#laneDiagnostics').textContent.includes('추정 차로 2/4');
+        && /추정 차로 2\/4.*안정 추정 [1-9]/.test(document.querySelector('#laneDiagnostics').textContent);
     }, null, { timeout: 20000 });
     const curve = await page.evaluate(() => {
       const route = window.__cv.world.scene.getObjectByName('navigation-route');
@@ -84,6 +84,13 @@ async function run() {
     assert.ok(curve > 10, 'right turn runs toward positive scene X');
     if (process.env.CARROT_NAV_SCREEN) await page.screenshot({ path: process.env.CARROT_NAV_SCREEN });
     await page.locator('#btnSettings').evaluate(button => button.click());
+    assert.equal(await page.locator('#hdLaneTrial').isVisible(), false);
+    await page.locator('#optHdLanePaint').evaluate(button => button.click());
+    await page.waitForFunction(() => {
+      const summary = document.querySelector('#hdLaneTrial');
+      return !summary.hidden && /맞춤 0\/[1-9]\d*.*위치 대기 [1-9]/.test(summary.textContent);
+    });
+    await page.locator('#optHdLanePaint').evaluate(button => button.click());
     await page.locator('#openSmallWindow').evaluate(button => button.click());
     assert.ok(await page.locator('html').evaluate(node => node.classList.contains('is-pip')));
     assert.deepEqual(await page.evaluate(() => window.pipSpeechRequests), [false]);
@@ -106,7 +113,7 @@ async function run() {
       return diagnostics.includes('형식 불일치 1 · 만료 1');
     });
     assert.deepEqual(errors, []);
-    console.log('Relay route and right-turn arrow, expiry, and small-window WebView layout passed.');
+    console.log('Relay route, turn arrow, expiry, lane trial diagnostics and small-window layout passed.');
   } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));

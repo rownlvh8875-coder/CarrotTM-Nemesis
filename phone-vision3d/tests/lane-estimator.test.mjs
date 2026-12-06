@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LaneEstimator, navigationLaneCount } from '../www/assets/lane-estimator.js';
 import { RoadLaneStatus } from '../www/assets/road-lane-status.js';
+import { LaneTrialDiagnostics } from '../www/assets/lane-trial-diagnostics.js';
 
 // Geometry equivalents of the public NOA system tests. Coordinates are metres,
 // left-positive, as produced by the phone's modelV2 adapter.
@@ -126,4 +127,24 @@ test('survey can refine weaker evidence without feeding back into the independen
   status.display({ now: 0, driving: true, changing: false, guideCount: null }, map);
   assert.deepEqual(status.result, { total_lanes: 4, current_lane: 2, confidence: 0.5 });
   assert.equal(status.estimate, null);
+});
+
+test('trial counts each displayed model update once and clears counts for a new source', () => {
+  const trial = new LaneTrialDiagnostics(), live = {};
+  const prior = { total_lanes: 4, current_lane: 2, confidence: 0.86 };
+  trial.selectSource(live);
+  trial.observe(0, prior, { status: 'ambiguous' });
+  trial.observe(1, prior, { status: 'off' });
+  trial.observe(1, prior, { status: 'ambiguous' });
+  trial.observe(2, null, { status: 'ambiguous' });
+  trial.observe(3, prior, { status: 'matched', resolvedByLane: true });
+  trial.observe(4, null, { status: 'no_pose' });
+  trial.observe(5, null, { status: 'mismatch' });
+  trial.selectSource(live);
+  assert.equal(trial.frames, 5);
+  assert.equal(trial.trusted, 2);
+  assert.match(trial.hdSummary(), /맞춤 1\/4 · 추정으로 해결 1 · 복수 후보 1 · 형상 불일치 1 · 위치 대기 1/);
+  trial.selectSource({});
+  assert.equal(trial.frames, 0);
+  assert.equal(trial.hdSummary(), '');
 });
