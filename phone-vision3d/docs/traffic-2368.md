@@ -1,5 +1,7 @@
 # 당근 TM 2.36.8 · 박스형 경차와 SUV 차종 표시
 
+[2.36.8 정식판](../../docs/phone-vision3d.md)은 `com.carrottm.nemesis` 버전 코드 52이며 기본 싼타페 TM 모델을 사용합니다. 아래 수치는 정식판에 반영한 차종 표시 로직을 시험한 결과입니다.
+
 개인 시험판은 `com.carrotvision3d.stm.traffictrial` 버전 코드 51입니다. [빌드 방법](../BUILD.md)과 [이전 비교](traffic-2367.md)를 참고하세요. 정식판 자동 업데이트와 내 차 전용 모델 교체 방식은 유지합니다.
 
 ## 표시 조건

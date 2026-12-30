@@ -73,6 +73,15 @@ public final class PhoneReleaseTest {
     expect(!latest235.matches("trial", "2.35", 42, 41, PhoneRelease.CERT));
     expect(!latest235.matches(PhoneRelease.APP, "2.35", 42, 41, sha));
     expect(PhoneRelease.parse(release235, "2.35") == null);
+    String release2368 = json.replace("2.33", "2.36.8");
+    PhoneRelease latest2368 = PhoneRelease.parse(release2368, "2.35");
+    expect(latest2368.address().endsWith("/phone-v2.36.8/CarrotTM-2.36.8.apk"));
+    expect(latest2368.matches(PhoneRelease.APP, "2.36.8", 52, 42, PhoneRelease.CERT));
+    expect(!latest2368.matches(PhoneRelease.APP, "2.36.8", 42, 42, PhoneRelease.CERT));
+    expect(!latest2368.matches("com.carrotvision3d.stm.traffictrial", "2.36.8", 52, 42, PhoneRelease.CERT));
+    expect(!latest2368.matches(PhoneRelease.APP, "2.36.8", 52, 42, sha));
+    expect(PhoneRelease.parse(release2368, "2.36.8") == null);
+    expect(PhoneRelease.parse(release2368, "2.36.9") == null);
     expect(copy(data, 3, sha));
     expect(!copy(data, 2, sha));
     expect(!copy(data, 4, sha));

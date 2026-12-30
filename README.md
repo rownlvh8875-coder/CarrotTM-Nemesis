@@ -1,24 +1,24 @@
 # 당근 TM · 안드로이드 휴대폰용
 
-> **당근 TM 2.35 정식판** · [APK 다운로드](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/download/phone-v2.35/CarrotTM-2.35.apk) · [차종·레이더·처리 시간 비교](phone-vision3d/docs/traffic-235.md) · [빌드와 서명](phone-vision3d/BUILD.md)
+> **당근 TM 2.36.8 정식판** · [APK 다운로드](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/download/phone-v2.36.8/CarrotTM-2.36.8.apk) · [차종 표시와 검증 결과](phone-vision3d/docs/traffic-2368.md) · [빌드와 서명](phone-vision3d/BUILD.md)
 >
-> 2.32·2.33·2.34 정식판에서 바로 업데이트할 수 있습니다. 정차 후 **설정 → 업데이트 확인**을 누르세요. **차종 구분 → 정밀**에서 승합차와 SUV 추가 분석을 켤 수 있습니다. 2.21과 시험판 사용자는 정식 APK를 별도로 설치합니다.
+> 2.32~2.35 정식판에서 바로 업데이트할 수 있습니다. 정차 후 **설정 → 업데이트 확인**을 누르세요. **차종 구분 → 정밀**에서 승합차와 SUV 추가 분석을 켤 수 있습니다. 2.21과 시험판 사용자는 정식 APK를 별도로 설치합니다.
 
-갤럭시 등 Android 8.0 이상 휴대폰을 2021년식 더 뉴 싼타페 TM의 3D 주행 화면으로 사용합니다. 휴대폰이 콤마에서 차선과 차량 관측값을 직접 받고, 주행 방향의 지도 풍경을 내려받아 표시합니다.
+갤럭시 등 Android 8.0 이상 휴대폰을 2021년식 더 뉴 싼타페 TM의 3D 주행 화면으로 사용합니다. 휴대폰이 콤마에서 차선과 차량 관측값을 직접 받고, 주변 지도 자동 수신을 켜면 도로와 건물 정보를 내려받아 표시합니다.
 
-**[2.35 정식판과 SHA-256](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.35)** · [설치·콤마 연결·지도 설정](docs/phone-vision3d.md)
+**[2.36.8 정식판과 SHA-256](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.36.8)** · [설치·콤마 연결·지도 설정](docs/phone-vision3d.md)
 
 앱을 열고 **시뮬레이션 보기**를 누르면 차에 가지 않아도 화면을 확인할 수 있습니다. 실시간 주행에서는 휴대폰 핫스팟에 콤마를 연결합니다.
 
 ## 개발
 
-**[2.36.8 시험판 개발 기록](phone-vision3d/docs/traffic-2368.md)** · 차폭이 좁은 박스형 차량과 화물차로 번갈아 검출되는 SUV를 연속 관측으로 구분합니다. 별도 평가 46구간의 결과와 야간 SUV, 빈 도로에서 남은 문제를 정리했습니다.
+**[2.36.8 차종 표시 검증](phone-vision3d/docs/traffic-2368.md)** · 차폭이 좁은 박스형 차량과 화물차로 번갈아 검출되는 SUV를 연속 관측으로 구분합니다. 별도 평가 46구간의 결과와 야간 SUV, 빈 도로에서 남은 문제를 정리했습니다.
 
 **[2.36.7 시험판 개발 기록](phone-vision3d/docs/traffic-2367.md)** · 앞차가 교체될 때 이전 차종이 넘어가는 현상과 정차 중 빈 공간에 그려지는 차체를 줄였습니다. 주행일을 나눠 추가 학습 후보와 기존 모델을 비교하고, 센서·영상 결과를 재생하는 도구를 추가했습니다.
 
 **[2.36.5 시험판 개발 기록](phone-vision3d/docs/traffic-2365.md)** · 멀어지는 SUV와 가까운 승합차의 차종 유지, 지연된 영상 처리, 지도 도로 폭과 3D 표시를 개선했습니다. 추가 학습 후보는 별도 주행에서 차종 전환이 늘어 기존 모델을 유지했습니다.
 
-현재 소스에는 [주변 도로·건물과 지도 설정](phone-vision3d/docs/traffic-236.md), [싼타페 TM과 주변 차종별 표시](phone-vision3d/docs/traffic-2361.md), [위치 안정화와 지도 표시 개선](phone-vision3d/docs/traffic-2362.md), [차량 추적과 카메라 연동 개선](phone-vision3d/docs/traffic-2363.md), [가림과 차종 표시 개선](phone-vision3d/docs/traffic-2364.md)이 들어 있습니다. 이 변경은 위의 2.35 정식 APK에는 포함되지 않습니다.
+2.36.8 정식판에는 [주변 도로·건물과 지도 설정](phone-vision3d/docs/traffic-236.md), [싼타페 TM과 주변 차종별 표시](phone-vision3d/docs/traffic-2361.md), [위치 안정화와 지도 표시 개선](phone-vision3d/docs/traffic-2362.md), [차량 추적과 카메라 연동 개선](phone-vision3d/docs/traffic-2363.md), [가림과 차종 표시 개선](phone-vision3d/docs/traffic-2364.md)이 들어 있습니다.
 
 `main`은 휴대폰 앱 개발용입니다. 2.18에서 복원한 WebGL 화면과 Android 호스트는 [휴대폰판 프로젝트](phone-vision3d/)에 있습니다. 시험 빌드는 로컬에서 검증하고 GitHub에는 정식판만 공개합니다. [빌드·서명 방법](phone-vision3d/BUILD.md) · [변경 이력](CHANGELOG.md)
 
