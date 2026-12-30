@@ -32,6 +32,7 @@ public final class MainActivity extends Activity {
   private boolean smallWindowAudioRequested;
   private WebView web;
   private PhoneBridge bridge;
+  private PhoneUpdater updater;
   private ValueCallback<Uri[]> fileSelection;
 
   @Override
@@ -97,6 +98,7 @@ public final class MainActivity extends Activity {
         return true;
       }
     });
+    if (PhoneRelease.APP.equals(getPackageName())) updater = new PhoneUpdater(this);
     bridge = new PhoneBridge(this);
     bridge.setVisible(started);
     web.addJavascriptInterface(bridge, "CarrotNative");
@@ -116,6 +118,8 @@ public final class MainActivity extends Activity {
   private void disposeWebView() {
     stopSmallWindowAudio();
     if (web == null) return;
+    if (updater != null) updater.close();
+    updater = null;
     bridge.close();
     bridge = null;
     WebView previous = web;
@@ -184,6 +188,21 @@ public final class MainActivity extends Activity {
         web.evaluateJavascript("window.__cvDevices&&window.__cvDevices(" + json + ")", null);
       }
     });
+  }
+
+  void requestUpdate(PhoneBridge from, String action) {
+    runOnUiThread(() -> {
+      if (from != bridge || web == null || updater == null || web.getUrl() == null ||
+          !AssetClient.isEntryPage(Uri.parse(web.getUrl()))) return;
+      if (!"auto".equals(action) && (!started || !hasWindowFocus() || isInPictureInPictureMode())) return;
+      updater.request(action);
+    });
+  }
+
+  void updateStatus(PhoneUpdater sender, String state, String version, int size) {
+    if (updater != sender || web == null) return;
+    web.evaluateJavascript("window.__cvUpdate?.(" + org.json.JSONObject.quote(state)
+        + "," + org.json.JSONObject.quote(version) + "," + size + ")", null);
   }
 
   private void hideSystemBars() {

@@ -564,25 +564,46 @@ export class TrafficTracker {
         || b.everShown - a.everShown || a.created - b.created);
     for (const t of candidates) {
       const overlaps = kept.some(o => Math.abs(o.px - t.px) < noise.overlapXM
-        && (Math.abs(o.py - t.py) < noise.overlapYM || (!t.everShown
+        && (Math.abs(o.py - t.py) < noise.overlapYM ||
+          (Math.abs(o.px - t.px) < 3.3 && Math.abs(o.py - t.py) < 1.55 &&
+            o.lead !== 1 && Math.abs(o.vx - t.vx) < 1.5) || (!t.everShown
           && Math.abs(o.py - t.py) < noise.overlapWideYM
           && Math.abs(o.vx - t.vx) < noise.overlapWideMps)));
       if (overlaps) t.overlapUntil = now + noise.overlapHoldMs;
       if (t.lead !== 1 && now < t.overlapUntil) t.noisy = true;
       else kept.push(t);
     }
-    // Fading bodies can still intersect a newly established target after
-    // the association pass. Hide only the redundant body, retaining the
-    // underlying track and its history if the two later separate.
-    for (const t of tracks) {
-      if (t.marker || t.lead === 1 || t.opacity <= 0 || (!t.lost && !t.noisy)) continue;
-      if (kept.some(o => !o.uncertain && !o.provisional &&
-          (o.lead === 1 || o.opacity > .5) && Math.abs(o.px - t.px) < 3.2 &&
-          Math.abs(o.py - t.py) < 1.4)) {
-        t.opacity = 0;
-        this.stats.overlapHidden++;
-      }
+    // Fade the weaker *body* as the two drawn footprints converge. Use
+    // the same priority order for active cars and residual fading echoes.
+    // Never let a pending range or a hidden car mask a confirmed neighbour.
+    const visible = [];
+    for (const t of kept) {
+      this.limitOverlap(t, visible);
+      if (!t.uncertain && !t.provisional && (t.lead === 1 || Math.min(t.opacity, t.bodyLimit) > .2))
+        visible.push(t);
     }
+    for (const t of tracks) {
+      if (t.opacity > 0 && (t.lost || t.noisy)) this.limitOverlap(t, visible);
+    }
+  }
+
+  limitOverlap(t, preferred) {
+    if (t.marker || t.lead === 1 || t.uncertain) return;
+    for (const other of preferred) {
+      const dx = Math.abs(other.px - t.px), dy = Math.abs(other.py - t.py);
+      // A passenger car is about 1.8 m wide. Leave independent lanes
+      // untouched. Use the larger clearance for a diagonal pass.
+      if (dx >= 4.2 || dy >= 1.85) continue;
+      // At low frame rates a one-sample lead can change again before
+      // its first fade-in completes. Only mask a deep overlap until then.
+      if (other.lead === 1 && other.opacity < .5 && (dx >= 3.2 || dy >= 1.4)) continue;
+      const clearance = Math.max((dx - 3.3) / .9, (dy - 1.5) / .35, 0);
+      // Two established tracks may be passing. Keep both identifiable
+      // until an existing overlap decision or missed observations settle it.
+      const floor = !t.noisy && !t.lost && t.everShown ? .32 : 0;
+      t.bodyLimit = Math.min(t.bodyLimit, Math.max(floor, clearance));
+    }
+    if (!t.bodyLimit && t.opacity > 0) this.stats.overlapHidden++;
   }
 
   sample(now, path = null, edges = null) {
@@ -593,6 +614,7 @@ export class TrafficTracker {
     this.stats.overlapHidden = this.stats.edgeKept = 0;
     const tracks = Array.from(this.tracks.values());
     for (const t of tracks) {
+      t.bodyLimit = 1;
       t.lost = t.retired || now - t.lastRx > cfg.COAST_MS;
       smooth(t, interpolate(t.hist, now - cfg.INTERP_DELAY_MS, cfg), dt, cfg);
       t.hidden = t.marker && !this.showStationary;
@@ -616,7 +638,7 @@ export class TrafficTracker {
       // accent while the next leader is still being confirmed.
       const handoff = t.provisional && this.noise.confirmMs > 0;
       const rangeOnly = (t.uncertain || (handoff && !t.everShown)) && this.noise.confirmMs > 0;
-      t.opacity = approach(t.opacity, show ? 1 : 0, step);
+      t.opacity = Math.min(t.bodyLimit, approach(t.opacity, show ? 1 : 0, step));
       if (show && t.lead === 1) t.opacity = Math.max(t.opacity, 0.3);
       if (t.keptOut && t.px < 0) t.opacity = 0;
       if (t.needsRestart && !t.marker && t.pending) t.opacity = 0;
