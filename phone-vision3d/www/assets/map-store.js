@@ -8,6 +8,7 @@ export function areaMetadata(entry) {
   return {
     id: entry.id, name: entry.name, saved: entry.saved, autoFetched: !!entry.autoFetched,
     bytes: new Blob([JSON.stringify(entry.data)]).size,
+    surfaceRoads: entry.data?.surfaceRoads===true,
     osmBase: entry.data?.osmBase, visits: 0, lastVisit: 0,
   };
 }
@@ -140,8 +141,16 @@ export function saveArea(entry, metadata, signal, protectedIds = () => []) {
     }
     const request = index.getAll();
     request.onsuccess = () => {
-      if (request.result.some(row => row.id === entry.id)) return;
-      const removed = evictionPlan(request.result, metadata, protectedIds(), Date.now());
+      const prior=request.result.find(row=>row.id===entry.id);
+      // Replace only an older automatic area, atomically, after all data
+      // arrived. Keep an offline copy and never overwrite a manual download.
+      if(prior && (!prior.autoFetched || prior.surfaceRoads || !metadata.surfaceRoads)) return;
+      if(prior) {
+        metadata.visits=prior.visits;
+        metadata.lastVisit=prior.lastVisit;
+      }
+      const others=prior ? request.result.filter(row=>row!==prior) : request.result;
+      const removed = evictionPlan(others, metadata, protectedIds(), Date.now());
       if (!removed) {
         result.result.full = true;
         return;
@@ -150,8 +159,8 @@ export function saveArea(entry, metadata, signal, protectedIds = () => []) {
         areas.delete(id);
         index.delete(id);
       }
-      areas.add(entry);
-      index.add(metadata);
+      if(prior) { areas.put(entry); index.put(metadata); }
+      else { areas.add(entry); index.add(metadata); }
       result.result = { inserted: true, removed };
     };
     return result;

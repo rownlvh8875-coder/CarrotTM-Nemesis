@@ -29,7 +29,6 @@ public final class MainActivity extends Activity {
   private static final String RENDERER_STOPPED = "rendererStopped";
   private boolean rendererStopped;
   private boolean started;
-  private boolean smallWindowAudioRequested;
   private WebView web;
   private PhoneBridge bridge;
   private PhoneUpdater updater;
@@ -100,7 +99,6 @@ public final class MainActivity extends Activity {
     });
     if (PhoneRelease.APP.equals(getPackageName())) updater = new PhoneUpdater(this);
     bridge = new PhoneBridge(this);
-    bridge.setVisible(started);
     web.addJavascriptInterface(bridge, "CarrotNative");
     if (saved == null || web.restoreState(saved) == null) web.loadUrl(AssetClient.START_URL);
   }
@@ -116,7 +114,6 @@ public final class MainActivity extends Activity {
   }
 
   private void disposeWebView() {
-    stopSmallWindowAudio();
     if (web == null) return;
     if (updater != null) updater.close();
     updater = null;
@@ -225,16 +222,9 @@ public final class MainActivity extends Activity {
     return getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
   }
 
-  void openSmallWindow(PhoneBridge from, boolean withSpeech) {
+  void openSmallWindow(PhoneBridge from) {
     runOnUiThread(() -> {
       if (bridge != from || !started || !supportsSmallWindow() || isInPictureInPictureMode()) return;
-      if (withSpeech && Build.VERSION.SDK_INT >= 35) {
-        try {
-          smallWindowAudioRequested = startService(new Intent(this, SmallWindowAudioService.class)) != null;
-        } catch (IllegalStateException | SecurityException unavailable) {
-          smallWindowAudioRequested = false;
-        }
-      }
       boolean entered;
       try {
         entered = enterPictureInPictureMode(new PictureInPictureParams.Builder()
@@ -243,7 +233,6 @@ public final class MainActivity extends Activity {
         entered = false;
       }
       if (!entered) {
-        stopSmallWindowAudio();
         if (web != null) web.evaluateJavascript("window.__cvPipRejected?.()", null);
       }
     });
@@ -252,16 +241,9 @@ public final class MainActivity extends Activity {
   @Override
   public void onPictureInPictureModeChanged(boolean inPip, Configuration configuration) {
     super.onPictureInPictureModeChanged(inPip, configuration);
-    if (!inPip) stopSmallWindowAudio();
     if (web != null) web.evaluateJavascript("window.__cvPipChanged?.(" + inPip + ")", null);
   }
 
-  private void stopSmallWindowAudio() {
-    if (smallWindowAudioRequested) {
-      smallWindowAudioRequested = false;
-      stopService(new Intent(this, SmallWindowAudioService.class));
-    }
-  }
 
   @Override
   public void onWindowFocusChanged(boolean focused) {
@@ -273,15 +255,12 @@ public final class MainActivity extends Activity {
   protected void onStart() {
     super.onStart();
     started = true;
-    if (bridge != null) bridge.setVisible(true);
     if (web != null) web.onResume();
   }
 
   @Override
   protected void onStop() {
     started = false;
-    stopSmallWindowAudio();
-    if (bridge != null) bridge.setVisible(false);
     if (web != null) web.onPause();
     super.onStop();
   }
@@ -295,7 +274,6 @@ public final class MainActivity extends Activity {
 
   @Override
   protected void onDestroy() {
-    stopSmallWindowAudio();
     finishSelection(null);
     disposeWebView();
     super.onDestroy();

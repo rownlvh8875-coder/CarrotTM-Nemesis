@@ -94,7 +94,7 @@ test('Overpass and imported way-only GeoJSON classify and validate motor roads',
     {highway:'secondary',tunnel:'no'}, {highway:'unclassified',cutting:'no'},
   ].map((tags,id)=>({type:'way',id,tags,geometry:point.map(([lon,lat])=>({lat,lon}))}));
   const map = parseSceneryMap(overpassFeatures({elements}));
-  assert.deepEqual(map.count, {building:0,sidewalk:0,passage:2});
+  assert.deepEqual(map.count, {building:0,sidewalk:0,passage:2,road:2,crossing:0});
   const [under, cut] = map.passages;
   assert.equal(under.kind,'underpass'); assert.equal(under.name,'한강'); close(under.width,12.192,.001);
   assert.equal(under.lanes,2); assert.equal(cut.name,'정상 이름'); assert.equal(cut.kind,'cutting');

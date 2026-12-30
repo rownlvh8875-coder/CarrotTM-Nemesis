@@ -1,0 +1,11 @@
+.roadside-option .roadside-switch {
+  display:flex;
+  width:100%;
+  min-height:42px;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+}
+.roadside-option .hint {white-space:normal;line-height:1.5;word-break:keep-all}
+.roadside-option .roadside-state {font-size:12px;line-height:1.5;color:var(--accent);word-break:keep-all}
+.roadside-state:empty {display:none}

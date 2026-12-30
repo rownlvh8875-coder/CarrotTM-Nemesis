@@ -1,0 +1,170 @@
+// The map is a ground reference. Never turn an overpass, ramp on another
+// level, underground road, parking aisle or path into a surface intersection.
+import { isMotorRoad } from "./passage-tags.js";
+
+export function surfaceRoad(p) {
+  const get=key=>p?.[key] ?? p?.tags?.[key];
+  const kind=get("highway");
+  if (!isMotorRoad(kind) && get("kind")!=="road") return false;
+  if (get("area")==="yes" || get("location")==="underground" ||
+      get("location")==="overground" || Number(get("layer")??0)!==0 ||
+      ["bridge","tunnel","covered","cutting"].some(key=>get(key)!=null && get(key)!=="no")) return false;
+  return !["parking_aisle","driveway","drive-through"].includes(get("service"));
+}
+
+export function roadWidth(p) {
+  const get=key=>p?.[key] ?? p?.tags?.[key];
+  const width=/^\s*(\d+(?:\.\d+)?)\s*(m|ft)?\s*$/i.exec(String(get("width")??""));
+  const m=Number(width?.[1])*(width?.[2]?.toLowerCase()==="ft" ? .3048 : 1);
+  if (m>=2 && m<=40) return m;
+  const lanes=Number(get("lanes"));
+  if (Number.isInteger(lanes) && lanes>=1 && lanes<=10) return lanes*3.2;
+  const kind=get("highway");
+  if (kind==="service" || kind==="living_street") return 3.8;
+  if (kind?.endsWith?.("_link") || ["yes","-1","1"].includes(get("oneway"))) return 4.2;
+  return kind==="residential"?5.4:6.5;
+}
+
+// Keep the centre of each chunk close to its vertices so the visibility
+// budget cannot be consumed by kilometres of a road outside the scene.
+export function roadSections(points,scale) {
+  const sections=[];
+  let section=[points[0]],length=0;
+  for(let k=1;k<points.length;k++) {
+    const [x,y]=points[k-1],dx=points[k][0]-x,dy=points[k][1]-y;
+    const span=Math.hypot(dx,dy)*scale;
+    if (!Number.isFinite(span) || span>5000) return [];
+    const n=Math.max(1,Math.ceil(span/125));
+    for(let j=1;j<=n;j++){
+      const end=[x+dx*j/n,y+dy*j/n];
+      section.push(end);
+      length+=span/n;
+      if(length>=120 || section.length>=65){
+        sections.push(section);
+        section=[end];
+        length=0;
+      }
+    }
+  }
+  if(section.length>1) sections.push(section);
+  return sections;
+}
+
+// Bound miters at sharp turns. Elevation is between the background plane
+// and sensor asphalt. No directions, lane markings or inferred stop lines.
+export function roadGeometry(engine,item) {
+  const path=item.rings[0],half=item.width*.5;
+  const vertices=[], colors=[], indices=[];
+  function normal(a,b) {
+    const dx=b[0]-a[0], dy=b[1]-a[1], len=Math.hypot(dx,dy)||1;
+    return [-dy/len,dx/len];
+  }
+  for(let i=0;i<path.length;i++){
+    const p=path[i],a=normal(path[Math.max(0,i-1)],p),b=normal(p,path[Math.min(i+1,path.length-1)]);
+    let nx=a[0]+b[0],ny=a[1]+b[1];
+    const norm=Math.hypot(nx,ny);
+    if (norm<.01) [nx,ny]=b;
+    else {nx/=norm; ny/=norm;}
+    const edge=i===0?b:a;
+    const extent=half/Math.max(.65,nx*edge[0]+ny*edge[1]);
+    const x=p[0]-item.center[0], y=p[1]-item.center[1];
+    for(const step of [-1,-.91,.91,1]) {
+      vertices.push(x+nx*extent*step,-.010,-y-ny*extent*step);
+      const tint=Math.abs(step)===1?1.28:1;
+      colors.push(tint,tint,tint);
+    }
+    if (i) for(let k=0;k<3;k++){
+      const base=(i-1)*4+k;
+      indices.push(base,base+1,base+4,base+1,base+5,base+4);
+    }
+  }
+  const geo=new engine.Geometry();
+  geo.setAttribute('position',new engine.Attribute(new Float32Array(vertices),3));
+  geo.setAttribute('color',new engine.Attribute(new Float32Array(colors),3));
+  geo.setIndex(indices);
+  return geo;
+}
+
+// A crossing node alone has no direction or extent. Draw stripes only on
+// explicit, marked crossing lines, never infer a signal phase from the map.
+export function markedCrossing(p) {
+  const get=key=>p?.[key] ?? p?.tags?.[key];
+  if (get("footway")!=="crossing" && get("kind")!=="crossing") return false;
+  if (Number(get("layer")??0)!==0 || ["bridge","tunnel"].some(k=>get(k) && get(k)!=="no")) return false;
+  if (["unmarked","no"].includes(get("crossing")) ||
+      ["no","none"].includes(get("crossing:markings"))) return false;
+  return get("kind")==="crossing" || ["zebra","marked"].includes(get("crossing")) ||
+    ["yes","zebra","ladder","lines","zebra:paired","zebra:double"].includes(get("crossing:markings"));
+}
+
+export function crossingGeometry(engine,item) {
+  const path=item.rings[0],half=item.width*.5, positions=[], indices=[];
+  const step=item.step;
+  let distance=step*.5;
+  for(let i=1;i<path.length;i++){
+    const [x,y]=path[i-1],dx=path[i][0]-x,dy=path[i][1]-y;
+    const len=Math.hypot(dx,dy);
+    if(!len)continue;
+    const u=dx/len,v=dy/len;
+    for(;distance<len;distance+=step){
+      const idx=positions.length/3;
+      for(const [w,offset] of [[-half,-1],[half,-1],[-half,1],[half,1]]) {
+        const at=Math.max(0,Math.min(len,distance+offset*step*.236));
+        positions.push(x+u*at-v*w-item.center[0],.012,-(y+v*at+u*w-item.center[1]));
+      }
+      indices.push(idx,idx+1,idx+2,idx+1,idx+3,idx+2);
+    }
+    distance-=len;
+  }
+  const geo=new engine.Geometry();
+  geo.setAttribute("position",new engine.Attribute(new Float32Array(positions),3));
+  geo.setIndex(indices);
+  return geo;
+}
+
+// The rendered lane is in metres, forward/left from the vehicle. Test
+// nearby footprints in map coordinates, including courtyard holes. Suppress
+// a conflicting footprint as a whole, never move it to a made-up position.
+export function nearLane(x, y, bearing, scale, observedLeft) {
+  const east=Math.sin(bearing)/scale, north=Math.cos(bearing)/scale;
+  const points=[];
+  for(let f=-12;f<=36;f+=3) {
+    // Keep the chase camera and the car clear even without a model path.
+    const left=f<=0 ? 0 : observedLeft?.(f);
+    if (!Number.isFinite(left)) break;
+    points.push([x+east*f-north*left, y+north*f+east*left]);
+  }
+  return points;
+}
+
+export function conflictsWithLane(item, samples, radius) {
+  const [cx,cy]=item.center, reach=item.radius+radius;
+  for (const [x,y] of samples) {
+    if ((x-cx)**2+(y-cy)**2>reach*reach) continue;
+    let inside=false;
+    for (const ring of item.rings) {
+      let [ax,ay]=ring[ring.length-1];
+      for (const [bx,by] of ring) {
+        const dx=bx-ax, dy=by-ay;
+        if ((ay>y)!==(by>y) && x<ax+dx*(y-ay)/dy) inside=!inside;
+        const length2=dx*dx+dy*dy;
+        if(length2>0) {
+          const t=Math.min(1,Math.max(0,((x-ax)*dx+(y-ay)*dy)/length2));
+          if ((x-ax-t*dx)**2+(y-ay-t*dy)**2<radius*radius) return true;
+        }
+        ax=bx;
+        ay=by;
+      }
+    }
+    if (inside) return true;
+  }
+  return false;
+}
+
+// A model edge need not be a physical kerb. Use only a narrow bevel to
+// distinguish a reliable boundary; don't invent a broad pavement strip.
+export function edgeRelief(std) {
+  if (!Number.isFinite(std) || std<0 || std>=.85) return 0;
+  const t=Math.min(1,(.85-std)/.50);
+  return t*t*(3-2*t);
+}

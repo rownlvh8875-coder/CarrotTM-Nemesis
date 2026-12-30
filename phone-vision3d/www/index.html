@@ -18,6 +18,7 @@
   <link rel="stylesheet" crossorigin href="./assets/index-Bfu-nx40.css">
   <link rel="stylesheet" href="./assets/vehicle-types.css">
   <link rel="stylesheet" href="./assets/settings.css">
+  <link rel="stylesheet" href="./assets/surroundings.css">
 </head>
 <body>
   <div id="app" class="app">
@@ -55,9 +56,7 @@
               <span class="bsd" id="bsdLeft" title="왼쪽 사각지대"></span>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 3 12l7 7v-4h11V9H10z"/></svg>
             </div>
-            <!-- The next traffic light, between the turn signals. From the navigation app when it
-                 reports one (the lamps it knows, the countdown, the distance); otherwise as the
-                 driving assist itself takes it (red or green, nothing more). -->
+            <!-- Signal estimate from longitudinalPlan. -->
             <div class="ts" id="tsWrap" hidden>
                 <div class="ts-lamps" aria-hidden="true">
                   <span class="ts-lamp red" id="tsRed" hidden></span>
@@ -77,38 +76,6 @@
           <div class="lc-chip glass" id="lcChip" hidden></div>
         </div>
 
-        <!-- Right: the road ahead — the speed limit and the navigation guidance, and nothing else
-             (the traffic light stands between the turn signals). These float over the corner; nothing is
-             docked beside the scene (ui/Cards.js). -->
-        <div class="hud-tr">
-          <div class="tr-top">
-            <div class="limit-wrap" id="limitWrap" hidden>
-              <div class="limit-sign num" id="limitSign">100</div>
-              <div class="limit-cap">제한속도</div>
-            </div>
-          </div>
-
-          <!-- navigation (CarrotMan): only the rows there is something to say for -->
-          <div class="navcard glass" id="cardNav" aria-label="내비 안내" hidden>
-            <div class="nav-road" id="roadName"></div>
-            <div class="nav-row" id="navCam" hidden>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
-              <div class="nav-text split" id="navCamText"><span class="nav-name" id="navCamName">과속 카메라</span><span class="nav-limit num" id="navCamLimit"></span></div>
-              <div class="nav-dist num" id="navCamDist"></div>
-            </div>
-            <div class="nav-row" id="navTurn" hidden>
-              <svg viewBox="0 0 24 24" aria-hidden="true" id="navTurnIcon"></svg>
-              <div class="nav-text" id="navTurnText"></div>
-              <div class="nav-dist num" id="navTurnDist"></div>
-            </div>
-            <progress class="turn-progress" id="turnProgress" aria-label="회전 접근" max="300" value="0" hidden></progress>
-            <div class="nav-row" id="navDest" hidden>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4"/><path d="M6 4h11l-2 4 2 4H6"/></svg>
-              <div class="nav-text">목적지까지</div>
-              <div class="nav-dist num" id="navDestText"></div>
-            </div>
-          </div>
-        </div>
 
         <!-- Before the drive (the parked view), under the car: the time, the weather, and what the
              comma knows about the car and itself. The car is framed in what is free above it. -->
@@ -124,8 +91,6 @@
             <div class="card-head"><span class="card-title">차량 상태</span><span class="card-note st-note" id="statusNote"></span></div>
             <div class="st-rows" id="statusRows"></div>
           </div>
-          <!-- the Android app, no guidance yet: opens the navigation app beside this one -->
-          <button type="button" class="btn nav-open" id="btnNavi" hidden>내비 열기</button>
         </div>
 
         <div id="mapShown" class="map-shown glass" hidden></div>
@@ -142,11 +107,6 @@
 
         <div class="lead-tag num" id="leadTag" hidden>– m</div>
 
-        <!-- lane guidance from the navigation app: the recommended lanes, left to right -->
-        <div class="hud-lanes glass" id="laneGuide" role="group" aria-label="내비 권장 차로" hidden>
-          <div class="lg-cells" id="lgCells" aria-hidden="true"></div>
-          <span class="lg-dist num" id="lgDist"></span>
-        </div>
 
         <!-- Messages from the driving assist (selfdriveState.alertText1/2). The look follows
              their severity: note, attention (amber), take over now (red). -->
@@ -246,13 +206,13 @@
             </div>
             <span id="visionHelp" class="hint">콤마 전방 영상을 휴대폰에서 분석합니다.</span>
           </div>
-          <div class="row">
-            <span class="row-label">화면 테마</span>
-            <div class="seg" role="radiogroup" aria-label="테마">
-              <button type="button" role="radio" data-theme-opt="auto">자동</button>
-              <button type="button" role="radio" data-theme-opt="dark">어둡게</button>
-              <button type="button" role="radio" data-theme-opt="light">밝게</button>
-            </div>
+          <div class="row col roadside-option">
+            <label class="roadside-switch" for="offlinePrefetch">
+              <span class="row-label">주변 지도 자동 수신</span>
+              <input id="offlinePrefetch" class="switch" type="checkbox" aria-describedby="offlinePrefetchHelp">
+            </label>
+            <span class="hint" id="offlinePrefetchHelp">도로·건물·보도를 표시합니다. 켜면 주변 구역 좌표가 외부 지도 서버로 전송됩니다.</span>
+            <span id="offlinePrefetchStatus" class="roadside-state" role="status"></span>
           </div>
         </div>
         <div class="group menu-links">
@@ -267,10 +227,6 @@
           <button type="button" class="menu-link" data-settings-open="display" aria-controls="settings-display">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10l2-5h12l2 5m-16 0h16l1 3v5H3v-5l1-3ZM6 14h2m8 0h2M5 18v2m14-2v2"/></svg>
             <span>내 차와 화면</span><span class="menu-value" id="summary-display"></span>
-          </button>
-          <button type="button" class="menu-link" data-settings-open="navigation" aria-controls="settings-navigation">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2ZM9 3v16m6-14v16"/></svg>
-            <span>내비와 지도</span><span class="menu-value" id="summary-navigation"></span>
           </button>
         </div>
         <div class="sheet-note ver num update-row">
@@ -320,7 +276,7 @@
             <div class="rec">
               <button type="button" class="btn tint" id="btnSnapSheet">최근 2분 저장</button>
             </div>
-            <span class="k small">화면의 ↓ 버튼으로도 최근 2분을 저장할 수 있습니다. 위치와 도로 이름은 제외합니다.</span>
+            <span class="k small">화면의 ↓ 버튼으로도 최근 2분을 저장할 수 있습니다. 위치는 임의로 이동하고 도로 이름은 제외합니다.</span>
           </div>
         </div>
         <div class="group">
@@ -329,9 +285,85 @@
             <label class="row"><span class="row-label">진단 정보 표시</span><input class="switch" type="checkbox" id="optDebug"></label>
             <div class="row col">
               <span class="num small" id="phoneDiagnostics" aria-label="휴대폰 렌더링 상태">휴대폰 상태 확인 중</span>
-              <span class="num small" id="routeDiagnostics">콤마 중계 경로 대기 중</span>
               <span class="num small" id="laneDiagnostics">추정 차로 –/– · 신뢰도 –</span>
             </div>
+          </details>
+        </div>
+        <div class="group">
+          <details class="more-settings">
+            <summary>저장한 지도와 파일</summary>
+          <div class="row col">
+            <span class="row-label">도로·건물·보도</span>
+            <div class="map-actions">
+              <label class="btn file-btn">지도 파일 열기<input id="mapFile" type="file" accept=".geojson,.json,application/geo+json,application/json"></label>
+              <button type="button" class="btn tint" id="mapDemo">지도 데모 보기</button>
+              <button type="button" class="btn" id="clearMap" disabled>지도 지우기</button>
+            </div>
+            <span id="mapStatus" class="k small" role="status"></span>
+            <span class="k small">도로, 건물 또는 보도 좌표가 포함된 GeoJSON 파일을 가져오세요.</span>
+          </div>
+          <details class="row col map-network" id="mapNetwork">
+            <summary class="row-label">지도 소스와 저장 구역</summary>
+            <div class="map-network-fields">
+              <label class="map-field"><span class="row-label small">지도 소스</span>
+                <select id="mapNetworkMode">
+                  <option value="file">가져온 지도 파일</option>
+                  <option value="offline">저장한 지도</option>
+                  <option value="live">브이월드 실시간</option>
+                </select>
+              </label>
+              <div class="map-network-section">
+                <span class="row-label">브이월드 실시간</span>
+                <label class="map-field"><span>브이월드 인증키</span>
+                  <input id="vworldKey" type="password" autocomplete="off" spellcheck="false">
+                </label>
+                <label class="map-field"><span>등록 서비스 URL (선택)</span>
+                  <input id="vworldDomain" type="url" autocomplete="off" spellcheck="false" placeholder="https://">
+                </label>
+                <button type="button" class="btn tint" id="vworldCheck">키 저장 및 연결 확인</button>
+                <span id="vworldStatus" class="k small" role="status"></span>
+                <span id="vworldLiveStatus" class="k small" role="status"></span>
+                <span class="k small">실시간 모드에서는 콤마가 제공한 위치 주변의 건물을 브이월드에서 조회합니다. 조회할 구역의 좌표가 브이월드로 전송됩니다.</span>
+              </div>
+              <div class="map-network-section">
+                <span class="row-label">OpenStreetMap · Private.coffee와 국내 대체 서버 Dresel</span>
+                <span id="mapDownloadSource" class="k small" role="status">콤마 위치를 기다리는 중입니다.</span>
+                <div class="map-coordinates">
+                  <label class="map-field"><span>위도</span><input id="mapDownloadLat" aria-describedby="mapDownloadSource" type="text" inputmode="decimal" placeholder="37.5655"></label>
+                  <label class="map-field"><span>경도</span><input id="mapDownloadLon" aria-describedby="mapDownloadSource" type="text" inputmode="decimal" placeholder="126.9774"></label>
+                </div>
+                <div class="map-actions">
+                  <label class="map-field"><span>중심에서</span>
+                    <select id="mapDownloadSize">
+                      <option value="250">250 m</option>
+                      <option value="500" selected>500 m</option>
+                      <option value="800">800 m</option>
+                    </select>
+                  </label>
+                  <button type="button" class="btn" id="mapDownloadHere">현재 위치 따라가기</button>
+                  <button type="button" class="btn tint" id="mapDownload">구역 미리 받기</button>
+                </div>
+                <span id="mapDownloadStatus" class="k small" role="status"></span>
+                <label class="map-auto-control">
+                  <span>콤마 위치로 구역 자동 전환</span>
+                  <input id="offlineAuto" class="switch" type="checkbox" checked>
+                </label>
+                <span id="offlineActiveStatus" class="k small" role="status"></span>
+                <div class="map-actions">
+                  <select id="offlineMaps" aria-label="저장한 지도"><option value="">저장한 지도 선택</option></select>
+                  <button type="button" class="btn" id="offlineMapDelete" disabled>선택 구역 지우기</button>
+                </div>
+                <span id="offlineAreaDates" class="k small" role="status"></span>
+                <span class="k small">목록에서 구역을 고르면 수동 표시로 전환됩니다. © OpenStreetMap contributors</span>
+              </div>
+            </div>
+          </details>
+          </details>
+          <details class="more-settings">
+            <summary>정밀 차선 시험</summary>
+            <label class="row"><span class="row-label">판교JC–조남JC 정밀차선 (실험)</span><input class="switch" type="checkbox" id="optHdLanePaint" aria-describedby="hdLaneHelp"></label>
+            <div class="row row-note"><span id="hdLaneHelp" class="k small">원본 양쪽 차선과 지도가 맞는 구간에 지도 도색을 표시합니다. 국토교통부 국토지리정보원 정밀도로지도 · 공공누리 제1유형 · A2·B2 변환. <span id="hdLaneStatus"></span></span></div>
+            <div class="row row-note k small" id="hdLaneTrial" hidden></div>
           </details>
         </div>
       </section>
@@ -448,138 +480,23 @@
               <span class="row-label">강조색</span>
               <div class="swatches" id="swatches" role="radiogroup" aria-label="강조색"></div>
             </div>
-            <div class="row">
-              <span class="row-label">주행 경로 색</span>
-              <div class="seg" role="radiogroup" aria-label="조향 보조 작동 중 주행 경로 색">
-                <button type="button" role="radio" data-path-opt="accent">강조색</button>
-                <button type="button" role="radio" data-path-opt="rainbow">무지개</button>
-              </div>
-            </div>
-            <div class="row col">
-              <span class="row-label">배경 장식</span>
-              <div class="seg wide" role="radiogroup" aria-label="배경 장식">
-                <button type="button" role="radio" data-scenery-opt="off">끄기</button>
-                <button type="button" role="radio" data-scenery-opt="trees">가로수</button>
-                <button type="button" role="radio" data-scenery-opt="full">가로수 · 건물</button>
-                <button type="button" role="radio" data-scenery-opt="map">지도</button>
-              </div>
-            </div>
             <label class="row"><span class="row-label">중앙선 노란색 (추정)</span><input class="switch" type="checkbox" id="optCentre"></label>
             <div class="row row-note"><span class="k small">차로 위치와 맞은편 차량으로 추정한 색이라 실제와 다를 수 있습니다.</span></div>
-            <label class="row"><span class="row-label">날씨 표시 (대기 화면)</span><input class="switch" type="checkbox" id="optWeather"></label>
-            <div class="row row-note"><span class="k small">날씨를 켜면 대기 화면에서 대략적인 위치를 1 km 단위로 Open-Meteo에 보냅니다.</span></div>
           </details>
         </div>
-      </section>
-      <section id="settings-navigation" data-settings-page="navigation" hidden>
         <div class="group">
+          <div class="row">
+            <span class="row-label">화면 테마</span>
+            <div class="seg" role="radiogroup" aria-label="테마">
+              <button type="button" role="radio" data-theme-opt="auto">자동</button>
+              <button type="button" role="radio" data-theme-opt="dark">어둡게</button>
+              <button type="button" role="radio" data-theme-opt="light">밝게</button>
+            </div>
+          </div>
           <div class="row" id="smallWindowSetting" hidden>
             <span class="row-label">다른 앱 위에 3D 보기</span>
             <button class="btn" type="button" id="openSmallWindow">작은 창으로 전환</button>
           </div>
-          <div id="voiceSettings" hidden>
-            <label class="row"><span class="row-label">내비 음성 안내</span><input class="switch" type="checkbox" id="optNavVoice"></label>
-            <label class="row" id="navVoicePipSetting"><span class="row-label">작은 창에서도 음성 안내</span><input class="switch" type="checkbox" id="optNavVoicePip"></label>
-            <label class="row"><span class="row-label">내비 음성 음량</span><input type="range" id="optNavVolume" min="0" max="100" step="5" value="70"></label>
-          </div>
-        </div>
-        <div id="naviGroup" hidden>
-          <div class="group-title">내비</div>
-          <div class="group">
-            <div class="row col">
-              <span class="row-label">목적지 설정</span>
-              <div class="seg wide" role="radiogroup" aria-label="내비 앱">
-                <button type="button" role="radio" data-navi-opt="tmap">당근내비</button>
-                <button type="button" role="radio" data-navi-opt="naver">네이버 지도</button>
-              </div>
-              <div class="rec">
-                <button type="button" class="btn tint" id="btnNaviSplit">분할 화면으로 열기</button>
-                <button type="button" class="btn" id="btnNaviFull">전체 화면으로 열기</button>
-              </div>
-              <span class="k small">내비 앱을 별도로 설치하세요. Android 12L 미만에서는 내비 앱으로 전환됩니다.</span>
-            </div>
-          </div>
-        </div>
-        <div class="group-title">지도</div>
-        <div class="group">
-          <div class="row col">
-            <span class="row-label">지도 건물·보도</span>
-            <div class="map-actions">
-              <label class="btn file-btn">지도 파일 열기<input id="mapFile" type="file" accept=".geojson,.json,application/geo+json,application/json"></label>
-              <button type="button" class="btn tint" id="mapDemo">지도 데모 보기</button>
-              <button type="button" class="btn" id="clearMap" disabled>지도 지우기</button>
-            </div>
-            <span id="mapStatus" class="k small" role="status"></span>
-            <span class="k small">건물 외곽선이나 보도 좌표가 포함된 GeoJSON 파일을 가져오세요.</span>
-          </div>
-          <details class="row col map-network" id="mapNetwork">
-            <summary class="row-label">지도 연결·미리 받기</summary>
-            <div class="map-network-fields">
-              <label class="map-field"><span class="row-label small">지도 소스</span>
-                <select id="mapNetworkMode">
-                  <option value="file">가져온 지도 파일</option>
-                  <option value="offline">저장한 지도</option>
-                  <option value="live">브이월드 실시간</option>
-                </select>
-              </label>
-              <div class="map-network-section">
-                <span class="row-label">브이월드 실시간</span>
-                <label class="map-field"><span>브이월드 인증키</span>
-                  <input id="vworldKey" type="password" autocomplete="off" spellcheck="false">
-                </label>
-                <label class="map-field"><span>등록 서비스 URL (선택)</span>
-                  <input id="vworldDomain" type="url" autocomplete="off" spellcheck="false" placeholder="https://">
-                </label>
-                <button type="button" class="btn tint" id="vworldCheck">키 저장 및 연결 확인</button>
-                <span id="vworldStatus" class="k small" role="status"></span>
-                <span id="vworldLiveStatus" class="k small" role="status"></span>
-                <span class="k small">실시간 모드에서는 콤마가 제공한 위치 주변의 건물을 브이월드에서 조회합니다. 조회할 구역의 좌표가 브이월드로 전송됩니다.</span>
-              </div>
-              <div class="map-network-section">
-                <span class="row-label">OpenStreetMap으로 미리 받기</span>
-                <span id="mapDownloadSource" class="k small" role="status">콤마 위치를 기다리는 중입니다.</span>
-                <div class="map-coordinates">
-                  <label class="map-field"><span>위도</span><input id="mapDownloadLat" aria-describedby="mapDownloadSource" type="text" inputmode="decimal" placeholder="37.5655"></label>
-                  <label class="map-field"><span>경도</span><input id="mapDownloadLon" aria-describedby="mapDownloadSource" type="text" inputmode="decimal" placeholder="126.9774"></label>
-                </div>
-                <div class="map-actions">
-                  <label class="map-field"><span>중심에서</span>
-                    <select id="mapDownloadSize">
-                      <option value="250">250 m</option>
-                      <option value="500" selected>500 m</option>
-                      <option value="800">800 m</option>
-                    </select>
-                  </label>
-                  <button type="button" class="btn" id="mapDownloadHere">현재 위치 따라가기</button>
-                  <button type="button" class="btn tint" id="mapDownload">구역 미리 받기</button>
-                </div>
-                <span id="mapDownloadStatus" class="k small" role="status"></span>
-                <label class="map-auto-control">
-                  <span>콤마 위치로 구역 자동 전환</span>
-                  <input id="offlineAuto" class="switch" type="checkbox" checked>
-                </label>
-                <label class="map-auto-control">
-                  <span>주행 방향 지도 미리 받기</span>
-                  <input id="offlinePrefetch" class="switch" type="checkbox" aria-describedby="offlinePrefetchHelp">
-                </label>
-                <span id="offlinePrefetchHelp" class="k small">속도에 맞춰 약 30초 앞까지 확인하고, 필요한 구역의 좌표를 Private.coffee에 보냅니다. 국내에서는 서버가 응답하지 않으면 Dresel에 다시 요청합니다. 자동 지도는 64 MiB까지 보관하며 자주 지난 구역을 우선 남깁니다.</span>
-                <span id="offlinePrefetchStatus" class="k small" role="status"></span>
-                <span id="offlineActiveStatus" class="k small" role="status"></span>
-                <div class="map-actions">
-                  <select id="offlineMaps" aria-label="저장한 지도"><option value="">저장한 지도 선택</option></select>
-                  <button type="button" class="btn" id="offlineMapDelete" disabled>선택 구역 지우기</button>
-                </div>
-                <span id="offlineAreaDates" class="k small" role="status"></span>
-                <span class="k small">목록에서 구역을 고르면 수동 표시로 전환됩니다. © OpenStreetMap contributors</span>
-              </div>
-            </div>
-          </details>
-          <details class="more-settings">
-            <summary>정밀 차선 시험</summary>
-            <label class="row"><span class="row-label">판교JC–조남JC 정밀차선 (실험)</span><input class="switch" type="checkbox" id="optHdLanePaint" aria-describedby="hdLaneHelp"></label>
-            <div class="row row-note"><span id="hdLaneHelp" class="k small">원본 양쪽 차선과 지도가 맞는 구간에 지도 도색을 표시합니다. 국토교통부 국토지리정보원 정밀도로지도 · 공공누리 제1유형 · A2·B2 변환. <span id="hdLaneStatus"></span></span></div>
-            <div class="row row-note k small" id="hdLaneTrial" hidden></div>
-          </details>
         </div>
       </section>
     </div>

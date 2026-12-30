@@ -29,6 +29,10 @@ async function run() {
     } });
   }
   frames.push({ t: 8, service: 'carrotMan', decoded: { naviPaths: 'bad packet' } });
+  for(let i=0;i<35;i++) frames.push({ t:i/5, service:'gpsLocationExternal',
+    decoded:{latitude:37+i*.000007,longitude:127,speed:4,bearingDeg:0,horizontalAccuracy:1.5,
+      bearingAccuracyDeg:2,hasFix:true,unixTimestampMillis:50000+i*200} });
+  frames.sort((a,b)=>(a.t??-1)-(b.t??-1));
   const replay = frames.map(row => JSON.stringify(row)).join('\n');
   const server = http.createServer(async (req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname;
@@ -53,69 +57,136 @@ async function run() {
     page.on('console', message => {
       if (message.type() === 'error' && /^\[render\]/.test(message.text())) errors.push(message.text());
     });
-    await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    const external = [];
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.origin === origin || url.protocol === "blob:") return route.continue();
+      external.push(url.hostname);
+      return route.abort();
+    });
     await page.addInitScript(() => {
       window.CarrotNative = {
         supportsSmallWindow: () => true,
-        openSmallWindow: withSpeech => {
-          (window.pipSpeechRequests ??= []).push(withSpeech);
+        openSmallWindow: (...args) => {
+          (window.pipRequests ??= []).push(args);
           window.__cvPipChanged(true);
         },
-        speakNavigation: () => { throw new Error('Replay must be silent'); },
-        stopNavigationSpeech: () => {},
+        speakNavigation: () => { throw new Error('Legacy settings must not trigger speech'); }
       };
       localStorage.setItem('carrot-vision3d.settings.v1', JSON.stringify({ navVoice: true, navVolume: 75 }));
     });
-    await page.goto(origin + '/?src=replay&file=/route-test.ndjson&weather=0&scenery=off&glass=0&theme=light');
-    await page.waitForFunction(() => {
-      const scene = window.__cv?.world.scene;
-      return scene?.getObjectByName('navigation-route').visible
-        && scene.getObjectByName('navigation-turn').visible && !document.getElementById('turnProgress').hidden;
-    }, null, { timeout: 20000 });
+    await page.goto(origin + '/?src=replay&file=/route-test.ndjson&park=0&scenery=map&glass=0&theme=light');
+    await page.waitForFunction(() => window.__cv?.vehicles.far.ready);
+    const line = (properties,coords) => ({ type:'Feature', properties,
+      geometry:{type:'LineString',coordinates:coords} });
+    const data = { type:'FeatureCollection', features:[
+      line({highway:'residential'}, [[126.9996,37.0004],[127.0006,37.0004]]),
+      line({footway:'crossing',crossing:'zebra'}, [[126.99991,37.0003],[127.00009,37.0003]]),
+      {type:'Feature',properties:{building:'yes',height:14},geometry:{type:'Polygon',
+        coordinates:[[[127.0002,37.0001],[127.0004,37.0001],[127.0004,37.00035],
+          [127.0002,37.00035],[127.0002,37.0001]]]}}
+    ]};
+    await page.locator('#mapFile').setInputFiles({name:"street.geojson", mimeType:'application/json',
+      buffer:Buffer.from(JSON.stringify(data))});
+    await page.waitForFunction(() => window.__cv.scenery?.placed.visible, null, {timeout:15000});
+    const map = await page.evaluate(() => {
+      const {scenery,world,config}=window.__cv;
+      return {source:scenery.pose.source, names:[...scenery.meshes.values()].map(m=>m.name).sort(),
+        subscribed:[...config.SERVICES,...config.OPTIONAL_SERVICES].includes("carrotNavi"),
+        route:!!(world.scene.getObjectByName('navigation-route') || world.scene.getObjectByName('navigation-turn'))};
+    });
+    assert.deepEqual(map, {source:'gpsLocationExternal',
+      names:['surroundings-building','surroundings-crossing','surroundings-road'],subscribed:false,route:false});
+    assert.equal(await page.locator('#turnProgress,#optNavVoicePip,[data-settings-open="navigation"]').count(),0);
     await page.waitForFunction(() => {
       const lane = window.__cv.laneEstimate;
       return lane?.current_lane === 2 && lane.total_lanes === 4 && lane.confidence >= 0.8
         && /추정 차로 2\/4.*안정 추정 [1-9]/.test(document.querySelector('#laneDiagnostics').textContent);
-    }, null, { timeout: 20000 });
-    const curve = await page.evaluate(() => {
-      const route = window.__cv.world.scene.getObjectByName('navigation-route');
-      return Math.max(...route.geometry.getAttribute('position').array.filter((_, i) => i % 3 === 0));
-    });
-    assert.ok(curve > 10, 'right turn runs toward positive scene X');
-    if (process.env.CARROT_NAV_SCREEN) await page.screenshot({ path: process.env.CARROT_NAV_SCREEN });
+    }, null, {timeout:15000});
     await page.locator('#btnSettings').evaluate(button => button.click());
-    await page.locator('[data-settings-open="navigation"]').click();
+    assert.equal(await page.locator('#offlinePrefetch').isChecked(),false);
+    await page.locator('[data-settings-open="connection"]').click();
     assert.equal(await page.locator('#hdLaneTrial').isVisible(), false);
     await page.locator('#optHdLanePaint').evaluate(button => button.click());
     await page.waitForFunction(() => {
-      const summary = document.querySelector('#hdLaneTrial');
+      const summary=document.querySelector('#hdLaneTrial');
       return !summary.hidden && /맞춤 0\/[1-9]\d*.*위치 대기 [1-9]/.test(summary.textContent);
-    });
+    },null,{timeout:8000});
     await page.locator('#optHdLanePaint').evaluate(button => button.click());
+    await page.locator('#btnSettingsBack').click();
+    await page.locator('[data-settings-open="display"]').click();
     await page.locator('#openSmallWindow').evaluate(button => button.click());
     assert.ok(await page.locator('html').evaluate(node => node.classList.contains('is-pip')));
-    assert.deepEqual(await page.evaluate(() => window.pipSpeechRequests), [false]);
+    assert.deepEqual(await page.evaluate(() => window.pipRequests), [[]]);
     assert.equal(await page.locator('.hud').isVisible(), false);
     assert.equal(await page.locator('#view canvas').first().isVisible(), true);
     await page.evaluate(() => window.__cvPipChanged(false));
-    await page.locator('#btnSettings').evaluate(button => button.click());
-    await page.locator('[data-settings-open="navigation"]').click();
-    await page.locator('#optNavVoicePip').check();
-    await page.locator('#openSmallWindow').evaluate(button => button.click());
-    assert.deepEqual(await page.evaluate(() => window.pipSpeechRequests), [false, true]);
-    await page.evaluate(() => window.__cvPipChanged(false));
-    await page.waitForFunction(() => {
-      const scene = window.__cv.world.scene;
-      return window.__cv.source.position > 7
-        && !scene.getObjectByName('navigation-route').visible
-        && !scene.getObjectByName('navigation-turn').visible && document.getElementById('turnProgress').hidden;
-    }, null, { timeout: 20000 });
-    await page.waitForFunction(() => {
-      const diagnostics = document.querySelector('#routeDiagnostics').textContent;
-      return diagnostics.includes('형식 불일치 1 · 만료 1');
-    });
+    await page.waitForFunction(() => window.__cv.source.position > 9 && !window.__cv.scenery.placed.visible,
+      null, {timeout:16000});
+    assert.deepEqual(external, []);
     assert.deepEqual(errors, []);
-    console.log('Relay route, turn arrow, expiry, lane trial diagnostics and small-window layout passed.');
+    console.log('GNSS map, sensor lanes, legacy route suppression, stale fix expiry and silent PiP passed.');
+    // Replay cannot issue map requests. Exercise the real compact GPS
+    // decoder, automatic store and live presentation against a mock gateway.
+    const boxes=[];
+    await page.route('**/__tm/map/offline?*', route => {
+      boxes.push(new URL(route.request().url()).searchParams.get('bbox'));
+      return route.fulfill({json:{elements:[
+        {type:'way',tags:{highway:'residential'},geometry:[{lat:37.00025,lon:126.9997},{lat:37.00025,lon:127.0003}]}
+      ]}});
+    });
+    await page.addInitScript(()=>{
+      window.WebSocket=class {
+        static CONNECTING=0;
+        static OPEN=1;
+        constructor(url){this.url=url;this.readyState=1;queueMicrotask(()=>this.onopen?.());}
+        close(){this.readyState=3;}
+      };
+    });
+    await page.goto(origin+'/?src=live&host=192.168.10.10&park=0&scenery=map');
+    await page.waitForFunction(()=>window.__cv?.source.ws,null,{timeout:6000});
+    await page.evaluate(model=>{
+      const {source,recorder,bus}=window.__cv;
+      if(!source.ws.url.includes('gpsLocationExternal') || source.ws.url.includes('carrotNavi'))
+        throw new Error('unexpected live services '+source.ws.url);
+      recorder.start();
+      let frame=0;
+      const tick=()=>{
+        const buffer=new ArrayBuffer(65),v=new DataView(buffer);
+        new Uint8Array(buffer).set([67,86,83,49,7,0,0,0]);
+        v.setFloat64(8,37,true); v.setFloat64(16,127,true);
+        v.setFloat32(24,frame===0?5:0,true); v.setFloat32(32,1,true);
+        v.setUint8(40,1); v.setFloat32(49,2,true);
+        v.setFloat64(57,500000+frame*120,true);
+        const t=performance.now();
+        source.ws.onmessage({data:buffer});
+        bus.push({t:t/1000,service:'carState',decoded:{gearShifter:'drive',vEgo:0}},t);
+        bus.push({t:t/1000,service:'modelV2',decoded:{...model,frameId:++frame}},t);
+      };
+      tick(); window.liveTimer=setInterval(tick,120);
+    },frames.find(row=>row.service==='modelV2').decoded);
+    await page.waitForFunction(()=>window.__cv.bus.get('modelV2')?.frameId>=8);
+    assert.equal(boxes.length,0,'no opt-in, no request');
+    await page.locator('#toastOk').evaluate(b=>b.click());
+    await page.locator('#btnSettings').evaluate(b=>b.click());
+    await page.locator('#offlinePrefetch').check();
+    await page.waitForFunction(()=>window.__cv.scenery.placed.visible,null,{timeout:8500});
+    assert.equal(await page.evaluate(()=>window.__cv.scenery.pose.source),'gpsLocationExternal');
+    assert.equal(boxes.length,1,'stationary with fresh GNSS fetches only the current area');
+    const [w,s,e,n]=boxes[0].split(',').map(Number);
+    assert.ok(w<127 && e>127 && s<37 && n>37);
+    await page.locator('#offlinePrefetch').uncheck();
+    const noCoordinates=await page.evaluate(async()=>{
+      clearInterval(window.liveTimer);
+      const cv=window.__cv;
+      const saved=await cv.recorder.stop().blob.text();
+      return saved.includes("modelV2") && !saved.includes("gpsLocationExternal")
+        && !cv.rolling.frames.some(frame=>frame.service==="gpsLocationExternal");
+    });
+    assert.ok(noCoordinates,'do not add GNSS to recording or snapshots');
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(external,[]);
+    console.log('Live GPS decoding, opt-in area loading at rest and recording privacy passed.');
   } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));

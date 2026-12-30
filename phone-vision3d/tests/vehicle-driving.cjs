@@ -41,8 +41,15 @@ async function main() {
     const mode = name => page.locator('[data-vision-opt="' + name + '"]');
     const prefs = () => page.evaluate(() => ["carrot.tm.types.v1","carrot.tm.private.v1"]
       .map(key => localStorage.getItem(key)));
-    assert.equal(await page.locator("#settings-home [role=radiogroup]:visible").count(), 2);
-    assert.equal(await page.locator(".menu-link:visible").count(), 4);
+    assert.equal(await page.locator("#settings-home [role=radiogroup]:visible").count(), 1);
+    assert.equal(await page.locator("#offlinePrefetch").isChecked(), false);
+    assert.deepEqual(await page.locator(".menu-link:visible").evaluateAll(links =>
+      links.map(el => el.dataset.settingsOpen)), ["connection","traffic","display"]);
+    await page.locator("#offlinePrefetch").check();
+    assert.equal(await page.locator("#mapNetworkMode").inputValue(), "offline");
+    assert.equal(await page.locator("#offlineAuto").isChecked(), true);
+    await page.locator("#offlinePrefetch").uncheck();
+    assert.equal(await page.locator("#offlinePrefetchStatus").textContent(), "");
     await mode("fine").click();
     assert.deepEqual(await prefs(), ["on","on"]);
     await mode("off").click();
@@ -57,6 +64,8 @@ async function main() {
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.settingsOpen), "connection");
     await open("display");
     assert.ok(await page.locator("#egoModels").isVisible());
+    await page.locator('[data-theme-opt="light"]').click();
+    await page.waitForFunction(()=>document.documentElement.dataset.theme==="light");
     await page.locator("#btnSettingsBack").click();
     await open("traffic");
     await page.locator('[data-noise-opt="high"]').click();

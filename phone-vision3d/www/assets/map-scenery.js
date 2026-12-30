@@ -1,3 +1,4 @@
+import {nearLane, conflictsWithLane, surfaceRoad, roadWidth, roadSections, roadGeometry, markedCrossing, crossingGeometry} from './surface-roads.mjs';
 import { passageTags } from './passage-tags.js';
 import { PassageLayer } from './passage-layer.js';
 
@@ -31,6 +32,8 @@ function geometryKind(properties) {
   const type = tag('kind');
   const building = tag('building');
   if (type === 'building' || (building && building !== 'no')) return 'building';
+  if (markedCrossing(p)) return 'crossing';
+  if (surfaceRoad(p)) return 'road';
   if (type === 'sidewalk' || tag('footway') === 'sidewalk') return 'sidewalk';
   return null;
 }
@@ -51,12 +54,13 @@ function pathCoordinates(values, closed) {
 }
 
 function geometryParts(geometry, kind) {
+  if ((kind==='road' || kind==='crossing') && !['MultiLineString','LineString'].includes(geometry?.type)) return [];
   switch (geometry?.type) {
     case 'Polygon': return [{ lines: geometry.coordinates, closed: true }];
     case 'MultiPolygon': return Array.isArray(geometry.coordinates)
       ? geometry.coordinates.map(lines => ({ lines, closed: true })) : [];
-    case 'LineString': return kind === 'sidewalk' ? [{ lines: [geometry.coordinates], closed: false }] : [];
-    case 'MultiLineString': return kind === 'sidewalk' && Array.isArray(geometry.coordinates)
+    case 'LineString': return kind !== 'building' ? [{ lines: [geometry.coordinates], closed: false }] : [];
+    case 'MultiLineString': return kind !== 'building' && Array.isArray(geometry.coordinates)
       ? geometry.coordinates.map(line => ({ lines: [line], closed: false })) : [];
     default: return [];
   }
@@ -85,7 +89,8 @@ export function parseSceneryMap(input) {
   }
   const objects = [];
   const passages = [];
-  const count = { building: 0, sidewalk: 0, passage: 0 };
+  const count = { building: 0, sidewalk: 0, passage: 0, road: 0, crossing: 0 };
+  let roadPoints=0;
   let origin = null;
   let passagePoints = 0;
   for (const feature of data.features) {
@@ -125,6 +130,34 @@ export function parseSceneryMap(input) {
         const [x, y] = mercator(lon, lat);
         return [x - origin[0], y - origin[1]];
       }));
+      if (kind==='crossing') {
+        const scale=Math.cos(centerLat*radians), path=rings[0];
+        if (path.length>48) continue;
+        let length=0;
+        for(let i=1;i<path.length;i++) length+=Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1])*scale;
+        if (length<1.6 || length>65) continue;
+        const span=Math.min(7,Math.max(1.6,metres(tag('width'))??3.4));
+        const cross=sceneryObject('crossing',false,[path],0,span/scale);
+        if(cross) {
+          if (objects.length>=maxObjects) throw new Error('지도 구역을 줄여 주세요.');
+          objects.push({...cross,step:.86/scale});
+          count.crossing++;
+        }
+        continue;
+      }
+      if (kind==='road') {
+        const scale=Math.cos(centerLat*radians);
+        const width=roadWidth(p)/scale;
+        const sections=roadSections(rings[0],scale);
+        if(sections.length) count.road++;
+        for(const section of sections){
+          roadPoints+=section.length;
+          if (roadPoints>85000 || objects.length>=maxObjects) throw new Error('도로가 너무 많습니다. 더 작은 구역을 사용하세요.');
+          const road=sceneryObject('road',false,[section],0,width);
+          if (road) objects.push(road);
+        }
+        continue;
+      }
       const object = sceneryObject(kind, closed, rings, height, width / Math.cos(centerLat * radians));
       if (!object) continue;
       objects.push(object);
@@ -132,7 +165,7 @@ export function parseSceneryMap(input) {
       if (objects.length > maxObjects) throw new Error('건물·보도가 너무 많습니다. 주행할 구역을 나눠 가져오세요.');
     }
   }
-  if (!objects.length && !passages.length) throw new Error('건물·보도 또는 차량용 터널·절개지 좌표를 찾지 못했습니다.');
+  if (!objects.length && !passages.length) throw new Error('도로·건물·보도 또는 차량용 터널·절개지 좌표를 찾지 못했습니다.');
   return {
     origin, objects, passages, count,
     attribution: typeof data.attribution === 'string' ? data.attribution.trim().slice(0, 110) : '',
@@ -196,17 +229,45 @@ function footprint(engine, item) {
   return new engine.ShapeGeometry(shape, 1);
 }
 
-function buildingGeometry(engine, item) {
+// Only footprint and (when supplied) height come from the map. Repeated
+// window bays are a distance-faded material, not individual detected windows.
+// Keep one draw per building and no third-party textures.
+function facadeMaterial(material) {
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 elevation;\nvarying vec2 bay;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nbay=elevation;');
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>','#include <common>\nvarying vec2 bay;')
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        vec2 aa = clamp(fwidth(bay)*0.62, 0.006, 0.23);
+        vec2 cell = abs(fract(bay) - vec2(.50,.55));
+        vec2 gate = 1.0 - smoothstep(vec2(.355,.255)-aa,vec2(.355,.255)+aa,cell);
+        float panels = gate.x*gate.y*(1.0-smoothstep(.07,.21,aa.x));
+        float lip = 1.0 - smoothstep(.03,.055+aa.y,abs(fract(bay.y)-.11));
+        float trim = 1.0-smoothstep(.012,.022+aa.x,cell.x);
+        float wallMask = step(0.0,bay.y);
+        vec3 tint=mix(vec3(1.),vec3(.47,.57,.70),panels*(1.-.47*trim));
+        diffuseColor.rgb *= mix(vec3(1.), tint*(1.-.11*lip),wallMask);
+      `);
+  };
+  material.customProgramCacheKey=()=>"surrounding-wall-1";
+  return material;
+}
+
+function buildingGeometry(engine, item, scale) {
   const positions = [];
-  const colors = [];
+  const colors = [], elevation=[];
   const y = item.height;
+  const levels=Math.max(1,Math.round(y/3.3));
   const cap = footprint(engine, item);
   const capPosition = cap.getAttribute('position');
   const capIndex = cap.getIndex();
   for (let i = 0; i < (capIndex?.count ?? capPosition.count); i++) {
     const index = capIndex ? capIndex.getX(i) : i;
     positions.push(capPosition.getX(index), y, -capPosition.getY(index));
-    colors.push(0.82, 0.87, 0.93);
+    colors.push(0.86, 0.91, 0.97);
+    elevation.push(-1,-1);
   }
   cap.dispose();
 
@@ -216,23 +277,27 @@ function buildingGeometry(engine, item) {
       const [bx, by] = ring[(i + 1) % ring.length];
       const a = [ax - item.center[0], -(ay - item.center[1])];
       const b = [bx - item.center[0], -(by - item.center[1])];
-      const orientation = 0.90 + 0.10 * Math.abs(ax - bx) / (Math.hypot(ax - bx, ay - by) || 1);
+      const bays=Math.max(1,Math.round(Math.hypot(ax-bx,ay-by)*scale/2.65));
+      const orientation = 0.82 + 0.18 * Math.abs(ax - bx) / (Math.hypot(ax - bx, ay - by) || 1);
       for (const [point, top] of [[a, false], [b, false], [a, true], [b, false], [b, true], [a, true]]) {
         positions.push(point[0], top ? y : 0.02, point[1]);
-        const light = orientation * (top ? 1 : 0.72);
+        elevation.push(point===a ? 0 : bays,top ? levels : 0);
+        const light = orientation * (top ? 1 : 0.73);
         colors.push(light, light, light);
       }
     }
   }
   const geometry = new engine.Geometry();
   geometry.setAttribute('position', new engine.Attribute(new Float32Array(positions), 3));
+  geometry.setAttribute('elevation',new engine.Attribute(new Float32Array(elevation),2));
   geometry.setAttribute('color', new engine.Attribute(new Float32Array(colors), 3));
   geometry.computeVertexNormals();
   return geometry;
 }
 
 function sidewalkGeometry(engine, item) {
-  if (item.closed) return footprint(engine, item).rotateX(-Math.PI / 2).translate(0, 0.045, 0);
+  // A diffuse GPS or an old footway must not cover the observed road.
+  if (item.closed) return footprint(engine, item).rotateX(-Math.PI / 2).translate(0, -0.005, 0);
   const positions = [];
   const indices = [];
   const path = item.rings[0];
@@ -245,8 +310,8 @@ function sidewalkGeometry(engine, item) {
     const length = Math.hypot(dx, dy) || 1;
     const x = path[i][0] - item.center[0];
     const y = path[i][1] - item.center[1];
-    positions.push(x - dy / length * half, 0.04, -(y + dx / length * half),
-      x + dy / length * half, 0.04, -(y - dx / length * half));
+    positions.push(x - dy / length * half, -0.005, -(y + dx / length * half),
+      x + dy / length * half, -0.005, -(y - dx / length * half));
     if (i) {
       const a = (i - 1) * 2;
       indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
@@ -267,8 +332,10 @@ export class SceneryMapLayer {
     this.placed.add(this.origin);
     this.placed.visible = false;
     scene.add(this.placed);
-    this.wall = new engine.StandardMaterial({ color: '#7a8796', roughness: 0.88,
-      vertexColors: true, side: 2 });
+    this.wall = facadeMaterial(new engine.StandardMaterial({ color: '#7a8796', roughness: 0.88,
+      vertexColors: true, side: 2 }));
+    this.crossing = new engine.BasicMaterial({color:'#ced5dc', side:2, transparent:true, opacity:.76, depthWrite:false});
+    this.road = new engine.BasicMaterial({color: '#303943', vertexColors:true, side:2});
     this.sidewalk = new engine.BasicMaterial({color: '#626b75', side: 2});
     this.meshes = new Map();
     this.lastScan = -Infinity;
@@ -318,13 +385,14 @@ export class SceneryMapLayer {
     }
   }
 
-  scan(pose, low) {
+  scan(pose, low, observedLeft) {
     const candidates = [];
     const x0 = pose.x - this.map.origin[0];
     const y0 = pose.y - this.map.origin[1];
     const sin = Math.sin(pose.course);
     const cos = Math.cos(pose.course);
     const range = low ? 115 : mapRange;
+    const lane=nearLane(x0,y0,pose.course,pose.scale,observedLeft);
     for (const item of this.map.objects) {
       const dx = (item.center[0] - x0) * pose.scale;
       const dy = (item.center[1] - y0) * pose.scale;
@@ -334,10 +402,11 @@ export class SceneryMapLayer {
       if (forward + radius >= -18 && distance <= range) candidates.push({ item, distance });
     }
     candidates.sort((a, b) => a.distance - b.distance);
-    const budget = { building: low ? 24 : 45, sidewalk: low ? 18 : 32 };
+    const budget = { crossing:low?6:12, road: low ? 24 : 48, building: low ? 24 : 45, sidewalk: low ? 18 : 32 };
     const keep = new Set();
-    for (const { item } of candidates) {
+    for (const { item, distance } of candidates) {
       if (budget[item.kind] <= 0) continue;
+      if (item.kind==="building" && distance<42 && conflictsWithLane(item,lane,2.15/pose.scale)) continue;
       budget[item.kind]--;
       keep.add(item);
     }
@@ -345,15 +414,20 @@ export class SceneryMapLayer {
     for (const item of keep) {
       if (this.meshes.has(item)) continue;
       const building = item.kind === 'building';
-      const geometry = building ? buildingGeometry(this.engine, item) : sidewalkGeometry(this.engine, item);
-      const mesh = new this.engine.Mesh(geometry, building ? this.wall : this.sidewalk);
+      const road = item.kind === 'road';
+      const crossing=item.kind==='crossing';
+      const shape = building ? buildingGeometry : crossing ? crossingGeometry : road ? roadGeometry : sidewalkGeometry;
+      const mesh = new this.engine.Mesh(shape(this.engine,item,pose.scale), building ? this.wall : crossing ? this.crossing : road ? this.road : this.sidewalk);
+      mesh.name='surroundings-'+item.kind;
+      if(road || item.kind==='sidewalk') mesh.renderOrder=-6;
+      if(crossing) mesh.renderOrder=-1;
       mesh.position.set(item.center[0], 0, -item.center[1]);
       this.origin.add(mesh);
       this.meshes.set(item, mesh);
     }
   }
 
-  update({ enabled, pose, now, dt, low, theme, trackPassage, motion, yawRate }) {
+  update({ enabled, pose, now, dt, low, theme, trackPassage, motion, yawRate, observedLeft }) {
     if (!enabled || !this.map) {
       if (this.passage.active) this.passage.reset();
       this.hidePose();
@@ -384,35 +458,41 @@ export class SceneryMapLayer {
       previous.y += (pose.y - previous.y) * alpha;
       previous.course += turn * alpha;
       previous.scale = pose.scale;
+      previous.source = pose.source;
+      previous.lat = pose.lat;
+      previous.lon = pose.lon;
+      previous.heading = pose.heading;
     }
     const local = this.pose;
     if (now - this.lastScan > 320) {
-      this.scan(local, low);
+      this.scan(local, low, observedLeft);
       this.lastScan = now;
     }
     if (theme !== this.theme) {
       this.theme = theme;
+      this.road.color.set(theme === 'light' ? '#77818d' : '#333b46');
       this.wall.color.set(theme === 'light' ? '#b7bfcb' : '#647587');
-      this.sidewalk.color.set(theme === 'light' ? '#abb2bb' : '#68737e');
+      this.sidewalk.color.set(theme === 'light' ? '#d5d9dd' : '#465260');
     }
     this.placed.rotation.y = local.course;
     this.placed.scale.set(local.scale, 1, local.scale);
     this.origin.position.set(this.map.origin[0] - local.x, 0, local.y - this.map.origin[1]);
     this.placed.visible = this.meshes.size > 0;
     const alpha = state?.alpha ?? 1;
-    for (const material of [this.wall, this.sidewalk]) {
+    for (const material of [this.wall, this.sidewalk, this.road]) {
       if (material.transparent !== (alpha < 1)) {
         material.transparent = alpha < 1;
         material.needsUpdate = true;
       }
       material.opacity = alpha;
     }
+    this.crossing.opacity=alpha*(theme==='light' ? .78:.49);
     const badgeState = state || this.placed.visible ? this.source : 'empty';
     if (this.badge.dataset.state !== badgeState || this.attribution !== this.map.attribution) {
       this.badge.dataset.state = badgeState;
       this.attribution = this.map.attribution;
       this.badge.textContent = badgeState === 'simulation' ? '시뮬레이션 지도' : badgeState === 'demo' ? '지도 데모' : badgeState === 'empty' ? '이 구간의 지도 요소 없음'
-        : this.attribution || '지도 건물·보도';
+        : this.attribution || '주변 도로·건물';
     }
     this.badge.hidden = false;
   }
@@ -459,7 +539,7 @@ export function connectScenerySettings(onUse, onDemo) {
     clear.disabled = busy || !selected;
     demo.disabled = busy;
     status.textContent = message ?? (selected
-      ? selected.name + ' · 건물 ' + selected.map.count.building + '개 · 보도 ' + selected.map.count.sidewalk + '개 · 도로 구간 ' + selected.map.count.passage + '개'
+      ? selected.name + ' · 도로 ' + selected.map.count.road + '개 · 건물 ' + selected.map.count.building + '개 · 보도 ' + selected.map.count.sidewalk + '개 · 횡단보도 ' + selected.map.count.crossing + '개 · 터널·절개지 ' + selected.map.count.passage + '개'
       : '선택된 지도 파일 없음');
   }
 
