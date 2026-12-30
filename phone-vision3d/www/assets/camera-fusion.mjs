@@ -38,12 +38,32 @@ function checkCarrier(entry,car,box,width,at) {
   const full=box.x>width*.01 && box.r<width*.99 && car.xf>=4 && car.xf<=27;
   const evidence=(entry.extents||[]).filter(x=>at-x.at<=1650).slice(-4);
   if (at-(evidence.at(-1)?.at??-Infinity)<140) return null;
+  const scores=box.bodyReview;
+  const valid=scores?.length===3 && scores.every(Number.isFinite) &&
+    box.appearance?.length===4 && box.appearance.every(Number.isFinite);
+  const reviewed=full && valid;
+  // At short range a broad oblique view can underestimate height.
+  // Keep the full-frame and range checks. Require two independent views.
+  const oblique=valid && car.xf>=2.4 && car.xf<12 && box.score>=.74 &&
+    box.x>width*.01 && box.r<width*.99 && box.r-box.x>=width*.23 &&
+    box.appearance[2]>.25 && scores[0]<.15 && scores[2]>.59;
   evidence.push({at,
+    van:w>=2.01 && w<=3.25 && h<=2.8 && ((reviewed && scores[2]>=.52 &&
+      scores[0]<.25 && box.appearance[2]>.19 && h>=1.65) || (oblique && h>=1.35)),
+    suv:reviewed && scores[1]>=.68 && scores[2]<.17 &&
+      box.appearance[1]>.27 && !box.shape && !box.longBody && !box.carrier &&
+      w>=1.90 && w<=2.95 && h>=1.50 && h<=2.48,
+    scores:reviewed || oblique ? scores : null,
     // Two unambiguous rear views can arrive half a second apart. Check
     // the scale at *each* capture, including the second one.
     strong:(full && box.shape===true && w>=2.14 && w<=3.25 && h>=1.78 && h<=2.75) ||
       (box.longBody===true && car.xf>=2.35 && car.xf<=24 &&
        w>=2.02 && w<=3.25 && h>=1.35 && h<=2.65),
+    // Small boxy cars can repeatedly receive a van label even with
+    // no fine-grained appearance scores. Require three close, aligned,
+    // uncropped observations before withholding that label.
+    narrow:box.x>width*.01 && box.r<width*.99 && car.xf>=2.4 && car.xf<=7 &&
+      w<1.96 && h<2 && box.score>=.6 && box.type==="van",
     w,h,carrier:full && box.carrier===true && w>=2.1 && h>=1.65,
     compact:box.x>width*.01 && box.r<width*.99 && car.xf>=2.4 &&
       w<2 && (h<1.55 || (car.xf<5 && h<1.85))});
@@ -56,10 +76,23 @@ function checkCarrier(entry,car,box,width,at) {
   if (a?.strong && b.strong && at-a.at>=205 && at-a.at<=780 &&
       Math.abs(a.w-b.w)<.55 && Math.abs(a.h-b.h)<.46 &&
       !evidence.slice(-3).some(v=>v.compact)) return "van";
+  // Only a continuous pair may speed up an initial decision. The
+  // support must be spatially consistent at both capture times.
+  const previous=evidence.at(-2);
+  if (entry.streak>=1 && previous?.scores && b.scores &&
+      at-previous.at>=205 && at-previous.at<=780 &&
+      Math.abs(previous.w-b.w)<.50 && Math.abs(previous.h-b.h)<.40 &&
+      !evidence.slice(-3).some(v=>v.compact)) {
+    if (previous.van && b.van && Math.max(previous.scores[2],b.scores[2])>=.70)
+      return "van";
+    if (previous.suv && b.suv && !evidence.some(v=>v.carrier || v.strong || v.van))
+      return "suv";
+  }
   if (evidence.length<3 || at-evidence[0].at<380) return null;
   const votes=evidence.filter(x=>x.carrier).length;
   if (votes>=3 && evidence.slice(-2).some(x=>x.carrier)) return "van";
-  if (evidence.filter(x=>x.compact).length>=3) return "compact";
+  if (evidence.filter(x=>x.compact).length>=3 || (entry.streak>=2 &&
+      evidence.slice(-3).every(x=>x.narrow))) return "compact";
   // Avoid flashing SUV while two independent, size-supported MPV
   // observations are waiting for a deciding view. No extra votes.
   if (votes===2 && evidence.length<=4) return "undecided";
@@ -169,14 +202,27 @@ export class CameraFusion {
       entry.bridged=!!match?.bridge;
       if (track) {
         entry.track=track;
-        if (match.cost<=.98 && match.box.appearance && match.box.score>=.52) {
+        const hasView=match.cost<=.98 && match.box.score>=.52;
+        const geometry=hasView && (match.box.appearance || match.type==="van")
+          ? checkCarrier(entry,c,match.box,width,at) : null;
+        if (geometry==="compact") {
+          entry.promotedAt=-Infinity;
+          compact.add(c.id);
+          if (this.history.value(c.id,at)==="van") this.history.forget(c.id);
+          if (entry.confirmed==="van") entry.confirmed=null;
+        }
+        if (hasView && match.box.appearance) {
           if (!(at-entry.pairedAt<=780)) entry.firstPair=at;
           entry.pairedAt=at;
-          const geometry=checkCarrier(entry,c,match.box,width,at);
           let type=consensus(track,at);
+          if (geometry==="suv" && !type && !this.history.value(c.id,at)) type="suv";
           if (geometry==="van") {
             type="van";
             entry.promotedAt=at;
+          } else if (at-entry.promotedAt<1250 && this.history.value(c.id,at)==="van" &&
+              entry.streak>=2 && match.box.bodyReview?.[2]>.48 && match.box.bodyReview[0]<.22 &&
+              match.box.appearance[3]<.22 && geometry!=="compact") {
+            type="van";
           } else if (at-entry.promotedAt<950 && this.history.value(c.id,at)==="van" &&
               geometry!=="compact" && match.box.appearance[2]>.29 &&
               match.box.appearance[1]<.55 && match.box.appearance[3]<.22) {
@@ -187,15 +233,7 @@ export class CameraFusion {
             pending.add(c.id);
             if (type==="suv") type=null;
           }
-          if (geometry==="compact") {
-            entry.promotedAt=-Infinity;
-            compact.add(c.id);
-            if (this.history.value(c.id,at)==="van") {
-              this.history.forget(c.id);
-              entry.confirmed=null;
-            }
-            if (type==="van") type=null;
-          }
+          if (geometry==="compact" && type==="van") type=null;
           if (type && at-entry.firstPair>=170) ready.set(c.id,type);
         }
       }
