@@ -1,5 +1,6 @@
 // Local display only. Reconstruct radar positions at the camera frame timestamp.
 // Sensor coordinates never flow back from the camera or the display.
+import {rearDecision} from "./rear-pair.mjs";
 import {CameraTracks,consensus} from "./camera-tracks.mjs";
 import {associate,targetsAtFrame,TypeHistory} from "./vehicle-types.mjs";
 
@@ -129,6 +130,19 @@ export class CameraFusion {
       if (!s || s.lost || ![s.at,s.last,s.xf,s.yl,s.vx,s.vy].every(Number.isFinite)) continue;
       const ring=this.samples.get(car.id)||[];
       if (ring.length && s.at<=ring.at(-1).at) continue;
+      // Never reuse the old body or interpolate across a discontinuous
+      // sensor identity. Reject pending camera work from before the split.
+      const prev=ring.at(-1);
+      if (prev) {
+        const dt=(s.at-prev.at)/1000;
+        if (dt>.70 || Math.abs(s.xf-prev.xf-prev.vx*dt)>3.5+6*dt ||
+            Math.abs(s.yl-prev.yl-prev.vy*dt)>1.45+2*dt) {
+          ring.length=0;
+          ring.splitAt=s.at;
+          this.evidence.delete(car.id);
+          this.history.forget(car.id);
+        }
+      }
       ring.push(s);
       while(ring.length>16 || s.at-ring[0].at>600) ring.shift();
       this.samples.set(car.id,ring);
@@ -168,6 +182,7 @@ export class CameraFusion {
     if (![at,now].every(Number.isFinite) || at<=this.last || at>now || now-at>700) return [];
     this.last=at;
     const linked=this.optical.update(boxes,width,height,at);
+    targets=targets.filter(c=>at>=(this.samples.get(c.id)?.splitAt??-Infinity));
     const matches=matchCamera(targets,boxes,width,height);
     // A small change in pitch can briefly push an established pair
     // outside the nominal projection. Never widen acquisition. Inspect
@@ -186,6 +201,15 @@ export class CameraFusion {
     }
     const byId=new Map(matches.map(m=>[m.id,m]));
     const ready=new Map(),compact=new Set(),pending=new Set();
+    // A small COCO car box has no passenger-body classifier. Keep its
+    // presence but don't let the default sedan vote win on tall returns.
+    for (const c of targets) {
+      const m=byId.get(c.id);
+      if (!m?.box.generic || m.type!=="car") continue;
+      const scale=(c.xf+1.5)/(.77*width);
+      const w=(m.box.r-m.box.x)*scale, h=(m.box.b-m.box.y)*scale;
+      if (h>=1.80 && w>=1.82 && w<=2.62 && h>=.91*w) m.type=null;
+    }
     // Require another good, well-aligned observation in the same frame.
     // A dark frame, dropout, empty detection list or conflict cannot dim a car.
     const reference=matches.some(m=>m.box.score>=.65 && m.cost<=.7);
@@ -199,12 +223,14 @@ export class CameraFusion {
         entry.pairedAt=entry.firstPair=-Infinity;
         entry.track=null;
         entry.extents=[];
+        entry.rears=[];
         entry.promotedAt=-Infinity;
         entry.miss=0;
         entry.streak=0;
         entry.lastNamed=null;
       }
       entry.bridged=!!match?.bridge;
+      const rear=rearDecision(entry,c,match,width,at);
       if (track) {
         entry.track=track;
         const hasView=match.cost<=.98 && match.box.score>=.52;
@@ -252,6 +278,9 @@ export class CameraFusion {
           if (geometry==="compact" && type==="van") type=null;
           if (type && (renewal || at-entry.firstPair>=170)) ready.set(c.id,type);
         }
+        if (rear && geometry!=="compact" && geometry!=="undecided" &&
+            geometry!=="van" && (rear==="van" || (at-entry.promotedAt>1800 &&
+              this.history.value(c.id,at)!=="van"))) ready.set(c.id,rear);
       }
       const miss=!match && c.weak && reference && exposed(c,boxes,width,height);
       entry.miss=miss ? entry.miss+1 : 0;

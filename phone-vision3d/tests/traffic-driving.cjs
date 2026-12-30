@@ -52,6 +52,23 @@ async function main() {
     assert.equal(await tag.textContent(), "22.0 m");
     await page.waitForFunction(() => window.__cv.source.position > 8.8 && window.__cv.tracker.stats.total === 0);
     assert.equal(await tag.isHidden(), true);
+    // Freeze the first output frame of a closer confirmed handoff so
+    // software rendering speed cannot hide an opacity regression.
+    await page.evaluate(async () => {
+      const {TrafficTracker} = await import("/assets/traffic-tracker.mjs");
+      const tracker = new TrafficTracker();
+      function frame(t, id, xf) {
+        tracker.ingest([{id, xf, yl:0, lead:1, radar:true, vision:true,
+          vRel:0, source:"fusion"}], t, 10);
+        return tracker.sample(t);
+      }
+      for (let t=0; t<=800; t+=50) frame(t,"far",40);
+      const first = frame(850,"near",18);
+      window.__cv.tracker.sample = () => first;
+    });
+    await page.waitForFunction(() => document.querySelector("#leadTag").textContent === "18.0 m");
+    assert.equal(await tag.evaluate(e => Number(e.style.opacity)), .7);
+    assert.equal(await page.evaluate(() => window.__cv.vehicles.lead.bodyBlend), .12);
     assert.deepEqual(errors, []);
     console.log("Range-only lead, radar handoff, and expiry passed.");
   } finally {

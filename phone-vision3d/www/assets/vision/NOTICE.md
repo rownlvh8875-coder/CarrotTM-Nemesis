@@ -76,3 +76,10 @@ The ONNX files and their hashes above are unchanged. An optional
 three-class calibration in body-review.mjs uses the existing model
 outputs. The coefficients in body-weights.mjs were fitted with
 tools/train_230.py. No training examples are included.
+
+## Source version 2.33
+
+The optional rear-view classifier uses the same ONNX outputs and seven
+visual measurements from the exposure-corrected image. The four-column
+weights in rear-weights.mjs were fitted with tools/train_233.py. Training
+images, annotations and segment identifiers stay outside the application.

@@ -1,5 +1,7 @@
 // One frame in flight, one WASM thread. All weights and runtime files are APK assets.
 import * as ort from "./vision/ort.wasm.min.mjs";
+import {rearFeatures} from "./rear-features.mjs";
+import {rearReview} from "./rear-review.mjs";
 import {reviewBody} from "./body-review.mjs";
 import {refineSparse,rejectSparse} from "./sparse-body.mjs";
 import {veto,recheck} from "./track-scores.mjs";
@@ -154,9 +156,13 @@ async function run({pixels,width,height,cropLimit=4,targets,singleModel=false}) 
       if (rejectSparse(box,z,focus,dual)) box.rejected=true;
       else {
         refineSparse(box,width,light,z,pp,track,aux,focus,dual);
-        if (dual) reviewBody(box,width,light,pp,track,aux,focus,dual);
+        if (dual) {
+          reviewBody(box,width,light,pp,track,aux,focus,dual);
+          if (box.id===2) rearReview(box,light,pp,track,aux,focus,dual,rearFeatures(pixels,width,box));
+        }
       }
     }
+    if (!pp && box.id===2 && box.type==="car") box.generic=true;
     delete box.attrs;
   }
   return boxes.filter(b=>!b.rejected);

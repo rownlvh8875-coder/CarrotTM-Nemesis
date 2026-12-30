@@ -1,23 +1,24 @@
 # 안드로이드 휴대폰용 당근 TM
 
-## 2.32 정식판
+## 2.33 정식판
 
-[APK 다운로드](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/download/phone-v2.32/CarrotTM-2.32.apk) · [릴리스 및 체크섬](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.32) · [업데이트 방법과 주행기록 시험 결과](../phone-vision3d/docs/traffic-232.md)
+[APK 다운로드](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/download/phone-v2.33/CarrotTM-2.33.apk) · [릴리스 및 체크섬](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.33) · [업데이트 방법과 주행기록 시험 결과](../phone-vision3d/docs/traffic-233.md)
 
-- **처음 한 번** 새 앱으로 설치합니다. 2.21 정식판과 2.31 시험판을 유지할 수 있습니다. 이전 앱의 설정과 지도는 자동으로 옮겨지지 않습니다. 두 앱의 이름이 같을 수 있으므로 설치 후 **열기**를 눌러 설정 하단의 **당근 TM 2.32**를 확인하세요.
+- **2.32 정식판**에서 앱을 지우지 않고 업데이트합니다. 자동 확인은 성공 후 최대 12시간 동안 결과를 재사용합니다. 바로 확인하려면 정차 후 **설정 → 업데이트 확인**을 누르세요.
+- **2.21 정식판이나 시험판**에서는 새 앱을 별도로 설치합니다. 기존 설정과 지도는 자동으로 옮겨지지 않습니다. 설치 후 앱을 열어 설정 하단의 **당근 TM 2.33**을 확인하세요.
 - 정차 후 **설정 → 차종 구분 → 정밀**을 선택하면 승합차와 SUV의 추가 분석을 켤 수 있습니다. 기본값은 끄기입니다.
-- 앱을 열거나 다시 화면에 띄우면 새 정식판이 있는지 확인합니다. 새 버전이 있으면 설정 아이콘에 점이 표시됩니다. 정차 후 **설정 → 새 버전 받기 → 설치하기**를 누르세요. 설치 출처 허용을 요청하면 Android에서 당근 TM을 허용하고 돌아와 다시 설치를 누르세요. 마지막 설치 여부는 Android에서 확인합니다.
+- 앱을 열거나 다시 화면에 띄우면 새 정식판이 있는지 확인합니다. 새 버전이 있으면 설정 아이콘에 점이 표시됩니다. 정차 후 **설정 → 2.33 받기 → 2.33 설치하기**를 누르세요. 설치 출처 허용을 요청하면 Android에서 당근 TM을 허용하고 돌아와 다시 설치를 누르세요. 마지막 설치 여부는 Android에서 확인합니다.
 
 | 배포 항목 | 값 |
 | --- | --- |
 | Android 패키지 | `com.carrottm.nemesis` |
-| 앱 버전 | `2.32` (versionCode 39) |
-| APK SHA-256 | `711853753b84bc65ea5f478001e625b16e5bb0d4e311888ef6114eef73934989` |
+| 앱 버전 | `2.33` (versionCode 40) |
+| APK SHA-256 | `b8a6096eadab63f849699e6146cef65af5f8833749f68938051bf05f868e7552` |
 | 정식 서명 인증서 SHA-256 | `2847b7d414f03845144d7d38851fed70384345bc6a3c4c5447be9b150499a0d9` |
 
 ## 설치와 콤마 연결
 
-1. Android 8.0 이상 휴대폰에서 [2.32 APK](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/download/phone-v2.32/CarrotTM-2.32.apk)를 받아 엽니다. 설치 권한을 물으면 파일을 연 앱에 허용합니다.
+1. Android 8.0 이상 휴대폰에서 [2.33 APK](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/download/phone-v2.33/CarrotTM-2.33.apk)를 받아 엽니다. 설치 권한을 물으면 파일을 연 앱에 허용합니다.
 2. `당근 TM`을 열고 `시뮬레이션 보기`로 화면을 확인합니다. 설정의 `내 차와 화면`에서 2021년식 싼타페 TM을 고릅니다.
 3. 실시간으로 보려면 휴대폰 핫스팟에 콤마를 연결합니다. 앱이 콤마를 찾으면 선택합니다. 찾지 못하면 `IP 직접 입력`을 눌러 콤마에 표시되는 IP를 입력하고 `연결`을 누릅니다.
 

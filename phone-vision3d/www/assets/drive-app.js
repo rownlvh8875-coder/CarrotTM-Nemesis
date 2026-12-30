@@ -7052,7 +7052,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.32";
+const appVersion = "2.33";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 var qv = `carrot-vision3d.sunpos`;
@@ -8037,7 +8037,9 @@ function kb(e) {
     ty.render() && phoneDiagnostics.frame(),
     f
       ? (Xe(f.xf + my.length * 0.5, f.yl, Math.max(2.25, (my.typed.get(f.vehicleType)?.height || 0) + .45), nb),
-        xy.placeLeadTag(ty.project(nb, rb), f.xf, f.leadBlend * f.opacity, f.rangeOnly || f.handoff, f.vehicleType))
+        xy.placeLeadTag(ty.project(nb, rb), f.xf,
+          f.rangeOpacity == null ? f.leadBlend * f.opacity : f.rangeOpacity * l,
+          f.rangeOnly || f.handoff, f.vehicleType))
       : xy.placeLeadTag(null),
     e - Cb > 50 &&
       ((Cb = e),
