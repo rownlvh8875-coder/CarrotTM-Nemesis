@@ -1,5 +1,6 @@
 // Local display only. Reconstruct radar positions at the camera frame timestamp.
 // Sensor coordinates never flow back from the camera or the display.
+import {bodyProfile,tallSuv,recedingRear} from "./camera-profile.mjs";
 import {departingVan} from "./carrier-continuity.mjs";
 import {rearDecision} from "./rear-pair.mjs";
 import {CameraTracks,consensus} from "./camera-tracks.mjs";
@@ -49,6 +50,13 @@ function checkCarrier(entry,car,box,width,at) {
   const oblique=valid && car.xf>=2.4 && car.xf<12 && box.score>=.74 &&
     box.x>width*.01 && box.r<width*.99 && box.r-box.x>=width*.23 &&
     box.appearance[2]>.25 && scores[0]<.15 && scores[2]>.59;
+  // Range rounding can push an already confirmed van a few centimetres
+  // below the compact threshold. Require the current full rear and agreement
+  // from all three classifiers. This exception never acquires a new van.
+  const stableVan=entry.confirmed==="van" && at-entry.confirmedAt<=850 &&
+    entry.streak>=2 && !entry.bridged && reviewed && box.type==="van" &&
+    w>=1.92 && h>=1.62 && scores[2]>=.62 && box.appearance[2]>=.60 &&
+    box.rear?.scores?.[2]>=.60 && !box.rear.pickup;
   evidence.push({at,
     van:w>=2.01 && w<=3.25 && h<=2.8 && ((reviewed && scores[2]>=.52 &&
       scores[0]<.25 && box.appearance[2]>.19 && h>=1.65) || (oblique && h>=1.35)),
@@ -60,6 +68,7 @@ function checkCarrier(entry,car,box,width,at) {
     suv:reviewed && scores[1]>=.68 && scores[2]<.17 &&
       box.appearance[1]>.27 && !box.shape && !box.longBody && !box.carrier &&
       w>=1.90 && w<=2.95 && h>=1.50 && h<=2.48,
+    tallSuv:tallSuv(box,w,h,reviewed),
     scores:reviewed || oblique ? scores : null,
     // Two unambiguous rear views can arrive half a second apart. Check
     // the scale at *each* capture, including the second one.
@@ -69,10 +78,10 @@ function checkCarrier(entry,car,box,width,at) {
     // Small boxy cars can repeatedly receive a van label even with
     // no fine-grained appearance scores. Require three close, aligned,
     // uncropped observations before withholding that label.
-    narrow:box.x>width*.01 && box.r<width*.99 && car.xf>=2.4 && car.xf<=7 &&
+    narrow:!stableVan && box.x>width*.01 && box.r<width*.99 && car.xf>=2.4 && car.xf<=7 &&
       w<1.96 && h<2 && box.score>=.6 && box.type==="van",
     w,h,carrier:full && box.carrier===true && w>=2.1 && h>=1.65,
-    compact:box.x>width*.01 && box.r<width*.99 && car.xf>=2.4 &&
+    compact:!stableVan && box.x>width*.01 && box.r<width*.99 && car.xf>=2.4 &&
       w<2 && (h<1.55 || (car.xf<5 && h<1.85))});
   entry.extents=evidence;
   // At higher frame rates an intervening view can be inconclusive.
@@ -96,6 +105,14 @@ function checkCarrier(entry,car,box,width,at) {
       return "suv";
   }
   if (evidence.length<3 || at-evidence[0].at<380) return null;
+  const renewing=entry.confirmed==="suv" && at-entry.confirmedAt<=1000 &&
+    !entry.bridged && reviewed && box.id===2 && h>=1.73 && h>=w*.81 &&
+    w>=1.85 && w<=2.5 && scores[2]<.15 && box.rear?.scores?.[2]<.23 &&
+    scores[1]>=.30 && box.appearance[1]>=.23;
+  if (entry.streak>=2 && (b.tallSuv || renewing) &&
+      evidence.filter(v=>v.tallSuv).length>=(renewing ? 2 : 3) &&
+      !evidence.some(v=>v.compact || v.carrier || v.strong || v.van) &&
+      evidence.every(v=>Math.abs(v.w-w)<.4 && Math.abs(v.h-h)<.4)) return "tallSuv";
   const votes=evidence.filter(x=>x.carrier).length;
   if (votes>=3 && evidence.slice(-2).some(x=>x.carrier)) return "van";
   if (evidence.filter(x=>x.compact).length>=3 || (entry.streak>=2 &&
@@ -208,10 +225,12 @@ export class CameraFusion {
     // presence but don't let the default sedan vote win on tall returns.
     for (const c of targets) {
       const m=byId.get(c.id);
+      if (m && linked.get(m.box)?.partial) m.type=null;
       if (m?.type!=="car" || !(m.box.generic || m.box.rear?.lowLight)) continue;
       const scale=(c.xf+1.5)/(.77*width);
       const w=(m.box.r-m.box.x)*scale, h=(m.box.b-m.box.y)*scale;
-      if (m.box.generic && h>=1.80 && w>=1.82 && w<=2.62 && h>=.91*w) m.type=null;
+      if (m.box.generic && ((h>=1.80 && w>=1.82 && w<=2.62 && h>=.91*w) ||
+          (c.xf>=21 && w>=2.40 && h>=1.70 && m.box.score<.60))) m.type=null;
       // Bright lamps can make a high, wide rear look like a sedan.
       // A withheld vote never promotes a van or creates a target.
       if (m.box.rear?.lowLight && w>=2.10 && w<=2.85 && h>=2 && h<=2.8 &&
@@ -230,6 +249,8 @@ export class CameraFusion {
         entry.pairedAt=entry.firstPair=-Infinity;
         entry.track=null;
         entry.extents=[];
+        entry.sizes=[];
+        entry.fullRear=null;
         entry.departure=null;
         entry.roof=null;
         entry.rears=[];
@@ -239,10 +260,21 @@ export class CameraFusion {
         entry.lastNamed=null;
       }
       entry.bridged=!!match?.bridge;
-      const rear=rearDecision(entry,c,match,width,at);
-      const leaving=departingVan(entry,c,match,width,at,
+      const profile=bodyProfile(entry,c,track?.partial ? null : match,width,at);
+      const side=profile==="side" || profile==="car";
+      if (side && match.type==="suv") match.type=null;
+      if (profile==="car" && entry.streak>=2 && entry.track===track &&
+          (!entry.confirmed || entry.confirmed==="car")) ready.set(c.id,"car");
+      if (side) entry.track=track;
+      const partial=track?.partial || side;
+      const fullMatch=partial ? null : match;
+      const shortRoof=recedingRear(entry,c,match,width,at) &&
+        this.history.value(c.id,at)==="van";
+      if (partial && shortRoof) ready.set(c.id,"van");
+      const rear=rearDecision(entry,c,fullMatch,width,at);
+      const leaving=departingVan(entry,c,fullMatch,width,at,
         entry.confirmed==="van" && this.history.value(c.id,at)==="van");
-      if (track) {
+      if (track && !partial) {
         entry.track=track;
         const hasView=match.cost<=.98 && match.box.score>=.52;
         let geometry=hasView && (match.box.appearance || match.type==="van")
@@ -253,6 +285,7 @@ export class CameraFusion {
         if (geometry==="compact" && leaving && entry.extents?.at(-1)?.at===at &&
             entry.extents.slice(-3,-1).every(v=>!v.compact && v.h>=1.85) &&
             entry.extents.at(-1).h>=1.80) geometry=null;
+        if (profile==="compact") geometry="compact";
         if (geometry==="compact") {
           entry.promotedAt=-Infinity;
           compact.add(c.id);
@@ -264,6 +297,8 @@ export class CameraFusion {
           entry.pairedAt=at;
           let type=consensus(track,at);
           let renewal=false;
+          if (geometry==="tallSuv" && !entry.bridged && match.cost<=.5 &&
+              this.history.value(c.id,at)!=="van") type="suv";
           if (geometry==="suv" && !type && !this.history.value(c.id,at)) type="suv";
           if (geometry==="van") {
             type="van";
@@ -311,7 +346,23 @@ export class CameraFusion {
         if (rear && geometry!=="compact" && geometry!=="undecided" &&
             geometry!=="van" && (rear==="van" || (at-entry.promotedAt>1800 &&
               this.history.value(c.id,at)!=="van"))) ready.set(c.id,rear);
-        if (leaving && geometry!=="compact") ready.set(c.id,"van");
+        if ((leaving || shortRoof) && geometry!=="compact") ready.set(c.id,"van");
+        // At 2 Hz one untyped observation spans the vote timeout. A fresh
+        // well-aligned match on the very same optical and sensor pair can
+        // renew the existing body without accepting an old vote as new.
+        if (!ready.has(c.id) && !match.bridge && match.type===entry.confirmed &&
+            entry.lastNamed===entry.confirmed && entry.streak>=4 &&
+            at-entry.confirmedAt<=1050 &&
+            match.cost<=.40 && match.box.score>=.70 && !match.box.generic &&
+            geometry!=="compact" && geometry!=="undecided") {
+          const label=entry.confirmed;
+          const index=label==="suv"?1:label==="van"?2:-1;
+          const rear=match.box.rear;
+          if (index>=0 && !rear?.pickup && rear?.scores?.[index]>=.50 &&
+              match.box.bodyReview?.[index]>=.36 && match.box.appearance?.[index]>=.25 &&
+              (label!=="suv" || !(match.box.shape || match.box.carrier || match.box.longBody)))
+            ready.set(c.id,label);
+        }
       }
       const miss=!match && c.weak && reference && exposed(c,boxes,width,height);
       entry.miss=miss ? entry.miss+1 : 0;
