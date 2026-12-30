@@ -1,6 +1,6 @@
 import { surfaceRoad, markedCrossing } from './surface-roads.mjs';
 import { passageTags } from './passage-tags.js';
-import { parseSceneryMap } from './map-scenery.js';
+import { parseSceneryMap, buildingFacade } from './map-scenery.js';
 import { areaMetadata, listAreas, readArea, saveArea, visitArea, deleteArea } from './map-store.js';
 
 const settingsKey = 'carrot-tm.map-network';
@@ -201,8 +201,12 @@ async function liveFeatures(config, box, signal, check = false) {
 
 function osmPoints(input) {
   if (!Array.isArray(input)) return [];
-  return input.map(point => normalCenter(point?.lat, point?.lon)).filter(Boolean)
-    .map(point => [point.lon, point.lat]);
+  const points=[];
+  for (const point of input) {
+    if (!normalCenter(point?.lat,point?.lon)) return [];
+    points.push([point.lon,point.lat]);
+  }
+  return points;
 }
 
 function identical(a, b) {
@@ -242,13 +246,14 @@ function contains(ring, [x, y]) {
 }
 
 function osmKind(tags) {
-  if (tags?.building && tags.building !== 'no') return 'building';
+  if (buildingFacade(tags)) return 'building';
   return tags?.footway === 'sidewalk' ? 'sidewalk' : null;
 }
 
 function osmFeature(kind, tags, type, coordinates) {
   return { type: 'Feature', geometry: { type, coordinates }, properties: {
-    kind, height: tags.height, 'building:levels': tags['building:levels'], width: tags.width,
+    kind, ...(kind==='building' ? {facade:buildingFacade(tags)} : {}),
+    height: tags.height, 'building:levels': tags['building:levels'], width: tags.width,
   }};
 }
 

@@ -12,7 +12,7 @@
 
 ## 개발
 
-현재 소스에는 [주변 도로·건물과 지도 설정](phone-vision3d/docs/traffic-236.md), [싼타페 TM과 주변 차종별 표시](phone-vision3d/docs/traffic-2361.md)가 들어 있습니다. 이 변경은 위의 2.35 정식 APK에는 포함되지 않습니다.
+현재 소스에는 [주변 도로·건물과 지도 설정](phone-vision3d/docs/traffic-236.md), [싼타페 TM과 주변 차종별 표시](phone-vision3d/docs/traffic-2361.md), [위치 안정화와 지도 표시 개선](phone-vision3d/docs/traffic-2362.md)이 들어 있습니다. 이 변경은 위의 2.35 정식 APK에는 포함되지 않습니다.
 
 `main`은 휴대폰 앱 개발용입니다. 2.18에서 복원한 WebGL 화면과 Android 호스트는 [휴대폰판 프로젝트](phone-vision3d/)에 있습니다. 시험 빌드는 로컬에서 검증하고 GitHub에는 정식판만 공개합니다. [빌드·서명 방법](phone-vision3d/BUILD.md) · [변경 이력](CHANGELOG.md)
 

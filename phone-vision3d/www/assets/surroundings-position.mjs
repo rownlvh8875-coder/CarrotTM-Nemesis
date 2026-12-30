@@ -2,45 +2,89 @@ import { mapPose } from "./map-scenery.js";
 
 // Coordinates from the comma GNSS stream. A position can drive tile selection
 // before a reliable course exists. Never assume a stationary car faces north.
+const fixLifetime=1800;
+
+function reachable(from,to,speed) {
+  const elapsed=(to.at-from.at)/1000;
+  if (elapsed<0 || elapsed>=fixLifetime/1000) return false;
+  const distance=Math.hypot((to.lon-from.lon)*Math.cos(to.lat*Math.PI/180),to.lat-from.lat)*111320;
+  const rate=Number.isFinite(speed) && speed>=0 ? Math.min(65,speed+9) : 65;
+  return distance<=16+rate*elapsed;
+}
+
+function turn(a,b) {
+  return Math.abs(((b-a+540)%360)-180);
+}
+
 export class SurroundingsPosition {
   constructor() { this.reset(); }
 
   reset() {
-    this.fix = this.anchor = this.courseOrigin = null;
-    this.heading = null;
+    this.fix = this.anchor = this.courseOrigin = this.pending = this.stop = null;
+    this.heading = this.pendingHeading = null;
     this.lastHeading = this.stamp = -Infinity;
   }
 
-  observe(sample, now) {
+  observe(sample, now, vehicleSpeed) {
     const {latitude:lat, longitude:lon, speed, bearingDeg, bearingAccuracyDeg,
       hasFix, horizontalAccuracy, unixTimestampMillis} = sample ?? {};
+    const stamped = Number.isFinite(unixTimestampMillis) && unixTimestampMillis>0;
+    if (stamped && unixTimestampMillis<=this.stamp) return;
     if (!Number.isFinite(now) || hasFix !== true || !Number.isFinite(lat) || !Number.isFinite(lon) ||
         Math.abs(lat)>=85 || Math.abs(lon)>180 || (!lat && !lon) ||
         (horizontalAccuracy != null && !(horizontalAccuracy>=0 && horizontalAccuracy<=20))) {
+      const lastStamp=stamped ? unixTimestampMillis : this.stamp;
       this.reset();
+      this.stamp=lastStamp;
       return;
     }
-    const stamped = Number.isFinite(unixTimestampMillis) && unixTimestampMillis>0;
-    if (stamped && unixTimestampMillis<=this.stamp) return;
-    if (this.fix && (now<this.fix.at || now-this.fix.at>=1800)) this.reset();
+    const point={lat,lon,at:now};
+    const measured=Number.isFinite(speed) && speed>=2 && Number.isFinite(bearingDeg) &&
+      bearingDeg>=0 && bearingDeg<=360 &&
+      (bearingAccuracyDeg == null || (bearingAccuracyDeg>=0 && bearingAccuracyDeg<=25));
+    const motion=Number.isFinite(vehicleSpeed) && vehicleSpeed>=0 ? vehicleSpeed : speed;
+    if (this.fix && !this.position(now)) this.reset();
     if (stamped) this.stamp=unixTimestampMillis;
+    if (this.fix && !reachable(this.fix,point,motion)) {
+      // A single outlier must never request a new map, change the course or
+      // renew the old fix. Confirm a new cluster with an independent sample.
+      if (!this.pending || now<=this.pending.at || !reachable(this.pending,point,motion)) {
+        this.pending={...point,measured};
+        return;
+      }
+      this.anchor=this.courseOrigin=this.heading=this.stop=this.pendingHeading=null;
+      this.lastHeading=-Infinity;
+    }
+    this.pending=null;
+    if (!measured || motion<2) this.pendingHeading=null;
+    // A fresh wheel-speed reading takes precedence over a noisy GNSS speed.
+    // Pin both map selection and rendering, never the timestamp or expiry.
+    if (Number.isFinite(motion) && motion>=0 && motion<.3) {
+      this.stop ??= point;
+      const drift=Math.hypot((lon-this.stop.lon)*Math.cos(lat*Math.PI/180),lat-this.stop.lat)*111320;
+      if (this.fix && drift<9) {
+        this.fix={...this.stop,at:now};
+        return;
+      }
+    } else this.stop=null;
     const east=(lon-(this.anchor?.lon ?? lon))*111320*Math.cos(lat*Math.PI/180);
     const north=(lat-(this.anchor?.lat ?? lat))*111320;
     const distance=Math.hypot(east,north);
-    const point={lat,lon,at:now};
-    if (this.anchor && distance>16+Math.max(0,now-this.anchor.at)*.065) {
-      // A jump must not create a bearing or inherit the old orientation.
-      this.anchor=null;
-      this.heading=null;
-    }
-    if (Number.isFinite(speed) && speed>=2 && Number.isFinite(bearingDeg) &&
-        bearingDeg>=0 && bearingDeg<=360 &&
-        (bearingAccuracyDeg == null || (bearingAccuracyDeg>=0 && bearingAccuracyDeg<=25))) {
-      this.heading=bearingDeg;
-      this.lastHeading=now;
+    if (measured && motion>=2) {
+      // Hold just the orientation for one large reversal. Continue moving
+      // with the accepted positions and allow a consistent new direction.
+      const sudden=Number.isFinite(this.heading) &&
+        turn(this.heading,bearingDeg)>45+Math.max(0,now-this.lastHeading)*.09;
+      if (sudden && (this.pendingHeading==null || turn(this.pendingHeading,bearingDeg)>25)) {
+        this.pendingHeading=bearingDeg;
+      } else {
+        this.pendingHeading=null;
+        this.heading=bearingDeg;
+        this.lastHeading=now;
+      }
       this.anchor=point;
     } else if (this.anchor && distance>=Math.max(9,2*(horizontalAccuracy||0)) &&
-        now>this.anchor.at && now-this.anchor.at<=5000 && speed>=2) {
+        now>this.anchor.at && now-this.anchor.at<=5000 && motion>=2 && speed>=2) {
       this.heading=(Math.atan2(east,north)*180/Math.PI+360)%360;
       this.lastHeading=now;
       this.anchor=point;
@@ -50,22 +94,23 @@ export class SurroundingsPosition {
   }
 
   position(now) {
-    return this.fix && now>=this.fix.at && now-this.fix.at<1800 ? this.fix : null;
+    return this.fix && now>=this.fix.at && now-this.fix.at<fixLifetime ? this.fix : null;
   }
 
   pose(now, speed) {
     const p=this.position(now);
     if (!p || !Number.isFinite(this.heading) || !this.courseOrigin) return null;
+    if (this.pending && !this.pending.measured && !this.stop) return null;
     // Hold the last measured direction at a red light only with continuing
     // fresh fixes close to the stop. Do not allow creeping GPS drift to
     // rotate the world, nor extrapolate across a gap in reception.
     const stopped=Number.isFinite(speed) && speed>=0 && speed<2;
     const drift=Math.hypot((p.lon-this.courseOrigin.lon)*Math.cos(p.lat*Math.PI/180),
       p.lat-this.courseOrigin.lat)*111320;
-    if (now-this.lastHeading > (stopped && drift<9 ? 120000 : 1800)) return null;
+    if (now-this.lastHeading > (stopped && drift<9 ? 120000 : fixLifetime)) return null;
     const pose=mapPose(null, Infinity, {
       xPosLon:p.lon,xPosLat:p.lat,xPosAngle:this.heading
-    }, now-p.at,speed);
+    }, now-p.at,this.stop && speed<.3 ? 0 : speed);
     return pose && {...pose,source:"gpsLocationExternal"};
   }
 }
