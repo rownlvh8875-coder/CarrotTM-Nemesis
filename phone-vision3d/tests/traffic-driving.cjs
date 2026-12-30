@@ -94,8 +94,28 @@ async function main() {
     assert.equal(view[0],1);
     assert.ok(view[1]>.35 && view[1]<1);
     assert.equal(view[2],false);
+    // Exercise the actual 3D mesh and label after a close passenger
+    // van crosses the compact-size boundary at a 2 Hz camera cadence.
+    await page.evaluate(async () => {
+      const {CameraFusion}=await import("/assets/camera-fusion.mjs");
+      const fusion=new CameraFusion();
+      const c={id:"close",lead:1,xf:4.2,yl:0,opacity:1,leadBlend:1,vAbs:0,vyl:0};
+      const scale=.77*526/(c.xf+1.5);
+      for (const [i,w] of [2.12,2.08,2.04,1.98,1.96,1.97].entries()) {
+        const at=500*i,b=330*.445+1.4*scale;
+        const box={id:2,x:268-w*scale/2,r:268+w*scale/2,y:b-1.73*scale,b,
+          type:"van",score:.78,appearance:[.1,.08,.80,.02],bodyReview:[.08,.07,.85],
+          rear:{scores:[.09,.01,.89,.01],lowLight:true}};
+        fusion.observe([c],[box],526,330,at,at+390);
+        fusion.apply([c],at+390);
+      }
+      window.__cv.tracker.sample=()=>[{...c}];
+    });
+    await page.waitForFunction(()=>window.__cv.vehicles.typed.get("van")?.count===1);
+    assert.match(await tag.textContent(),/승합 추정.*4\.2 m/);
+    assert.equal(await page.evaluate(()=>window.__cv.vehicles.typed.get("suv")?.count || 0),0);
     assert.deepEqual(errors, []);
-    console.log("Range-only lead, radar handoff, stationary estimate fade and expiry passed.");
+    console.log("Range-only lead, radar handoff, stationary estimate fade, expiry and a jittering close van passed.");
   } finally {
     await browser.close();
   }

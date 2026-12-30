@@ -1,6 +1,6 @@
 # 안드로이드 휴대폰용 당근 TM
 
-아래 설치 방법은 2.35 정식판 기준입니다. 최신 소스를 직접 빌드한 경우 [주변 도로·건물과 지도 설정](../phone-vision3d/docs/traffic-236.md), [내 차와 주변 차량 구분](../phone-vision3d/docs/traffic-2361.md), [위치 안정화와 지도 표시](../phone-vision3d/docs/traffic-2362.md), [차량 추적과 카메라 연동](../phone-vision3d/docs/traffic-2363.md)을 참고하세요.
+아래 설치 방법은 2.35 정식판 기준입니다. 최신 소스를 직접 빌드한 경우 [주변 도로·건물과 지도 설정](../phone-vision3d/docs/traffic-236.md), [내 차와 주변 차량 구분](../phone-vision3d/docs/traffic-2361.md), [위치 안정화와 지도 표시](../phone-vision3d/docs/traffic-2362.md), [차량 추적과 카메라 연동](../phone-vision3d/docs/traffic-2363.md), [가림과 차종 표시 개선](../phone-vision3d/docs/traffic-2364.md)을 참고하세요.
 
 ## 2.35 정식판
 
