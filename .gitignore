@@ -14,3 +14,16 @@ __pycache__/
 .env
 .env.*
 password
+
+# Local driving logs, decoded frames and training data
+*.jsonl
+*.jsonl.gz
+*.npz
+*.npy
+*.zst
+*.rgba
+*.hevc
+*.mp4
+*.m2ts
+cam*.ts
+qcamera.ts

@@ -44,17 +44,20 @@ function readRadarLeads(state, vEgo, config) {
     const { dRel, yRel } = target;
     if (!Number.isFinite(dRel) || !Number.isFinite(yRel) || dRel < -30 || dRel > config.MAX_RANGE_M) return;
 
-    const trackId = Number.isFinite(target.radarTrackId) && target.radarTrackId >= 0 ? target.radarTrackId : null;
-    const vRel = Number.isFinite(target.vRel) ? target.vRel : 0;
+    const trackId = Number.isInteger(target.radarTrackId) && target.radarTrackId >= 0 ? target.radarTrackId : null;
+    const vRel = Number.isFinite(target.vRel) ? target.vRel
+      : Number.isFinite(target.vLead) ? target.vLead - vEgo : 0;
     const modelProb = Number.isFinite(target.modelProb) ? target.modelProb : 0;
     const dPath = Number.isFinite(target.dPath) ? target.dPath : 0;
     const vLat = Number.isFinite(target.vLat) ? target.vLat : 0;
     candidates.push({
       xf: dRel, yl: yRel, trackId, vRel, vLead: Number.isFinite(target.vLead) ? target.vLead : vEgo + vRel,
       id: trackId === null ? null : `r${trackId}`,
-      onPath: !!target.radar && yRel === 0 && dPath === 0 && vLat === 0,
+      onPath: !!target.radar && (trackId === 0 || trackId === null)
+        && yRel === 0 && dPath === 0 && vLat === 0,
       lead: key === "leadOne" ? 1 : key === "leadTwo" ? 2 : 0,
-      radar: !!target.radar, vision: modelProb > config.MODEL_LEAD_MIN_PROB, modelProb,
+      radar: !!target.radar, vision: modelProb >= config.MODEL_LEAD_MIN_PROB, modelProb,
+      hasSpeed: Number.isFinite(target.vLead) || Number.isFinite(target.vRel),
       roadside: roadsideStill(target),
     });
   }
@@ -69,12 +72,14 @@ function readRadarLeads(state, vEgo, config) {
 
 function projectLiveTracks(points, age) {
   if (!Array.isArray(points)) return [];
-  return points.filter(point => Number.isFinite(point?.dRel) && Number.isFinite(point?.yRel)).map(point => {
-    const vRel = Number.isFinite(point.vRel) ? point.vRel : 0;
+  return points.filter(point => Number.isFinite(point?.dRel) && Number.isFinite(point.yRel)
+      && Number.isFinite(point.vRel) && point.measured !== false).map(point => {
+    const vRel = point.vRel;
     const source = radarSource(point.radarSource);
     return {
-      xf: point.dRel + vRel * age, yl: point.yRel, trackId: Number.isFinite(point.trackId) ? point.trackId : null,
-      source, scc: source === "scc", vRel, measured: !!point.measured,
+      xf: point.dRel + vRel * age, yl: point.yRel,
+      trackId: Number.isInteger(point.trackId) && point.trackId >= 0 ? point.trackId : null,
+      source, scc: source === "scc", vRel, measured: point.measured,
     };
   });
 }
@@ -84,19 +89,26 @@ function projectLiveTracks(points, age) {
 // side traffic. A measured leadOne must survive even when stopped on a curve.
 function associateScc(candidates, tracks, twin) {
   function closest(target, observations, eligible) {
-    let best = null;
+    let best = null, left = -Infinity, right = Infinity;
     for (const observation of observations) {
-      if (eligible(observation) && twin(observation, target)
-          && (!best || Math.abs(observation.xf - target.xf) < Math.abs(best.xf - target.xf))) best = observation;
+      if (!eligible(observation) || !twin(observation, target)) continue;
+      // Two returns in different lanes with similar range and speed are
+      // ambiguous. Keep the centred SCC observation instead of picking a side.
+      left = Math.max(left, observation.yl);
+      right = Math.min(right, observation.yl);
+      if (left - right > 1.8) return false;
+      if (!best || Math.abs(observation.xf - target.xf) < Math.abs(best.xf - target.xf)) best = observation;
     }
     return best;
   }
   for (const copy of candidates) {
     if (!copy.onPath) continue;
     const other = closest(copy, candidates, target => !target.onPath);
+    if (other === false) continue;
     if (other) {
       if (copy.lead && (!other.lead || copy.lead < other.lead)) other.lead = copy.lead;
       other.vision ||= copy.vision;
+      other.modelProb = Math.max(other.modelProb, copy.modelProb);
       if (copy.modelProb >= 0.5) other.roadside = false;
       copy.gone = true;
       continue;
@@ -115,7 +127,8 @@ export function selectRadarTargets({ radarState, liveTracks = null, tracksAgeS =
   const twin = (a, b) => Math.abs(a.xf - b.xf) < config.NOISE.sccTwinRangeM
     && Math.abs(a.vRel - b.vRel) < config.NOISE.sccTwinSpeedMps;
   const candidates = readRadarLeads(radarState, vEgo, config);
-  const tracks = projectLiveTracks(liveTracks?.points, tracksAgeS);
+  const tracks = tracksAgeS >= 0 && tracksAgeS * 1000 < (config.TRACKS_MAX_AGE_MS ?? 300)
+    ? projectLiveTracks(liveTracks?.points, tracksAgeS) : [];
   associateScc(candidates, tracks, twin);
 
   const selected = [];
@@ -131,6 +144,9 @@ export function selectRadarTargets({ radarState, liveTracks = null, tracksAgeS =
       selected.push(target);
       continue;
     }
+    // A duplicated radar slot with incompatible coordinates must not confer
+    // confirmation or a higher rank on the other observation.
+    if (sameTrack(previous, target) && !near(previous, target, 4, 1.6)) continue;
     if (previous.trackId === null && target.trackId !== null) {
       previous.trackId = target.trackId;
       previous.id = target.id;
@@ -138,10 +154,12 @@ export function selectRadarTargets({ radarState, liveTracks = null, tracksAgeS =
     if (target.lead && (!previous.lead || target.lead < previous.lead)) previous.lead = target.lead;
     previous.radar ||= target.radar;
     previous.vision ||= target.vision;
+    previous.modelProb = Math.max(previous.modelProb, target.modelProb);
   }
 
   const objects = selected.map(target => ({
     id: target.id, xf: target.xf, yl: target.yl, vRel: target.vRel,
+    vLead: target.hasSpeed ? target.vLead : null, prob: target.modelProb, roadside: target.roadside,
     lead: target.lead, radar: target.radar, vision: target.vision, onPath: target.onPath, source: fusedSource(target),
   }));
   // Optional raw tracks do not carry dPath/modelProb. Use radarState to
@@ -154,10 +172,12 @@ export function selectRadarTargets({ radarState, liveTracks = null, tracksAgeS =
       if (accounted.some(target => near(target, track, 2, 1))) continue;
       if (track.scc && (accounted.some(target => twin(target, track))
           || tracks.some(other => !other.scc && twin(other, track)))) continue;
+      if (track.trackId !== null) ids.add(track.trackId);
+      accounted.push(track);
       objects.push({
         id: track.trackId === null ? null : `r${track.trackId}`, xf: track.xf, yl: track.yl,
         vRel: track.vRel, lead: 0, radar: true, vision: false, source: track.source,
-        measured: track.measured, onPath: track.scc,
+        measured: track.measured, onPath: track.scc, rawAgeMs: tracksAgeS * 1000,
       });
     }
   }

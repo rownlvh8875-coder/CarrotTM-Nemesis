@@ -169,6 +169,15 @@ public final class MainActivity extends Activity {
     }
   }
 
+  void deliverVision(PhoneBridge sender, String id, int status, String answer) {
+    runOnUiThread(() -> {
+      if (sender == bridge && web != null) {
+        web.evaluateJavascript("window.__cvRoadAnswer?.(" + org.json.JSONObject.quote(id)
+            + "," + status + "," + org.json.JSONObject.quote(answer) + ")", null);
+      }
+    });
+  }
+
   void deliverDevices(PhoneBridge sender, String json) {
     runOnUiThread(() -> {
       if (sender == bridge && web != null) {

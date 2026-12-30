@@ -1,0 +1,75 @@
+// Run with the same Playwright and CHROMIUM setup as traffic-driving.cjs.
+// All inputs are synthetic. External requests are blocked.
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const fs = require("node:fs");
+const { chromium } = require("playwright");
+
+const root = path.resolve(__dirname, "../www");
+const origin = "http://appassets.androidplatform.net";
+const policy = "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; frame-src 'none'; " +
+  "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const types = {".html":"text/html;charset=utf-8", ".mjs":"text/javascript", ".js":"text/javascript",
+  ".css":"text/css", ".woff2":"font/woff2", ".wasm":"application/wasm", ".glb":"model/gltf-binary"};
+
+async function main() {
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM,
+    args:["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
+  try {
+    const page = await browser.newPage({viewport:{width:910,height:522}});
+    const errors = [];
+    let weights = 0;
+    page.on("pageerror",e=>errors.push(String(e)));
+    page.on("console",e=>{ if (e.text().startsWith("[render]")) errors.push(e.text()); });
+    await page.route("**/*",route=>{
+      const url = new URL(route.request().url());
+      if (url.origin!==origin) return route.abort();
+      if (url.pathname.startsWith("/__tm/")) return route.fulfill({body:"{}",contentType:"application/json"});
+      const file = path.resolve(root,"."+url.pathname);
+      if (!file.startsWith(root+path.sep) || !fs.existsSync(file)) return route.abort();
+      if (file.endsWith(".onnx")) weights++;
+      return route.fulfill({path:file,headers:{"Content-Security-Policy":policy,"X-Content-Type-Options":"nosniff"},
+        contentType:types[path.extname(file)] || "application/octet-stream"});
+    });
+    await page.goto(origin+"/index.html?src=sim&simStart=8&park=0&weather=0&scenery=off");
+    await page.waitForFunction(()=>window.__cv?.vehicles.near.ready);
+    assert.equal(weights,0);
+    assert.equal(await page.locator("#optVehicleTypes").isChecked(),false);
+    const count = await page.evaluate(async()=>{
+      const worker = new Worker("/assets/vehicle-worker.mjs",{type:"module"});
+      try {
+        return await new Promise((resolve,reject)=>{
+          const timer=setTimeout(()=>reject(Error("model load timeout")),60000);
+          worker.onerror=e=>reject(Error(e.message));
+          worker.onmessage=({data})=>{
+            if (data.ready) {
+              const pixels=new Uint8ClampedArray(526*330*4);
+              worker.postMessage({pixels,width:526,height:330},[pixels.buffer]);
+            } else {
+              clearTimeout(timer);
+              if (data.failed) reject(Error("inference failed"));
+              else resolve(data.boxes.length);
+            }
+          };
+          worker.postMessage({init:true});
+        });
+      } finally { worker.terminate(); }
+    });
+    assert.equal(count,0);
+    assert.equal(weights,2);
+    await page.evaluate(()=>{
+      const kinds=["bus","truck","van","suv","heavy","bike"];
+      window.__cv.tracker.sample=()=>kinds.map((vehicleType,i)=>({
+        vehicleType,xf:[21,13,13,31,38,14][i],yl:[0,3.5,-3.5,3.5,-3.5,0][i],
+        opacity:1,vAbs:10,vyl:0,leadBlend:i===0?1:0,id:"typed"+i,lead:i===0?1:0
+      }));
+    });
+    await page.waitForFunction(()=>document.querySelector("#leadTag").textContent==="버스 · 21.0 m");
+    assert.deepEqual(await page.evaluate(()=>Array.from(window.__cv.vehicles.typed.values(),i=>i.count)),[1,1,1,1,1,1]);
+    await page.evaluate(()=>{ window.__cv.tracker.sample=()=>[]; });
+    await page.waitForFunction(()=>[...window.__cv.vehicles.typed.values()].every(i=>i.count===0));
+    assert.deepEqual(errors,[]);
+    console.log("Lazy loading, offline WASM, empty scene, typed batches and expiry passed.");
+  } finally { await browser.close(); }
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

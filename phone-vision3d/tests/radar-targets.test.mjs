@@ -118,3 +118,50 @@ test("phone compact decoder feeds the roadside rule and preserves the primary le
   assert.deepEqual(curved.objects.map(object => object.id), ["r5", "r99"]);
   assert.deepEqual(curved.lead, first.lead);
 });
+
+test("an actual centred radar return keeps its lane beside a car with the same speed and range", () => {
+  const center = { ...target(0, 0, 20, -2, 0.9), radarTrackId: 15 };
+  const side = target(3.6, 3.6, 20, -2, 0.4);
+  const { objects, lead } = selectRadarTargets({ radarState: { leadOne: center, leadLeft: side } }, config);
+  assert.equal(lead.yl, 0);
+  assert.equal(lead.id, "r15");
+  assert.deepEqual(objects.map(o => o.id), ["r15", "r9"]);
+});
+
+test("a centred SCC copy is not assigned arbitrarily to one of two adjacent lanes", () => {
+  const scc = { ...target(0, 0, 20, -2, 0), radarTrackId: 0 };
+  const left = target(3.5, 3.5, 20, -2, 0.4);
+  const right = { ...left, yRel: -3.5, dPath: -3.5, radarTrackId: 10 };
+  for (const leadsCenter of [[left, right], [right, left]]) {
+    const { objects, lead } = selectRadarTargets({ radarState: { leadOne: scc, leadsCenter } }, config);
+    assert.equal(lead.id, "r0");
+    assert.equal(lead.yl, 0);
+    assert.equal(objects.length, 3);
+  }
+});
+
+test("predicted, stale and duplicated raw returns do not become new cars or displace the SCC lead", () => {
+  const scc = { ...target(0, 0, 20, -2, 0), radarTrackId: 0 };
+  const raw = { trackId: 7, dRel: 28, yRel: 3, vRel: -2, measured: true };
+  const liveTracks = { points: [
+    { ...raw, measured: false, dRel: 30, trackId: 6 },
+    { ...raw, vRel: NaN, dRel: 30, trackId: 8 },
+    raw, { ...raw, dRel: 50 }, { ...raw, trackId: 9 },
+  ] };
+  const result = selectRadarTargets({ radarState: { leadOne: scc }, liveTracks, tracksAgeS: 0.1 }, config);
+  assert.equal(result.lead.id, "r0");
+  assert.deepEqual(result.objects.map(o => o.id), ["r0", "r7"]);
+  assert.equal(result.objects[1].rawAgeMs, 100);
+  for (const tracksAgeS of [-0.01, NaN, 0.3, Infinity]) {
+    assert.deepEqual(selectRadarTargets({ liveTracks, tracksAgeS }, config).objects, []);
+  }
+});
+
+test("a distant duplicate cannot lend vision confirmation to a stray echo", () => {
+  const echo = target(3.5, 3.5, 3, 0, 0);
+  const distant = { ...echo, dRel: 91, modelProb: 0.94 };
+  const { objects } = selectRadarTargets({ radarState: { leadsLeft: [echo, distant] } }, config);
+  assert.equal(objects.length, 1);
+  assert.equal(objects[0].vision, false);
+  assert.equal(objects[0].vLead, 3);
+});

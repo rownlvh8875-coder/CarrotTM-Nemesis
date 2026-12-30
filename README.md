@@ -1,5 +1,9 @@
 # 당근 TM · 안드로이드 휴대폰용
 
+> **2.28 소스 릴리스** · [승합차와 SUV 구분, 카메라 지연 대응 및 검증 결과](phone-vision3d/docs/traffic-228.md) · [소스 다운로드](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.28)
+>
+> 2.28에는 서명된 정식 APK가 없습니다. 아래 설치 링크는 기존 2.21 정식판입니다.
+
 갤럭시 등 Android 8.0 이상 휴대폰을 2021년식 더 뉴 싼타페 TM의 3D 주행 화면으로 사용합니다. 휴대폰이 콤마에서 차선과 차량 관측값을 직접 받고, 주행 방향의 지도 풍경을 내려받아 표시합니다.
 
 **[휴대폰용 2.21 정식판 다운로드](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.21)** · [설치·콤마 연결·지도 설정](docs/phone-vision3d.md)

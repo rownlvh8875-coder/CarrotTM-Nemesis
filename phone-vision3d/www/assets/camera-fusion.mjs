@@ -1,0 +1,255 @@
+// Local display only. Reconstruct radar positions at the camera frame timestamp.
+// Sensor coordinates never flow back from the camera or the display.
+import {CameraTracks,consensus} from "./camera-tracks.mjs";
+import {associate,targetsAtFrame,TypeHistory} from "./vehicle-types.mjs";
+
+export function cropBudget(current,latency,fastFrames) {
+  if (latency>500) return Math.max(1,current/2);
+  if (latency<440 && fastFrames>=5) return Math.min(4,current*2);
+  return current;
+}
+
+export function frameTime(when,meta) {
+  const received=Number.isFinite(meta.receiveTime) ? Math.min(when,meta.receiveTime) : when;
+  // Capture timestamps are optional on WebRTC. Never use remote clock epochs.
+  return Number.isFinite(meta.captureTime) && meta.captureTime<=received &&
+    meta.captureTime>=received-2000 ? meta.captureTime : received;
+}
+
+export function matchCamera(targets,boxes,width,height) {
+  return associate(targets,boxes,width,height,true);
+}
+
+function exposed(car,boxes,width,height) {
+  // Treat missing visual evidence conservatively. Ignore distant, edge and
+  // possibly occluded vehicles. A loose candidate is enough to veto a miss.
+  const f=width*.77/(car.xf+1.5);
+  const x=width*.51-car.yl*f, bottom=height*.445+1.4*f;
+  if (car.xf<5 || car.xf>25 || x-f*1.25<width*.04 || x+f*1.25>width*.96) return false;
+  return !boxes.some(b=>b.x<x+f*1.25 && b.r>x-f*1.25 &&
+    b.y<bottom+height*.065 && b.b>bottom-f*1.6-height*.05);
+}
+
+// A narrow hatchback can look like a van, especially at night. Estimated
+// image extents are a consistency check, never size or distance readouts.
+function checkCarrier(entry,car,box,width,at) {
+  const scale=(car.xf+1.5)/(.77*width);
+  const w=(box.r-box.x)*scale, h=(box.b-box.y)*scale;
+  const full=box.x>width*.01 && box.r<width*.99 && car.xf>=4 && car.xf<=27;
+  const evidence=(entry.extents||[]).filter(x=>at-x.at<=1650).slice(-4);
+  if (at-(evidence.at(-1)?.at??-Infinity)<140) return null;
+  evidence.push({at,
+    // Two unambiguous rear views can arrive half a second apart. Check
+    // the scale at *each* capture, including the second one.
+    strong:(full && box.shape===true && w>=2.14 && w<=3.25 && h>=1.78 && h<=2.75) ||
+      (box.longBody===true && car.xf>=2.35 && car.xf<=24 &&
+       w>=2.02 && w<=3.25 && h>=1.35 && h<=2.65),
+    w,h,carrier:full && box.carrier===true && w>=2.1 && h>=1.65,
+    compact:box.x>width*.01 && box.r<width*.99 && car.xf>=2.4 &&
+      w<2 && (h<1.55 || (car.xf<5 && h<1.85))});
+  entry.extents=evidence;
+  // At higher frame rates an intervening view can be inconclusive.
+  // Never bridge a compact classification or a broken match.
+  const b=evidence.at(-1);
+  const a=entry.streak<1 ? null : evidence.at(-2)?.strong ? evidence.at(-2) :
+    entry.streak>=2 ? evidence.at(-3) : null;
+  if (a?.strong && b.strong && at-a.at>=205 && at-a.at<=780 &&
+      Math.abs(a.w-b.w)<.55 && Math.abs(a.h-b.h)<.46 &&
+      !evidence.slice(-3).some(v=>v.compact)) return "van";
+  if (evidence.length<3 || at-evidence[0].at<380) return null;
+  const votes=evidence.filter(x=>x.carrier).length;
+  if (votes>=3 && evidence.slice(-2).some(x=>x.carrier)) return "van";
+  if (evidence.filter(x=>x.compact).length>=3) return "compact";
+  // Avoid flashing SUV while two independent, size-supported MPV
+  // observations are waiting for a deciding view. No extra votes.
+  if (votes===2 && evidence.length<=4) return "undecided";
+  return null;
+}
+
+export class CameraFusion {
+  constructor() {
+    this.history=new TypeHistory();
+    this.optical=new CameraTracks();
+    this.samples=new Map();
+    this.evidence=new Map();
+    this.clear();
+  }
+  clear() {
+    this.history.clear();
+    this.optical.clear();
+    this.samples.clear();
+    this.evidence.clear();
+    this.last=this.tick=-Infinity;
+  }
+
+  remember(cars,now) {
+    if (!Number.isFinite(now)) return;
+    if (now<this.tick || now-this.tick>1000) this.clear();
+    this.tick=now;
+    for (const car of cars) {
+      const s=car.observation;
+      if (!s || s.lost || ![s.at,s.last,s.xf,s.yl,s.vx,s.vy].every(Number.isFinite)) continue;
+      const ring=this.samples.get(car.id)||[];
+      if (ring.length && s.at<=ring.at(-1).at) continue;
+      ring.push(s);
+      while(ring.length>16 || s.at-ring[0].at>600) ring.shift();
+      this.samples.set(car.id,ring);
+    }
+    for (const [id,ring] of this.samples) if (now-ring.at(-1).at>800) this.samples.delete(id);
+    for (const [id,e] of this.evidence) if (now-e.at>1500) this.evidence.delete(id);
+  }
+
+  targets(at,cars) {
+    const aligned=[];
+    for (const c of cars) {
+      if (c.marker || c.rangeOnly || c.opacity<.35 || c.observation?.lost) continue;
+      const ring=this.samples.get(c.id);
+      if (!ring) {
+        if (!c.observation) aligned.push(...targetsAtFrame([c]));
+        continue;
+      }
+      let prev;
+      for (let i=ring.length-1;i>=0;i--) if (ring[i].at<=at) {prev=ring[i];break;}
+      if (!prev || at-prev.last>180 || at-prev.at>150) continue;
+      const next=ring.find(p=>p.at>at);
+      const dt=(at-prev.at)/1000;
+      let xf=prev.xf+prev.vx*dt,yl=prev.yl+prev.vy*dt;
+      if (next && next.at-prev.at<=150 && next.at-next.last<=180) {
+        const t=(at-prev.at)/(next.at-prev.at);
+        xf=prev.xf+(next.xf-prev.xf)*t;
+        yl=prev.yl+(next.yl-prev.yl)*t;
+      }
+      if (xf<2 || xf>48 || Math.abs(yl)>8) continue;
+      aligned.push({id:c.id,xf,yl,weak:c.lead===0 && prev.radar && !prev.vision &&
+        (prev.raw || prev.slow)});
+    }
+    return aligned;
+  }
+
+  observe(targets,boxes,width,height,at,now) {
+    if (![at,now].every(Number.isFinite) || at<=this.last || at>now || now-at>700) return [];
+    this.last=at;
+    const linked=this.optical.update(boxes,width,height,at);
+    const matches=matchCamera(targets,boxes,width,height);
+    // A small change in pitch can briefly push an established pair
+    // outside the nominal projection. Never widen acquisition. Inspect
+    // surrounding alternatives before allowing a single bridge.
+    if (matches.length<targets.length && matches.length<boxes.length) {
+      const wide=associate(targets,boxes,width,height,true,1.85);
+      for(const m of wide) {
+        if (!(m.cost>1.28 && m.cost<=1.60) || m.box.score<.62 ||
+            !["car","van","suv"].includes(m.type)) continue;
+        const e=this.evidence.get(m.id);
+        if (!e || e.track!==linked.get(m.box) || e.streak<2 || e.bridged ||
+            at-e.pairedAt>550 || !(e.pairedAt-e.firstPair>=170) ||
+            matches.some(p=>p.id===m.id || p.box===m.box)) continue;
+        matches.push({...m,bridge:true});
+      }
+    }
+    const byId=new Map(matches.map(m=>[m.id,m]));
+    const ready=new Map(),compact=new Set(),pending=new Set();
+    // Require another good, well-aligned observation in the same frame.
+    // A dark frame, dropout, empty detection list or conflict cannot dim a car.
+    const reference=matches.some(m=>m.box.score>=.65 && m.cost<=.7);
+    for (const c of targets) {
+      const entry=this.evidence.get(c.id)||{at:-Infinity,miss:0,scale:1};
+      const match=byId.get(c.id);
+      const track=match && linked.get(match.box);
+      if (at-entry.at>850 || (track && entry.track && track!==entry.track)) {
+        this.history.forget(c.id);
+        entry.confirmed=null;
+        entry.pairedAt=entry.firstPair=-Infinity;
+        entry.track=null;
+        entry.extents=[];
+        entry.promotedAt=-Infinity;
+        entry.miss=0;
+        entry.streak=0;
+        entry.lastNamed=null;
+      }
+      entry.bridged=!!match?.bridge;
+      if (track) {
+        entry.track=track;
+        if (match.cost<=.98 && match.box.appearance && match.box.score>=.52) {
+          if (!(at-entry.pairedAt<=780)) entry.firstPair=at;
+          entry.pairedAt=at;
+          const geometry=checkCarrier(entry,c,match.box,width,at);
+          let type=consensus(track,at);
+          if (geometry==="van") {
+            type="van";
+            entry.promotedAt=at;
+          } else if (at-entry.promotedAt<950 && this.history.value(c.id,at)==="van" &&
+              geometry!=="compact" && match.box.appearance[2]>.29 &&
+              match.box.appearance[1]<.55 && match.box.appearance[3]<.22) {
+            // One ambiguous following view cannot reverse a recent pair.
+            type="van";
+          }
+          if ((geometry==="undecided" || entry.extents.at(-1)?.strong) && !this.history.value(c.id,at)) {
+            pending.add(c.id);
+            if (type==="suv") type=null;
+          }
+          if (geometry==="compact") {
+            entry.promotedAt=-Infinity;
+            compact.add(c.id);
+            if (this.history.value(c.id,at)==="van") {
+              this.history.forget(c.id);
+              entry.confirmed=null;
+            }
+            if (type==="van") type=null;
+          }
+          if (type && at-entry.firstPair>=170) ready.set(c.id,type);
+        }
+      }
+      const miss=!match && c.weak && reference && exposed(c,boxes,width,height);
+      entry.miss=miss ? entry.miss+1 : 0;
+      entry.at=at;
+      entry.weak=c.weak;
+      entry.streak=match ? (entry.streak||0)+1 : 0;
+      if (match?.type) {
+        entry.lastNamed=match.type;
+        entry.namedAt=at;
+      }
+      if (!miss) entry.scale=1;
+      this.evidence.set(c.id,entry);
+    }
+    // A bridge may maintain a previously confirmed mesh, never cast
+    // the deciding vote for a different class.
+    this.history.observe(matches.filter(m=>m.type && m.box.score>=.42 &&
+      !(m.type==="van" && compact.has(m.id)) &&
+      !(m.type==="suv" && pending.has(m.id)) &&
+      (!ready.has(m.id) || ready.get(m.id)===m.type) &&
+      (!m.bridge || this.history.value(m.id,at)===m.type)),at,now);
+    for (const [id,type] of ready) this.history.confirmBody(id,type,at);
+    for (const {id,type:local} of matches) {
+      const type=ready.get(id)||local;
+      const e=this.evidence.get(id);
+      if (e && type && this.history.value(id,at)===type) {
+        e.lastNamed=type;
+        e.namedAt=at;
+        e.confirmed=type;
+        e.confirmedAt=at;
+      }
+    }
+    return matches;
+  }
+
+  apply(cars,now) {
+    for (const c of cars) {
+      if (c.marker || c.rangeOnly) continue;
+      const e=this.evidence.get(c.id);
+      const s=c.observation;
+      if (e && s && !c.lead && !c.leadBlend && !s.vision && s.radar &&
+          (s.raw || s.slow) && e.weak && now>=e.at && now-e.at<=1100) {
+        const dt=Math.min(100,Math.max(0,now-(e.draw??now)));
+        e.draw=now;
+        e.scale=Math.max(.18,Math.min(1,e.scale+(e.miss>=3 ? -1 : 1)*dt/240));
+        c.opacity*=e.scale;
+      }
+      c.vehicleType=this.history.value(c.id,now);
+      // A brief loss of the fine-grained type need not change the mesh when
+      // the same radar track still has positive visual support.
+      if (!c.vehicleType && e?.confirmed && e.streak>=3 && e.lastNamed===e.confirmed &&
+          now>=e.at && now-e.at<=700 && now-e.namedAt<=1500 && now-e.confirmedAt<=1500)
+        c.vehicleType=e.confirmed;
+    }
+  }
+}

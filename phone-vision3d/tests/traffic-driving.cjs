@@ -1,0 +1,61 @@
+// Run with Playwright and CHROMIUM set to a local Chromium executable.
+// The page and replay both come from local files. No vehicle or network is needed.
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const { chromium } = require("playwright");
+
+const root = path.resolve(__dirname, "../www");
+const origin = "http://127.0.0.1:8176";
+const types = { ".html": "text/html; charset=utf-8", ".css": "text/css",
+  ".js": "text/javascript", ".mjs": "text/javascript", ".woff2": "font/woff2" };
+
+function recording() {
+  const rows = [];
+  for (let i = 0; i < 240; i++) {
+    const t = i / 20;
+    const radar = t >= 4;
+    const leadOne = { dRel: 22, yRel: 0.1, vRel: 0, vLead: 0, status: t < 8,
+      radar, radarTrackId: radar ? 12 : -1, modelProb: radar ? 0.95 : 0.42 };
+    rows.push({ t, service: "carState", decoded: { gearShifter: "drive", vEgo: 0 } });
+    rows.push({ t, service: "radarState", decoded: { leadOne } });
+  }
+  return rows.map(row => JSON.stringify(row)).join("\n");
+}
+
+async function main() {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM,
+    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 860, height: 504 } });
+    const errors = [];
+    page.on("pageerror", error => errors.push(String(error)));
+    page.on("console", message => {
+      if (message.text().startsWith("[render]")) errors.push(message.text());
+    });
+    await page.route("**/*", route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== origin) return route.abort();
+      if (url.pathname === "/traffic.ndjson") {
+        return route.fulfill({ contentType: "application/x-ndjson", body: recording() });
+      }
+      const file = path.resolve(root, "." + url.pathname);
+      if (!file.startsWith(root + path.sep)) return route.abort();
+      return route.fulfill({ path: file, contentType: types[path.extname(file)] });
+    });
+    await page.goto(origin + "/index.html?src=replay&file=/traffic.ndjson&park=0&weather=0&scenery=off");
+    const tag = page.locator("#leadTag");
+    await page.waitForFunction(() => window.__cv?.vehicles.lead?.rangeOnly && !document.querySelector("#leadTag").hidden);
+    assert.match(await tag.textContent(), /^추정 22\.0 m$/);
+    const id = await page.evaluate(() => window.__cv.vehicles.lead.id);
+    await page.waitForFunction(() => window.__cv.vehicles.lead?.source === "fusion");
+    assert.equal(await page.evaluate(() => window.__cv.vehicles.lead.id), id);
+    assert.equal(await tag.textContent(), "22.0 m");
+    await page.waitForFunction(() => window.__cv.source.position > 8.8 && window.__cv.tracker.stats.total === 0);
+    assert.equal(await tag.isHidden(), true);
+    assert.deepEqual(errors, []);
+    console.log("Range-only lead, radar handoff, and expiry passed.");
+  } finally {
+    await browser.close();
+  }
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

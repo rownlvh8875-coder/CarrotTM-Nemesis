@@ -19,7 +19,7 @@ import java.util.Map;
 final class AssetClient extends WebViewClient {
   static final String HOST = "appassets.androidplatform.net";
   static final String START_URL = "http://" + HOST + "/index.html";
-  private static final String POLICY = "script-src 'self'; frame-src 'none'; "
+  private static final String POLICY = "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; frame-src 'none'; "
       + "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
   private final Context context;
   private final MainActivity activity;
