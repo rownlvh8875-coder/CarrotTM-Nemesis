@@ -36,6 +36,14 @@ export function rearDecision(entry,car,match,width,at) {
     box.score>=.65 && review?.[2]<.18 && van<.13 && other<.09 &&
     w>=1.85 && w<=2.70 && h>=1.38 && h<=2.50;
   views.push({at,w,h,van,sedan,suv,edge,
+    // A high rear can get a sedan label when the body review abstains.
+    // Require repeated independent rear and appearance support at radar scale.
+    measured:car.radar && full && match.cost<=.35 && box.score>=.56 &&
+      !box.generic && !box.carrier && !box.shape && !box.longBody &&
+      w<=2.48 && h>=1.82 && h<=2.34 && h>=w*.87 &&
+      suv>=.66 && van<.10 && sedan<.27 && passenger?.[1]>=.30 &&
+      passenger[1]>=passenger[0]-.06 && passenger[2]<.24 && passenger[3]<.20 &&
+      (!review || (review[1]>.45 && review[2]<.14)),
     // The top of a dark window is sometimes excluded by the detector.
     // Keep the width check and require a taller view in the same burst.
     // The roof can disappear from the detected box as a car begins
@@ -88,6 +96,14 @@ export function rearDecision(entry,car,match,width,at) {
       !views.some(v=>v.carrier || v.lit || v.van>.20)) return "suv";
   if (last.low && before.low && Math.max(last.sedan,before.sedan)>.80) return "car";
   if (views.length<3 || at-views[0].at<400) return null;
+  if (last.measured && before.measured && views.at(-3).measured &&
+      at-views.at(-3).at>=400 && at-views.at(-3).at<=1150 &&
+      views.slice(-3).every(v=>Math.abs(v.w-w)<.20 && Math.abs(v.h-h)<.22) &&
+      Math.max(suv,before.suv,views.at(-3).suv)>.80 &&
+      !views.some(v=>v.low || v.carrier || v.lit || v.van>.20)) {
+    entry.measuredSuv={at,anchor:at,w,h,yl:car.yl};
+    return "suv";
+  }
   if (last.wrap && views.slice(-3).every(a=>a.wrap) &&
       views.slice(-3).filter(a=>a.lit && a.van>.42).length>=2) return "van";
   if (last.lit && views.filter(a=>a.lit).length>=3 &&

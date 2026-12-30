@@ -118,6 +118,57 @@ export function steadyRear(entry,car,match,width,at,live) {
   return label;
 }
 
+// Two fully reviewed rear views may outlast a coarse SUV, truck or bus
+// label. Keep the original time and dimensions throughout the short hold.
+export function measuredVan(entry,car,match,width,at,live) {
+  const prev=entry.measuredVan,b=match?.box;
+  entry.measuredVan=null;
+  if (!car.radar || !b || match.bridge || match.cost>.4 || b.score<.55 ||
+      car.xf<3 || car.xf>22 || b.x<=width*.01 || b.r>=width*.99 || b.rear?.pickup) return false;
+  const scale=(car.xf+1.5)/(.77*width);
+  const w=(b.r-b.x)*scale,h=(b.b-b.y)*scale;
+  if (!(w>=1.91 && w<=2.55 && h>=1.8 && h<=2.55 && h>=w*.86)) return false;
+  const same=entry.streak && prev && at-prev.at>=140 && at-prev.at<=600 &&
+    Math.abs(w-prev.w)<.21 && Math.abs(h-prev.h)<.24 &&
+    Math.abs(car.yl-prev.yl)<.55 && Math.abs(car.xf-prev.x)<.6+.009*(at-prev.at);
+  if (b.id===2 && b.rear?.scores?.[2]>=.62 && b.rear.scores[0]<.10 &&
+      b.appearance?.[2]>=.3 && b.appearance[3]<.18 && b.bodyReview?.[2]>=.36 &&
+      b.bodyReview[0]<.15 && (b.type==="van" || b.type==="suv")) {
+    entry.measuredVan={at,w,h,x:car.xf,yl:car.yl,anchor:at,paired:!!same && prev.anchor===prev.at};
+    return false;
+  }
+  const mixed=b.id===2 && b.type==="suv" && b.rear?.scores?.[2]>=.44 &&
+    b.rear.scores[0]<.1 && b.bodyReview?.[2]>=.40 && b.bodyReview[0]<.15 &&
+    b.appearance?.[2]>=.25 && b.appearance[3]<.18;
+  const coarse=!b.rear && !b.bodyReview && !b.appearance && [2,5,7].includes(b.id) &&
+    (!b.type || ["suv","bus","truck"].includes(b.type));
+  if (!same || !prev.paired || at-prev.anchor>2200 || live!=="van" ||
+      entry.confirmed!=="van" || !(coarse || mixed)) return false;
+  entry.measuredVan={...prev,at,x:car.xf,yl:car.yl};
+  return true;
+}
+
+// A strong rear consensus can survive a skipped body review. Keep the
+// acquisition time fixed unless the rear classifier itself agrees again.
+export function continueSuv(entry,car,match,width,at,live) {
+  const prev=entry.measuredSuv,b=match?.box;
+  entry.measuredSuv=null;
+  if (!prev || !entry.streak || !b || !car.radar || match.bridge ||
+      live!=="suv" || entry.confirmed!=="suv" || at-prev.at>600 || at-prev.anchor>1450 ||
+      match.cost>.35 || b.score<.55 || b.x<=width*.01 || b.r>=width*.99 ||
+      b.carrier || b.shape || b.longBody || b.rear?.pickup || b.generic ||
+      car.xf<3 || car.xf>25 || Math.abs(car.yl-prev.yl)>.45) return false;
+  const scale=(car.xf+1.5)/(.77*width);
+  const w=(b.r-b.x)*scale,h=(b.b-b.y)*scale;
+  if (!(w>=1.9 && h>=1.8 && Math.abs(w-prev.w)<.15 && Math.abs(h-prev.h)<.18)) return false;
+  if (b.id!==2 || (b.type && !["suv","car"].includes(b.type)) ||
+      !(b.appearance?.[1]>=.28 && b.appearance[0]<.44 && b.appearance[2]<.25 &&
+        b.appearance[3]<.22) || (b.bodyReview && !(b.bodyReview[1]>.4 && b.bodyReview[2]<.16)) ||
+      (b.rear && !(b.rear.scores?.[1]>=.60 && b.rear.scores[2]<.12))) return false;
+  entry.measuredSuv={...prev,at,yl:car.yl};
+  return true;
+}
+
 // A receding van sometimes loses its roof in the crop when the brake
 // lights go out. Only two complete agreeing views can start a window.
 // A partial crop can maintain the existing body, never open another window.

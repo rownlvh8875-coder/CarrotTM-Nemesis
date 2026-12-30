@@ -19,9 +19,9 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 
 `phone-vision3d/`에서 실행합니다.
 
-개인 시험판은 `python tools/build_personal.py`로 빌드합니다. 시험판 매니페스트를 읽어 `build/CarrotTM-Trial-2.36.6-unsigned.apk`를 만듭니다. 이 파일은 미서명으로 바로 설치할 수 없습니다. 기존 시험판과 같은 키로만 서명하며 공개 릴리스에는 첨부하지 않습니다. Windows 한글 경로에서는 기본 출력 폴더를 사용하면 AAPT2와 zipalign이 프로젝트 상대 경로로 실행됩니다.
+개인 시험판은 `python tools/build_personal.py`로 빌드합니다. 시험판 매니페스트를 읽어 `build/CarrotTM-Trial-2.36.7-unsigned.apk`를 만듭니다. 이 파일은 미서명으로 바로 설치할 수 없습니다. 기존 시험판과 같은 키로만 서명하며 공개 릴리스에는 첨부하지 않습니다. Windows 한글 경로에서는 기본 출력 폴더를 사용하면 AAPT2와 zipalign이 프로젝트 상대 경로로 실행됩니다.
 
-이 노트북의 2.36.6 개인 빌드는 `private/santafe-tm-2021.glb`와 `private/NOTICE.txt`를 빌드 임시 폴더에만 적용합니다. 2021년형 외장의 전장과 축 위치를 유지하며 차량의 실제 제어에는 관여하지 않습니다. 차종 모델과 원작자 표시는 APK의 `assets/www/models/`에서 확인할 수 있습니다. 개인 모델이 없으면 기존 기본 모델로 빌드합니다. `private/`와 이 파일을 포함한 백업은 GitHub에 게시하지 않습니다.
+개인 모델이 있으면 시험판 빌드가 `private/santafe-tm-2021.glb`와 `private/NOTICE.txt`를 빌드 임시 폴더에만 적용합니다. 2021년형 외장의 전장과 축 위치를 유지하며 차량의 실제 제어에는 관여하지 않습니다. 차종 모델과 원작자 표시는 APK의 `assets/www/models/`에서 확인할 수 있습니다. 개인 모델이 없으면 저장소의 기본 모델로 빌드합니다. `private/`와 이 파일을 포함한 백업은 GitHub에 게시하지 않습니다.
 
 개인 APK의 `assets/www`를 별도 폴더에 풀고 `TRIAL_WWW`에 그 절대 경로를 지정한 뒤 `node tests/vehicle-driving.cjs`를 실행하면 실제 포함된 모델의 휠, 조향과 조명을 확인합니다. `TRIAL_WWW`를 지정하지 않으면 기존 기본 모델을 검사합니다.
 
@@ -31,7 +31,7 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 python3 tools/build_apk.py
 ```
 
-Windows PowerShell에서는 `py tools/build_apk.py`를 실행합니다. 결과는 `build/CarrotTM-2.36.6-unsigned.apk`입니다. 스크립트가 `aapt2`로 매니페스트와 리소스를 컴파일하고, Java 소스를 컴파일한 뒤 D8으로 DEX를 만듭니다. `www/` 전체를 `assets/www/`에 넣고 `zipalign`을 실행합니다. 다른 경로에서 생성한 웹 파일을 사용할 때는 `--assets /경로/웹루트`를 지정합니다. 버전 이름과 코드는 `android/AndroidManifest.xml`에서 관리합니다.
+Windows PowerShell에서는 `py tools/build_apk.py`를 실행합니다. 결과는 `build/CarrotTM-2.36.7-unsigned.apk`입니다. 스크립트가 `aapt2`로 매니페스트와 리소스를 컴파일하고, Java 소스를 컴파일한 뒤 D8으로 DEX를 만듭니다. `www/` 전체를 `assets/www/`에 넣고 `zipalign`을 실행합니다. 다른 경로에서 생성한 웹 파일을 사용할 때는 `--assets /경로/웹루트`를 지정합니다. 버전 이름과 코드는 `android/AndroidManifest.xml`에서 관리합니다.
 
 ## 휴대폰 서명과 업데이트 확인
 
@@ -39,13 +39,13 @@ Windows PowerShell에서는 `py tools/build_apk.py`를 실행합니다. 결과�
 
 ```sh
 python3 tools/build_apk.py --sign
-apk=build/CarrotTM-2.36.6.apk
+apk=build/CarrotTM-2.36.7.apk
 "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
 "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk"
 sha256sum "$apk"
 ```
 
-서명 전에 공개 인증서의 SHA-256을 검사하고 서명 뒤 완성된 APK의 인증서를 다시 검사합니다. 패키지는 `com.carrottm.nemesis`, 소스 버전은 `2.36.6` / `49`, 휴대폰 인증서는 `2847b7d414f03845144d7d38851fed70384345bc6a3c4c5447be9b150499a0d9`입니다. Android 8.0 이상에서 사용할 수 있게 APK 서명 방식 v2와 v3를 사용합니다.
+서명 전에 공개 인증서의 SHA-256을 검사하고 서명 뒤 완성된 APK의 인증서를 다시 검사합니다. 패키지는 `com.carrottm.nemesis`, 소스 버전은 `2.36.7` / `50`, 휴대폰 인증서는 `2847b7d414f03845144d7d38851fed70384345bc6a3c4c5447be9b150499a0d9`입니다. Android 8.0 이상에서 사용할 수 있게 APK 서명 방식 v2와 v3를 사용합니다.
 
 같은 커밋의 독립된 두 체크아웃을 동일한 JDK, SDK, Python, zlib로 빌드한 뒤 APK를 `cmp`로 비교할 수 있습니다. 빌드는 파일의 수정 시각과 체크아웃 경로를 ZIP에 기록하지 않습니다. 소스의 versionCode는 Android 매니페스트에서 확인합니다. 기존 2.21과 시험판은 패키지와 서명이 다릅니다. 패키지와 서명 인증서가 같으면 업데이트 후 저장된 지도와 설정을 유지합니다. 시험 빌드는 로컬과 개인 기기에서 검증합니다.
 
