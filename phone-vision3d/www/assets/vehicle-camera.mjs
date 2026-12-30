@@ -72,7 +72,7 @@ export class VehicleCamera {
 
   setStatus(text, brief = text) {
     if (this.status.textContent !== text) this.status.textContent = text;
-    const message = this.enabled ? brief : "콤마 전방 영상을 휴대폰에서 분석합니다.";
+    const message = this.enabled ? brief : "정밀을 켜면 콤마 영상으로 승합차와 SUV까지 구분합니다.";
     if (this.hint.textContent !== message) this.hint.textContent = message;
   }
   waitForConnection() {

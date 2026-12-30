@@ -1,3 +1,4 @@
+import { surfaceRoad, markedCrossing } from './surface-roads.mjs';
 import { passageTags } from './passage-tags.js';
 import { parseSceneryMap } from './map-scenery.js';
 import { areaMetadata, listAreas, readArea, saveArea, visitArea, deleteArea } from './map-store.js';
@@ -73,11 +74,13 @@ function areaDepth(area, fix, longitudeScale) {
 function areaAt(downloads, current, fix) {
   const longitudeScale = 111320 * Math.cos(fix.lat * Math.PI / 180);
   const currentDepth = areaDepth(current, fix, longitudeScale);
-  if (currentDepth >= savedAreaEdge) return current;
+  // A cached pre-road area stays usable until a new one covers this fix.
+  if (currentDepth >= savedAreaEdge && (current?.surfaceRoads || !current?.autoFetched)) return current;
   let next = null;
   let bestDepth = -Infinity;
   for (const area of downloads) {
     const depth = areaDepth(area, fix, longitudeScale);
+    if (area.surfaceRoads && depth>=savedAreaEdge && current?.autoFetched && !current.surfaceRoads) return area;
     if (depth >= 0 && depth > bestDepth) {
       bestDepth = depth;
       next = area;
@@ -266,12 +269,16 @@ export function overpassFeatures(data) {
   for (const element of data.elements) {
     if (element.type !== 'way') continue;
     const passage = passageTags(element.tags);
-    if (passage) {
+    if (passage || surfaceRoad(element.tags) || markedCrossing(element.tags)) {
       const points = osmPoints(element.geometry);
       // Dropping an invalid vertex would manufacture a road linking both sides.
       if (points.length >= 2 && points.length === element.geometry.length) {
         const properties = {};
-        for (const key of ['highway', 'tunnel', 'cutting', 'tunnel:name:ko', 'tunnel:name', 'name:ko', 'name', 'width', 'lanes']) {
+        const allowed = passage
+          ? ['highway', 'tunnel', 'cutting', 'tunnel:name:ko', 'tunnel:name', 'name:ko', 'name', 'width', 'lanes']
+          : markedCrossing(element.tags) ? ['footway','crossing','crossing:markings','width']
+          : ['highway','width','lanes','oneway'];
+        for(const key of allowed) {
           if (element.tags[key] != null) properties[key] = element.tags[key];
         }
         features.push({type: 'Feature', geometry: {type: 'LineString', coordinates: points}, properties});
@@ -288,6 +295,7 @@ export function overpassFeatures(data) {
     }
   }
   const result = pack(features, '© OpenStreetMap contributors');
+  result.surfaceRoads=true;
   const base = data.osm3s?.timestamp_osm_base;
   if (typeof base === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(base) && Number.isFinite(Date.parse(base))) {
     result.osmBase = new Date(base).toISOString();
@@ -392,6 +400,7 @@ class NetworkMaps {
     f.vworldDomain.value = this.options.domain;
     f.mapNetworkMode.value = this.options.mode;
     f.offlineAuto.checked = this.options.autoOffline;
+    if(this.options.mode!=='offline'||!this.options.autoOffline) this.options.prefetch=false;
     f.offlinePrefetch.checked = this.options.prefetch;
     f.offlinePrefetch.addEventListener('change', () => {
       this.options.prefetch = f.offlinePrefetch.checked;
@@ -420,7 +429,7 @@ class NetworkMaps {
     f.offlineMaps.addEventListener('change', () => this.selectArea(f.offlineMaps.value, { manual: true }));
     f.offlineAuto.addEventListener('change', () => {
       const automatic = f.offlineAuto.checked;
-      if (!automatic) this.cancelPrefetch();
+      if (!automatic) this.stopAutomaticMaps();
       if (!automatic && this.autoArea) {
         this.manualArea = this.autoArea;
         this.options.area = this.manualArea.id;
@@ -500,7 +509,7 @@ class NetworkMaps {
         return;
       }
     } else this.clearLive();
-    if (mode !== 'offline') this.cancelPrefetch();
+    if (mode !== 'offline') this.stopAutomaticMaps();
     this.options.mode = mode;
     this.autoArea = null;
     this.nextAreaCheck = -Infinity;
@@ -609,6 +618,13 @@ class NetworkMaps {
     this.apply();
   }
 
+  stopAutomaticMaps() {
+    this.cancelPrefetch();
+    this.options.prefetch=false;
+    this.fields.offlinePrefetch.checked=false;
+    this.setText(this.fields.offlinePrefetchStatus,'');
+  }
+
   cancelPrefetch() {
     this.prefetchRequest?.abort();
     this.prefetchRequest = null;
@@ -633,7 +649,8 @@ class NetworkMaps {
   }
 
   prefetchCenter(fix, speedMps) {
-    const current = areaAt(this.downloads, null, fix);
+    const available=this.downloads.filter(a=>a.surfaceRoads || !a.autoFetched);
+    const current = areaAt(available, null, fix);
     if (!this.direction) return current ? null : snapPosition(fix);
     const ahead = distance => offsetPosition(fix, this.direction.east * distance, this.direction.north * distance);
     if (!current) {
@@ -647,7 +664,7 @@ class NetworkMaps {
       const probeDistance = Math.min(distance, lookahead);
       const probe = ahead(probeDistance);
       if (!probe) return null;
-      if (this.downloads.some(area => areaDepth(area, probe, scale) >= savedAreaEdge)) continue;
+      if (available.some(area => areaDepth(area, probe, scale) >= savedAreaEdge)) continue;
       const target = ahead(Math.min(lookahead, probeDistance + automaticAreaRadius(speedMps) - 220));
       return target ? snapPosition(target) : null;
     }
@@ -670,17 +687,21 @@ class NetworkMaps {
     if (!Number.isFinite(speedMps) || speedMps < 2) {
       this.motionOrigin = null;
       this.direction = null;
-      if (!this.prefetchRequest) this.setText(status, '주행 시작 대기 중');
-      return;
-    }
-    this.observeMovement(fix, now);
+      // While stopped in drive, allow only the missing current area.
+      // Unknown gear/speed must never start a request.
+      if (!Number.isFinite(speedMps) || speedMps < 0) {
+        if (!this.prefetchRequest) this.setText(status, '주행 시작 대기 중');
+        return;
+      }
+    } else this.observeMovement(fix, now);
     if (!this.libraryReady || this.prefetchRequest || this.fields.mapDownload.disabled ||
         now < this.nextPrefetch || now - this.lastPrefetch < prefetchInterval(speedMps)) return;
     // At highway speeds two fixes usually establish heading before the first second has elapsed.
     if (!this.direction && speedMps >= 10 && now - this.motionOrigin.at < 1500) return;
     const center = this.prefetchCenter(fix, speedMps);
     if (!center) {
-      this.setText(status, this.direction ? '앞쪽 구역은 이미 저장되어 있습니다.' : '주행 방향을 확인하고 있습니다.');
+      this.setText(status, this.direction ? '앞쪽 구역은 이미 저장되어 있습니다.' :
+        speedMps < 2 ? '현재 구역이 저장되어 있습니다.' : '주행 방향을 확인하고 있습니다.');
       return;
     }
     if (areaAt(this.skippedAreas, null, center)) {
@@ -699,7 +720,7 @@ class NetworkMaps {
     const request = new AbortController();
     this.prefetchRequest = request;
     const status = this.fields.offlinePrefetchStatus;
-    this.setText(status, '주행 구역의 OpenStreetMap 지도 받는 중…');
+    this.setText(status, '주변 지도를 받는 중…');
     const box = range(center, radius);
     try {
       const data = await offlineFeatures(box, request.signal, () =>
@@ -709,7 +730,7 @@ class NetworkMaps {
       if (!data.features.length) {
         this.skipArea(id, box);
         this.prefetchFailures = 0;
-        this.setText(status, '이 구역에는 등록된 건물·보도가 없습니다.');
+        this.setText(status, '이 구역에는 등록된 도로·건물·보도가 없습니다.');
         return;
       }
       const saved = Date.now();
@@ -728,13 +749,14 @@ class NetworkMaps {
       if (inserted) {
         for (const id of removed) this.parsedAreas.delete(id);
         this.cacheMap(entry.id, map);
+        if(this.autoArea?.id===entry.id) this.autoArea=null;
         this.downloads = [indexed, ...this.downloads.filter(area => area.id !== entry.id && !removed.includes(area.id))];
         this.nextAreaCheck = -Infinity;
         this.drawDownloads();
       }
       if (request.signal.aborted) return;
       this.prefetchFailures = 0;
-      this.setText(status, '주행 구역의 지도를 저장했습니다.');
+      this.setText(status, '주변 지도를 저장했습니다.');
     } catch (error) {
       if (request.signal.aborted) return;
       if (error?.name === 'QuotaExceededError') {
@@ -838,7 +860,7 @@ class NetworkMaps {
     this.manualArea = selected;
     this.options.area = selected?.id ?? '';
     if (manual && selected) {
-      this.cancelPrefetch();
+      this.stopAutomaticMaps();
       this.options.autoOffline = false;
       this.fields.offlineAuto.checked = false;
     }
@@ -881,7 +903,7 @@ class NetworkMaps {
       if (this.autoArea?.id === id) this.autoArea = indexed;
       this.downloads = [indexed, ...this.downloads.filter(item => item.id !== id)];
       this.selectArea(id);
-      this.setText(f.mapDownloadStatus, '저장 완료 · 건물 ' + map.count.building + '개 · 보도 ' + map.count.sidewalk + '개');
+      this.setText(f.mapDownloadStatus, '저장 완료 · 도로 ' + map.count.road + '개 · 건물 ' + map.count.building + '개 · 보도 ' + map.count.sidewalk + '개 · 횡단보도 ' + map.count.crossing + '개');
     } catch (error) {
       this.setText(f.mapDownloadStatus, error?.name === 'QuotaExceededError' ? '휴대폰 저장 공간이 부족합니다.'
         : error?.message || '지도를 저장할 수 없습니다.');

@@ -2,7 +2,6 @@ package com.carrotvision3d.app;
 
 import android.content.ContentResolver;
 import android.content.ContentValues;
-import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -20,7 +19,6 @@ import org.json.JSONArray;
 public final class PhoneBridge {
   private final MainActivity activity;
   private final ContentResolver resolver;
-  private final NavigationSpeech speech;
   private final AtomicBoolean finding = new AtomicBoolean(false);
   private final AtomicBoolean offering = new AtomicBoolean(false);
   private volatile boolean closed;
@@ -33,12 +31,8 @@ public final class PhoneBridge {
   PhoneBridge(MainActivity activity) {
     this.activity = activity;
     resolver = activity.getContentResolver();
-    speech = new NavigationSpeech(activity);
   }
 
-  void setVisible(boolean visible) {
-    speech.setForeground(visible);
-  }
 
   @JavascriptInterface
   public boolean supportsUpdates() {
@@ -61,20 +55,9 @@ public final class PhoneBridge {
   }
 
   @JavascriptInterface
-  public void openSmallWindow(boolean withSpeech) {
-    if (!closed) activity.openSmallWindow(this, withSpeech);
+  public void openSmallWindow() {
+    if (!closed) activity.openSmallWindow(this);
   }
-
-  @JavascriptInterface
-  public boolean speakNavigation(String text, int volume) {
-    return !closed && speech.speak(text, volume);
-  }
-
-  @JavascriptInterface
-  public void stopNavigationSpeech() {
-    speech.requestStop();
-  }
-
   @JavascriptInterface
   public boolean roadOffer(String host, String id, String device, String sdp) {
     if (closed || !RoadSignal.valid(host, id, device, sdp)
@@ -107,32 +90,6 @@ public final class PhoneBridge {
         activity.deliverDevices(this, result);
       }
     }, "device-finder").start();
-  }
-
-  @JavascriptInterface
-  public boolean openNavi(boolean adjacent) {
-    return openNaviApp("tmap", adjacent);
-  }
-
-  @JavascriptInterface
-  public boolean openNaviApp(String app, boolean adjacent) {
-    if (closed) return false;
-    String pkg;
-    if ("tmap".equals(app)) pkg = "com.skt.tmap.ku";
-    else if ("naver".equals(app)) pkg = "com.nhn.android.nmap";
-    else return false;
-    Intent intent = activity.getPackageManager().getLaunchIntentForPackage(pkg);
-    if (intent == null) return false;
-    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-    if (adjacent) intent.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT);
-    activity.runOnUiThread(() -> {
-      try {
-        if (!closed) activity.startActivity(intent);
-      } catch (RuntimeException unavailable) {
-        // The package may have been disabled between resolving and launching.
-      }
-    });
-    return true;
   }
 
   @JavascriptInterface
@@ -205,7 +162,6 @@ public final class PhoneBridge {
 
   synchronized void close() {
     closed = true;
-    speech.close();
     cancelSave();
   }
 

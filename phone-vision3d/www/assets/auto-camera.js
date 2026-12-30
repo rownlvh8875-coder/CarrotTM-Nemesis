@@ -93,8 +93,15 @@ export class AutoCamera {
     let yaw = 22 * turn;
     if (this.speedBand >= 0) {
       const t = smoothstep((this.speedBand - 30) / 50);
-      pitch = 30 - 9 * t;
-      zoom = 0.51 - 0.15 * t;
+      // Keep the road horizon visible at a standstill and preserve the
+      // steeper, wider portrait view. Gestures still operate on the real pose.
+      if (this.street) {
+        pitch = 21.6 - 2.55*t + this.portrait*(7.9 - 5.95*t);
+        zoom = .556 - .137*t - this.portrait*(.06 - .01*t);
+      } else {
+        pitch = 30 - 9 * t;
+        zoom = 0.51 - 0.15 * t;
+      }
       if (frame?.freshVision && frame.motionSpeedMps > 3) {
         const lateral = frame.curvature * frame.motionSpeedMps ** 2;
         yaw = clamp(yaw + quantize(-3 * lateral, 1.8, 1.5, 9), -22, 22);
@@ -140,7 +147,8 @@ export function applyDriveOrbit(pose, camera, rig, fov) {
   const eyeX = rig.camX - horizontal * Math.sin(yaw);
   const eyeY = 0.72 + distance * Math.sin(pitch);
   const eyeZ = rig.centerZ + horizontal * Math.cos(yaw);
-  const centered = Math.max(clamp((camera.zoom - 0.41) / 0.30, 0, 1),
+  const start = camera.street ? .57 - .16*camera.portrait : .41;
+  const centered = Math.max(clamp((camera.zoom - start) / 0.30, 0, 1),
     clamp((camera.pitch - 38) / 34, 0, 1));
   const offset = 0.48 - 0.26 * centered;
   const tilt = pitch - Math.atan(offset * Math.tan(fov * radians / 2));
@@ -154,9 +162,11 @@ export function applyDriveOrbit(pose, camera, rig, fov) {
 }
 
 export class PhoneOrbitCamera extends AutoCamera {
-  constructor(canvas, { savedView, saveView = () => {} } = {}) {
+  constructor(canvas, { savedView, saveView = () => {}, street=false } = {}) {
     super();
     this.canvas = canvas;
+    this.street=street;
+    this.portrait=0;
     this.saveView = saveView;
     this.pointers = new Map();
     this.driving = false;
@@ -219,6 +229,7 @@ export class PhoneOrbitCamera extends AutoCamera {
   }
 
   apply(pose, rig, fov) {
+    this.portrait = smoothstep(clamp((fov-45)/34,0,1));
     if (this.automatic || this.hasView) {
       applyDriveOrbit(pose, this, rig, fov);
     } else if (this.driving && pose.b === 0) {

@@ -56,13 +56,11 @@ export class SettingsMenu {
     this.link = null;
   }
 
-  refresh(source, model, noise, voice) {
+  refresh(source, model, noise) {
     this.source = source;
     this.updateSource();
     this.get("summary-display").textContent = model;
     this.get("summary-traffic").textContent = "필터 " + noise;
-    this.get("summary-navigation").textContent = this.get("voiceSettings").hidden
-      ? "지도 관리" : voice ? "음성 켜짐" : "음성 꺼짐";
   }
 
   updateSource() {

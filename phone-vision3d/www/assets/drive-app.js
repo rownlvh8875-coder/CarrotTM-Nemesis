@@ -1,6 +1,5 @@
 import { bindUpdates, updateAllowed } from './phone-updates.mjs';
-import { allowsNavigationSpeech, NavigationVoice, speedAdvice } from './navigation-voice.js';
-import { chooseRoute, readRelayRoute, readManeuver, RelayRouteDiagnostics, turnProgress } from './route-guidance.js';
+import { SurroundingsPosition } from "./surroundings-position.mjs";
 import { startPhoneDiagnostics } from "./phone-diagnostics.js";
 import { PhoneOrbitCamera } from './auto-camera.js';
 import { HdOverlay } from "./hd-lanes/overlay.mjs";
@@ -12,6 +11,8 @@ import { TrafficPlan, sceneVehicles } from './traffic-plan.mjs';
 import { VehicleCamera } from './vehicle-camera.mjs';
 import { names as vehicleNames } from './vehicle-types.mjs';
 import { vehicleBody } from './vehicle-bodies.mjs';
+import { finishSantaFe } from './santafe-finish.mjs';
+import { santaFe, loadSantaFe } from './santafe-tm.mjs';
 import {
   wr,
   U,
@@ -58,12 +59,11 @@ import {
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate } from "./passage-layer.js";
 import { SimulationMap } from "./simulation-map.js";
+import { edgeRelief } from "./surface-roads.mjs";
 import { SceneryMapLayer, mapPose, mapPosition, connectScenerySettings } from "./map-scenery.js";
 import { connectNetworkMaps } from "./map-network.js";
-import { NavigationRoadScene, readNavigationRoad, readVehicleJunction } from "./navigation-road.js";
 import { LaneDisplay, ModelFrameClock } from "./lane-display.js";
 import { RoadLaneStatus } from "./road-lane-status.js";
-import { navigationLaneCount } from "./lane-estimator.js";
 import { LaneTrialDiagnostics } from "./lane-trial-diagnostics.js";
 import { SettingsMenu } from "./settings-menu.mjs";
 import { VehiclePreview } from "./vehicle-preview.js";
@@ -97,8 +97,6 @@ import { VehiclePreview } from "./vehicle-preview.js";
     fetch(e.href, n);
   }
 })();
-var l = [];
-var u = l.length > 0;
 var d = {
   RADAR_TO_CAMERA_M: 1.52,
   ...trafficDefaults,
@@ -117,7 +115,7 @@ var d = {
   TRACK_SERVICE: `liveTracks`,
   OPTIONAL_SERVICES: [
     `livePose`,
-    `carrotNavi`,
+    `gpsLocationExternal`,
     `deviceState`,
     `peripheralState`,
     `liveParameters`,
@@ -132,7 +130,7 @@ var d = {
     liveTracks: 0.1,
     carrotMan: 0.1,
     liveCalibration: 0.25,
-    carrotNavi: 0.5,
+    gpsLocationExternal: 0.2,
     deviceState: 0.5,
     peripheralState: 0.5,
     liveParameters: 0.25,
@@ -248,7 +246,7 @@ var d = {
     grainWrap: 1024,
     grainBlurS: 0.05,
   },
-  KERB: { heightM: 0, vergeM: 2 },
+  KERB: { heightM: .075, vergeM: .46 },
   WHEEL: { spokes: 5, maxStepFrac: 0.3 },
   AUTO_THEME: {
     darkBelowDeg: -1,
@@ -264,7 +262,7 @@ var d = {
     back: 13,
     height: 4.2,
     lookAhead: 25,
-    fov: 50,
+    fov: 45,
     minHFov: 46,
     followLateral: 0.55,
     smoothing: 3,
@@ -428,71 +426,9 @@ var d = {
     backoffMaxMs: 6e5,
   },
   LOD: { near: 34, far: 42 },
-  TRI_LIMITS: { car: 2e4, car_far: 8e3, ego: 3e4, egoPrivate: 45e3 },
-  EGO_DIMS: { length: 4.205, width: 1.8, height: 1.555 },
-  EGO_MODELS: [
-    {
-      id: `kona`,
-      name: `코나 EV`,
-      file: `ego.glb`,
-      length: 4.205,
-      width: 1.8,
-      height: 1.555,
-      wheelbase: 2.6,
-      color: `gray`,
-    },
-    {
-      id: `ioniq9`,
-      name: `아이오닉 9`,
-      file: `ego_ioniq9.glb`,
-      length: 5.06,
-      width: 1.98,
-      height: 1.79,
-      wheelbase: 3.13,
-      color: `black`,
-    },
-    {
-      id: `tucson`,
-      name: `투싼 N Line`,
-      file: `ego_tucson.glb`,
-      length: 4.64,
-      width: 1.865,
-      height: 1.665,
-      wheelbase: 2.755,
-      color: `graphite`,
-    },
-    {
-      id: `ioniq5`,
-      name: `아이오닉 5`,
-      file: `ego_ioniq5.glb`,
-      length: 4.655,
-      width: 1.89,
-      height: 1.605,
-      wheelbase: 3,
-      color: `blue`,
-    },
-    {
-      id: `ev6`,
-      name: `EV6`,
-      file: `ego_ev6.glb`,
-      length: 4.695,
-      width: 1.88,
-      height: 1.55,
-      wheelbase: 2.9,
-      color: `white`,
-    },
-    {
-      id: `santafe-tm-2021`,
-      name: `더 뉴 싼타페 TM (2021)`,
-      file: `ego_santafe_tm_2021.glb`,
-      length: 4.785,
-      width: 1.9,
-      height: 1.685,
-      wheelbase: 2.765,
-      color: `white`,
-    },
-  ],
+  EGO_DIMS: santaFe,
   CAR_DIMS: { length: 4.6, width: 1.85, height: 1.45 },
+  TRI_LIMITS: { car: 2e4, car_far: 8e3 },
   ACCENT_DEFAULT: `#2563EB`,
   ACCENT_OPTIONS: [`#2563EB`, `#047857`, `#B45309`, `#7C3AED`],
   EGO_COLORS: [
@@ -512,9 +448,9 @@ var d = {
       verge: `#171B21`,
       sky: `#0C0F12`,
       ground: `#11151A`,
-      road: `#1C2026`,
+      road: `#262D37`,
       lane: `#E4E8EC`,
-      edge: `#8A5B57`,
+      edge: `#ADB8C5`,
       skyTop: `#0F1B2C`,
       scenery: {
         Trunk: `#22262B`,
@@ -551,11 +487,11 @@ var d = {
       roadGrain: 0.08,
       kerb: `#B4BBC3`,
       verge: `#DEE3E8`,
-      sky: `#E4E8EC`,
-      ground: `#D6DCE2`,
-      road: `#C9CFD6`,
+      sky: `#EDF1F5`,
+      ground: `#BFC6CC`,
+      road: `#656D79`,
       lane: `#FFFFFF`,
-      edge: `#B7837E`,
+      edge: `#CBD2DF`,
       skyTop: `#B5C8DE`,
       scenery: {
         Trunk: `#7C7168`,
@@ -577,7 +513,7 @@ var d = {
       danger: `#D70015`,
       centre: `#E6A700`,
       zone: `#FF8A00`,
-      carBody: `#FFFFFF`,
+      carBody: `#C7CFD8`,
       carGlass: `#2B323A`,
       carTail: `#D93A3F`,
       carTire: `#1D2126`,
@@ -598,8 +534,6 @@ function m(e) {
     });
   return 1.05 / (0.2126 * n[0] + 0.7152 * n[1] + 0.0722 * n[2] + 0.05);
 }
-for (let e of d.EGO_MODELS)
-  l.includes(`ego_${e.id}.glb`) && (e.privateFile = `private/ego_${e.id}.glb`);
 function h(e) {
   return /^#[0-9a-fA-F]{6}$/.test(e || ``) && m(e) >= 4.5 ? e : d.ACCENT_DEFAULT;
 }
@@ -693,9 +627,6 @@ var re = [
 ];
 var ie = 44;
 var ae = 28;
-var oe = 37.4;
-var se = 127.1;
-var ce = 111320;
 var le = (e) =>
   Math.sin((2 * Math.PI * e) / 2600) / 1100 + Math.sin((2 * Math.PI * e) / 1100 + 1.3) / 1800;
 var ue = (e) => (1 - Math.cos(Math.PI * Math.max(0, Math.min(1, e)))) / 2;
@@ -752,11 +683,20 @@ var ge = class {
       (this.firedEvents = new Set()),
       (this.brakes = new Map()),
       (this.table = null),
-      this.spawnAt(1, 32, 25.6, 0, { vDesBase: 25.6, kind: `lead` }),
+      this.spawnAt(1, 32, 25.6, 0, { vDesBase: 25.6, kind: `lead`, vehicleType: 'suv' }),
       this.spawnAt(1, 78, 26, 0, { vDesBase: 27 }),
-      this.spawnAt(2, 55, 22.4, 0, { vDesBase: 22.4 }),
-      this.spawnAt(2, 120, 22, 0, { vDesBase: 22 }),
+      this.spawnAt(2, 55, 22.4, 0, { vDesBase: 22.4, vehicleType: 'van' }),
+      this.spawnAt(2, 120, 22, 0, { vDesBase: 22, vehicleType: 'truck' }),
       this.spawnAt(0, -20, 30, 0, { vDesBase: 31 });
+  }
+  // Fixed cast for the built-in simulation only. A sensor ID has no
+  // relationship to vehicle type in a recording or on a real road.
+  styleDemo(cars) {
+    for(const car of cars) {
+      if(car.marker || car.rangeOnly || car.vehicleType || !car.sensorId)continue;
+      const actor=this.agents.find(a=>a.demoId===car.sensorId);
+      if(actor) car.vehicleType=actor.vehicleType;
+    }
   }
   spawnAt(e, t, n, r, i = {}) {
     let a = {
@@ -771,6 +711,8 @@ var ge = class {
       drop: 0,
       phase: this.rand() * 10,
     };
+    a.demoId='r'+a.id;
+    a.vehicleType=i.vehicleType ?? 'car';
     return this.agents.push(a), a;
   }
   setTracks(e) {
@@ -1377,163 +1319,7 @@ var ge = class {
     );
   }
   buildCarrotMan() {
-    let e = this.loopT(),
-      t = me(e, 25, 55),
-      n = t ? Math.max(0, 800 - 26 * (e - 25)) : 0,
-      r = Math.round(ne(e));
-    return {
-      activeCarrot: 2,
-      nRoadLimitSpeed: 100,
-      xSpdType: t && n > 0 ? 1 : -1,
-      xSpdLimit: t && n > 0 ? 100 : 0,
-      xSpdDist: t ? Math.round(n) : 0,
-      xSpdCountDown: 0,
-      xTurnInfo: r > 0 ? 4 : -1,
-      xDistToTurn: r,
-      xTurnCountDown: 0,
-      atcType: ``,
-      szPosRoadName: `고속도로`,
-      szTBTMainText: r > 0 ? `서울 방면` : ``,
-      desiredSpeed: 100,
-      xPosLat: 0,
-      xPosLon: 0,
-      xPosAngle: 0,
-      xPosSpeed: this.ego.v * 3.6,
-      trafficState: 0,
-      nGoPosDist: Math.round(18400 - 26 * e),
-      nGoPosTime: Math.round((18400 - 26 * e) / 24),
-      szSdiDescr: t && n > 0 ? `과속 (고정식)` : ``,
-      naviPaths: ``,
-      desiredSource: ``,
-      vehicleNaviActive: !1,
-      vehicleNaviSpeed: 0,
-      vehicleNaviSectionActive: !1,
-      vehicleNaviAvailable: !1,
-    };
-  }
-  buildCarrotNavi() {
-    let e = this.loopT(),
-      t = this.ego,
-      n = ne(e),
-      r = t.s + n,
-      i = [];
-    for (let e = Math.floor((t.s - 30) / 20); i.length < 64 && e * 20 - t.s < 236; e += 1)
-      i.push(this.toEgo(e * 20, -16 * ue((e * 20 - r) / 110)));
-    let a = te(t.s) + Math.atan2(t.vd, Math.max(1, t.v)),
-      o = t.s - (this.navS ?? t.s);
-    (this.navS = t.s),
-      (this.navE = (this.navE ?? 0) + Math.cos(a) * o),
-      (this.navN = (this.navN ?? 0) + Math.sin(a) * o);
-    let s = ce * Math.cos((oe * Math.PI) / 180),
-      c = (e, t) => ({
-        latitude: oe + (this.navN + e * Math.sin(a) + t * Math.cos(a)) / ce,
-        longitude: se + (this.navE + e * Math.cos(a) - t * Math.sin(a)) / s,
-      }),
-      l = c(-0.8, 2.2),
-      u = (((90 - ((a + 0.021) * 180) / Math.PI) % 360) + 360) % 360,
-      d = this.toEgo(Math.min(r, t.s + ee - 4), 0),
-      f = c(d.xf, d.yl),
-      p = Math.round(18400 - 26 * e),
-      m = (e, t, n, r, i) => ({
-        present: e,
-        distanceM: t,
-        timeSec: Math.round(t / 24),
-        turnType: n,
-        roadName: ``,
-        mainText: r,
-        pointValid: !!i,
-        latitude: i ? i.latitude : 0,
-        longitude: i ? i.longitude : 0,
-      }),
-      h =
-        n > 0 && n < 1500
-          ? { present: !0, count: 3, distanceM: Math.round(n), visible: !0, available: [0, 0, 1] }
-          : { present: !1, count: 0, distanceM: 0, visible: !1, available: [] },
-      g = ie - e,
-      _ = g > 0 && g <= 26,
-      v = _ && e < ae,
-      y = _ ? Math.ceil(v ? ae - e : g + 14) : 0,
-      b = {
-        visible: _,
-        distanceM: _ ? Math.round(26 * g) : 0,
-        redValid: _,
-        redOn: v,
-        redRemainSec: v ? y : 0,
-        leftValid: _,
-        leftOn: !1,
-        leftRemainSec: 0,
-        greenValid: _,
-        greenOn: _ && !v,
-        greenRemainSec: _ && !v ? y : 0,
-        rightValid: !1,
-        rightOn: !1,
-        rightRemainSec: 0,
-        uturnValid: !1,
-        uturnOn: !1,
-        uturnRemainSec: 0,
-        uiCounterValid: _,
-        uiCounterRemainSec: y,
-      };
-    return {
-      schemaVersion: 1,
-      generation: Math.round(this.time * 2),
-      sessionId: `sim`,
-      publishMonoTimeNanos: Math.round(this.time * 1e3) * 1e6,
-      connected: !0,
-      vehicle: {
-        present: !0,
-        latitude: l.latitude,
-        longitude: l.longitude,
-        headingDeg: u,
-        speedKph: t.v * 3.6,
-        roadName: `고속도로`,
-      },
-      guidanceCurrent: m(n > 0, Math.round(n), 4, `서울 방면`, n < 236 ? f : null),
-      guidanceNext: m(!1, 0, 0, ``, null),
-      laneCurrent: h,
-      laneAhead: [],
-      speed: {
-        roadLimitValid: !0,
-        roadLimitKph: 100,
-        sdiPresent: !1,
-        sdiType: 0,
-        sdiDistanceM: 0,
-        sdiSpeedLimitKph: 0,
-        sdiSectionType: 0,
-        sdiBlockType: 0,
-        sdiBlockSpeedKph: 0,
-        sdiBlockDistanceM: 0,
-        secondarySdiPresent: !1,
-        secondarySdiType: 0,
-        secondarySdiDistanceM: 0,
-        secondarySdiSpeedLimitKph: 0,
-        secondarySdiSectionType: 0,
-        secondarySdiBlockType: 0,
-        secondarySdiBlockSpeedKph: 0,
-        secondarySdiBlockDistanceM: 0,
-        sectionPresent: !1,
-        sectionActive: !1,
-        sectionSpeedLimitKph: 0,
-        sectionAverageKph: 0,
-        sectionOverallAverageKph: 0,
-        sectionRemainingDistanceM: 0,
-        sectionRemainingTimeSec: 0,
-        sectionProgress: 0,
-        sectionSuspended: !1,
-        sectionOffRoute: !1,
-      },
-      trafficSignal: b,
-      crossroad: { visible: !1, distanceM: 0, imageCode: 0 },
-      route: {
-        present: !0,
-        remainingDistanceM: p,
-        remainingTimeSec: Math.round(p / 24),
-        movedDistanceM: Math.round(26 * e),
-        totalDistanceM: 18400,
-        polyline: i.map((e) => c(e.xf, e.yl)),
-      },
-      navigationStatus: { guidanceActive: !0, offRoute: !1, routePresent: !0 },
-    };
+    return { activeCarrot: 2, xPosLat: 0, xPosLon: 0, xPosSpeed: this.ego.v * 3.6, trafficState: 0 };
   }
   buildLiveCalibration() {
     return {
@@ -1555,7 +1341,6 @@ var ge = class {
         `radarState`,
         `carrotMan`,
         `liveCalibration`,
-        `carrotNavi`,
         `deviceState`,
         `peripheralState`,
         `liveParameters`,
@@ -1587,9 +1372,6 @@ var ge = class {
           break;
         case `carrotMan`:
           r = this.buildCarrotMan();
-          break;
-        case `carrotNavi`:
-          r = this.buildCarrotNavi();
           break;
         case `liveCalibration`:
           r = this.buildLiveCalibration();
@@ -1686,6 +1468,7 @@ var Ce = class {
     (this.frames = []), (this.first = 0);
   }
   add(e, t) {
+    if (e.service === "gpsLocationExternal") return;
     let n = d.SNAPSHOT;
     if (
       e.service === `carState` &&
@@ -1797,6 +1580,7 @@ var we = class {
       (this.active = !0));
   }
   add(e, t) {
+    if (e.service === "gpsLocationExternal") return;
     let n = JSON.stringify(
       { t: Math.round(t - this.t0) / 1e3, service: e.service, decoded: e.decoded },
       ye,
@@ -1994,18 +1778,13 @@ var De = {
   roadFlow: !0,
   centreLine: !0,
   automaticCamera: true,
-  navVoice: false,
-  navVoicePip: false,
-  navVolume: 70,
-  naviApp: `tmap`,
   layout: `auto`,
-  egoModel: d.EGO_MODELS[0].id,
-  egoColors: {},
+  egoModel: santaFe.id,
   noise: d.NOISE.default,
   pathStyle: `accent`,
   quality: d.QUALITY.default,
-  weather: !0,
-  scenery: d.SCENERY.default,
+  weather: false,
+  scenery: "map",
 };
 function F(e) {
   return (d.EGO_COLORS.find((t) => t.id === e) || d.EGO_COLORS[0]).hex;
@@ -2070,25 +1849,20 @@ function ke(e, { lockHost: t = null } = {}) {
     (r.glass = r.glass !== !1),
     i.has(`refract`) && (r.refract = i.get(`refract`) !== `0`),
     (r.refract = r.refract !== !1),
-    i.has(`ego`) && (r.egoModel = i.get(`ego`)),
-    d.EGO_MODELS.some((e) => e.id === r.egoModel) || (r.egoModel = d.EGO_MODELS[0].id),
-    (!r.egoColors || typeof r.egoColors != `object` || Array.isArray(r.egoColors)) &&
-      (r.egoColors = {}),
-    i.has(`ego`) &&
-      n.egoModel !== r.egoModel &&
-      (r.egoColor = r.egoColors[r.egoModel] || d.EGO_MODELS.find((e) => e.id === r.egoModel).color),
+    // Old trial installs may still point at a removed model or a URL
+    // may name one. Only paint is retained from the old selector.
+    (r.egoModel = santaFe.id),
+    (r.egoColor = n.egoModel === santaFe.id ? n.egoColor : n.egoColors?.[santaFe.id] ?? r.egoColor),
+    delete r.egoColors,
     d.EGO_COLORS.some((e) => e.id === r.egoColor) || (r.egoColor = d.EGO_COLORS[0].id),
     r.theme !== `auto` && !d.THEMES[r.theme] && (r.theme = `auto`),
     i.has(`layout`) && (r.layout = i.get(`layout`)),
     [`auto`, `tablet`, `phone`].includes(r.layout) || (r.layout = `auto`),
     i.has(`noise`) && (r.noise = i.get(`noise`)),
     d.NOISE.levels[r.noise] || (r.noise = d.NOISE.default),
-    i.has(`path`) && (r.pathStyle = i.get(`path`)),
-    [`accent`, `rainbow`].includes(r.pathStyle) || (r.pathStyle = `accent`),
-    i.has(`weather`) && (r.weather = i.get(`weather`) !== `0`),
-    (r.weather = r.weather !== !1),
-    i.has(`scenery`) && (r.scenery = i.get(`scenery`)),
-    [`full`, `trees`, `off`, `map`].includes(r.scenery) || (r.scenery = d.SCENERY.default),
+    (r.pathStyle = "accent"),
+    (r.weather = false),
+    (r.scenery = i.get("scenery") === "off" || (!i.has("scenery") && r.scenery === "off") ? "off" : "map"),
     i.has(`quality`) && (r.quality = i.get(`quality`)),
     d.QUALITY.levels[r.quality] || (r.quality = d.QUALITY.default),
     r
@@ -2114,9 +1888,8 @@ var je = class {
           Vector: W,
           HemisphereLight: Su,
           DirectionalLight: Vu,
-          Loader: fh,
         },
-        models: d.EGO_MODELS,
+        createModel: previewSantaFe,
         colors: d.EGO_COLORS,
         settings: e,
       })),
@@ -2135,12 +1908,8 @@ var je = class {
       e.addEventListener(`click`, () => this.set(`layout`, e.dataset.layoutOpt));
     for (let e of document.querySelectorAll(`[data-noise-opt]`))
       e.addEventListener(`click`, () => this.set(`noise`, e.dataset.noiseOpt));
-    for (let e of document.querySelectorAll(`[data-path-opt]`))
-      e.addEventListener(`click`, () => this.set(`pathStyle`, e.dataset.pathOpt));
     for (let e of document.querySelectorAll(`[data-quality-opt]`))
       e.addEventListener(`click`, () => this.setQuality(e.dataset.qualityOpt));
-    for (let e of document.querySelectorAll(`[data-scenery-opt]`))
-      e.addEventListener(`click`, () => this.set(`scenery`, e.dataset.sceneryOpt));
     let n = R(`swatches`);
     for (let e of d.ACCENT_OPTIONS) {
       let t = document.createElement(`button`);
@@ -2152,16 +1921,6 @@ var je = class {
         (t.style.background = e),
         t.addEventListener(`click`, () => this.set(`accent`, e)),
         n.appendChild(t);
-    }
-    let r = R(`egoModels`);
-    for (let e of d.EGO_MODELS) {
-      let t = document.createElement(`button`);
-      (t.type = `button`),
-        t.setAttribute(`role`, `radio`),
-        (t.dataset.egoModel = e.id),
-        (t.textContent = e.name),
-        t.addEventListener(`click`, () => this.setEgoModel(e.id)),
-        r.appendChild(t);
     }
     let i = R(`egoSwatches`);
     for (let e of d.EGO_COLORS) {
@@ -2181,12 +1940,8 @@ var je = class {
       R(`optStationary`).addEventListener(`change`, (e) =>
         this.set(`showStationary`, e.target.checked),
       ),
-      R('optNavVoicePip').addEventListener('change', event => this.set('navVoicePip', event.target.checked)),
-      R('optNavVoice').addEventListener('change', event => this.set('navVoice', event.target.checked)),
-      R('optNavVolume').addEventListener('change', event => this.set('navVolume', Number(event.target.value))),
       R('optAutomaticCamera').addEventListener('change', event => this.set('automaticCamera', event.target.checked)),
       R(`optCentre`).addEventListener(`change`, (e) => this.set(`centreLine`, e.target.checked)),
-      R(`optWeather`).addEventListener(`change`, (e) => this.set(`weather`, e.target.checked)),
       R(`optDebug`).addEventListener(`change`, (e) => this.set(`debug`, e.target.checked));
     for (let e of document.querySelectorAll(`[data-src-opt]`))
       e.addEventListener(`click`, () => this.chooseSource(e.dataset.srcOpt));
@@ -2233,7 +1988,7 @@ var je = class {
       Ae(e, t),
       this.h.onChange(e, t),
       this.refresh(),
-      (e === `egoColor` || e === `egoModel`) && this.preview.sync();
+      e === `egoColor` && this.preview.sync();
   }
   setQuality(e) {
     let t = d.QUALITY.levels[e];
@@ -2242,23 +1997,11 @@ var je = class {
         [`glass`, t.glass],
         [`refract`, t.refract],
         [`roadFlow`, t.roadFlow],
-        [`scenery`, t.scenery],
       ])
-        !(e === `scenery` && this.s.scenery === `map`) &&
           this.s[e] !== n &&
           ((this.s[e] = n), Ae(e, n), this.h.onChange(e, n));
       this.set(`quality`, e);
     }
-  }
-  setEgoModel(e) {
-    let t = d.EGO_MODELS.find((t) => t.id === e);
-    if (!t || e === this.s.egoModel) return;
-    let n = { ...(this.s.egoColors || {}), [this.s.egoModel]: this.s.egoColor };
-    (this.s.egoColors = n),
-      Ae(`egoColors`, n),
-      (this.s.egoColor = d.EGO_COLORS.some((t) => t.id === n[e]) ? n[e] : t.color),
-      Ae(`egoColor`, this.s.egoColor),
-      this.set(`egoModel`, e);
   }
   chooseSource(e) {
     (this.srcKind = e),
@@ -2279,12 +2022,8 @@ var je = class {
       t.setAttribute(`aria-checked`, String(t.dataset.layoutOpt === e.layout));
     for (let t of document.querySelectorAll(`[data-noise-opt]`))
       t.setAttribute(`aria-checked`, String(t.dataset.noiseOpt === e.noise));
-    for (let t of document.querySelectorAll(`[data-path-opt]`))
-      t.setAttribute(`aria-checked`, String(t.dataset.pathOpt === e.pathStyle));
     for (let t of document.querySelectorAll(`[data-quality-opt]`))
       t.setAttribute(`aria-checked`, String(t.dataset.qualityOpt === e.quality));
-    for (let t of document.querySelectorAll(`[data-scenery-opt]`))
-      t.setAttribute(`aria-checked`, String(t.dataset.sceneryOpt === e.scenery));
     for (let t of document.querySelectorAll(`[data-accent]`))
       t.setAttribute(
         `aria-checked`,
@@ -2296,29 +2035,19 @@ var je = class {
       t.setAttribute(`aria-checked`, String(Number(t.dataset.rateOpt) === e.rate));
     for (let t of document.querySelectorAll(`[data-ego]`))
       t.setAttribute(`aria-checked`, String(t.dataset.ego === e.egoColor));
-    for (let t of document.querySelectorAll(`[data-ego-model]`))
-      t.setAttribute(`aria-checked`, String(t.dataset.egoModel === e.egoModel));
     (R(`optTracks`).checked = !!e.tracks),
       (R("optHdLanePaint").checked = e.hdLanePaint === true),
       (R(`optStationary`).checked = !!e.showStationary),
       (R('smallWindowSetting').hidden = !window.CarrotNative?.supportsSmallWindow?.()),
-      (R('voiceSettings').hidden = typeof window.CarrotNative?.speakNavigation !== 'function'),
-      (R('navVoicePipSetting').hidden = !window.CarrotNative?.supportsSmallWindow?.()),
-      (R('optNavVoicePip').checked = e.navVoicePip === true),
-      (R('optNavVoicePip').disabled = e.navVoice !== true),
-      (R('optNavVoice').checked = e.navVoice === true),
-      (R('optNavVolume').value = e.navVolume),
-      (R('optNavVolume').disabled = e.navVoice !== true),
       (R('optAutomaticCamera').checked = e.automaticCamera !== false),
       (R(`optCentre`).checked = e.centreLine !== !1),
-      (R(`optWeather`).checked = e.weather !== !1),
       (R(`optDebug`).checked = !!e.debug),
       document.activeElement !== R(`optHost`) && (R(`optHost`).value = e.host || ``),
       (R(`srcLive`).hidden = this.srcKind !== `live`),
       (R(`btnFind`).hidden = !this.h.canFind?.()),
       (R(`srcReplay`).hidden = this.srcKind !== `replay`);
     const selected = key => this.sheet.querySelector(`[data-${key}][aria-checked="true"]`)?.textContent || "";
-    this.menu.refresh(selected("src-opt"), selected("ego-model"), selected("noise-opt"), e.navVoice);
+    this.menu.refresh(selected("src-opt"), "싼타페 TM", selected("noise-opt"));
   }
   setRecording(e, t, n = !1) {
     let r = R(`btnRec`);
@@ -2806,75 +2535,6 @@ function st(e) {
     known: !!e,
   };
 }
-function ct(e) {
-  if (!e) return null;
-  let t = Je(e.nRoadLimitSpeed),
-    n = Je(e.xSpdType, -1),
-    r = Je(e.xSpdDist),
-    i = Je(e.xSpdLimit),
-    a = Je(e.xTurnInfo, -1),
-    o = Je(e.xDistToTurn);
-  return {
-    active: Je(e.activeCarrot) > 0,
-    roadLimitKph: t > 0 && t < 200 ? t : null,
-    camera:
-      n >= 0 && r > 0
-        ? {
-            type: n,
-            limitKph: i > 0 ? i : null,
-            distM: r,
-            descr: String(e.szSdiDescr || ``).trim(),
-          }
-        : null,
-    turn: a > 0 && o > 0 ? { code: a, distM: o, text: String(e.szTBTMainText || ``).trim() } : null,
-    roadName: String(e.szPosRoadName || ``).trim(),
-    dest:
-      Je(e.nGoPosDist) > 0 ? { distM: e.nGoPosDist, timeS: Math.max(0, Je(e.nGoPosTime)) } : null,
-  };
-}
-var lt = 111320;
-function ut(e) {
-  if (!e || !e.connected) return null;
-  let t = e.vehicle,
-    n = e.route,
-    r = e.navigationStatus;
-  if (
-    !t?.present ||
-    !n?.present ||
-    !Array.isArray(n.polyline) ||
-    n.polyline.length < 2 ||
-    (r && (!r.guidanceActive || r.offRoute))
-  )
-    return null;
-  let i = t.latitude,
-    a = t.longitude,
-    o = t.headingDeg;
-  if (!z(i) || !z(a) || !z(o) || (i === 0 && a === 0)) return null;
-  let s = (o * Math.PI) / 180,
-    c = Math.sin(s),
-    l = Math.cos(s),
-    u = lt * Math.cos((i * Math.PI) / 180),
-    d = [];
-  for (let e of n.polyline) {
-    if (!z(e?.latitude) || !z(e?.longitude)) continue;
-    let t = (e.latitude - i) * lt,
-      n = (e.longitude - a) * u;
-    d.push({ xf: n * c + t * l, yl: t * c - n * l });
-  }
-  return d.length > 1 ? { pts: d, remainingM: Je(n.remainingDistanceM) } : null;
-}
-function dt(e) {
-  let t = e?.vehicle;
-  return !e?.connected ||
-    !t?.present ||
-    !z(t.latitude) ||
-    !z(t.longitude) ||
-    (t.latitude === 0 && t.longitude === 0)
-    ? null
-    : Math.abs(t.latitude) <= 90 && Math.abs(t.longitude) <= 180
-      ? { lat: t.latitude, lon: t.longitude }
-      : null;
-}
 function ft(e) {
   let t = e?.xPosLat,
     n = e?.xPosLon;
@@ -2883,9 +2543,6 @@ function ft(e) {
     : Math.abs(t) <= 90 && Math.abs(n) <= 180
       ? { lat: t, lon: n }
       : null;
-}
-function ht(e) {
-  return readNavigationRoad(e);
 }
 function gt(e) {
   let t = e?.trafficState,
@@ -4046,13 +3703,16 @@ vFlow = vec2(-position.z, -position.x);`,
       r = this.level,
       i = t.heightM * r,
       a = d.EDGE_WIDTH_M / 2,
-      o = a + t.vergeM,
+      width = t.vergeM,
       s = this.kerbStep.copy(this.groundColor).lerp(this.kerbColor, r),
       c = this.kerbTop.copy(this.groundColor).lerp(this.vergeColor, r),
       l = qm * 2;
     for (let t = 0; t < 2; t += 1) {
       let u = e.edges[t],
-        d = this.kerbsOn && r > 0.01 && u && u.xf.length > 1 && u.std <= 2.5,
+        confidence = edgeRelief(u?.std),
+        d = this.kerbsOn && r > 0.01 && confidence > 0 && u.xf.length > 1,
+        top = i * confidence,
+        o = a + width * confidence,
         f = this.rsEdges[t],
         p = t === 0 ? 1 : -1,
         m = -1;
@@ -4081,10 +3741,10 @@ vFlow = vec2(-position.z, -position.x);`,
           T = Z[d] + x * o,
           E = f.yl[d] + S * o;
         n.writeVert(t, C, w, 0, s, 0),
-          n.writeVert(t + 1, C, w, i, c, 0),
-          n.writeVert(r, C, w, i, c, 0),
-          n.writeVert(r + 1, T, E, i, c, 0),
-          n.writeVert(u, T, E, i, c, 0),
+          n.writeVert(t + 1, C, w, top, c, 0),
+          n.writeVert(r, C, w, top, c, 0),
+          n.writeVert(r + 1, T, E, top, c, 0),
+          n.writeVert(u, T, E, top, c, 0),
           n.writeVert(u + 1, T, E, 0, s, 0);
       }
     }
@@ -4236,245 +3896,6 @@ var $m = class {
     this.ribbon.commit();
   }
 };
-var eh = 96;
-var th = class {
-  constructor(e, t) {
-    (this.pos = new Float32Array(576)), (this.col = new Float32Array(768));
-    let n = [];
-    for (let e = 0; e < 95; e += 1) {
-      let t = e * 2;
-      n.push(t, t + 1, t + 2, t + 1, t + 3, t + 2);
-    }
-    (this.geometry = new co()),
-      this.geometry.setAttribute(`position`, new qa(this.pos, 3)),
-      this.geometry.setAttribute(`color`, new qa(this.col, 4)),
-      this.geometry.setIndex(n),
-      (this.mesh = new $o(
-        this.geometry,
-        new Vo({ vertexColors: !0, transparent: !0, depthWrite: !1, side: 2 }),
-      )),
-      (this.mesh.frustumCulled = !1),
-      (this.mesh.renderOrder = 2),
-      (this.mesh.visible = !1),
-      e.scene.add(this.mesh),
-      (this.color = new J(t)),
-      (this.tmp = new W()),
-      (this.level = 0),
-      (this.count = 0);
-    this.mesh.name = "navigation-route";
-  }
-  setAccent(e) {
-    this.color.set(e);
-  }
-  setLevel(e) {
-    this.mesh.material.opacity = e;
-  }
-  draw(e, t = 1 / 60) {
-    if (((this.level += (+!!e - this.level) * Math.min(1, t * 5)), !e)) {
-      if (this.level < 0.02) {
-        (this.mesh.visible = !1), (this.count = 0);
-        return;
-      }
-      for (let e = 0; e < this.count * 2; e += 1) this.col[e * 4 + 3] *= 0.85;
-      this.geometry.attributes.color.needsUpdate = !0;
-      return;
-    }
-    let n = d.ROUTE,
-      r = Math.min(e.n, eh),
-      i = n.widthM / 2,
-      { r: a, g: o, b: s } = this.color,
-      c = e.s[r - 1];
-    for (let t = 0; t < eh; t += 1) {
-      let l = Math.min(t, r - 1),
-        u = Math.max(0, l - 1),
-        f = Math.min(r - 1, l + 1),
-        p = e.x[f] - e.x[u],
-        m = e.y[f] - e.y[u],
-        h = Math.hypot(p, m) || 1;
-      (p /= h), (m /= h);
-      let g = e.s[l],
-        _ = 0;
-      if (t < r && g >= e.startS) {
-        let t = Math.min(1, (g - e.startS) / n.peelM),
-          r = Math.min(1, (c - g) / 12),
-          i = Math.max(0, Math.min(1, (n.fadeToM - e.x[l]) / (n.fadeToM - n.fadeFromM)));
-        _ = n.opacity * t * Math.max(0, r) * i * this.level;
-      }
-      for (let n = 0; n < 2; n += 1) {
-        let r = n === 0 ? 1 : -1,
-          c = Xe(e.x[l] - m * i * r, e.y[l] + p * i * r, d.GROUND_LIFT_M + 0.005, this.tmp),
-          u = t * 2 + n;
-        (this.pos[u * 3] = c.x),
-          (this.pos[u * 3 + 1] = c.y),
-          (this.pos[u * 3 + 2] = c.z),
-          (this.col[u * 4] = a),
-          (this.col[u * 4 + 1] = o),
-          (this.col[u * 4 + 2] = s),
-          (this.col[u * 4 + 3] = _);
-      }
-    }
-    (this.count = eh),
-      (this.geometry.attributes.position.needsUpdate = !0),
-      (this.geometry.attributes.color.needsUpdate = !0),
-      (this.mesh.visible = !0);
-  }
-};
-var nh = (e, t, n) => Math.max(t, Math.min(n, e));
-function rh(e) {
-  if (e.length < 3) return e;
-  let t = [e[0]];
-  for (let n = 0; n < e.length - 1; n += 1) {
-    let r = e[n],
-      i = e[n + 1];
-    t.push({ x: r.x * 0.75 + i.x * 0.25, y: r.y * 0.75 + i.y * 0.25 }),
-      t.push({ x: r.x * 0.25 + i.x * 0.75, y: r.y * 0.25 + i.y * 0.75 });
-  }
-  return t.push(e[e.length - 1]), t;
-}
-function ih(e, t = d.ROUTE) {
-  if (!Array.isArray(e) || e.length < 2) return null;
-  let n = (t.maxHeadingErrDeg * Math.PI) / 180,
-    r = null;
-  for (let t = 0; t < e.length - 1; t += 1) {
-    let i = e[t],
-      a = e[t + 1],
-      o = a.xf - i.xf,
-      s = a.yl - i.yl,
-      c = o * o + s * s;
-    if (c < 1e-4 || Math.abs(Math.atan2(s, o)) > n) continue;
-    let l = nh(-(i.xf * o + i.yl * s) / c, 0, 1),
-      u = i.xf + o * l,
-      d = i.yl + s * l,
-      f = Math.hypot(u, d);
-    (!r || f < r.d) && (r = { i: t, px: u, py: d, d: f });
-  }
-  if (!r || r.d > t.snapM) return null;
-  let i = t.aheadM + t.reserveM,
-    a = [{ x: 0, y: 0 }],
-    o = 0;
-  for (let n = r.i + 1; n < e.length && o < i; n += 1) {
-    let s = e[n].xf - r.px,
-      c = e[n].yl - r.py,
-      l = a[a.length - 1],
-      u = Math.hypot(s - l.x, c - l.y);
-    if (u < 0.5) continue;
-    if (o + u > i) {
-      let e = (i - o) / u;
-      (s = l.x + (s - l.x) * e), (c = l.y + (c - l.y) * e), (u = i - o);
-    }
-    let d = Math.max(1, Math.ceil(u / t.cornerM));
-    for (let e = 1; e <= d; e += 1)
-      a.push({ x: l.x + ((s - l.x) * e) / d, y: l.y + ((c - l.y) * e) / d });
-    o += u;
-  }
-  if (a.length < 2 || o < t.stepM * 2) return null;
-  a = rh(rh(a));
-  let s = [0],
-    c = [0],
-    l = t.stepM;
-  for (let e = 1; e < a.length; e += 1) {
-    let n = a[e - 1].x,
-      r = a[e - 1].y,
-      i = Math.hypot(a[e].x - n, a[e].y - r);
-    for (; i >= l; ) {
-      let o = l / i;
-      (n += (a[e].x - n) * o),
-        (r += (a[e].y - r) * o),
-        s.push(n),
-        c.push(r),
-        (i -= l),
-        (l = t.stepM);
-    }
-    l -= i;
-  }
-  return s.length < 3
-    ? null
-    : {
-        x: Float32Array.from(s),
-        y: Float32Array.from(c),
-        n: s.length,
-        step: t.stepM,
-        offsetM: r.d,
-      };
-}
-function ah(e = 96) {
-  return {
-    x: new Float32Array(e),
-    y: new Float32Array(e),
-    s: new Float32Array(e),
-    n: 0,
-    startS: 0,
-    fitDeg: 0,
-  };
-}
-function oh(e, t, n, r, i, a, o = d.ROUTE) {
-  let { x: s, y: c, n: l, step: u } = e;
-  a.n = 0;
-  let f = Math.max(0, t / u),
-    p = Math.floor(f);
-  if (p >= l - 3) return null;
-  let m = f - p,
-    h = s[p] + (s[p + 1] - s[p]) * m,
-    g = c[p] + (c[p + 1] - c[p]) * m,
-    _ = Math.atan2(c[p + 2] - c[p], s[p + 2] - s[p]) - Math.atan2(c[2] - c[0], s[2] - s[0]),
-    v = Math.cos(-_),
-    y = Math.sin(-_),
-    b = a.x.length,
-    x = 0;
-  (a.x[0] = 0), (a.y[0] = 0), (a.s[0] = 0), (x = 1);
-  for (let e = p + 1; e < l && x < b; e += 1) {
-    let t = (e - f) * u;
-    if (t > o.aheadM) break;
-    let n = s[e] - h,
-      r = c[e] - g;
-    (a.x[x] = n * v - r * y), (a.y[x] = n * y + r * v), (a.s[x] = t), (x += 1);
-  }
-  if (x < 3) return null;
-  let S = 0;
-  if (n && i > o.fitFromM + 2 * u) {
-    let e = 0,
-      t = 0,
-      r = 0,
-      s = Math.min(i, o.fitToM);
-    for (let i = 1; i < x; i += 1) {
-      let c = a.x[i];
-      if (!(c < o.fitFromM)) {
-        if (c > s || a.s[i] > s * 1.3) break;
-        (e += c * nh(n(c) - a.y[i], -1.5, 1.5)), (t += c * c), (r += 1);
-      }
-    }
-    r >= 3 && (S = nh(e / t, (-o.fitMaxDeg * Math.PI) / 180, (o.fitMaxDeg * Math.PI) / 180));
-  }
-  if (S !== 0) {
-    let e = Math.cos(S),
-      t = Math.sin(S);
-    for (let n = 1; n < x; n += 1) {
-      let r = a.x[n],
-        i = a.y[n];
-      (a.x[n] = r * e - i * t), (a.y[n] = r * t + i * e);
-    }
-  }
-  (a.n = x), (a.fitDeg = (S * 180) / Math.PI);
-  let C = -1;
-  for (let e = 1; e < x; e += 1) {
-    if (a.s[e] < o.minStartM) continue;
-    let t = a.x[e];
-    if (n && t <= i) {
-      if (Math.abs(a.y[e] - n(t)) > o.divergeM) {
-        C = Math.max(o.minStartM, a.s[e] - o.peelM);
-        break;
-      }
-      if (t > r) {
-        C = a.s[e];
-        break;
-      }
-    } else if (t > r || !n) {
-      C = a.s[e];
-      break;
-    }
-  }
-  return C < 0 ? null : ((a.startS = C), a);
-}
 function fg(e, t, n) {
   let r = d.WHEEL.maxStepFrac * ((2 * Math.PI) / d.WHEEL.spokes),
     i = (e / Math.max(0.1, n)) * t;
@@ -4531,9 +3952,9 @@ function _g(e, { instanced: t = !1 } = {}) {
     Body: r(
       new Pl({
         color: 16777215,
-        roughness: 0.62,
-        metalness: 0,
-        envMapIntensity: 0.8,
+        roughness: 0.37,
+        metalness: 0.32,
+        envMapIntensity: 0.94,
         transparent: n,
       }),
     ),
@@ -4602,6 +4023,12 @@ function vg(e, t) {
     e.Tire.color.set(t.carTire),
     e.Trim.color.set(t.carTrim),
     e.Rim.color.set(t.carRim);
+}
+function santaFeMaterials(theme) {
+  const materials=_g(theme);
+  materials.Grille=new Pl({color:0xFFFFFF,metalness:.38,roughness:.39});
+  Object.assign(materials.Glass,{roughness:.23,metalness:.17,envMapIntensity:1.1});
+  return finishSantaFe(materials);
 }
 var yg = null;
 function bg() {
@@ -4977,7 +4404,7 @@ var Fg = class {
     if (!kind || kind === "car" || !vehicleNames[kind]) return null;
     if (!this.typed.has(kind)) {
       const body = vehicleBody(kind);
-      const batch = new Pg(this.world.scene, this.materials, this.shadowMat, this.max);
+      const batch = new Pg(this.world.scene, this.materials, this.shadowMat, this.max, {spin:kind==="suv" || kind==="van"});
       batch.setTemplate(body, this.bodyColor);
       this.typed.set(kind, {batch, count: 0, height: body.height});
     }
@@ -5021,13 +4448,13 @@ var Fg = class {
       Xe(i ? e.xf + (typed?.batch.length ?? this.length) : e.xf, e.yl, 0, this.pos),
         this.q.setFromAxisAngle(this.yAxis, u),
         this.m4.compose(this.pos, this.q, this.scl),
-        this.tmpColor.copy(this.bodyColor).lerp(this.accent, e.handoff ? 0 : 0.85 * (e.bodyBlend ?? e.leadBlend)),
+        this.tmpColor.copy(this.bodyColor).lerp(this.accent, e.handoff ? 0 : 0.24 * (e.bodyBlend ?? e.leadBlend)),
         !typed && r && this.far.write(c++, this.m4, e.opacity, this.tmpColor);
       let f =
-        ((this.wheelAngle.get(e.id) ?? 0) + fg(i ? -e.vAbs : e.vAbs, n, this.near.radius)) %
+        ((this.wheelAngle.get(e.id) ?? 0) + fg(i ? -e.vAbs : e.vAbs, n, typed?.batch.radius ?? this.near.radius)) %
         (Math.PI * 2);
       o.set(e.id, f),
-        typed ? typed.batch.write(typed.count++, this.m4, e.opacity, this.tmpColor) :
+        typed ? typed.batch.write(typed.count++, this.m4, e.opacity, this.tmpColor, f) :
           r || this.near.write(s++, this.m4, e.opacity, this.tmpColor, f),
         e.leadBlend > 0.01 && (!l || e.leadBlend > l.leadBlend) && (l = { ...e, yaw: u });
     }
@@ -5115,13 +4542,13 @@ var Wg = class {
     (this.world = e),
       (this.group = new aa()),
       e.scene.add(this.group),
-      (this.materials = _g(t)),
+      (this.materials = santaFeMaterials(t)),
       Object.assign(this.materials.Body, {
         roughness: 0.34,
         metalness: 0.55,
         envMapIntensity: 1.5,
       }),
-      this.materials.Body.color.set(d.EGO_COLORS[0].hex),
+      this.setColor(d.EGO_COLORS[0].hex),
       this.materials.Taillight.emissive.set(Ig),
       (this.tailColor = new J(t.carTail)),
       (this.shadowMat = new Vo({
@@ -5204,6 +4631,7 @@ var Wg = class {
   }
   setTheme(e) {
     vg(this.materials, e),
+      this.materials.Glass.color.copy(this.materials.Body.color),
       this.materials.Taillight.emissive.set(Ig),
       this.tailColor.set(e.carTail),
       (this.shadowMat.opacity = e.shadow + 0.1),
@@ -5212,6 +4640,7 @@ var Wg = class {
   }
   setColor(e) {
     this.materials.Body.color.set(e);
+    this.materials.Glass.color.set(e);
   }
   setTemplate(e, t = d.EGO_DIMS) {
     for (let e of [...this.group.children]) this.group.remove(e), e.isMesh && e.geometry?.dispose();
@@ -5371,62 +4800,6 @@ var Wg = class {
     }
   }
 };
-function Gg(e, t, n, r, i, a, o, s) {
-  let c = new ic(1, 1, 1),
-    l = c.attributes.position;
-  for (let c = 0; c < l.count; c += 1) {
-    let u = l.getY(c) > 0;
-    l.setXYZ(c, l.getX(c) * (u ? n : e), u ? a : i, l.getZ(c) * (u ? r : t) + (u ? s : o));
-  }
-  return c.computeVertexNormals(), c;
-}
-function Kg(e, t, n, r, i, a) {
-  let o = new ic(e, t, n);
-  return o.translate(r, i, a), o;
-}
-function qg(e, t, n, r, i) {
-  let a = new ac(e, e, t, 14, 1);
-  return a.rotateZ(Math.PI / 2), a.translate(n, r, i), a;
-}
-function Jg(e) {
-  for (let t of e)
-    if ((t.deleteAttribute(`uv`), !t.index)) throw Error(`indexed geometry expected`);
-  return sh(e, !1);
-}
-function Yg(e = `car`, t = null) {
-  let n = t || (e === `ego` ? d.EGO_DIMS : d.CAR_DIMS),
-    r = n.length,
-    i = n.width,
-    a = n.height,
-    o = e === `ego`,
-    s = o ? 0.92 : 0.86,
-    c = -r * 0.5,
-    l = o ? -r * 0.53 : -r * 0.48,
-    u = [
-      Gg(i, r, i - 0.08, r - 0.35, 0.2, s, c, c - 0.05),
-      Kg(i - 0.5, 0.05, o ? 1.95 : 1.45, 0, a - 0.025, l + (o ? 0.12 : 0.05)),
-    ],
-    f = [
-      Gg(i - 0.16, o ? 2.55 : 2.5, i - 0.48, o ? 2 : 1.5, s, a - 0.05, l, l + (o ? 0.12 : 0.05)),
-    ],
-    p = [
-      Kg(0.42, 0.12, 0.04, i / 2 - 0.3, s - 0.16, 0),
-      Kg(0.42, 0.12, 0.04, -(i / 2 - 0.3), s - 0.16, 0),
-    ],
-    m = o ? 0.35 : 0.33,
-    h = i / 2 - 0.13,
-    g = o ? -r + 0.85 : -r + 0.92,
-    _ = o ? -0.75 : -0.95,
-    v = [qg(m, 0.24, h, m, _), qg(m, 0.24, -h, m, _), qg(m, 0.24, h, m, g), qg(m, 0.24, -h, m, g)],
-    y = [
-      { name: `Body`, geometry: Jg(u) },
-      { name: `Glass`, geometry: Jg(f) },
-      { name: `Taillight`, geometry: Jg(p) },
-      { name: `Tire`, geometry: Jg(v) },
-    ];
-  if (e === `ego`) for (let e of y) e.geometry.translate(0, 0, r);
-  return { parts: y, length: r, width: i, height: a, fallback: !0 };
-}
 var Xg = (e) => document.getElementById(e);
 function Zg(e, t) {
   e.textContent !== t && (e.textContent = t);
@@ -5478,21 +4851,6 @@ var a_ = class {
   constructor() {
     (this.el = {
       connText: Xg(`connText`),
-      cardNav: Xg(`cardNav`),
-      roadName: Xg(`roadName`),
-      navCam: Xg(`navCam`),
-      navCamText: Xg(`navCamText`),
-      navCamDist: Xg(`navCamDist`),
-      navCamName: Xg(`navCamName`),
-      navCamLimit: Xg(`navCamLimit`),
-      navTurn: Xg(`navTurn`),
-      navTurnIcon: Xg(`navTurnIcon`),
-      turnProgress: Xg(`turnProgress`),
-      navTurnText: Xg(`navTurnText`),
-      navTurnDist: Xg(`navTurnDist`),
-      navDest: Xg(`navDest`),
-      navDestText: Xg(`navDestText`),
-      btnNavi: Xg(`btnNavi`),
       cardStatus: Xg(`cardStatus`),
       clockTime: Xg(`clockTime`),
       clockDate: Xg(`clockDate`),
@@ -5566,34 +4924,6 @@ var a_ = class {
     Zg(t.connText, e.connText || ``);
     let n = !!e.parked;
     Qg(t.cardStatus, !n), n && this.updateStatus(e.status, e.weather);
-    let r = e.nav,
-      i = r?.camera;
-    Qg(t.navCam, !i),
-      i &&
-        (Zg(t.navCamName, i.descr || `과속 카메라`),
-        Zg(t.navCamLimit, i.limitKph ? `${i.limitKph} km/h` : ``),
-        t.navCamText.classList.toggle(`has-limit`, !!i.limitKph),
-        Zg(t.navCamDist, i_(i.distM)));
-    let a = r?.turn;
-    const progress = U_(a?.code) ? turnProgress(a.distM) : null;
-    Qg(t.turnProgress, !a || progress === null);
-    if (progress !== null && t.turnProgress.value !== progress) t.turnProgress.value = progress;
-    Qg(t.navTurn, !a),
-      a &&
-        (this.turnCode !== a.code &&
-          ((t.navTurnIcon.innerHTML = e_[a.code] || e_[0]), (this.turnCode = a.code)),
-        Zg(t.navTurnText, `${$g[a.code] || `안내`}${a.text ? ` · ${a.text}` : ``}`),
-        Zg(t.navTurnDist, i_(a.distM)));
-    let o = r?.dest;
-    if ((Qg(t.navDest, !o), o)) {
-      let e = Math.round(o.timeS / 60),
-        n = e >= 60 ? `${Math.floor(e / 60)}시간 ${e % 60}분` : `${e}분`;
-      Zg(t.navDestText, o.timeS > 0 ? `${i_(o.distM)} · ${n}` : i_(o.distM));
-    }
-    let s = !!(i || a || o);
-    Qg(t.cardNav, !s || n || !!e.reverse),
-      Zg(t.roadName, (s && r?.roadName) || ``),
-      Qg(t.btnNavi, !e.naviApp || s);
   }
 };
 function o_(e, t, n) {
@@ -5725,8 +5055,6 @@ var y_ = class {
       cruise: l_(`cruise`),
       sigL: l_(`sigLeft`),
       sigR: l_(`sigRight`),
-      limitWrap: l_(`limitWrap`),
-      limit: l_(`limitSign`),
       lc: l_(`lcChip`),
       leadTag: l_(`leadTag`),
       alert: l_(`alert`),
@@ -5740,9 +5068,6 @@ var y_ = class {
       tsSec: l_(`tsSec`),
       tsDist: l_(`tsDist`),
       tsLamp: Object.fromEntries(u_.map((e) => [e, l_(f_[e])])),
-      lg: l_(`laneGuide`),
-      lgCells: l_(`lgCells`),
-      lgDist: l_(`lgDist`),
     }),
       (this.lanesKey = ``),
       (this.leadText = ``);
@@ -5750,10 +5075,8 @@ var y_ = class {
   update({
     ego: e,
     sd: t,
-    nav: n,
     lc: r,
     stale: i,
-    guide: a = null,
     carSignal: o = null,
     view: s = `driving`,
   }) {
@@ -5784,11 +5107,9 @@ var y_ = class {
       let e = r.dir === 1 ? `왼쪽` : `오른쪽`;
       h_(c.lc, r.state === 1 ? `${e} 차로 변경 준비` : `${e}으로 차로 변경 중`);
     }
-    let p = n?.roadLimitKph;
-    g_(c.limitWrap, !p), p && (h_(c.limit, String(p)), __(c.limit, `small-text`, p >= 100));
-    let m = a?.signal ?? p_[o] ?? null;
+    const m = p_[o] ?? null;
     if ((g_(c.ts, !m), m)) {
-      let e = a?.signal ? `navi` : `car`;
+      const e = "car";
       c.ts.dataset.src !== e && (c.ts.dataset.src = e);
     }
     if (m) {
@@ -5801,16 +5122,6 @@ var y_ = class {
       h_(c.tsSec, t > 0 ? String(t) : ``);
       let n = e === `red` ? `stop` : e ? `go` : ``;
       c.ts.dataset.tone !== n && (c.ts.dataset.tone = n), h_(c.tsDist, m.distM ? i_(m.distM) : ``);
-    }
-    let h = a?.lanes ?? null;
-    if ((g_(c.lg, !h), __(c.hud, `has-lanes`, !!h), h)) {
-      let e = h.recommended.map((e) => (e ? `1` : `0`)).join(``);
-      e !== this.lanesKey &&
-        ((this.lanesKey = e),
-        (c.lgCells.innerHTML = h.recommended
-          .map((e) => `<span class="lg-cell${e ? ` on` : ``}">${m_}</span>`)
-          .join(``))),
-        h_(c.lgDist, h.distM ? i_(h.distM) : ``);
     }
     let g = t?.alertText1 || ``,
       _ = t?.alertText2 || ``;
@@ -6301,53 +5612,6 @@ var B_ = class {
   }
 };
 var V_ = (e) => Math.max(0, Math.min(1, e));
-var H_ = { 1: `left`, 2: `right`, 3: `forkLeft`, 4: `forkRight`, 7: `uturn` };
-function U_(e) {
-  return H_[e] || null;
-}
-function W_() {
-  return { d: null, code: 0, report: null, source: null };
-}
-function G_(e, t, n, r, i = d.INTENT.turn) {
-  if (!t) return (e.d = null), (e.code = 0), (e.report = null), null;
-  if (e.d === null || e.code !== t.code || e.source !== t.source) {
-    Object.assign(e, { d: t.distM, code: t.code, report: t.distM, source: t.source });
-    return e.d;
-  }
-  if (((e.d -= Math.max(0, n) * r), t.distM !== e.report)) {
-    e.report = t.distM;
-    let n = t.distM - e.d;
-    e.d += Math.abs(n) > i.snapM ? n : n * i.gain;
-  }
-  return e.d;
-}
-function K_(distance, route, vision, result) {
-  result.side = 0;
-  if (route.n >= 3 && distance <= route.s[route.n - 1]) {
-    let index = 1;
-    while (index < route.n - 1 && route.s[index] < distance) index++;
-    const before = index - 1;
-    const ratio = V_((distance - route.s[before]) / Math.max(0.001, route.s[index] - route.s[before]));
-    const lead = Math.max(0, before - 2);
-    result.xf = route.x[before] + (route.x[index] - route.x[before]) * ratio;
-    result.yl = route.y[before] + (route.y[index] - route.y[before]) * ratio;
-    result.side = Math.atan2(route.y[before] - route.y[lead], route.x[before] - route.x[lead]);
-    return result;
-  }
-  if (!vision || distance > vision.xf.at(-1)) return null;
-  result.xf = distance;
-  result.yl = Mt(vision, distance);
-  result.side = Math.atan2(result.yl - Mt(vision, Math.max(0, distance - 5)), 5);
-  return result;
-}
-function q_(e, t = d.INTENT.turn) {
-  return e === null || !(e > t.goneM) || e > t.showM
-    ? 0
-    : V_((t.showM - e) / t.fadeInM) * V_((e - t.goneM) / t.fadeOutM);
-}
-function J_(e, t = d.INTENT.turn) {
-  return Math.max(t.sizeM[0], Math.min(t.sizeM[1], t.sizeM[0] + t.sizePerM * (e - t.sizeFromM)));
-}
 function Y_() {
   return { level: 0, dir: 0, crossed: !1 };
 }
@@ -6383,94 +5647,6 @@ function Z_(e, t, n, r, i = {}, a = d.INTENT.laneChange) {
     e >= a.minLaneM && e <= a.maxLaneM && (m = f + o * e);
   }
   return (i.inner = f), (i.outer = m), i;
-}
-var Q_ = {
-  right: [
-    [-0.2, 0],
-    [-0.2, 0.62],
-    [0.18, 0.62],
-  ],
-  forkRight: [
-    [-0.1, 0],
-    [-0.1, 0.36],
-    [0.22, 0.72],
-  ],
-  uturn: [
-    [0.24, 0],
-    ...((e, t, n, r, i, a) =>
-      Array.from({ length: 9 }, (i, o) => {
-        let s = ((r + (o / a) * 180) * Math.PI) / 180;
-        return [e + n * Math.cos(s), t + n * Math.sin(s)];
-      }))(0, 0.58, 0.24, 0, 180, 8),
-    [-0.24, 0.4],
-  ],
-};
-var $_ = (e) => e.map(([e, t]) => [-e, t]);
-(Q_.left = $_(Q_.right)), (Q_.forkLeft = $_(Q_.forkRight));
-function ev(e, t, n, r) {
-  let i = e.length,
-    a = [],
-    o = [];
-  for (let n = 0; n < i; n += 1) {
-    let r = e[Math.max(0, n - 1)],
-      s = e[n],
-      c = e[Math.min(i - 1, n + 1)],
-      l = n > 0 ? [s[0] - r[0], s[1] - r[1]] : [c[0] - s[0], c[1] - s[1]],
-      u = n < i - 1 ? [c[0] - s[0], c[1] - s[1]] : l,
-      d = Math.hypot(l[0], l[1]) || 1,
-      f = Math.hypot(u[0], u[1]) || 1,
-      p = [-l[1] / d, l[0] / d],
-      m = [-u[1] / f, u[0] / f],
-      h = p[0] + m[0],
-      g = p[1] + m[1],
-      _ = Math.hypot(h, g) || 1;
-    (h /= _), (g /= _);
-    let v = Math.min(2.2, 1 / Math.max(0.2, h * p[0] + g * p[1])) * (t / 2);
-    a.push([s[0] + h * v, s[1] + g * v]), o.push([s[0] - h * v, s[1] - g * v]);
-  }
-  let s = e[i - 1],
-    c = e[i - 2],
-    l = Math.hypot(s[0] - c[0], s[1] - c[1]) || 1,
-    u = [(s[0] - c[0]) / l, (s[1] - c[1]) / l],
-    d = [-u[1], u[0]];
-  return [
-    ...a,
-    [s[0] + (d[0] * n) / 2, s[1] + (d[1] * n) / 2],
-    [s[0] + u[0] * r, s[1] + u[1] * r],
-    [s[0] - (d[0] * n) / 2, s[1] - (d[1] * n) / 2],
-    ...o.reverse(),
-  ];
-}
-class GroundManeuver {
-  constructor(world, accent) {
-    this.shapes = Object.fromEntries(Object.entries(Q_).map(([name, line]) => {
-      const outline = ev(line, 0.21, 0.55, 0.34);
-      const geometry = new xl(new Ic(outline.map(([side, forward]) => new U(side - line[0][0], forward - 0.46))));
-      geometry.rotateX(-Math.PI / 2);
-      return [name, geometry];
-    }));
-    this.material = new Vo({ color: accent, transparent: true, depthWrite: false, side: 2 });
-    this.mesh = new $o(this.shapes.right, this.material);
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 4;
-    this.mesh.name = "navigation-turn";
-    this.mesh.visible = false;
-    world.scene.add(this.mesh);
-  }
-
-  setAccent(accent) {
-    this.material.color.set(accent).lerp(new J('#ffffff'), 0.67);
-  }
-
-  update(kind, anchor, opacity) {
-    this.mesh.visible = !!(kind && anchor && opacity > 0.01);
-    if (!this.mesh.visible) return;
-    this.mesh.geometry = this.shapes[kind];
-    Xe(anchor.xf, anchor.yl, d.GROUND_LIFT_M + 0.035, this.mesh.position);
-    this.mesh.scale.setScalar(J_(anchor.xf));
-    this.mesh.rotation.y = anchor.side;
-    this.material.opacity = d.INTENT.turn.opacity * opacity;
-  }
 }
 var av = [
   [-0.5, 0.5],
@@ -7052,7 +6228,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.35";
+const appVersion = "2.36.1";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 var qv = `carrot-vision3d.sunpos`;
@@ -7095,6 +6271,7 @@ var $v = () => ($.theme === `auto` ? C_(Qv(), Zv) : $.theme);
 Zv = $v();
 var ey = () => d.THEMES[Zv];
 var ty = new Lm(document.getElementById(`view`), ey(), {
+  street: true,
   savedView: $.orbitView,
   saveView(view) {
     $.orbitView = view;
@@ -7124,46 +6301,36 @@ function applyRenderQuality(quality, thermalCeiling) {
   ny.setFlowEnabled($.roadFlow !== false && thermalEffects.roadFlow);
   updateGlassEffects();
 }
-var oy = new th(ty, $.accent);
 var sy = new B_(ty, $.accent);
-var cy = new GroundManeuver(ty, $.accent);
-cy.setAccent($.accent);
 var ly = new sv(ty, $.accent);
-var uy = { turn: W_(), lc: Y_(), anchor: {} };
+var uy = { lc: Y_() };
 var dy = new wv(ty, ey());
 var fy = gv();
-var py = { route: null, guide: null, relay: null, relayText: null, relayParsed: false, placed: ah(), shown: null };
-const relayReception = new RelayRouteDiagnostics();
 var my = new Fg(ty, ey(), $.accent);
 var hy = new Wg(ty, ey());
-my.setTemplate(Yg(`car`));
-var gy = { car: `fallback`, ego: `fallback` };
-var _y = () => d.EGO_MODELS.find((e) => e.id === $.egoModel) || d.EGO_MODELS[0];
-var vy = 0;
-function yy(e = !1) {
-  let t = _y(),
-    n = ++vy;
-  ty.setEgoLength(t.length), e && (hy.setTemplate(Yg(`ego`, t), t), (gy.ego = `fallback`));
-  let r = t.privateFile ? [t.privateFile, t.file] : [t.file],
-    i = (e) =>
-      Tg(`./models/${r[e]}`, r[e] === t.file ? `ego` : `egoPrivate`)
-        .then((t) => ({ t, file: r[e] }))
-        .catch((t) => {
-          if (e + 1 < r.length) return i(e + 1);
-          throw t;
-        });
-  i(0)
-    .then(({ t: e, file: r }) => {
-      n === vy &&
-        (hy.setTemplate(e, t),
-        (gy.ego = `${t.id}:${e.triangles}${r === t.file ? `` : ` (private)`}`));
-    })
-    .catch((e) => {
-      console.warn(`[model] ${t.file} not loaded, using box car:`, e.message || e),
-        n === vy && (hy.setTemplate(Yg(`ego`, t), t), (gy.ego = `fallback`));
-    });
+const gy = { car: "loading", ego: "loading" };
+ty.setEgoLength(santaFe.length);
+async function previewSantaFe() {
+  const ego=await loadSantaFe();
+  const group=new aa();
+  const paints=santaFeMaterials(ey());
+  for(const {name,geometry} of ego.parts) {
+    const material=paints[name];
+    material.name=name;
+    // Match the road palette without its environment texture in the small preview.
+    if(name==="Rim") material.metalness=.28;
+    group.add(new $o(geometry.clone(),material));
+  }
+  return group;
 }
-yy(!0);
+loadSantaFe().then(ego=>{
+  hy.setTemplate(ego,santaFe);
+  gy.ego=santaFe.id+" · "+ego.triangles;
+}).catch(error=>{
+  gy.ego="error";
+  console.error("[model] Santa Fe unavailable",error);
+  Vy("싼타페 TM 모델을 불러오지 못했습니다. 앱을 다시 열어 주세요.",10000);
+});
 var by = new A_();
 var xy = new y_();
 var Sy = new a_();
@@ -7242,6 +6409,7 @@ function syncLaneStream(receivedAt = performance.now()) {
     if (!vehicleCamera.file) vehicleCamera.reset();
     modelFrames.reset();
     mapScenery.resetPose();
+    surroundings.reset();
     passageMotion.reset();
     streamStartedAt = receivedAt;
     laneStream = stream;
@@ -7274,13 +6442,7 @@ function selectBackdrop() {
   mapScenery.use(map, source);
 }
 const passageMotion = new PassageMotion();
-const voiceGuidance = new NavigationVoice();
-function stopVoice(reset = false) {
-  if (reset) voiceGuidance.reset();
-  window.CarrotNative?.stopNavigationSpeech?.();
-}
-let voiceActive = false;
-let smallWindow = false;
+const surroundings = new SurroundingsPosition();
 const hdOverlay = new HdOverlay();
 const hdPaint = new HdPaint({ Mesh: $o, Geometry: co, Attribute: qa, Material: Vo, Color: J },
   ty.scene, ny, d.LANE_WIDTH_M / 2);
@@ -7291,25 +6453,10 @@ const hdLabels = {
   no_link: "콤마 차선 · 같은 방향의 차로 없음", no_boundary: "콤마 차선 · 지도 경계 부족",
   mismatch: "콤마 차선 · 형상 불일치", ambiguous: "콤마 차선 · 복수 후보",
 };
-const navigationRoad = new NavigationRoadScene(
-  {
-    Geometry: co,
-    Attribute: qa,
-    Material: Vo,
-    Mesh: $o,
-    Vector: W,
-    DynamicDraw: wr,
-  },
-  ty,
-);
 const streamAge = (service, now) =>
   zv.entry(service)?.rx >= streamStartedAt ? zv.age(service, now) : Infinity;
 const laneChangeActive = (now) =>
   streamAge("lateralPlan", now) < 300 && ot(zv.get("lateralPlan")).state >= 2;
-const currentGuideCount = now => navigationLaneCount(
-  zv.get("carrotNavi"), streamAge("carrotNavi", now),
-  zv.get("carrotMan"), streamAge("carrotMan", now),
-);
 zv.on((e, t) => {
   syncLaneStream(t);
   if (e.service === "carState" && Ny === "live") passageMotion.observe(e.decoded?.vEgo, t);
@@ -7336,7 +6483,7 @@ zv.on((e, t) => {
     laneObservation = geometry;
     laneDisplay.observe(geometry, modelAt);
     roadLaneStatus.estimator.observe({
-      geometry, now: modelAt, changing: laneChangeActive(t), guideCount: currentGuideCount(t),
+      geometry, now: modelAt, changing: laneChangeActive(t), guideCount: null,
       tracks: laneRadar && streamAge("radarState", t) < 300 ? laneRadar : null,
       speed: streamAge("carState", t) < 500 ? r?.vEgo : null,
     });
@@ -7346,25 +6493,14 @@ zv.on((e, t) => {
       let n = r.vEgo;
       Bv.ingest(yt(e.decoded, n), t, n, jy());
     }
-  } else if (e.service === `carrotNavi`) {
-    if ($.hdLanePaint === true) hdOverlay.navigation(e.decoded, t);
-    (py.route = ih(ut(e.decoded)?.pts)), (py.guide = ht(e.decoded));
-    let n = dt(e.decoded);
-    if (n) (Yv(n, t), (Jv.naviRx = t));
-  } else if (e.service === `carrotMan`) {
-    const relayText = e.decoded?.naviPaths;
-    if (relayText !== py.relayText) {
-      py.relayText = relayText;
-      const points = readRelayRoute(relayText);
-      py.relayParsed = !!points;
-      py.relay = ih(points, { ...d.ROUTE, snapM: 0.1, maxHeadingErrDeg: 55 });
-    }
-    relayReception.receive(relayText, py.relayParsed, t);
+  } else if (e.service === "gpsLocationExternal") {
+    surroundings.observe(e.decoded, t);
+    const gps = surroundings.position(t);
+    if (gps) Yv(gps, t);
+  } else if (e.service === "carrotMan") {
     if ($.hdLanePaint === true) hdOverlay.vehicle(e.decoded, t);
-    if (t - Jv.naviRx > 5e3) {
-      let n = ft(e.decoded);
-      n && Yv(n, t);
-    }
+    const position = ft(e.decoded);
+    if (position && !surroundings.position(t)) Yv(position, t);
   } else if (e.service === "lateralPlan") {
     const change = ot(e.decoded);
     if (change) roadLaneStatus.estimator.laneChange(change.state, change.dir, Ny === "replay" ? e.t * 1000 : t);
@@ -7402,9 +6538,7 @@ function Fy(e, t = {}) {
 function Iy(e, t = {}) {
   vehicleCamera.reset();
   trafficPlan.reset();
-  stopVoice(true);
-  relayReception.reset();
-  My?.stop(), resetLaneScene(), modelFrames.reset(), navigationRoad.clear();
+  My?.stop(), resetLaneScene(), modelFrames.reset(), surroundings.reset();
   ty.driveOrbit.reset(performance.now());
   replayScenery = t.mapDemo ?? null;
   simulatedScenery = e === "sim" ? new SimulationMap(te, w) : null;
@@ -7415,13 +6549,7 @@ function Iy(e, t = {}) {
     Bv.reset(),
     (wy.everData = !1),
     Object.assign(Ty, Em()),
-    Object.assign(uy.turn, W_()),
     Object.assign(uy.lc, Y_()),
-    (py.route = null),
-    (py.guide = null),
-    (py.relay = null),
-    (py.relayText = null),
-    (py.relayParsed = false),
     (Py = !1),
     Gv.clear(),
     (Ny = e),
@@ -7461,19 +6589,15 @@ function Ly() {
     hy.setTheme(e),
     dy.setTheme(e),
     ry.setAccent($.accent),
-    oy.setAccent($.accent),
     my.setAccent($.accent),
     sy.setAccent($.accent),
-    cy.setAccent($.accent),
     ly.setAccent($.accent),
     ry.setTheme(e);
 }
 var Ry = new je($, {
   onChange(e, t) {
-    if ((e === "navVoice" && !t) || (e === "navVolume" && t === 0)) stopVoice(true);
     if (e === "refract") refractionShed = false;
     e === `theme` && (Zv = $v()),
-      e === `egoModel` && (yy(), Ly()),
       (e === `theme` || e === `accent` || e === `egoColor` || e === `glass` || e === `refract`) &&
         Ly(),
       e === `tracks` && My?.setTracks?.(t),
@@ -7504,7 +6628,7 @@ var Ry = new je($, {
     } else
       Wv.start({
         source: Ny,
-        services: My?.services?.() ?? d.SERVICES,
+        services: (My?.services?.() ?? d.SERVICES).filter(name=>name!=="gpsLocationExternal"),
         decoder: Re,
         carrotCommit: `171f80b`,
       }),
@@ -7562,7 +6686,7 @@ async function Uy() {
   let e = Gv.export({
     app: appVersion,
     source: Ny,
-    services: My?.services?.() ?? d.SERVICES,
+    services: (My?.services?.() ?? d.SERVICES).filter(name=>name!=="gpsLocationExternal"),
     decoder: Re,
     settings: {
       noise: $.noise,
@@ -7593,10 +6717,6 @@ const phoneDiagnostics = startPhoneDiagnostics({
     return laneTrial.frames ? `${current} · 안정 추정 ${laneTrial.trusted}/${laneTrial.frames}` : current;
   },
   getHdLaneSummary: () => $.hdLanePaint === true ? laneTrial.hdSummary() : "",
-  getRouteSummary() {
-    relayReception.advance(performance.now());
-    return relayReception.summary();
-  },
   getQuality: () => $.quality,
   applyQuality: applyRenderQuality,
 });
@@ -7605,7 +6725,7 @@ bindUpdates(() => updateAllowed(Ny, My?.state, zv.get("carState")?.vEgo,
 document.getElementById(`btnSnap`).addEventListener(`click`, Uy),
   document.getElementById(`btnSnapSheet`).addEventListener(`click`, Uy),
   (document.getElementById(`appVersion`).textContent =
-    `당근 TM ${appVersion}${u ? ` · 개인용` : ``}`),
+    `당근 TM ${appVersion}`),
   (window.__cvBack = () => !Ry.sheet.hidden && (Ry.menu.back(), !0)),
   Ly(),
   setInterval(() => {
@@ -7658,6 +6778,9 @@ function ab(e, t) {
   return e.yl[n] + (e.yl[n + 1] - e.yl[n]) * r;
 }
 var ob = (e) => ab(tb, e);
+function observedLaneCenter(distance) {
+  return eb.count>1 && distance<=Z[eb.count-1] ? ab(eb,distance) : null;
+}
 function sb(e) {
   if (eb.count < 3) return 0;
   let t = Math.max(1, Math.min(ib(Math.min(e, d.REF_MAX_M)), eb.count - 2));
@@ -7683,7 +6806,6 @@ function ub(e, t) {
   let n = (t - lb.since) % d.BLINK.periodMs < d.BLINK.onMs;
   return (lb.left = n && !!e.leftBlinker), (lb.right = n && !!e.rightBlinker), lb;
 }
-var db = () => typeof window.CarrotNative?.openNavi == `function`;
 function fb() {
   return !Iv && typeof window.CarrotNative?.findDevices == `function`;
 }
@@ -7838,14 +6960,14 @@ function kb(e) {
   ty.setParked(r), ty.setReverse(!r && Ty.reverse);
   let i = ty.reverseLevel,
     a = ty.sceneLevel * (1 - i);
-  ny.setLevel(a), ry.setLevel(a), oy.setLevel(a), hy.setSceneLevel(ty.sceneLevel);
+  ny.setLevel(a), ry.setLevel(a), hy.setSceneLevel(ty.sceneLevel);
   syncLaneStream();
   const modelClock = laneClockNow();
   const sampled = Uv.sample(e);
   const painted = laneDisplay.paint(sampled, modelClock);
   let o = painted ? sampled : null;
   cb(o),
-    (ny.kerbsOn = thermalEffects.scenery !== "off" && ($.scenery === `trees` || $.scenery === `full`)),
+    (ny.kerbsOn = thermalEffects.scenery !== "off"),
     (ny.centreOn = $.centreLine !== !1);
   let s = Bv.traffic(tb.count > 1 ? ob : null);
   (ny.traffic = ny.centreOn ? s : null), ny.update(painted, t, laneObservation);
@@ -7854,6 +6976,7 @@ function kb(e) {
   vehicleCamera.update(c, liveRoad ? My.host : "",
     thermalEffects === d.QUALITY.levels.low ? "low" : thermalEffects === d.QUALITY.levels.medium ? "medium" : "high",
     Ny === "live" && Math.abs(n?.vEgo ?? 0) > .25);
+  if (Ny === 'sim' && My instanceof ge) My.styleDemo(c);
   if (trafficPlan.active) {
     const speed = zv.get("carState")?.vEgo;
     const stopped = liveRoad && Number.isFinite(speed) && Math.abs(speed) <= .25 &&
@@ -7870,37 +6993,7 @@ function kb(e) {
   gb(m, e);
   let h = Pv(p, m, My?.recovery, Ny),
     g = h ? null : at(zv.get(`selfdriveState`));
-  const navAge = zv.entry("carrotNavi")?.rx >= streamStartedAt ? zv.age("carrotNavi", laneClock) : Infinity;
-  const vehicleNavAge = zv.entry("carrotMan")?.rx >= streamStartedAt ? zv.age("carrotMan", laneClock) : Infinity;
-  const route = h || r || Ty.reverse ? null : chooseRoute({
-    nav: zv.get("carrotNavi"), navAge, routed: py.route,
-    relay: py.relay, relayAge: vehicleNavAge, navFreshMs: d.ROUTE.staleMs,
-  });
   ry.setEngaged(!!g?.enabled);
-  py.shown = null;
-  py.placed.n = 0;
-  if (route) {
-    const hasVision = tb.count > 1 && o?.path?.xf.length > 1;
-    const fitRange = hasVision ? Math.min(o.path.xf.at(-1), d.MAX_RANGE_M - 4) : 0;
-    const overlap = route.fromRelay ? 0 : f?.leadBlend > 0.5 ? Infinity : Math.min(fitRange, 110);
-    py.shown = oh(route.path, (n?.vEgo ?? 0) * route.age / 1000,
-      hasVision ? ob : null, overlap, fitRange, py.placed);
-  } else {
-    // Invalid/expired navigation should never leave a route across the intersection.
-    oy.mesh.visible = false;
-    oy.level = oy.count = 0;
-  }
-  oy.draw(py.shown, t);
-  const freshRelay = vehicleNavAge >= 0 && vehicleNavAge < 1500;
-  const maneuver = h || r || Ty.reverse ? null : readManeuver(
-    zv.get("carrotNavi"), navAge, zv.get("carrotMan"), vehicleNavAge);
-  const displayedTurnM = G_(uy.turn, maneuver, n?.vEgo ?? 0, t);
-  const turnAlpha = q_(displayedTurnM) * a;
-  cy.update(
-    turnAlpha > 0.01 ? U_(uy.turn.code) : null,
-    turnAlpha > 0.01 ? K_(displayedTurnM, py.placed, o?.path, uy.anchor) : null,
-    turnAlpha,
-  );
   let x = !h && zv.age(`lateralPlan`, e) < 1e3 ? ot(zv.get(`lateralPlan`)) : null,
     S = x && x.dir ? o?.lanes?.[x.dir === 1 ? 1 : 2] : null,
     C = X_(uy.lc, x, S && S.xf.length > 1 ? Mt(S, 3) : null, t);
@@ -7911,19 +7004,15 @@ function kb(e) {
       bounds: ny.bounds,
       assumed: ny.assumed,
       objects: u,
-      mode:
-        thermalEffects.scenery === "off" || $.scenery === `map`
-          ? `off`
-          : simulatedScenery && $.scenery === `full`
-            ? `trees`
-            : $.scenery,
-      limitKph: freshRelay ? ct(zv.get("carrotMan"))?.roadLimitKph : null,
+      // Only the simulated drive has decorative scenery.
+      mode: simulatedScenery && thermalEffects.scenery !== "off" && $.scenery !== "off" ? "trees" : "off",
+      limitKph: null,
       closed: _v(fy, h ? null : s, t),
     }),
     !h && n && ((Vv = (Vv + n.vEgo * t) % Hv), ny.setTravel(Vv, n.vEgo, t));
   let w = ub(h ? null : n, e);
   if (((hy.night = Zv === `dark`), hy.update(h ? null : n, t, e, w), i > 0.01)) {
-    let e = _y();
+    let e = santaFe;
     (ky.length = e.length),
       (ky.width = e.width),
       (ky.wheelbase = e.wheelbase),
@@ -7937,9 +7026,6 @@ function kb(e) {
     automatic: $.automaticCamera !== false,
     car: zv.get('carState'), carAge: zv.age('carState', laneClock),
     model: zv.get('modelV2'), modelAge: zv.age('modelV2', laneClock),
-    nav: zv.get('carrotNavi'), navAge,
-    man: zv.get('carrotMan'), manAge: vehicleNavAge,
-    displayManM: maneuver?.source === 'relay' ? displayedTurnM : null,
   });
   ty.updateCamera(t, ab(tb, 10), ab(tb, d.CAMERA.lookAhead));
   let T = ty.showcase > 0.5;
@@ -7955,31 +7041,33 @@ function kb(e) {
     forwardGear &&
     carStateAge < 650 &&
     zv.age("modelV2", laneClock) < 600;
-  const roadGuide = roadActive && navAge >= 0 && navAge < 1800 ? py.guide : null;
-  const mapFix =
-    Ny === "live"
-      ? mapPosition(zv.get("carrotNavi"), navAge, zv.get("carrotMan"), vehicleNavAge, mapScenery.passage.independent)
-      : null;
+  const vehicle = zv.get("carrotMan");
+  const vehicleAge = streamAge("carrotMan", laneClock);
+  const gps = surroundings.position(laneClock);
+  const mapFix = liveRoad && !document.hidden
+    ? gps || mapPosition(null, Infinity, vehicle, vehicleAge, mapScenery.passage.independent)
+    : null;
   const mapSpeed = forwardGear && carStateAge >= 0 && carStateAge < 1500 ? n.vEgo : 0;
   networkMaps.update({
     fix: mapFix,
-    speedMps: mapSpeed,
+    speedMps: forwardGear && carStateAge < 650 ? mapSpeed : NaN,
     enabled: Ny === "live" && $.scenery === "map",
     now: laneClock,
   });
-  const reportedJunction =
-    roadGuide?.junction ?? readVehicleJunction(zv.get("carrotMan"), vehicleNavAge);
-  const travelAfter = (age) =>
-    Number.isFinite(age) ? (Math.max(0, n?.vEgo ?? 0) * Math.max(0, age)) / 1000 : 0;
   const continuingPassage = Ny === "live" && mapScenery.passageState?.confirmedInside &&
     (carStateAge >= 650 || forwardGear) && !Ty.reverse;
   const useSceneryMap =
-    (roadActive || continuingPassage) && ($.scenery === "map" || (simulatedScenery && $.scenery === "full"));
+    (roadActive || continuingPassage) && $.scenery === "map";
   const sceneryPose = !useSceneryMap
     ? null
     : simulatedScenery
       ? simulatedScenery.pose(My?.ego)
-      : mapPose(zv.get("carrotNavi"), navAge, zv.get("carrotMan"), vehicleNavAge, n?.vEgo);
+      : surroundings.pose(laneClock, mapSpeed) ??
+        mapPose(null, Infinity, vehicle, vehicleAge, mapSpeed) ??
+        // Historical recordings (including our bundled map demo) may have
+        // only a vehicle pose here. No live subscription or route guidance.
+        (Ny === "replay" ? mapPose(zv.get("carrotNavi"), streamAge("carrotNavi", laneClock),
+          null, Infinity, mapSpeed) : null);
   mapScenery.update({
     enabled: useSceneryMap,
     trackPassage: Ny === "live",
@@ -7990,6 +7078,7 @@ function kb(e) {
     theme: Zv,
     low: phoneDiagnostics.effectiveQuality === "low",
     pose: sceneryPose,
+    observedLeft: observedLaneCenter,
   });
   const changingLanes = laneChangeActive(laneClock);
   const laneHint = roadActive ? roadLaneStatus.estimator.mapPrior(modelClock, changingLanes) : null;
@@ -7998,39 +7087,12 @@ function kb(e) {
   if (roadActive && Ny !== "sim") laneTrial.observe(laneFrameRevision, laneHint, hd);
   roadLaneStatus.display({
     now: modelClock, driving: !r && !h && !Ty.reverse && carStateAge < 500 && forwardGear,
-    changing: changingLanes, guideCount: currentGuideCount(laneClock),
+    changing: changingLanes, guideCount: null,
   }, hd);
-  navigationRoad.update({
-    active: roadActive,
-    geo: o,
-    route: roadGuide && py.route ? py.placed : null,
-    nav: roadGuide,
-    junction: reportedJunction,
-    estimate: roadLaneStatus.estimate,
-    theme: Zv,
-    navTravel: travelAfter(navAge),
-    junctionTravel: travelAfter(roadGuide?.junction ? navAge : vehicleNavAge),
-  });
   hdPaint.update(hd, Vv);
   if (hdStatus.dataset.status !== hd.status) hdStatus.dataset.status = hd.status;
   const hdExplanation = hd.resolvedByLane ? "정밀차선 · 추정 차로로 후보 확인" : hdLabels[hd.status] || "";
   if (hdStatus.textContent !== hdExplanation) hdStatus.textContent = hdExplanation;
-  if (e - wb > 200) {
-    const audible = Ny === 'live' && allowsNavigationSpeech($.navVoice, $.navVolume, smallWindow, $.navVoicePip)
-      && !document.hidden && !h && !T && !Ty.reverse && forwardGear && carStateAge < 650;
-    if (audible) {
-      const advice = speedAdvice(zv.get('carrotNavi'), navAge, zv.get('carrotMan'), vehicleNavAge);
-      const liveNavigation = navAge < 1500 ? zv.get('carrotNavi')?.navigationStatus : null;
-      if (voiceActive && (liveNavigation?.offRoute || (!maneuver && !advice.camera && !advice.limit))) {
-        stopVoice();
-      }
-      voiceGuidance.update({
-        now: laneClock, maneuver, turnM: displayedTurnM,
-        camera: advice.camera, limit: advice.limit, speedKph: n.vEgo * 3.6,
-      }, phrase => window.CarrotNative?.speakNavigation?.(phrase, $.navVolume) === true);
-    } else if (voiceActive) stopVoice();
-    voiceActive = audible;
-  }
   if (
     (T !== wy.parkedView && ((wy.parkedView = T), Wy.classList.toggle(`is-parked`, T)),
     ty.adaptResolution(t, e),
@@ -8046,9 +7108,6 @@ function kb(e) {
       xy.update({
         ego: n,
         sd: g,
-        nav: ct(zv.get(`carrotMan`)),
-        guide:
-          roadGuide?.signal && !roadGuide.signal.known ? { ...roadGuide, signal: null } : roadGuide,
         carSignal:
           !h && zv.age(`longitudinalPlan`, e) < 1500 ? gt(zv.get(`longitudinalPlan`)) : null,
         lc: zv.age(`lateralPlan`, e) < 1e3 ? ot(zv.get(`lateralPlan`)) : null,
@@ -8082,11 +7141,6 @@ function kb(e) {
       reverse: !T && i > 0.5,
       weather: l ? Xv.view(e, s, c) : null,
       status: l ? s_({ device: Oy, calib: o(`liveCalibration`) ? a : null, sd: g }) : null,
-      naviApp: db(),
-      nav: h ? null : {
-        ...(freshRelay ? ct(zv.get('carrotMan')) : null),
-        turn: maneuver && { ...maneuver, distM: Math.max(0, Math.round(displayedTurnM)) },
-      },
     });
     let f = T && Ky.offsetParent ? Ky.getBoundingClientRect() : null,
       _ = f
@@ -8114,7 +7168,7 @@ function kb(e) {
     tracker: Bv.stats,
     tracksOn: $.tracks,
     recording: Wv.active ? `${Math.floor(Wv.elapsed)} s, ${Wv.count} frames` : ``,
-    extra: `theme:${$.theme === `auto` ? `auto→${Zv} (sun ${Qv().toFixed(1)}°)` : Zv}  route:${route ? (py.shown ? `from ${py.shown.startS.toFixed(0)} m, fit ${py.shown.fitDeg.toFixed(1)}°` : `on path`) : `-`}  models car:${gy.car} ego:${gy.ego}${My instanceof Ke ? `  decoder:${Re ?? `-`} reconnects:${Math.max(0, My.connects - 1)} (${My.rescues} quiet) decodeErr:${My.decodeErrors}` : ``}`,
+    extra: `theme:${$.theme === `auto` ? `auto→${Zv} (sun ${Qv().toFixed(1)}°)` : Zv}  models car:${gy.car} ego:${gy.ego}${My instanceof Ke ? `  decoder:${Re ?? `-`} reconnects:${Math.max(0, My.connects - 1)} (${My.rescues} quiet) decodeErr:${My.decodeErrors}` : ``}`,
   });
 }
 function Ab() {
@@ -8127,8 +7181,8 @@ var Mb = 0;
 document.addEventListener(`visibilitychange`, () => {
   resetLaneScene();
   if (document.hidden) {
-    stopVoice();
     mapScenery.resetPose();
+    surroundings.reset();
     passageMotion.reset();
   }
   clearTimeout(Mb),
@@ -8144,17 +7198,14 @@ document.addEventListener(`visibilitychange`, () => {
 var Nb = new T_.default();
 var Pb = document.getElementById(`toast`);
 window.__cvPipChanged = enabled => {
-  smallWindow = enabled;
   document.documentElement.classList.toggle('is-pip', enabled);
   if (enabled) {
     Ry.close();
-    if (!$.navVoicePip) stopVoice();
   }
 };
 window.__cvPipChanged(window.CarrotNative?.isInSmallWindow?.() === true);
 R('openSmallWindow').addEventListener('click', () => {
-  const withSpeech = allowsNavigationSpeech($.navVoice, $.navVolume, true, $.navVoicePip);
-  window.CarrotNative?.openSmallWindow?.(withSpeech);
+  window.CarrotNative?.openSmallWindow?.();
 });
 window.__cvPipRejected = () => {
   R('toastText').textContent = '휴대폰 설정에서 당근 TM의 화면 속 화면을 허용해 주세요.';
@@ -8200,57 +7251,11 @@ document.getElementById(`toastOk`).addEventListener(`click`, () => {
     { passive: !0 },
   ),
   Ib();
-var Lb = { tmap: `당근내비(TMap)`, naver: `네이버 지도(CarrotNM)` };
-var Rb = () => (Lb[$.naviApp] ? $.naviApp : `tmap`);
-var zb = Fv.has(`navi`) && !db();
-function Bb(e) {
-  if (zb)
-    return (
-      (document.getElementById(`toastText`).textContent =
-        `내비 앱은 안드로이드 앱(APK)에서만 열 수 있습니다. 여기는 미리보기입니다.`),
-      (Pb.hidden = !1),
-      !1
-    );
-  if (!db()) return;
-  let t = Rb(),
-    n = !1;
-  try {
-    n =
-      typeof window.CarrotNative.openNaviApp == `function`
-        ? window.CarrotNative.openNaviApp(t, !!e) === !0
-        : t === `tmap` && window.CarrotNative.openNavi(!!e) === !0;
-  } catch {
-    n = !1;
-  }
-  return (
-    n ||
-      ((document.getElementById(`toastText`).textContent =
-        `${Lb[t]}: 이 기기에 설치되어 있지 않습니다.`),
-      (Pb.hidden = !1)),
-    n
-  );
-}
-function Vb() {
-  let e = Rb();
-  for (let t of document.querySelectorAll(`[data-navi-opt]`))
-    t.setAttribute(`aria-checked`, String(t.dataset.naviOpt === e));
-  document.getElementById(`btnNavi`).textContent = `${Lb[e]} 열기`;
-}
-for (let e of document.querySelectorAll(`[data-navi-opt]`))
-  e.addEventListener(`click`, () => {
-    ($.naviApp = e.dataset.naviOpt), Ae(`naviApp`, $.naviApp), Vb();
-  });
-Vb(),
-  document.getElementById(`btnNavi`).addEventListener(`click`, () => Bb(!0)),
-  document.getElementById(`btnNaviSplit`).addEventListener(`click`, () => {
-    Bb(!0) && Ry.close();
-  }),
-  document.getElementById(`btnNaviFull`).addEventListener(`click`, () => Bb(!1)),
-  (document.getElementById(`naviGroup`).hidden = !db() && !zb),
   document.addEventListener(`gesturestart`, (e) => e.preventDefault()),
   (window.__cv = {
     bus: zv,
     tracker: Bv,
+    scenery: mapScenery,
     world: ty,
     geoBuf: Uv,
     get source() {

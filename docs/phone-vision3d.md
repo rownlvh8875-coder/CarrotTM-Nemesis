@@ -1,5 +1,7 @@
 # 안드로이드 휴대폰용 당근 TM
 
+아래 설치 방법은 2.35 정식판 기준입니다. 최신 소스를 직접 빌드한 경우 [주변 도로·건물과 지도 설정](../phone-vision3d/docs/traffic-236.md) 및 [내 차와 주변 차량 구분](../phone-vision3d/docs/traffic-2361.md)을 참고하세요.
+
 ## 2.35 정식판
 
 [APK 다운로드](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/download/phone-v2.35/CarrotTM-2.35.apk) · [릴리스 및 체크섬](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.35) · [업데이트 방법과 주행기록 시험 결과](../phone-vision3d/docs/traffic-235.md)

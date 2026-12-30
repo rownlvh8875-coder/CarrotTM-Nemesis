@@ -4,6 +4,7 @@ const motorRoads = new Set([
   "trunk_link", "primary_link", "secondary_link", "tertiary_link", "unclassified",
   "residential", "living_street", "service",
 ]);
+export const isMotorRoad = value => motorRoads.has(value);
 export const passageKinds = {tunnel: 4, underpass: 5, cutting: 6};
 
 export function passageTags(properties) {
