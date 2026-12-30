@@ -1,0 +1,13 @@
+더 뉴 싼타페 TM 2021 · 내 차 표시용 3D 모델
+
+원작 Santa Fe 2019
+제작 ranmyanmargroup (Sketchfab)
+https://sketchfab.com/3d-models/f351d5ce673844b996a9951c93e5c60e
+원본 보관 경로
+https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-061/f351d5ce673844b996a9951c93e5c60e.glb
+원본 자료에 표시된 라이선스 CC BY (저작자 표시)
+https://creativecommons.org/licenses/by/4.0/
+
+2021년형으로 수정한 모델에서 모바일 환경에 맞춰 외장과 바퀴를 간소화하고 실내를 생략했습니다.
+좌표축과 원점을 변환하고 앱의 재질과 조명 효과를 적용했습니다.
+차명과 엠블럼은 현대자동차의 상표입니다. 원작자 또는 제조사가 이 앱을 보증하지 않습니다.

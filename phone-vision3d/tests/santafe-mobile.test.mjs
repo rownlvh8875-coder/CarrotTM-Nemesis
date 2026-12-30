@@ -1,13 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {existsSync,readFileSync} from "node:fs";
+import {resolve} from "node:path";
+import {createHash} from "node:crypto";
 import {fh as Loader} from "../www/assets/three-runtime.js";
 import {santaFeTemplate} from "../www/assets/santafe-tm.mjs";
-const file=new URL("../private/santafe-tm-2021.glb",import.meta.url);
+const release=process.env.RELEASE_WWW;
+const file=release ? resolve(release,"models/santafe-tm-2021.glb")
+  : new URL("../private/santafe-tm-2021.glb",import.meta.url);
 
-test("local exterior keeps bumper coordinates, wheel pivots and shared geometry",
-  {skip:!existsSync(file)},async()=>{
+test("mobile exterior keeps bumper coordinates, wheel pivots and shared geometry",
+  {skip:!release && !existsSync(file)},async()=>{
     const bytes=readFileSync(file);
+    if(release) assert.equal(createHash("sha256").update(bytes).digest("hex"),
+      "08ce33b4f68435839cabdd180052cf7529a4e5ad69b88dede60f890fedb0ac29");
     const {scene}=await new Loader().parseAsync(
       bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),"");
     const car=santaFeTemplate(scene);

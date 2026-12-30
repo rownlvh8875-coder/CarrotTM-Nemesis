@@ -5,7 +5,8 @@ const path = require("node:path");
 const fs = require("node:fs");
 const { chromium } = require("playwright");
 
-const root = path.resolve(process.env.TRIAL_WWW || path.resolve(__dirname, "../www"));
+const packaged = process.env.RELEASE_WWW || process.env.TRIAL_WWW;
+const root = path.resolve(packaged || path.resolve(__dirname, "../www"));
 const origin = "http://appassets.androidplatform.net";
 const policy = "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; frame-src 'none'; " +
   "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -54,7 +55,8 @@ async function main() {
         !car.blinkers.left.visible && !car.blinkers.right.visible,
         cv.vehicles.near.length!==car.dims.length && cv.vehicles.far.length!==car.dims.length];
     }),["santafe-tm-2021","silver",4.785,true,true,true,true,true,true]);
-    if(process.env.TRIAL_WWW){
+    assert.equal(await page.evaluate(()=>!!__cv.ego.exterior),!!packaged);
+    if(packaged){
       const report=await page.evaluate(()=>{
         const {ego}=__cv;
         const w=ego.wheels;
@@ -112,6 +114,7 @@ async function main() {
     const preview=page.locator('#vehiclePreview canvas[data-ready=true]');
     await preview.waitFor({state:"visible"});
     assert.equal(await preview.getAttribute("data-model"),"santafe-tm-2021");
+    assert.equal(await page.locator("#santaFeCredit").isVisible(),!!packaged);
     const front=await preview.screenshot();
     await page.locator('[data-vehicle-view="rear"]').click();
     assert.notDeepEqual(await preview.screenshot(),front);
@@ -189,8 +192,11 @@ async function main() {
     assert.deepEqual(await page.evaluate(()=>Array.from(window.__cv.vehicles.typed.values(),i=>i.count)),[1,1,1,1,1,1]);
     assert.ok(await page.evaluate(()=>{
       const {vehicles,ego}=window.__cv;
+      const own=new Set(ego.group.children.map(m=>m.geometry));
+      const traffic=[vehicles.near,vehicles.far,...Array.from(vehicles.typed.values(),v=>v.batch)];
       return vehicles.near.meshes.some(m=>m.userData.part==="Body" && m.count===1)
-        && [...vehicles.typed.values()].every(({batch})=>batch.length!==ego.dims.length)
+        && traffic.every(batch=>batch.ready && batch.length!==ego.dims.length &&
+          [...batch.meshes,...batch.wheelMeshes].every(m=>!own.has(m.geometry)))
         && vehicles.materials.Body!==ego.materials.Body;
     }));
     await page.evaluate(()=>{ window.__cv.tracker.sample=()=>[]; });

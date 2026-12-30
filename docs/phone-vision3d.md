@@ -1,31 +1,33 @@
 # 안드로이드 휴대폰용 당근 TM
 
+[2.36.9 정식판](../phone-vision3d/docs/traffic-2369.md)은 주행 화면의 내 차와 설정의 미리보기에만 2021년형 더 뉴 싼타페 TM 외장을 사용합니다. 주변 SUV는 기존 SUV 모델을 사용합니다.
+
 [2.36.8 개발 기록](../phone-vision3d/docs/traffic-2368.md)에 박스형 경차와 SUV의 차종 표시 보완, 별도 주행 평가와 모델 선택 근거를 정리했습니다.
 
 [2.36.7 시험판 개발 기록](../phone-vision3d/docs/traffic-2367.md)에서 앞차 교체, 정차 중 추정 거리와 차종별 비교 결과를 확인할 수 있습니다. [2.36.5 기록](../phone-vision3d/docs/traffic-2365.md)도 보관합니다. 시험판은 개인 검증용이며 정식판의 업데이트 대상에서 제외됩니다.
 
-아래 설치 방법은 2.36.8 정식판 기준입니다. 2.35 이후 달라진 표시 방식에 관해서는 [주변 도로·건물과 지도 설정](../phone-vision3d/docs/traffic-236.md), [내 차와 주변 차량 구분](../phone-vision3d/docs/traffic-2361.md), [위치 안정화와 지도 표시](../phone-vision3d/docs/traffic-2362.md), [차량 추적과 카메라 연동](../phone-vision3d/docs/traffic-2363.md), [가림과 차종 표시 개선](../phone-vision3d/docs/traffic-2364.md)을 참고하세요.
+아래 설치 방법은 2.36.9 정식판 기준입니다. 2.35 이후 달라진 표시 방식에 관해서는 [주변 도로·건물과 지도 설정](../phone-vision3d/docs/traffic-236.md), [내 차와 주변 차량 구분](../phone-vision3d/docs/traffic-2361.md), [위치 안정화와 지도 표시](../phone-vision3d/docs/traffic-2362.md), [차량 추적과 카메라 연동](../phone-vision3d/docs/traffic-2363.md), [가림과 차종 표시 개선](../phone-vision3d/docs/traffic-2364.md)을 참고하세요.
 
-## 2.36.8 정식판
+## 2.36.9 정식판
 
-[APK 다운로드](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/download/phone-v2.36.8/CarrotTM-2.36.8.apk) · [릴리스 및 체크섬](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.36.8) · [차종 표시와 주행기록 시험 결과](../phone-vision3d/docs/traffic-2368.md)
+[APK 다운로드](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/download/phone-v2.36.9/CarrotTM-2.36.9.apk) · [릴리스 및 체크섬](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.36.9) · [싼타페 TM 모델과 검증 결과](../phone-vision3d/docs/traffic-2369.md)
 
-- **2.32~2.35 정식판**에서 앱을 지우지 않고 업데이트합니다. 자동 확인은 성공 후 최대 12시간 동안 결과를 재사용합니다. 바로 확인하려면 정차 후 **설정 → 업데이트 확인**을 누르세요.
-- **2.21 정식판이나 시험판**에서는 새 앱을 별도로 설치합니다. 기존 설정과 지도는 자동으로 옮겨지지 않습니다. 설치 후 앱을 열어 설정의 **당근 TM 2.36.8**을 확인하세요.
+- **2.32~2.36.8 정식판**에서 앱을 지우지 않고 업데이트합니다. 자동 확인은 성공 후 최대 12시간 동안 결과를 재사용합니다. 바로 확인하려면 정차 후 **설정 → 업데이트 확인**을 누르세요.
+- **2.21 정식판이나 시험판**에서는 새 앱을 별도로 설치합니다. 기존 설정과 지도는 자동으로 옮겨지지 않습니다. 설치 후 앱을 열어 설정의 **당근 TM 2.36.9**를 확인하세요.
 - 정차 후 **설정 → 차종 구분 → 정밀**을 선택하면 승합차와 SUV의 추가 분석을 켤 수 있습니다. 기본값은 끄기입니다. 기기 발열 상태와 처리 시간에 맞춰 분석 간격을 자동으로 조절합니다.
-- 앱을 열거나 다시 화면에 띄우면 새 정식판이 있는지 확인합니다. 새 버전이 있으면 설정 아이콘에 점이 표시됩니다. 정차 후 **설정 → 2.36.8 받기 → 2.36.8 설치하기**를 누르세요. 설치 출처 허용을 요청하면 Android에서 당근 TM을 허용하고 돌아와 다시 설치를 누르세요. 마지막 설치 여부는 Android에서 확인합니다.
+- 앱을 열거나 다시 화면에 띄우면 새 정식판이 있는지 확인합니다. 새 버전이 있으면 설정 아이콘에 점이 표시됩니다. 정차 후 **설정 → 2.36.9 받기 → 2.36.9 설치하기**를 누르세요. 설치 출처 허용을 요청하면 Android에서 당근 TM을 허용하고 돌아와 다시 설치를 누르세요. 마지막 설치 여부는 Android에서 확인합니다.
 
 | 배포 항목 | 값 |
 | --- | --- |
 | Android 패키지 | `com.carrottm.nemesis` |
-| 앱 버전 | `2.36.8` (versionCode 52) |
-| APK SHA-256 | `6fcbceab8274e26e7bf98615b39dc7d28d1d32317e17a306fbcbe584e887ae27` |
+| 앱 버전 | `2.36.9` (versionCode 53) |
+| APK SHA-256 | `49e2fe957ac17b900f6be730d5e2e448ad1699a1d8bd9dc4b2e8fd86c70c0f60` |
 | 정식 서명 인증서 SHA-256 | `2847b7d414f03845144d7d38851fed70384345bc6a3c4c5447be9b150499a0d9` |
 
 ## 설치와 콤마 연결
 
-1. Android 8.0 이상 휴대폰에서 [2.36.8 APK](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/download/phone-v2.36.8/CarrotTM-2.36.8.apk)를 받아 엽니다. 설치 권한을 물으면 파일을 연 앱에 허용합니다.
-2. `당근 TM`을 열고 `시뮬레이션 보기`로 화면을 확인합니다. 내 차는 기본 2021년식 싼타페 TM으로 표시됩니다. 주변 차량에는 차종별 대표 모델을 사용합니다.
+1. Android 8.0 이상 휴대폰에서 [2.36.9 APK](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/download/phone-v2.36.9/CarrotTM-2.36.9.apk)를 받아 엽니다. 설치 권한을 물으면 파일을 연 앱에 허용합니다.
+2. `당근 TM`을 열고 `시뮬레이션 보기`로 화면을 확인합니다. 내 차 외형은 자동으로 적용됩니다. 정차 후 설정의 **싼타페 TM 3D 미리보기**에서 앞쪽과 뒤쪽을 확인할 수 있습니다. 주변 차량에는 차종별 대표 모델을 사용합니다.
 3. 실시간으로 보려면 휴대폰 핫스팟에 콤마를 연결합니다. 앱이 콤마를 찾으면 선택합니다. 찾지 못하면 `IP 직접 입력`을 눌러 콤마에 표시되는 IP를 입력하고 `연결`을 누릅니다.
 
 ## 주변 지도 자동 수신

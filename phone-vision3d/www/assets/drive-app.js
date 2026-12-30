@@ -6304,7 +6304,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.36.8";
+const appVersion = "2.36.9";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 var qv = `carrot-vision3d.sunpos`;
@@ -6405,6 +6405,7 @@ async function previewSantaFe() {
 }
 loadSantaFe().then(ego=>{
   hy.setTemplate(ego,santaFe);
+  R("santaFeCredit").hidden=!ego.rig;
   gy.ego=santaFe.id+" · "+ego.triangles;
 }).catch(error=>{
   gy.ego="error";
