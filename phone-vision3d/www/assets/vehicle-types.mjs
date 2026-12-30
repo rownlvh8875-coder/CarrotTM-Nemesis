@@ -49,7 +49,7 @@ export function classify(box, width, height) {
 }
 
 export function targetsAtFrame(cars) {
-  return cars.filter(c => !c.marker && !c.rangeOnly && c.opacity >= .35 &&
+  return cars.filter(c => !c.marker && !c.rangeOnly && !c.fadingEstimate && c.opacity >= .35 &&
     c.xf >= 2 && c.xf <= 48 && Math.abs(c.yl) <= 8 && Number.isFinite(c.xf+c.yl))
     .map(({id,xf,yl}) => ({id,xf,yl}));
 }
