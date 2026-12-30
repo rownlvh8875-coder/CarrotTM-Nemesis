@@ -50,6 +50,20 @@ function pair(track,b,at) {
 export class CameraTracks {
   constructor(){this.clear()}
   clear(){this.tracks=[];this.last=-Infinity;this.size=""}
+  // Optical overlap alone can survive a cut-in. Start a new vote history
+  // when the same pixels are now paired with another sensor trajectory.
+  bind(links,box,target,at) {
+    let track=links.get(box);
+    if (!track) return;
+    if (track.owner!=null && (track.owner!==target.id || track.splitAt!==target.splitAt)) {
+      const fresh={box,at,dx:0,dy:0,views:track.views.filter(v=>v.at===at)};
+      this.tracks[this.tracks.indexOf(track)]=fresh;
+      links.set(box,fresh);
+      track=fresh;
+    }
+    track.owner=target.id;
+    track.splitAt=target.splitAt;
+  }
   update(boxes,width,height,at) {
     const links=new Map();
     if(!Number.isFinite(at) || at<=this.last) return links;

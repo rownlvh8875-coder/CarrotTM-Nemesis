@@ -12,6 +12,8 @@
 
 ## 개발
 
+**[2.36.7 시험판 개발 기록](phone-vision3d/docs/traffic-2367.md)** · 앞차가 교체될 때 이전 차종이 넘어가는 현상과 정차 중 빈 공간에 그려지는 차체를 줄였습니다. 주행일을 나눠 추가 학습 후보와 기존 모델을 비교하고, 센서·영상 결과를 재생하는 도구를 추가했습니다.
+
 **[2.36.5 시험판 개발 기록](phone-vision3d/docs/traffic-2365.md)** · 멀어지는 SUV와 가까운 승합차의 차종 유지, 지연된 영상 처리, 지도 도로 폭과 3D 표시를 개선했습니다. 추가 학습 후보는 별도 주행에서 차종 전환이 늘어 기존 모델을 유지했습니다.
 
 현재 소스에는 [주변 도로·건물과 지도 설정](phone-vision3d/docs/traffic-236.md), [싼타페 TM과 주변 차종별 표시](phone-vision3d/docs/traffic-2361.md), [위치 안정화와 지도 표시 개선](phone-vision3d/docs/traffic-2362.md), [차량 추적과 카메라 연동 개선](phone-vision3d/docs/traffic-2363.md), [가림과 차종 표시 개선](phone-vision3d/docs/traffic-2364.md)이 들어 있습니다. 이 변경은 위의 2.35 정식 APK에는 포함되지 않습니다.

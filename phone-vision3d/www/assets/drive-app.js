@@ -4024,8 +4024,41 @@ function vg(e, t) {
     e.Trim.color.set(t.carTrim),
     e.Rim.color.set(t.carRim);
 }
-function santaFeMaterials(theme) {
+function santaFeMaterials(theme, exterior=false) {
   const materials=_g(theme);
+  if(exterior){
+    // Preserve the actual panel seams and grille instead of drawing the
+    // original low-poly model's painted details over the new geometry.
+    const metal=(color,metalness,roughness)=>new Pl({color,metalness,roughness});
+    Object.assign(materials,{
+      Chrome:metal(0xe1e6eb,.68,.23), Silver:metal(0xb2bac1,.46,.30),
+      Dark:metal(0x15181c,.18,.33), Grille:metal(0x373e46,.43,.31),
+      Plate:metal(0xbac2c9,.08,.49), Reflector:metal(0x831422,.19,.25),
+      Disc:metal(0x71777b,.4,.53), WheelBlack:metal(0x24262a,.48,.32),
+      Lens:metal(0x47515a,.16,.15),
+      Glass:metal(0x253340,.21,.16)
+    });
+    Object.assign(materials.Lens,{transparent:true,opacity:.23,depthWrite:false});
+    Object.assign(materials.Body,{metalness:.37,roughness:.30,envMapIntensity:1.24});
+    materials.Glass.envMapIntensity=.82;
+    materials.Glass.name="Window";
+    // A low-contrast sky reflection also works in the preview, where
+    // there is no environment map. It never samples a camera frame.
+    materials.Glass.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace("#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+        vec3 tmReflection = reflect(-normalize(vViewPosition), normal);
+        float tmSky = smoothstep(-.18, .88, tmReflection.y);
+        float tmBand = 1. - smoothstep(.04,.23,abs(tmReflection.y-.12*tmReflection.x-.48));
+        totalEmissiveRadiance += vec3(.042,.057,.071)*(tmSky+.58*tmBand);`);
+    };
+    materials.Glass.customProgramCacheKey=()=>"tm-mobile-glass";
+    materials.Trim.color.set(0x282d32);
+    materials.Taillight.color.set(0x9e101a);
+    materials.Taillight.emissiveIntensity=.065;
+    for(const material of Object.values(materials))material.side=2;
+    return materials;
+  }
   materials.Grille=new Pl({color:0xFFFFFF,metalness:.38,roughness:.39});
   Object.assign(materials.Glass,{roughness:.23,metalness:.17,envMapIntensity:1.1});
   return finishSantaFe(materials);
@@ -4219,10 +4252,12 @@ var Og = new ui().setFromAxisAngle(new W(0, 1, 0), Math.PI);
 var kg = new ui();
 var Ag = new W();
 var jg = new W(1, 1, 1);
-function Mg(e, t, n) {
+const wheelYaw = new ui(), wheelUp = new W(0,1,0);
+function Mg(e, t, n, yaw=0) {
   return (
     kg.setFromAxisAngle(Dg, e.side < 0 ? -t : t),
     e.side > 0 && kg.premultiply(Og),
+    yaw && kg.premultiply(wheelYaw.setFromAxisAngle(wheelUp,yaw)),
     n.compose(Ag.set(e.x, e.y, e.z), kg, jg)
   );
 }
@@ -4635,7 +4670,7 @@ var Wg = class {
   }
   setTheme(e) {
     vg(this.materials, e),
-      this.materials.Glass.color.copy(this.materials.Body.color),
+      this.exterior ? this.materials.Glass.color.set(0x253340) : this.materials.Glass.color.copy(this.materials.Body.color),
       this.materials.Taillight.emissive.set(Ig),
       this.tailColor.set(e.carTail),
       (this.shadowMat.opacity = e.shadow + 0.1),
@@ -4644,13 +4679,21 @@ var Wg = class {
   }
   setColor(e) {
     this.materials.Body.color.set(e);
-    this.materials.Glass.color.set(e);
+    if(!this.exterior)this.materials.Glass.color.set(e);
   }
   setTemplate(e, t = d.EGO_DIMS) {
     for (let e of [...this.group.children]) this.group.remove(e), e.isMesh && e.geometry?.dispose();
     (this.halos = []),
       (this.dims = { length: e.length, width: Math.min(e.width, t.width + 0.1), height: e.height });
-    let n = Eg(e);
+    if(!!e.rig!==!!this.exterior){
+      const previous=this.materials;
+      this.exterior=!!e.rig;
+      this.materials=santaFeMaterials(ey(),this.exterior);
+      this.materials.Body.color.copy(previous.Body.color);
+      this.materials.Taillight.emissive.set(Ig);
+      for(const paint of Object.values(previous))paint.dispose();
+    }
+    let n = e.rig ?? Eg(e);
     for (let t of n ? n.bodyParts : e.parts)
       this.group.add(new $o(t.geometry, this.materials[t.name] || this.materials.Body));
     if (((this.wheels = null), n)) {
@@ -4658,14 +4701,41 @@ var Wg = class {
         let t = new Ts(e.geometry, this.materials[e.name] || this.materials.Body, 4);
         return (t.frustumCulled = !1), this.group.add(t), t;
       });
-      (this.wheels = { sites: n.sites, meshes: e, angle: 0, matrix: new q() }), this.placeWheels();
+      const brakes=n.brakes?.map(({name,geometry,x,y,z})=>{
+        const disc=new $o(geometry,this.materials[name]);
+        disc.position.set(x,y,z);
+        this.group.add(disc);
+        return disc;
+      });
+      this.wheels = { sites: n.sites, meshes: e, brakes, angle: 0, matrix: new q() };
+      this.placeWheels();
     }
     let r = new bl(this.dims.width + 0.8, e.length + 1);
     r.rotateX(-Math.PI / 2), r.translate(0, 0.012, e.length / 2);
     let i = new $o(r, this.shadowMat);
     (i.renderOrder = 3), this.group.add(i), (this.blinkers = { left: null, right: null });
     let a = (t) => e.parts.find((e) => e.name === t)?.geometry;
-    if (!a(`BlinkerL`)) {
+    if (e.rig) {
+      // Fit the signal to the outer section of each supplied rear lens.
+      const lens=a("Taillight"), p=lens.attributes.position, ix=lens.index;
+      for (const side of [-1,1]){
+        const indices=[];
+        for(let j=0;j<ix.count;j+=3){
+          const u=ix.getX(j),v=ix.getX(j+1),w=ix.getX(j+2);
+          if(side*(p.getX(u)+p.getX(v)+p.getX(w))/3>.58)
+            indices.push(u,v,w);
+        }
+        const geo=new co();
+        geo.setAttribute("position",p);
+        geo.setIndex(indices);
+        geo.computeBoundingBox();
+        const signal=new $o(geo,this.blinkMat);
+        Object.assign(this.blinkMat,{polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,side:2});
+        signal.visible=false;
+        this.group.add(signal);
+        this.blinkers[side<0?"left":"right"]=signal;
+      }
+    } else if (!a(`BlinkerL`)) {
       let t = new ic(0.22, 0.09, 0.03);
       for (let n of [`left`, `right`]) {
         let r = new $o(t, this.blinkMat);
@@ -4696,10 +4766,10 @@ var Wg = class {
       s = e.length / 2;
     o(Vg(a(`Taillight`), -1, s), this.haloMats.brake, 0.95),
       o(Vg(a(`Taillight`), 1, s), this.haloMats.brake, 0.95);
-    let c = this.blinkers.left
+    let c = e.rig ? Vg(a("Taillight"),-1,s) : this.blinkers.left
         ? new ka().setFromObject(this.blinkers.left)
         : Vg(a(`BlinkerL`), -1, s),
-      l = this.blinkers.right
+      l = e.rig ? Vg(a("Taillight"),1,s) : this.blinkers.right
         ? new ka().setFromObject(this.blinkers.right)
         : Vg(a(`BlinkerR`), 1, s);
     o(c, this.haloMats.left, 0.8), o(l, this.haloMats.right, 0.8);
@@ -4745,15 +4815,17 @@ var Wg = class {
       (this.groundGlow.renderOrder = 4),
       this.group.add(this.groundGlow);
   }
-  placeWheels() {
+  placeWheels(steer=0) {
     let e = this.wheels;
     for (let t = 0; t < 4; t += 1) {
-      Mg(e.sites[t], e.angle, e.matrix);
+      const yaw=e.brakes && t<2 ? steer : 0;
+      Mg(e.sites[t], e.angle, e.matrix,yaw);
+      if(e.brakes)e.brakes[t].rotation.y=yaw;
       for (let n of e.meshes) n.setMatrixAt(t, e.matrix);
     }
     for (let t of e.meshes) t.instanceMatrix.needsUpdate = !0;
   }
-  update(e, t = 1 / 60, n = performance.now(), r = null) {
+  update(e, t = 1 / 60, n = performance.now(), r = null, ratio = null) {
     for (let e of [`left`, `right`]) {
       let n = !!r?.[e];
       this.blinkLevel[e] += (+!!n - this.blinkLevel[e]) * Math.min(1, t * (n ? 60 : 28));
@@ -4766,7 +4838,7 @@ var Wg = class {
       e &&
       ((this.wheels.angle =
         (this.wheels.angle + fg(e.vEgo, t, this.wheels.sites[0].r)) % (Math.PI * 2)),
-      this.placeWheels()),
+      this.placeWheels(R_(e.steerDeg,ratio))),
       (this.brake += (+!!e?.brakeLights - this.brake) * Math.min(1, t * 18));
     let i = this.brake;
     this.materials.Taillight.color.copy(this.tailColor).multiplyScalar(0.42 + 0.58 * i),
@@ -6232,7 +6304,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.36.5";
+const appVersion = "2.36.7";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 var qv = `carrot-vision3d.sunpos`;
@@ -6317,13 +6389,17 @@ ty.setEgoLength(santaFe.length);
 async function previewSantaFe() {
   const ego=await loadSantaFe();
   const group=new aa();
-  const paints=santaFeMaterials(ey());
-  for(const {name,geometry} of ego.parts) {
+  const paints=santaFeMaterials(ey(),!!ego.rig);
+  const copies=new Map();
+  for(const {name,geometry,matrix} of ego.preview ?? ego.parts) {
     const material=paints[name];
-    material.name=name;
+    material.name=ego.rig && name==="Glass" ? "Window" : name;
     // Match the road palette without its environment texture in the small preview.
-    if(name==="Rim") material.metalness=.28;
-    group.add(new $o(geometry.clone(),material));
+    if(name==="Rim" || name==="Chrome") material.metalness=.28;
+    if(!copies.has(geometry))copies.set(geometry,geometry.clone());
+    const part=new $o(copies.get(geometry),material);
+    if(matrix)part.applyMatrix4(matrix);
+    group.add(part);
   }
   return group;
 }
@@ -7017,7 +7093,7 @@ function kb(e) {
     }),
     !h && n && ((Vv = (Vv + n.vEgo * t) % Hv), ny.setTravel(Vv, n.vEgo, t));
   let w = ub(h ? null : n, e);
-  if (((hy.night = Zv === `dark`), hy.update(h ? null : n, t, e, w), i > 0.01)) {
+  if (((hy.night = Zv === `dark`), hy.update(h ? null : n, t, e, w, Oy.steerRatio), i > 0.01)) {
     let e = santaFe;
     (ky.length = e.length),
       (ky.width = e.width),

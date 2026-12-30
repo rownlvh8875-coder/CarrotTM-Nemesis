@@ -1,6 +1,6 @@
 // Local display only. Reconstruct radar positions at the camera frame timestamp.
 // Sensor coordinates never flow back from the camera or the display.
-import {bodyProfile,tallSuv,recedingRear,steadyRear} from "./camera-profile.mjs";
+import {bodyProfile,tallSuv,recedingRear,steadyRear,measuredVan,continueSuv} from "./camera-profile.mjs";
 import {departingVan} from "./carrier-continuity.mjs";
 import {rearDecision} from "./rear-pair.mjs";
 import {CameraTracks,consensus} from "./camera-tracks.mjs";
@@ -154,16 +154,25 @@ export class CameraFusion {
       const prev=ring.at(-1);
       if (prev) {
         const dt=(s.at-prev.at)/1000;
-        if (dt>.70 || Math.abs(s.xf-prev.xf-prev.vx*dt)>3.5+6*dt ||
-            Math.abs(s.yl-prev.yl-prev.vy*dt)>1.45+2*dt) {
+        const dx=Math.abs(s.xf-prev.xf-prev.vx*dt);
+        const dy=Math.abs(s.yl-prev.yl-prev.vy*dt);
+        // A slot change with continuous motion is normal. A simultaneous
+        // position jump inside the wider display gate invalidates the crop.
+        const relink=s.radar && prev.radar && ring.sensorId!=null &&
+          car.sensorId!=null && car.sensorId!==ring.sensorId;
+        if (dt>.70 || dx>3.5+6*dt || dy>1.45+2*dt ||
+            (relink && (dx>1.6+4*dt || dy>.65+1.5*dt))) {
           ring.length=0;
           ring.splitAt=s.at;
+          ring.supported=false;
           this.evidence.delete(car.id);
           this.history.forget(car.id);
         }
       }
       // Keep a gap in camera association even if the worker returns after
       // the lead has recovered. Never interpolate through a fading estimate.
+      ring.sensorId=car.sensorId;
+      if (s.radar) ring.supported=true;
       ring.push(car.rangeOnly || car.fadingEstimate ? {...s, estimateOnly:true} : s);
       while(ring.length>16 || s.at-ring[0].at>600) ring.shift();
       this.samples.set(car.id,ring);
@@ -178,8 +187,10 @@ export class CameraFusion {
 
   targets(at,cars) {
     const aligned=[];
+    if (!Number.isFinite(at) || at<=this.last) return aligned;
     for (const c of cars) {
-      if (c.marker || c.rangeOnly || c.fadingEstimate || c.opacity<.35 || c.observation?.lost) continue;
+      if (c.marker || (c.rangeOnly && !c.cameraRangeOnly) || c.fadingEstimate ||
+          c.opacity<.35 || c.observation?.lost) continue;
       const ring=this.samples.get(c.id);
       if (!ring) {
         if (!c.observation) aligned.push(...targetsAtFrame([c]));
@@ -197,7 +208,9 @@ export class CameraFusion {
         yl=prev.yl+(next.yl-prev.yl)*t;
       }
       if (xf<2 || xf>48 || Math.abs(yl)>8) continue;
-      aligned.push({id:c.id,xf,yl,splitAt:ring.splitAt,radar:!!prev.radar,weak:c.lead===0 && prev.radar && !prev.vision &&
+      const stationary=c.lead===1 && prev.vision && !ring.supported && !prev.radar &&
+        Math.abs(prev.vx)<.35 && Math.abs(c.vAbs)<.35 && Math.abs(yl)<.8 && xf>=7;
+      aligned.push({id:c.id,xf,yl,splitAt:ring.splitAt,radar:!!prev.radar,stationary,weak:c.lead===0 && prev.radar && !prev.vision &&
         (prev.raw || prev.slow)});
     }
     return aligned;
@@ -206,13 +219,15 @@ export class CameraFusion {
   observe(targets,boxes,width,height,at,now) {
     if (![at,now].every(Number.isFinite) || at<=this.last || at>now || now-at>700) return [];
     this.last=at;
-    const linked=this.optical.update(boxes,width,height,at);
     // A completed camera job can outlive the last sample of its sensor
     // track. Reject it even when that ID has already been allocated again.
+    const submitted=targets.length;
     targets=targets.filter(c=>{
       const splitAt=this.samples.get(c.id)?.splitAt;
       return at>=(splitAt??-Infinity) && (c.splitAt==null || c.splitAt===splitAt);
     });
+    if (submitted && !targets.length) return [];
+    const linked=this.optical.update(boxes,width,height,at);
     const matches=matchCamera(targets,boxes,width,height);
     // A small change in pitch can briefly push an established pair
     // outside the nominal projection. Never widen acquisition. Inspect
@@ -235,6 +250,7 @@ export class CameraFusion {
     // presence but don't let the default sedan vote win on tall returns.
     for (const c of targets) {
       const m=byId.get(c.id);
+      if (m) this.optical.bind(linked,m.box,c,at);
       if (m && linked.get(m.box)?.partial) m.type=null;
       if (m?.type!=="car" || !(m.box.generic || m.box.rear?.lowLight)) continue;
       const scale=(c.xf+1.5)/(.77*width);
@@ -249,6 +265,8 @@ export class CameraFusion {
     // Require another good, well-aligned observation in the same frame.
     // A dark frame, dropout, empty detection list or conflict cannot dim a car.
     const reference=matches.some(m=>m.box.score>=.65 && m.cost<=.7);
+    const visibleScene=boxes.some(b=>b.id===2 && b.score>=.80 &&
+      b.r-b.x>=width*.08 && b.b-b.y>=height*.12);
     for (const c of targets) {
       const entry=this.evidence.get(c.id)||{at:-Infinity,miss:0,scale:1};
       const match=byId.get(c.id);
@@ -262,6 +280,8 @@ export class CameraFusion {
         entry.sizes=[];
         entry.fullRear=null;
         entry.steady=null;
+        entry.measuredVan=null;
+        entry.measuredSuv=null;
         entry.departure=null;
         entry.roof=null;
         entry.rears=[];
@@ -279,11 +299,14 @@ export class CameraFusion {
       if (side) entry.track=track;
       const partial=track?.partial || side;
       const fullMatch=partial ? null : match;
-      const steady=steadyRear(entry,c,fullMatch,width,at,this.history.value(c.id,at));
+      const live=this.history.value(c.id,at);
+      const steady=steadyRear(entry,c,fullMatch,width,at,live);
+      const keepVan=measuredVan(entry,c,fullMatch,width,at,live);
       const shortRoof=recedingRear(entry,c,match,width,at) &&
         this.history.value(c.id,at)==="van";
       if (partial && shortRoof) ready.set(c.id,"van");
-      const rear=rearDecision(entry,c,fullMatch,width,at);
+      const keepSuv=continueSuv(entry,c,fullMatch,width,at,live);
+      const rear=rearDecision(entry,c,fullMatch,width,at) || (keepSuv ? "suv" : null);
       const leaving=departingVan(entry,c,fullMatch,width,at,
         entry.confirmed==="van" && this.history.value(c.id,at)==="van");
       if (track && !partial) {
@@ -358,7 +381,7 @@ export class CameraFusion {
         if (rear && geometry!=="compact" && geometry!=="undecided" &&
             geometry!=="van" && (rear==="van" || (at-entry.promotedAt>1800 &&
               this.history.value(c.id,at)!=="van"))) ready.set(c.id,rear);
-        if ((leaving || shortRoof) && geometry!=="compact") ready.set(c.id,"van");
+        if ((leaving || shortRoof || keepVan) && geometry!=="compact") ready.set(c.id,"van");
         if (steady && !ready.has(c.id) && geometry!=="compact" && geometry!=="undecided")
           ready.set(c.id,steady);
         // At 2 Hz one untyped observation spans the vote timeout. A fresh
@@ -379,6 +402,15 @@ export class CameraFusion {
         }
       }
       const miss=!match && c.weak && reference && exposed(c,boxes,width,height);
+      // A parked vision-only return can be a wall. Keep the range but
+      // withhold the mesh only after two seconds of clear, repeated misses.
+      // Never demote a track that has had radar or a paired camera box.
+      const ring=this.samples.get(c.id);
+      if (ring && match) ring.supported=true;
+      if (c.stationary && ring && !ring.supported && visibleScene &&
+          exposed(c,boxes,width,height)) {
+        if (at-entry.at>600 || entry.emptySince==null) entry.emptySince=at;
+      } else entry.emptySince=null;
       entry.miss=miss ? entry.miss+1 : 0;
       entry.at=at;
       entry.weak=c.weak;
@@ -416,6 +448,13 @@ export class CameraFusion {
       if (c.marker || c.rangeOnly) continue;
       const e=this.evidence.get(c.id);
       const s=c.observation;
+      if (e?.emptySince!=null && e.at-e.emptySince>=2000 && now>=e.at && now-e.at<=950 &&
+          !this.samples.get(c.id)?.supported && c.lead===1 && s?.vision && !s.radar &&
+          !s.lost && !c.fadingEstimate && Math.abs(s.vx)<.35 && Math.abs(c.vAbs)<.35 &&
+          s.xf>=7 && Math.abs(s.yl)<.8 && now-s.last<=180) {
+        c.cameraRangeOnly=c.rangeOnly=true;
+        continue;
+      }
       if (e && s && !c.lead && !c.leadBlend && !s.vision && s.radar &&
           (s.raw || s.slow) && e.weak && now>=e.at && now-e.at<=1100) {
         const dt=Math.min(100,Math.max(0,now-(e.draw??now)));
