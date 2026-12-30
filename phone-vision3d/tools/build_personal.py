@@ -36,7 +36,7 @@ def main():
         model = private / "santafe-tm-2021.glb"
         if model.is_file():
             if hashlib.sha256(model.read_bytes()).hexdigest() != (
-                    "c921a3d645547f3665f6d410902d2637d32e50c64a7acf00df1ed307056ef764"):
+                    "614ee6e882f030b72b76161dc14884f3fde022750594cf578e5b0d6e9b23c122"):
                 raise ValueError("개인용 모델의 버전과 무결성을 확인하세요.")
             assets = shutil.copytree(assets, Path(tmp) / "www", symlinks=True)
             target = assets / "models" / model.name

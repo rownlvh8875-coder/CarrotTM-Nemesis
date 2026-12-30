@@ -1,5 +1,9 @@
 # 휴대폰판 변경 이력
 
+## 2.36.10 · 배포 준비
+
+- 내 차 외장의 문, 뒷펜더와 테일게이트가 울퉁불퉁하게 보이던 음영을 고치고 패널 이음선을 또렷하게 했습니다. 버전 코드는 54입니다. 주변 차량, 차종 판별과 차량 제어는 그대로입니다. [변경 내용과 검증 범위](phone-vision3d/docs/traffic-23610.md)
+
 ## 2.36.9 정식판
 
 - [정식 APK와 체크섬](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.36.9) · [설치 및 업데이트](docs/phone-vision3d.md). 버전 코드 53으로 기존 2.36.8 정식판을 업데이트할 수 있습니다.
