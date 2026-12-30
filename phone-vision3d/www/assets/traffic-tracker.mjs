@@ -1,3 +1,5 @@
+import { LeadCue } from "./lead-cue.mjs";
+
 // Shared by live, recording, and simulator traffic display.
 export const trafficDefaults = {
   MAX_RANGE_M: 170,
@@ -310,6 +312,7 @@ export class TrafficTracker {
     this.lastSampleAt = null;
     this.lastIngest = this.lastRawAt = -Infinity;
     this.bodyLead = null;
+    this.cue = new LeadCue();
     this.stats = { overlapHidden: 0, edgeKept: 0, visible: 0, hiddenStationary: 0, filtered: 0, pending: 0, uncertain: 0,
       total: 0, relinked: 0, splits: 0 };
   }
@@ -667,10 +670,11 @@ export class TrafficTracker {
         // Camera association uses time-stamped sensor positions, not the
         // deliberately delayed and spring-smoothed 3D coordinates.
         observation: {at:t.t, xf:t.x, yl:t.y, vx:t.vx, vy:t.vy, last:t.lastRx,
-          raw:t.raw, vision:t.vision, radar:t.measuredRadar, lost:t.lost,
+          raw:t.raw, vision:t.vision, radar:t.measuredRadar, lost:t.lost, roadside:t.roadside,
           slow:Math.abs(t.vAbs)<cfg.MOVING_ABS_SPEED},
       });
     }
+    this.cue.apply(result, now);
     stats.total = this.tracks.size;
     return result.sort((a, b) => a.xf - b.xf);
   }
