@@ -35,6 +35,18 @@ async function main() {
     await page.waitForFunction(()=>window.__cv?.vehicles.near.ready);
     assert.equal(weights,0);
     assert.equal(await page.locator("#optVehicleTypes").isChecked(),false);
+    await page.locator("#toastOk").evaluate(b=>b.click());
+    await page.locator("#btnSettings").evaluate(b=>b.click());
+    await page.locator("#trafficPlan summary").click();
+    await page.waitForFunction(()=>/범위 안/.test(document.querySelector("#planCount").textContent));
+    await page.locator('[data-plan-range="30"]').click();
+    assert.equal(await page.locator('[data-plan-range="30"]').getAttribute("aria-pressed"),"true");
+    await page.locator("#planFreeze").click();
+    assert.equal(await page.locator("#planMode").textContent(),"고정됨");
+    await page.locator("#btnCloseSettings").evaluate(b=>b.click());
+    assert.equal(await page.locator("#planFreeze").getAttribute("aria-pressed"),"false");
+    assert.equal(await page.locator("#planCount").textContent(),"");
+    assert.equal(weights,0);
     const count = await page.evaluate(async()=>{
       const worker = new Worker("/assets/vehicle-worker.mjs",{type:"module"});
       try {
