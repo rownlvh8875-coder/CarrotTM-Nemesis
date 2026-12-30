@@ -5,7 +5,8 @@ import {rearReview} from "./rear-review.mjs";
 import {reviewBody} from "./body-review.mjs";
 import {refineSparse,rejectSparse} from "./sparse-body.mjs";
 import {veto,recheck} from "./track-scores.mjs";
-import {classify, iou} from "./vehicle-types.mjs";
+import {resizePlanar} from "./camera-resize.mjs";
+import {classify, iou, needsCrop} from "./vehicle-types.mjs";
 import {cropContext} from "./personal-types.mjs";
 import {cropScores,backgroundCrop,combineScores,reviewType,bodyScores,refineBody,sceneBackground,uncertainScene,disputedTruck} from "./crop-review.mjs";
 import {acceptDetection,presenceScore,radarOnly,cropOrder} from "./detector-rules.mjs";
@@ -16,7 +17,6 @@ const dim = 416, plane = dim*dim;
 const input = new Float32Array(plane*3);
 const crop = new Float32Array(3*192*256);
 const lift = Uint8Array.from({length:256},(_,i)=>Math.round(Math.pow(i/255,.64)*255));
-const mean = [.485,.456,.406], std = [.229,.224,.225];
 const reviewCrop = new Float32Array(3*224*224);
 let detector, attributes, personal, requested=false;
 
@@ -47,23 +47,7 @@ function brightenDarkFrames(pixels,w,h) {
 // Bilinear resize of RGBA camera pixels into planar BGR (YOLOX) or RGB (PP-LCNet).
 function resize(data,stride,x0,y0,x1,y1,width,height,isCrop) {
   const dst = isCrop ? (width===224 ? reviewCrop : crop) : input;
-  const size = isCrop ? width*height : plane;
-  const sx=(x1-x0)/width, sy=(y1-y0)/height;
-  for (let y=0; y<height; y++) {
-    const fy=Math.max(0,(y+.5)*sy-.5), iy=Math.floor(fy), v=fy-iy;
-    const top=4*stride*(iy+y0), bottom=4*stride*Math.min(iy+y0+1,y1-1);
-    for (let x=0; x<width; x++) {
-      const fx=Math.max(0,(x+.5)*sx-.5), ix=Math.floor(fx), u=fx-ix;
-      const l=4*(ix+x0), r=4*Math.min(ix+x0+1,x1-1);
-      for (let c=0; c<3; c++) {
-        const a=data[top+l+c]*(1-u)+data[top+r+c]*u;
-        const b=data[bottom+l+c]*(1-u)+data[bottom+r+c]*u;
-        const pixel=Math.round(a*(1-v)+b*v);
-        if (isCrop) dst[c*size+y*width+x]=(pixel/255-mean[c])/std[c];
-        else dst[(2-c)*size+y*width+x]=pixel;
-      }
-    }
-  }
+  resizePlanar(data,stride,x0,y0,x1,y1,width,height,dst,isCrop);
 }
 
 function decode(raw,w,h,presence,geometry,previous,oldGeometry) {
@@ -109,7 +93,7 @@ async function run({pixels,width,height,cropLimit=4,targets,singleModel=false}) 
     const {id,x,y,r,b,z}=box;
     delete box.z;
     let pp=null,mobile=null,body=null,second=null,track=null,aux=null,focus=null,dual=null;
-    if (radarOnly(box,width)) { box.type=null; continue; }
+    if (radarOnly(box,width) || (r-x>=width*.08 && !needsCrop(box,targets,width,height))) { box.type=null; continue; }
     // When the phone is overloaded, keep detection and radar association
     // running first. Skipping a crop must not silently default to "car".
     if (remaining===0 && id!==3 && r-x>=width*.08) { box.type=null; continue; }

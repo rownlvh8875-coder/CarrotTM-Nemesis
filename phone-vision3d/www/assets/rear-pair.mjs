@@ -2,8 +2,13 @@
 // Keep a short capture-time window, independent of the display rate.
 export function rearDecision(entry,car,match,width,at) {
   const box=match?.box, rear=box?.rear;
-  if (!rear || match.bridge || match.cost>.85 || !(car.xf>=2.4 && car.xf<=25) ||
-      !(box.x>width*.003 && box.r<width*.997 && box.id===2 && box.score>=.45) ||
+  // An approaching edge may finish a proposal made by two full, broad
+  // views. A clipped box cannot initiate or complete a decision.
+  const priorPair=entry.rears?.slice(-2);
+  const finishing=priorPair?.length===2 && priorPair.every(v=>v.broad && !v.edge);
+  const edge=box && (box.x<=width*.003 || box.r>=width*.997);
+  if (!rear || match.bridge || match.cost>.85 || !(car.xf>=2 && car.xf<=25) ||
+      !(box.x>0 && box.r<width && box.id===2 && box.score>=.45) || (edge && !finishing) ||
       rear.scores?.length!==4 || !rear.scores.every(Number.isFinite)) {
     entry.rears=[];
     return null;
@@ -15,18 +20,37 @@ export function rearDecision(entry,car,match,width,at) {
   if (before && at-before.at<140) return null;
   const related=entry.streak && before && at-before.at<=750 &&
     Math.abs(w-before.w)<.46 && Math.abs(h-before.h)<.46;
+  if (edge && !related) {
+    entry.rears=[];
+    return null;
+  }
   const views=related ? entry.rears.filter(a=>at-a.at<=1650).slice(-4) : [];
   const complete=box.x>width*.01 && box.r<width*.99 && car.xf>=3;
   const full=complete && w>=1.93 && w<=2.95 && h>=1.57 && h<=2.55 &&
     box.score>=.55 && !rear.pickup && other<.10;
   const review=box.bodyReview;
-  views.push({at,w,h,van,sedan,suv,
+  const passenger=box.appearance;
+  const clean=complete && !rear.pickup && !box.carrier && !box.shape && !box.longBody &&
+    box.score>=.65 && review?.[2]<.18 && van<.13 && other<.09 &&
+    w>=1.85 && w<=2.70 && h>=1.38 && h<=2.50;
+  views.push({at,w,h,van,sedan,suv,edge,
+    // The top of a dark window is sometimes excluded by the detector.
+    // Keep the width check and require a taller view in the same burst.
+    possible:clean && suv>=.49 && review[1]>=.46 && passenger?.[1]>=.28,
+    raised:clean && h>=1.68 && suv>=.70 && review[1]>=.60 && passenger?.[1]>=.41,
+    close:!rear.pickup && !box.carrier && !box.shape && !box.longBody &&
+      car.xf<5 && w>=2 && w<=3.20 && h>=1.65 && h<=2.40 &&
+      box.score>=.72 && box.type==="suv" && suv>=.6 && van<.11 &&
+      review?.[1]>.66 && passenger?.[1]>.45 && match.cost<.5,
     // A dark box around just the lamps can be shorter than the body.
     // Require a continuous bright centre and two descending outer edges.
     lit:complete && rear.lamp && w>=1.80 && w<=2.45 && h>=1.00 && h<=2.25 &&
       match.cost<=.50 && other<=.08 && sedan<.40 && van>=.17,
     carrier:full && w>=2 && van>.48 && sedan<.20 && review?.[2]>.27,
-    broad:(box.r-box.x)>=width*.22 && !rear.pickup && w>=1.94 && w<=2.70 && h>=1.34 && h<=2.40 &&
+    agreed:complete && box.type==="van" && w>=2 && w<=2.9 && h>=1.4 && h<=2.55 &&
+      !rear.pickup && box.score>=.70 && van>.42 && sedan<.18 &&
+      passenger?.[2]>.30 && review?.[2]>.58,
+    broad:car.xf>=2.4 && (box.r-box.x)>=width*.22 && !rear.pickup && w>=1.94 && w<=2.70 && h>=1.34 && h<=2.40 &&
       box.score>=.80 && van>=.50 && sedan<.17 && suv<.44 && other<.05,
     tall:full && h>=1.64 && suv>=.50 && van<.12 && review?.[1]>.49 &&
       review[2]<.19 && !box.carrier && !box.shape && !box.longBody,
@@ -36,10 +60,16 @@ export function rearDecision(entry,car,match,width,at) {
   if (views.length<2 || at-views[0].at<200) return null;
   if (views.slice(-2).every(a=>a.carrier) && Math.max(last.van,before.van)>.70) return "van";
   if (last.broad && before.broad && views.some(a=>a.broad && a.van>.72)) return "van";
+  if (last.agreed && before.agreed && Math.max(last.h,before.h)>=1.60 &&
+      Math.max(last.van,before.van)>.75) return "van";
+  if (last.close && before.close) return "suv";
   if (last.low && before.low && Math.max(last.sedan,before.sedan)>.80) return "car";
   if (views.length<3 || at-views[0].at<400) return null;
   if (last.lit && views.filter(a=>a.lit).length>=3 &&
       views.some(a=>a.lit && a.van>=.32) && !views.some(a=>a.low)) return "van";
+  if (last.possible && views.slice(-3).every(a=>a.possible) &&
+      views.some(a=>a.raised) && Math.max(last.suv,before.suv)>.64 &&
+      !views.some(a=>a.low || a.carrier || a.lit || a.van>.30)) return "suv";
   if (last.tall && views.filter(a=>a.tall).length>=2 &&
       views.some(a=>a.tall && a.suv>=.65) &&
       !views.some(a=>a.low || a.carrier || a.lit || a.van>.30)) return "suv";

@@ -1,6 +1,7 @@
 import {names} from "./vehicle-types.mjs";
 import {CameraFusion,frameTime,cropBudget} from "./camera-fusion.mjs";
 import {stablePreview} from "./detector-rules.mjs";
+import {cameraSchedule} from "./camera-schedule.mjs";
 import {RoadVideo} from "./road-video.mjs";
 
 const get = id => document.getElementById(id);
@@ -136,6 +137,7 @@ export class VehicleCamera {
     this.baseOnly = false;
     this.recovery = 0;
     this.cropLimit = 4;
+    this.workerMs = 0;
     this.fastFrames = 0;
     try {
       const video = this.video = document.createElement("video");
@@ -216,6 +218,16 @@ export class VehicleCamera {
       if (this.frameNumber===this.processedFrame || now-this.frameStamp>300) return;
       this.processedFrame = this.frameNumber;
     } else if (video.currentTime===this.lastTime) return;
+    const at=this.frameStamp ?? now;
+    const projected=this.file ? [] : this.fusion.targets(at,cars);
+    if (!this.file && !projected.length) {
+      // A live camera cannot create a car. Still consume the decoded frame,
+      // so a genuinely frozen feed times out and an empty road does not.
+      this.lastFrame=now;
+      this.lastTime=video.currentTime;
+      this.setStatus("영상 수신 중 · 레이더 대상 대기","전방 영상과 레이더 대조 중");
+      return;
+    }
     const width = Math.min(video.videoWidth,640);
     const height = Math.round(width*video.videoHeight/video.videoWidth);
     if (!(width>=128 && height>=72 && height<=width)) { this.fail("가로 전방 영상이 필요합니다"); return; }
@@ -232,10 +244,11 @@ export class VehicleCamera {
       const pixels=this.ctx.getImageData(0,0,width,height).data;
       this.lastFrame=now;
       this.lastTime=video.currentTime;
-      this.nextFrame=now+(thermal==="medium" || this.cropLimit<4 ? 500 : 250);
-      const at=this.frameStamp ?? now;
-      this.pending={at,cars:this.file ? [] : this.fusion.targets(at,cars),width,height};
-      const cropLimit=this.file?4:Math.min(this.cropLimit,thermal==="medium"?2:4);
+      const warm=thermal==="medium";
+      const plan=cameraSchedule(this.cropLimit,warm,this.workerMs);
+      this.nextFrame=now+plan.interval;
+      this.pending={at,cars:projected,width,height,warm};
+      const cropLimit=this.file ? 4 : plan.budget;
       // Forward only anonymous frame-local projections for scheduling. The
       // authoritative identities and timestamped observations stay here.
       const lead=cars.find(c=>c.lead===1);
@@ -270,6 +283,9 @@ export class VehicleCamera {
       return;
     }
     const now=performance.now();
+    this.workerMs=Number.isFinite(elapsed) ? elapsed : 0;
+    const {rest}=cameraSchedule(this.cropLimit,job.warm,this.workerMs);
+    this.nextFrame=Math.max(this.nextFrame,now+rest);
     this.fastFrames=now-at<440 ? this.fastFrames+1 : 0;
     const limit=cropBudget(this.cropLimit,now-at,this.fastFrames);
     if (limit!==this.cropLimit) this.fastFrames=0;

@@ -43,6 +43,27 @@ export function targetsAtFrame(cars) {
 
 // Approximate narrow road-camera projection, calibrated on recorded 526 x 330 frames.
 // A wide crop, clipped lorry or missing range cannot establish vehicle size.
+function projectionCost(box,cx,cy,scale,width,height) {
+  const dx=Math.abs((box.x+box.r)/2-cx)/(width*.017+Math.min((box.r-box.x)*.38,scale*.84));
+  const dy=Math.abs(box.b-cy)/(height*.046+.42*scale);
+  return dx*dx+dy*dy;
+}
+
+// Only skip the two crop networks if even the largest supported body and
+// the loose re-association gate cannot match any current radar projection.
+// Do not use the mutual-nearest filter here. Ambiguous boxes need review.
+export function needsCrop(box,targets,width,height) {
+  if (!Array.isArray(targets) || box.id===3) return true;
+  return targets.some(car=>{
+    const scale=width*.77/(car.xf+1.5);
+    const cx=width*.51-car.yl*scale;
+    if (!(cx>=0 && cx<=width && scale>0)) return false;
+    const w=(box.r-box.x)/scale, h=(box.b-box.y)/scale;
+    return w>=1.02 && w<=5.2 && h>=.66 && h<=5.1 &&
+      projectionCost(box,cx,height*.445+1.40*scale,scale,width,height)<=1.85;
+  });
+}
+
 export function associate(cars, boxes, width, height, allowPresence = false, maxCost = 1.28) {
   const ratio = width / height;
   if (!(ratio >= 1.48 && ratio <= 1.82 && width > 0)) return [];
@@ -62,9 +83,7 @@ export function associate(cars, boxes, width, height, allowPresence = false, max
       const bike = box.type === 'bike' || (!typed && box.id===3);
       if (mw < (bike ? .35 : 1.02) || mw > (large ? 5.2 : bike ? 2.3 : 3.25) ||
           mh < .66 || mh > (large ? 5.1 : 2.85)) continue;
-      const dx = Math.abs((box.x+box.r)/2-cx) / (width*.017 + Math.min(w*.38, scale*.84));
-      const dy = Math.abs(box.b-cy) / (height*.046 + .42*scale);
-      const cost = dx*dx + dy*dy + (typed ? 0 : box.score<.42 ? .45 : .12);
+      const cost = projectionCost(box,cx,cy,scale,width,height) + (typed ? 0 : box.score<.42 ? .45 : .12);
       if (!(cost <= maxCost)) continue;
       const full = box.x > width*.01 && box.r < width*.99 && box.y > height*.01 && box.b < height*.92;
       const heavy = full && box.type === "truck" && car.xf <= 30 &&
