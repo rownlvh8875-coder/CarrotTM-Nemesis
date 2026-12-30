@@ -50,6 +50,11 @@ function checkCarrier(entry,car,box,width,at) {
   evidence.push({at,
     van:w>=2.01 && w<=3.25 && h<=2.8 && ((reviewed && scores[2]>=.52 &&
       scores[0]<.25 && box.appearance[2]>.19 && h>=1.65) || (oblique && h>=1.35)),
+    // A broad view changing to a rear view may briefly fall outside
+    // the acquisition gate. This weaker check only renews a recent pair.
+    stillVan:valid && box.x>width*.01 && box.r<width*.99 &&
+      car.xf>=2.4 && car.xf<=27 && w>=1.90 && w<=3.25 && h>=1.55 && h<=2.8 &&
+      scores[2]>.50 && scores[0]<.18 && box.appearance[2]>.30 && box.appearance[3]<.20,
     suv:reviewed && scores[1]>=.68 && scores[2]<.17 &&
       box.appearance[1]>.27 && !box.shape && !box.longBody && !box.carrier &&
       w>=1.90 && w<=2.95 && h>=1.50 && h<=2.48,
@@ -215,10 +220,21 @@ export class CameraFusion {
           if (!(at-entry.pairedAt<=780)) entry.firstPair=at;
           entry.pairedAt=at;
           let type=consensus(track,at);
+          let renewal=false;
           if (geometry==="suv" && !type && !this.history.value(c.id,at)) type="suv";
           if (geometry==="van") {
             type="van";
             entry.promotedAt=at;
+          } else if (geometry!=="compact" && entry.confirmed==="van" &&
+              entry.streak>=3 && at-entry.confirmedAt<=1000 && at-entry.promotedAt<=2400 &&
+              this.history.value(c.id,at)==="van" && !entry.bridged &&
+              entry.extents.at(-1)?.at===at && entry.extents.length>=2 &&
+              entry.extents.slice(-2).every(s=>at-s.at<=1000 && !s.compact && s.stillVan)) {
+            // One missing crop can reset firstPair even when the box
+            // and sensor never separated. Renew only a still-live label
+            // without extending the initial promotion time.
+            type="van";
+            renewal=true;
           } else if (at-entry.promotedAt<1250 && this.history.value(c.id,at)==="van" &&
               entry.streak>=2 && match.box.bodyReview?.[2]>.48 && match.box.bodyReview[0]<.22 &&
               match.box.appearance[3]<.22 && geometry!=="compact") {
@@ -234,7 +250,7 @@ export class CameraFusion {
             if (type==="suv") type=null;
           }
           if (geometry==="compact" && type==="van") type=null;
-          if (type && at-entry.firstPair>=170) ready.set(c.id,type);
+          if (type && (renewal || at-entry.firstPair>=170)) ready.set(c.id,type);
         }
       }
       const miss=!match && c.weak && reference && exposed(c,boxes,width,height);

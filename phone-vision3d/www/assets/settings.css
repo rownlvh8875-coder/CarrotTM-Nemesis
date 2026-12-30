@@ -1,0 +1,144 @@
+/* Settings use the same theme as the road view, with an opaque reading surface. */
+#sheet {
+  --panel: #151a23;
+  --card: #202733;
+  --ink: #f3f6fc;
+  --hint: #afbcce;
+  --detail: #7cdece;
+  --hairline: #ffffff16;
+  --fill: #9aaaca21;
+  --muted: var(--hint);
+  --text: var(--ink);
+  width: min(440px, 100vw - 24px - var(--safe-l) - var(--safe-r));
+  color: var(--ink);
+  background: var(--panel);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-radius: 26px;
+  line-height: 1.45;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  letter-spacing: -.02em;
+}
+:root[data-theme=light] #sheet {
+  --panel: #f0f3f7;
+  --card: #fff;
+  --ink: #172134;
+  --hint: #556378;
+  --detail: #00776c;
+  --hairline: #1a294218;
+  --fill: #40557812;
+}
+#sheet .sheet-head { align-items: center; padding: 22px 20px 18px; }
+#sheet .sheet-head > div { flex: 1; }
+#sheet h2 { font-size: 26px; line-height: 1.25; }
+#sheet .sheet-body { mask-image: none; -webkit-mask-image: none; padding: 0 16px 16px; }
+#sheet .group { background: var(--card); border-radius: 18px; box-shadow: 0 1px 3px #08111e0a; }
+#sheet .group + .group { margin-top: 14px; }
+#sheet .group-title { margin: 18px 6px 8px; }
+#settings-navigation > .group:has(> #smallWindowSetting[hidden] + #voiceSettings[hidden]) { display: none; }
+#sheet .row, #sheet .rec { flex-wrap: wrap; }
+#sheet .row.col { padding: 16px; gap: 10px; }
+#sheet label.row { cursor: pointer; flex-wrap: nowrap; }
+#sheet .row-label { font-size: 15px; font-weight: 560; }
+#sheet .row-note, #sheet #visionOptions { border: none; min-height: 0; padding-top: 0; }
+#sheet .row-note { padding-bottom: 14px; }
+#sheet .hint, #sheet .small { font-size: 13px; line-height: 1.55; color: var(--hint); }
+#sheet .hint { display: block; margin-top: 3px; }
+#sheet .conn { margin: 0; padding: 0 16px 16px; }
+#sheet .err, #sheet .recording { color: var(--danger); }
+#sheet button, #sheet .btn { min-height: 44px; }
+#sheet button { font-family: inherit; }
+#sheet .icon-btn { width: 44px; box-shadow: none; }
+#sheet .switch { background: #79869b; box-shadow: none; }
+#sheet .switch:checked { background: #098577; }
+#sheet .type-control { padding-block: 12px; row-gap: 4px; }
+#settings-home .hint { flex: 0 0 100%; }
+#settings-home .seg { width: min(180px, 100%); }
+#sheet #settings-home .seg button { flex: 1; padding-inline: 4px; }
+#settings-home .row-label { font-size: 16px; font-weight: 620; }
+#sheet .menu-link {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 17px;
+  text-align: left;
+  font: 590 16px/1.5 var(--font-ko);
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+#sheet .menu-link + .menu-link, #sheet details + details { border-top: 1px solid var(--hairline); }
+#sheet .menu-link:active { background: var(--fill); }
+#sheet .menu-link:focus-visible { outline: 2px solid var(--detail); outline-offset: -3px; border-radius: 12px; }
+#sheet .menu-link svg {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  stroke: var(--detail);
+  fill: none;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+#sheet .menu-link::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border: solid var(--hint);
+  border-width: 1.7px 1.7px 0 0;
+  transform: rotate(45deg);
+}
+#sheet .menu-value { margin-left: auto; font-size: 13px; font-weight: 500; text-align: right; color: var(--hint); max-width: 42%; }
+#sheet .seg { box-shadow: none; border-radius: 13px; min-width: 0; }
+#sheet .seg button { font-size: 14px; padding: 0 9px; border-radius: 10px; white-space: normal; }
+#sheet .seg button[aria-checked=true] { background: var(--card); color: var(--detail); box-shadow: 0 1px 4px #09192d1c; }
+#sheet .swatches { gap: 12px; padding: 6px; }
+#sheet .swatch { min-height: 34px; }
+#sheet summary { cursor: pointer; font-size: 15px; font-weight: 590; padding: 15px 0; }
+#sheet summary::marker { color: var(--detail); }
+#sheet .more-settings > summary { margin: 0 16px; }
+#sheet .traffic-plan, #sheet #visionTrial { padding: 0 16px; }
+#sheet .traffic-plan[open], #sheet #visionTrial[open] { padding-bottom: 14px; }
+#sheet .vehicle-preview summary, #sheet .map-network summary { padding: 4px 0; }
+#sheet #optNavVolume { max-width: 100%; }
+#sheet .src-live input { min-width: min(140px, 100%); width: 0; }
+@media (max-width: 378px) {
+  #sheet { inset: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); width: auto; border-radius: 0; }
+  #sheet .menu-link { gap: 9px; padding: 15px; }
+  #sheet .sheet-body { padding-inline: 12px; }
+  #sheet .seg button { padding: 0 6px; }
+}
+@media (max-height: 620px) {
+  #sheet .sheet-head { padding: 12px 16px; }
+  #sheet h2 { font-size: 21px; }
+  #sheet .menu-link { padding-block: 12px; }
+  #sheet .type-control { padding-block: 12px; }
+}
+@media (max-height: 520px) and (min-width: 480px) {
+  #sheet .sheet-head { padding-block: 8px; }
+  #sheet .menu-links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 10px;
+  }
+  #sheet .menu-link {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0 10px;
+    padding: 9px 14px;
+    font-size: 15px;
+    border-top: none;
+  }
+  #sheet .menu-link svg { grid-row: span 2; }
+  #sheet .menu-links .menu-link:nth-child(-n+2) { border-top: none; }
+  #sheet .menu-link:nth-child(n+3) { border-top: 1px solid var(--hairline); }
+  #sheet .menu-link:nth-child(even) { border-left: 1px solid var(--hairline); }
+  #sheet .menu-value { margin: 0; text-align: left; max-width: 100%; }
+  #sheet .menu-link::after { display: none; }
+  #sheet #settings-home .row { padding-block: 6px; }
+  #sheet #appVersion { margin-top: 10px; }
+}

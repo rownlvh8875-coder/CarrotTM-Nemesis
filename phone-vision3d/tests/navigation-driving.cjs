@@ -84,6 +84,7 @@ async function run() {
     assert.ok(curve > 10, 'right turn runs toward positive scene X');
     if (process.env.CARROT_NAV_SCREEN) await page.screenshot({ path: process.env.CARROT_NAV_SCREEN });
     await page.locator('#btnSettings').evaluate(button => button.click());
+    await page.locator('[data-settings-open="navigation"]').click();
     assert.equal(await page.locator('#hdLaneTrial').isVisible(), false);
     await page.locator('#optHdLanePaint').evaluate(button => button.click());
     await page.waitForFunction(() => {
@@ -98,6 +99,7 @@ async function run() {
     assert.equal(await page.locator('#view canvas').first().isVisible(), true);
     await page.evaluate(() => window.__cvPipChanged(false));
     await page.locator('#btnSettings').evaluate(button => button.click());
+    await page.locator('[data-settings-open="navigation"]').click();
     await page.locator('#optNavVoicePip').check();
     await page.locator('#openSmallWindow').evaluate(button => button.click());
     assert.deepEqual(await page.evaluate(() => window.pipSpeechRequests), [false, true]);
