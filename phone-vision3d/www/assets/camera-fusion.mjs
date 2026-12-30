@@ -278,6 +278,19 @@ export class CameraFusion {
           if (geometry==="compact" && type==="van") type=null;
           if (type && (renewal || at-entry.firstPair>=170)) ready.set(c.id,type);
         }
+        // A receding van can alternate between the truck and bus detectors.
+        // If both are relabelled as SUV without passenger-car evidence, avoid
+        // overwriting a live, size-confirmed van solely with those votes.
+        if (entry.confirmed==="van" && entry.streak>=4 && !entry.bridged &&
+            at-entry.promotedAt<=3200 && this.history.value(c.id,at)==="van" &&
+            match.type==="suv" && [5,7].includes(match.box.id) &&
+            match.cost<=.40 && match.box.score>=.55 && !match.box.appearance &&
+            match.box.x>width*.01 && match.box.r<width*.99 &&
+            c.xf>=3 && c.xf<=20) {
+          const scale=(c.xf+1.5)/(.77*width);
+          const w=(match.box.r-match.box.x)*scale, h=(match.box.b-match.box.y)*scale;
+          if (w>=1.92 && w<=2.60 && h>=1.65 && h<=2.55) ready.set(c.id,"van");
+        }
         if (rear && geometry!=="compact" && geometry!=="undecided" &&
             geometry!=="van" && (rear==="van" || (at-entry.promotedAt>1800 &&
               this.history.value(c.id,at)!=="van"))) ready.set(c.id,rear);

@@ -83,3 +83,10 @@ The optional rear-view classifier uses the same ONNX outputs and seven
 visual measurements from the exposure-corrected image. The four-column
 weights in rear-weights.mjs were fitted with tools/train_233.py. Training
 images, annotations and segment identifiers stay outside the application.
+
+## Source version 2.34
+
+The optional low-light coefficients in night-weights.mjs were fitted
+with tools/train_233.py on an expanded set of reviewed examples. The
+daylight coefficients and the ONNX model files are unchanged. The two
+sets of logits are interpolated during the transition to low light.

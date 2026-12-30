@@ -416,6 +416,15 @@ export class TrafficTracker {
         now - prior.lastVision <= 780 && now - prior.slotSince >= 300 &&
         primary.vision && !primary.measuredRadar && primary.x - prior.x > 5 &&
         prior.x > 0 && Math.abs(prior.y - primary.y) < 2.1;
+      // A short camera-only return inside an established radar body can
+      // blink on and off without crossing the usual four-metre switch gate.
+      // Keep its live range and wait briefly before masking the radar car.
+      const overlappingVision = prior && prior !== primary && prior.t === now &&
+        prior.everShown && !prior.retired && prior.measuredRadar && !prior.raw &&
+        !prior.roadside && now-prior.slotSince>=250 && now-prior.lastRx<=100 &&
+        now-prior.lastVision<=550 && primary.vision && !primary.measuredRadar &&
+        !primary.everShown && prior.x>0 && primary.x>0 &&
+        Math.abs(primary.x-prior.x)<3.6 && Math.abs(primary.y-prior.y)<1.45;
       // A sideways swap between two simultaneously measured cars is
       // different from a new return straight ahead. Require the previous
       // car to be present in this packet and the candidate to remain off
@@ -434,7 +443,7 @@ export class TrafficTracker {
       const distantVision = visionConflict && primary.x > 60;
       const grace = visionConflict ? 780 : dualReturn ? 450 : cfg.COAST_MS;
       const switching = old && elapsed <= grace && old.id !== primary.id;
-      const conflict = switching && (Math.abs(delta) > 4 || drawnGap > 3.8 ||
+      const conflict = switching && (overlappingVision || Math.abs(delta) > 4 || drawnGap > 3.8 ||
         Math.abs(primary.y - old.y) > 2.3 ||
         (primary.candidateSince != null && Math.max(Math.abs(delta),drawnGap) > 2));
       const closerRadar = primary.measuredRadar && !primary.roadside && (delta < -4 ||
@@ -445,6 +454,7 @@ export class TrafficTracker {
       if (conflict && (!closerRadar || crossLane)) primary.candidateSince ??= now;
       else primary.candidateSince = null;
       let confirmMs = primary.roadside || !primary.vision ? 195 : 135;
+      if (overlappingVision) confirmMs = 175;
       if (crossLane) confirmMs = closerRadar ? 95 : 245;
       if (dualReturn || visionConflict) confirmMs = distantVision ? 575 : 415;
       primary.provisional = primary.candidateSince != null && now - primary.candidateSince < confirmMs;
