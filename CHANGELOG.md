@@ -1,5 +1,10 @@
 # 휴대폰판 변경 이력
 
+## 2.36.9 정식판
+
+- [정식 APK와 체크섬](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.36.9) · [설치 및 업데이트](docs/phone-vision3d.md). 버전 코드 53으로 기존 2.36.8 정식판을 업데이트할 수 있습니다.
+- 내 차와 앞뒤 미리보기에 더 뉴 싼타페 TM 2021의 경량 외장을 적용했습니다. 주변 차량과 원거리 모델, 차종 판별, 차량 제어는 그대로입니다. [모델 출처와 검증 범위](phone-vision3d/docs/traffic-2369.md)
+
 ## 2.36.8 정식판
 
 - [정식 APK와 체크섬](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.36.8) · [설치 및 업데이트](docs/phone-vision3d.md). 2.32~2.35 정식판과 패키지 및 서명이 같고 버전 코드는 52입니다.

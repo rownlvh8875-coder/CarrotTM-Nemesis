@@ -17,6 +17,7 @@ ANDROID = ROOT / "android"
 MANIFEST = ANDROID / "AndroidManifest.xml"
 ANDROID_ATTR = "{http://schemas.android.com/apk/res/android}"
 CERTIFICATE = "2847b7d414f03845144d7d38851fed70384345bc6a3c4c5447be9b150499a0d9"
+RELEASE_EGO_SHA256 = "08ce33b4f68435839cabdd180052cf7529a4e5ad69b88dede60f890fedb0ac29"
 
 
 def run(*args, capture=False, signing=False):
@@ -45,7 +46,31 @@ def native_tool(directory, name):
     return directory / (name + (".exe" if os.name == "nt" else ""))
 
 
-def build(sdk, assets, work):
+def pack_assets(archive, assets, release_ego=None):
+    # Only replace the ego path inside this APK. Never copy the input directory.
+    ego = assets / "models" / "santafe-tm-2021.glb"
+    notice = ego.with_suffix(".txt")
+    mobile = None
+    if release_ego is not None:
+        if not ego.is_file() or notice.exists():
+            raise ValueError("내 차 모델 경로와 출처 파일의 중복 여부를 확인하세요.")
+        if release_ego.is_symlink() or not release_ego.is_file():
+            raise ValueError("정식판용 싼타페 TM 모델 파일을 지정하세요.")
+        mobile = release_ego.read_bytes()
+        if hashlib.sha256(mobile).hexdigest() != RELEASE_EGO_SHA256:
+            raise ValueError("정식판용 싼타페 TM 모델의 SHA-256이 일치하지 않습니다.")
+    for path in sorted(assets.rglob("*")):
+        if path.is_symlink():
+            raise ValueError(f"Use a regular file in the web root: {path}")
+        if path.is_file():
+            data = mobile if path == ego and mobile is not None else path.read_bytes()
+            put(archive, "assets/www/" + path.relative_to(assets).as_posix(), data, ZIP_DEFLATED)
+    if mobile is not None:
+        credit = Path(__file__).with_name("santafe-tm-NOTICE.txt").read_bytes()
+        put(archive, "assets/www/" + notice.relative_to(assets).as_posix(), credit, ZIP_DEFLATED)
+
+
+def build(sdk, assets, work, release_ego=None):
     tools = sdk / "build-tools" / "35.0.0"
     platform = sdk / "platforms" / "android-35" / "android.jar"
     aapt2 = native_tool(tools, "aapt2")
@@ -83,11 +108,7 @@ def build(sdk, assets, work):
             put(output, name, res.read(name), ZIP_STORED if name == "resources.arsc" else ZIP_DEFLATED)
         for d in sorted(dex.glob("*.dex")):
             put(output, d.name, d.read_bytes(), ZIP_DEFLATED)
-        for path in sorted(assets.rglob("*")):
-            if path.is_symlink():
-                raise ValueError(f"Use a regular file in the web root: {path}")
-            if path.is_file():
-                put(output, "assets/www/" + path.relative_to(assets).as_posix(), path.read_bytes(), ZIP_DEFLATED)
+        pack_assets(output, assets, release_ego)
     aligned = work / "aligned.apk"
     run(zipalign, "-f", "4", raw, aligned)
     run(zipalign, "-c", "4", aligned)
@@ -134,6 +155,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sdk", type=Path, default=os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT"))
     parser.add_argument("--assets", type=Path, default=ROOT / "www", help="Root of ready-to-serve web files")
+    parser.add_argument("--release-ego", type=Path, help="정식판용 싼타페 TM 경량 GLB 파일")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "build")
     parser.add_argument("--sign", action="store_true", help="Sign using the published phone certificate")
     args = parser.parse_args()
@@ -153,7 +175,7 @@ def main():
     name = destination / f"CarrotTM-{version}{suffix}.apk"
     with tempfile.TemporaryDirectory(prefix=".phone-build-", dir=destination) as temporary:
         work = Path(temporary)
-        apk = build(args.sdk.resolve(), assets, work)
+        apk = build(args.sdk.resolve(), assets, work, args.release_ego)
         if args.sign:
             apk = sign(apk, args.sdk.resolve() / "build-tools" / "35.0.0", work)
         digest = hashlib.sha256(apk.read_bytes()).hexdigest()
