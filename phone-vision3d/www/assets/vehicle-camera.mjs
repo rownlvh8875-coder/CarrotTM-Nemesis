@@ -12,23 +12,21 @@ export class VehicleCamera {
     this.fusion = new CameraFusion();
     this.history = this.fusion.history;
     this.status = get("visionStatus");
+    this.hint = get("visionHelp");
     this.result = get("visionResult");
     this.preview = get("visionPreview");
-    this.enabled = get("optVehicleTypes");
-    this.personal = get("optPersonalTypes");
     this.personalStatus = get("personalStatus");
-    try { this.personal.checked = localStorage.getItem(personalKey)==="on"; } catch {}
-    this.personal.onchange = () => {
-      try { localStorage.setItem(personalKey,this.personal.checked ? "on":"off"); } catch {}
-      this.reset();
-    };
     this.trial = get("visionTrial");
-    this.retryAt = 0;
-    try { this.enabled.checked = localStorage.getItem(storageKey)==="on"; } catch {}
-    this.enabled.onchange = () => {
-      try { localStorage.setItem(storageKey,this.enabled.checked ? "on":"off"); } catch {}
-      this.reset();
-    };
+    this.modes = document.querySelectorAll("[data-vision-opt]");
+    this.enabled = this.personal = false;
+    try {
+      this.enabled = localStorage.getItem(storageKey) === "on";
+      this.personal = localStorage.getItem(personalKey) === "on";
+    } catch {}
+    for (const button of this.modes) {
+      button.addEventListener("click", () => this.setMode(button.dataset.visionOpt));
+    }
+    this.showMode();
     get("visionChoose").onclick = () => get("visionFile").click();
     get("visionFile").onchange = ev => {
       const file = ev.target.files[0];
@@ -49,11 +47,42 @@ export class VehicleCamera {
     this.reset();
   }
 
-  setStatus(text) { if (this.status.textContent !== text) this.status.textContent=text; }
+  get mode() {
+    return !this.enabled ? "off" : this.personal ? "fine" : "basic";
+  }
+
+  showMode() {
+    for (const button of this.modes)
+      button.setAttribute("aria-checked", String(button.dataset.visionOpt === this.mode));
+  }
+
+  setMode(mode) {
+    if (!["off","basic","fine"].includes(mode) || mode === this.mode) return;
+    this.enabled = mode !== "off";
+    // Turning off live analysis retains the model used for offline video tests.
+    if (this.enabled) this.personal = mode === "fine";
+    try {
+      localStorage.setItem(storageKey, this.enabled ? "on" : "off");
+      if (this.enabled) localStorage.setItem(personalKey, this.personal ? "on" : "off");
+    } catch {}
+    this.showMode();
+    this.reset();
+  }
+
+  setStatus(text, brief = text) {
+    if (this.status.textContent !== text) this.status.textContent = text;
+    const message = this.enabled ? brief : "콤마 전방 영상을 휴대폰에서 분석합니다.";
+    if (this.hint.textContent !== message) this.hint.textContent = message;
+  }
+  waitForConnection() {
+    this.setStatus("콤마 실시간 연결 대기",
+      this.personal ? "승합차·SUV 추가 분석 · 콤마 연결 대기" : "콤마 실시간 연결 대기");
+  }
+
   reset() {
     this.fusion.clear();
     this.previewBoxes=[];
-    this.personalStatus.hidden=!this.personal.checked;
+    this.personalStatus.hidden=!this.personal || !this.enabled;
     this.personalStatus.textContent="개인 모델 선택됨 · 영상 입력 대기";
     this.retryAt = 0;
     this.road?.close();
@@ -83,7 +112,8 @@ export class VehicleCamera {
     this.preview.width = 526;
     get("visionStop").hidden = true;
     this.result.textContent = "";
-    this.setStatus(this.enabled.checked ? "콤마 실시간 연결 대기" : "차종 구분 꺼짐");
+    if (this.enabled) this.waitForConnection();
+    else this.setStatus("차종 구분 꺼짐");
   }
 
   fail(why) {
@@ -102,6 +132,7 @@ export class VehicleCamera {
     this.frameNumber = this.processedFrame = 0;
     this.lastFrame = performance.now();
     this.stale = 0;
+    this.fallback = false;
     this.baseOnly = false;
     this.recovery = 0;
     this.cropLimit = 4;
@@ -144,14 +175,16 @@ export class VehicleCamera {
       worker.onmessage = ({data}) => {
         if (this.worker!==worker) return;
         if (data.failed) return failed();
-        if (this.personal.checked) {
+        if (this.personal) {
+          this.personalStatus.hidden = false;
+          this.fallback = !data.personal;
           const text=data.personal ? "개인 모델 준비됨" : "개인 모델 사용 불가 · 기본 모델로 분석 중";
           if (this.personalStatus.textContent!==text) this.personalStatus.textContent=text;
         }
         if (data.ready) { this.ready = true; return; }
         this.receive(data);
       };
-      worker.postMessage({init:true,personal:this.personal.checked});
+      worker.postMessage({init:true,personal:this.personal});
     } catch { this.fail("영상 처리 기능을 사용할 수 없습니다"); }
   }
 
@@ -162,14 +195,14 @@ export class VehicleCamera {
     if (this.file && (get("sheet").hidden || moving || !this.trial.open)) this.reset();
     if (this.hot || document.hidden) {
       if (this.video) this.reset();
-      if (this.hot && this.enabled.checked) this.setStatus("발열로 차종 인식 일시 정지");
+      if (this.hot && this.enabled) this.setStatus("발열로 차종 인식 일시 정지");
       return;
     }
     const now = performance.now();
     if (!this.file) {
-      if (!this.enabled.checked) return;
+      if (!this.enabled) return;
       if (host!==this.host && this.video) this.reset();
-      if (!host) { this.setStatus("콤마 실시간 연결 대기"); return; }
+      if (!host) { this.waitForConnection(); return; }
       if (now<this.retryAt) return;
       if (!this.video) this.start(host);
       this.fusion.remember(cars,now);
@@ -261,7 +294,8 @@ export class VehicleCamera {
     }
     const matches=this.fusion.observe(cars,boxes,width,height,at,now);
     const types=[...new Set(cars.map(c=>names[this.history.value(c.id,now)]).filter(Boolean))];
-    this.setStatus("영상 수신 중 · 레이더 대조 "+matches.length+"건 · "+(types.join(" / ")||"차종 확인 중")+" · "+elapsed+" ms"+(this.baseOnly?" · 기본 모델로 부하 조절 중":this.cropLimit<4?" · 부하 조절 중":""));
+    this.setStatus("영상 수신 중 · 레이더 대조 "+matches.length+"건 · "+(types.join(" / ")||"차종 확인 중")+" · "+elapsed+" ms"+(this.baseOnly?" · 기본 모델로 부하 조절 중":this.cropLimit<4?" · 부하 조절 중":""),
+      this.fallback || this.baseOnly ? "기본 모델로 분석 중" : "전방 영상과 레이더 대조 중");
   }
 
   paint(boxes,width,height) {

@@ -1,5 +1,11 @@
 # 안드로이드 휴대폰용 당근 TM
 
+## 2.31 소스 릴리스
+
+[2.31 소스 다운로드](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.31) · [설정 사용법과 검증 결과](../phone-vision3d/docs/traffic-231.md)
+
+버전 코드는 38입니다. 공개 설치 파일은 [2.21 정식판](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.21)입니다. 2.31을 빌드하면 정차 중 **설정 → 차종 구분 → 정밀** 한 곳에서 승합차와 SUV의 추가 분석을 선택할 수 있습니다. **설정 → 주변 차량**에서 배치도와 필터를 찾을 수 있습니다. 화면을 닫으면 주행 화면으로 돌아갑니다.
+
 ## 2.30 소스 릴리스
 
 [2.30 소스 다운로드](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.30) · [기능 사용법과 시험 결과](../phone-vision3d/docs/traffic-230.md)

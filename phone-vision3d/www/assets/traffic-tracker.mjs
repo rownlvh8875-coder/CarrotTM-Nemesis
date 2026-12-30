@@ -117,7 +117,8 @@ function createTrack(id, point, now) {
     motionSince: null, candidateSince: null, provisional: false,
     direction: Math.sign(point.vLead ?? 0), reverseSince: null,
     lastVision: -Infinity, evidenceStart: point.at, hits: 0, lastConfirmed: -Infinity,
-    visionStart: null, uncertain: false, retired: false,
+    visionStart: null, uncertain: false, retired: false, postLeadSince: null,
+    bodyBlend: 0,
     outside: true, flipMs: 0, keptOut: false, overlapUntil: 0,
     opacity: 0, leadBlend: 0, everShown: false, initialized: false,
   };
@@ -128,6 +129,12 @@ function createTrack(id, point, now) {
 function updateTrack(track, point, now, egoSpeed, cfg) {
   const dt = (now - track.t) / 1000;
   const gap = point.at - track.lastRx;
+  // A distant, stationary slot can alternate between a post and the
+  // primary for just one radar packet. Confirm only its new body.
+  const samePost = track.marker && !track.everShown &&
+    point.at - track.slotSince >= 350 && gap <= maxEvidenceGapMs &&
+    point.id != null && track.sensorId === point.id && !track.raw;
+  if (gap > maxEvidenceGapMs || track.sensorId !== point.id) track.postLeadSince = null;
   if (gap > maxEvidenceGapMs) {
     track.evidenceStart = point.at;
     track.hits = track.movingN = 0;
@@ -187,6 +194,16 @@ function updateTrack(track, point, now, egoSpeed, cfg) {
   track.uncertain = track.lead === 1 && point.at - track.lastConfirmed > cfg.COAST_MS;
   track.stationary = Math.abs(track.vAbs) < cfg.STATIONARY_ABS_SPEED;
 
+  if (track.lead !== 1 || !track.stationary || !track.measuredRadar ||
+      track.raw || track.vision || point.xf < 25 || point.prob >= .65) {
+    track.postLeadSince = null;
+  } else if (samePost) {
+    track.postLeadSince = point.at;
+  }
+  if (track.postLeadSince != null) {
+    if (point.at - track.postLeadSince < 95) track.uncertain = true;
+    else track.postLeadSince = null;
+  }
   const sign = Math.sign(track.vAbs);
   if (sign !== track.movingSign) {
     track.movingN = 0;
@@ -441,7 +458,7 @@ export class TrafficTracker {
           track.lead = 0;
           track.retired = true;
         }
-        track.leadBlend = 0;
+        track.leadBlend = track.bodyBlend = 0;
       }
     } else {
       for (const track of this.tracks.values()) {
@@ -606,6 +623,11 @@ export class TrafficTracker {
       if (t.opacity > 0.5 && !t.marker && !rangeOnly) t.everShown = true;
       t.leadBlend = approach(t.leadBlend, t.lead === 1 && !t.lost ? 1 : 0, step);
       if (show && t.lead === 1) t.leadBlend = Math.max(t.leadBlend, 0.3);
+      // A pending change may already have a fully opaque numeric tag.
+      // Start the highlight at its own target instead of transferring
+      // full colour instantly when confirmation ends.
+      t.bodyBlend = handoff || rangeOnly || t.lead !== 1 ? 0 :
+        Math.min(t.leadBlend, Math.max(t.lost ? 0 : .3, t.bodyBlend + step));
       if (t.lost && t.opacity <= 0) this.tracks.delete(t.id);
       if (show && rangeOnly) stats.uncertain++;
       else if (show) stats.visible++;
@@ -617,7 +639,7 @@ export class TrafficTracker {
       if (t.opacity <= 0.001) continue;
       result.push({
         id: t.id, sensorId: t.sensorId, xf: t.px, yl: t.py, vyl: t.turnV, vAbs: t.vAbs,
-        opacity: t.opacity, leadBlend: t.leadBlend, lead: t.lead,
+        opacity: t.opacity, leadBlend: t.leadBlend, bodyBlend: t.bodyBlend, lead: t.lead,
         source: t.source, marker: t.marker, rangeOnly, handoff,
         oncoming: t.direction < 0,
         // Camera association uses time-stamped sensor positions, not the

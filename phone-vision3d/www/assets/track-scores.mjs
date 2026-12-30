@@ -20,6 +20,12 @@ export function recheck(box,width,z,light,pp,base,second,track,aux) {
   // unreliable to discard the image classifiers’ single-view result.
   const cargo=Math.max(box.attrs?.[5]||0,box.attrs?.[7]||0);
   if (box.id===2 && cargo>=.60 && cargo>Math.max(box.attrs?.[2]||0,box.attrs?.[4]||0)+.20) {
+    // A dark cropped rear can look like a pickup to the attribute
+    // model. A generic detector label cannot resolve that conflict.
+    // Keep the box for sensor association, without voting for a saloon.
+    if (light < 32 && cargo >= .85 && box.type === "car" &&
+        box.attrs[0] < .20 && track[0] < .35 && valid(aux,4) && aux[0] < .45 &&
+        (track[1] > track[0] || aux[1] > aux[0])) box.type = null;
     return;
   }
   const extra=valid(aux,4) && valid(second,4);

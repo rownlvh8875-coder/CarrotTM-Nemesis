@@ -64,6 +64,7 @@ import { LaneDisplay, ModelFrameClock } from "./lane-display.js";
 import { RoadLaneStatus } from "./road-lane-status.js";
 import { navigationLaneCount } from "./lane-estimator.js";
 import { LaneTrialDiagnostics } from "./lane-trial-diagnostics.js";
+import { SettingsMenu } from "./settings-menu.mjs";
 import { VehiclePreview } from "./vehicle-preview.js";
 (function () {
   let e = document.createElement(`link`).relList;
@@ -2120,11 +2121,12 @@ var je = class {
       })),
       (this.sheet = R(`sheet`)),
       (this.backdrop = R(`sheetBackdrop`)),
+      (this.menu = new SettingsMenu(this.sheet, () => this.close(), () => trafficPlan.reset())),
       R(`btnSettings`).addEventListener(`click`, () => this.open()),
       R(`btnCloseSettings`).addEventListener(`click`, () => this.close()),
       this.backdrop.addEventListener(`click`, () => this.close()),
       document.addEventListener(`keydown`, (e) => {
-        e.key === `Escape` && !this.sheet.hidden && this.close();
+        e.key === `Escape` && !this.sheet.hidden && this.menu.back();
       });
     for (let e of document.querySelectorAll(`[data-theme-opt]`))
       e.addEventListener(`click`, () => this.set(`theme`, e.dataset.themeOpt));
@@ -2173,15 +2175,11 @@ var je = class {
         t.addEventListener(`click`, () => this.set(`egoColor`, e.id)),
         i.appendChild(t);
     }
-    R(`optGlass`).addEventListener(`change`, (e) => this.set(`glass`, e.target.checked)),
-      R(`optRefract`).addEventListener(`change`, (e) => this.set(`refract`, e.target.checked)),
-      (R(`rowRefract`).hidden = !this.h.refractionSupported),
-      R(`optTracks`).addEventListener(`change`, (e) => this.set(`tracks`, e.target.checked)),
+    R(`optTracks`).addEventListener(`change`, (e) => this.set(`tracks`, e.target.checked)),
       R("optHdLanePaint").addEventListener("change", e => this.set("hdLanePaint", e.target.checked)),
       R(`optStationary`).addEventListener(`change`, (e) =>
         this.set(`showStationary`, e.target.checked),
       ),
-      R(`optFlow`).addEventListener(`change`, (e) => this.set(`roadFlow`, e.target.checked)),
       R('optNavVoicePip').addEventListener('change', event => this.set('navVoicePip', event.target.checked)),
       R('optNavVoice').addEventListener('change', event => this.set('navVoice', event.target.checked)),
       R('optNavVolume').addEventListener('change', event => this.set('navVolume', Number(event.target.value))),
@@ -2222,11 +2220,11 @@ var je = class {
     this.refresh(),
       (this.sheet.hidden = !1),
       (this.backdrop.hidden = !1),
-      R(`btnCloseSettings`).focus(),
+      this.menu.show(),
       this.preview.sync();
   }
   close() {
-    trafficPlan.reset();
+    this.menu.reset();
     (this.sheet.hidden = !0), (this.backdrop.hidden = !0), R(`btnSettings`).focus();
   }
   set(e, t) {
@@ -2299,13 +2297,9 @@ var je = class {
       t.setAttribute(`aria-checked`, String(t.dataset.ego === e.egoColor));
     for (let t of document.querySelectorAll(`[data-ego-model]`))
       t.setAttribute(`aria-checked`, String(t.dataset.egoModel === e.egoModel));
-    (R(`optGlass`).checked = e.glass !== !1),
-      (R(`optRefract`).checked = e.refract !== !1 && e.glass !== !1),
-      (R(`optRefract`).disabled = e.glass === !1),
-      (R(`optTracks`).checked = !!e.tracks),
+    (R(`optTracks`).checked = !!e.tracks),
       (R("optHdLanePaint").checked = e.hdLanePaint === true),
       (R(`optStationary`).checked = !!e.showStationary),
-      (R(`optFlow`).checked = e.roadFlow !== !1),
       (R('smallWindowSetting').hidden = !window.CarrotNative?.supportsSmallWindow?.()),
       (R('voiceSettings').hidden = typeof window.CarrotNative?.speakNavigation !== 'function'),
       (R('navVoicePipSetting').hidden = !window.CarrotNative?.supportsSmallWindow?.()),
@@ -2322,6 +2316,8 @@ var je = class {
       (R(`srcLive`).hidden = this.srcKind !== `live`),
       (R(`btnFind`).hidden = !this.h.canFind?.()),
       (R(`srcReplay`).hidden = this.srcKind !== `replay`);
+    const selected = key => this.sheet.querySelector(`[data-${key}][aria-checked="true"]`)?.textContent || "";
+    this.menu.refresh(selected("src-opt"), selected("ego-model"), selected("noise-opt"), e.navVoice);
   }
   setRecording(e, t, n = !1) {
     let r = R(`btnRec`);
@@ -2329,6 +2325,7 @@ var je = class {
       r.classList.toggle(`rec-on`, e),
       (R(`recInfo`).textContent = t || ``),
       (R(`btnRecSave`).hidden = e || !n);
+    this.menu.updateSource();
   }
   setReplayInfo(e) {
     R(`replayInfo`).textContent = e || ``;
@@ -5023,7 +5020,7 @@ var Fg = class {
       Xe(i ? e.xf + (typed?.batch.length ?? this.length) : e.xf, e.yl, 0, this.pos),
         this.q.setFromAxisAngle(this.yAxis, u),
         this.m4.compose(this.pos, this.q, this.scl),
-        this.tmpColor.copy(this.bodyColor).lerp(this.accent, e.handoff ? 0 : 0.85 * e.leadBlend),
+        this.tmpColor.copy(this.bodyColor).lerp(this.accent, e.handoff ? 0 : 0.85 * (e.bodyBlend ?? e.leadBlend)),
         !typed && r && this.far.write(c++, this.m4, e.opacity, this.tmpColor);
       let f =
         ((this.wheelAngle.get(e.id) ?? 0) + fg(i ? -e.vAbs : e.vAbs, n, this.near.radius)) %
@@ -5047,7 +5044,7 @@ var Fg = class {
       this.marker.scale.set(t.wide, 1, t.long),
         Xe(e, l.yl, d.GROUND_LIFT_M * 2, this.marker.position),
         (this.marker.rotation.y = l.yaw),
-        (this.markerMat.opacity = 0.95 * l.leadBlend * l.opacity),
+        (this.markerMat.opacity = 0.95 * (l.rangeOnly ? l.leadBlend : l.bodyBlend ?? l.leadBlend) * l.opacity),
         (this.marker.visible = !l.handoff);
     } else this.marker.visible = !1;
     return l;
@@ -7054,7 +7051,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.30";
+const appVersion = "2.31";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 var qv = `carrot-vision3d.sunpos`;
@@ -7492,7 +7489,6 @@ var Ry = new je($, {
   onSource(e, t) {
     Iy(e, t), e !== `replay` && Ae(`src`, e);
   },
-  refractionSupported: O_,
   canFind: () => fb(),
   onFind() {
     hb(!0);
@@ -7606,8 +7602,8 @@ const phoneDiagnostics = startPhoneDiagnostics({
 document.getElementById(`btnSnap`).addEventListener(`click`, Uy),
   document.getElementById(`btnSnapSheet`).addEventListener(`click`, Uy),
   (document.getElementById(`appVersion`).textContent =
-    `Carrot Vision 3D v${appVersion} · 싼타페 TM${u ? ` · 개인용` : ``}`),
-  (window.__cvBack = () => !Ry.sheet.hidden && (Ry.close(), !0)),
+    `당근 TM ${appVersion}${u ? ` · 개인용` : ``}`),
+  (window.__cvBack = () => !Ry.sheet.hidden && (Ry.menu.back(), !0)),
   Ly(),
   setInterval(() => {
     let e = $v();
