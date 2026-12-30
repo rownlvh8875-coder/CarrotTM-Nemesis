@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.carrotvision3d.stm" android:versionName="2.31" android:versionCode="38">
+    package="com.carrottm.nemesis" android:versionName="2.32" android:versionCode="39">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <queries>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <package android:name="com.skt.tmap.ku" />
@@ -13,6 +14,9 @@
     <application android:theme="@style/AppTheme" android:label="당근 TM"
         android:icon="@mipmap/ic_launcher" android:hardwareAccelerated="true"
         android:allowBackup="false" android:extractNativeLibs="false" android:usesCleartextTraffic="true">
+        <provider android:name="com.carrotvision3d.app.UpdateProvider"
+            android:authorities="com.carrottm.nemesis.updates" android:exported="false"
+            android:grantUriPermissions="true" />
         <service android:name="com.carrotvision3d.app.SmallWindowAudioService"
             android:exported="false" android:stopWithTask="true" android:foregroundServiceType="mediaPlayback" />
         <activity android:name="com.carrotvision3d.app.MainActivity" android:exported="true"

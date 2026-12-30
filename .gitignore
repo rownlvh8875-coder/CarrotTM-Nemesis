@@ -9,6 +9,8 @@ __pycache__/
 *.key
 *.jks
 *.p12
+*.pfx
+*.dpapi
 *.keystore
 *.pass
 .env

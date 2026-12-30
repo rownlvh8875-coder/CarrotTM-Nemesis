@@ -232,3 +232,34 @@ test("a new stream, clock reversal and repeated packets never transfer the old c
   assert.equal(tracker.tracks.size, 0);
   assert.equal(tracker.stats.visible, 0);
 });
+
+test("fading echoes yield to a confirmed body without touching the lead or another lane", () => {
+  const tr = new TrafficTracker();
+  const near = (y, extra = {}) => ({
+    px: 32, py: y, vx: 1, opacity: 1, bodyLimit: 1, lead: 0, everShown: true,
+    overlapUntil: 0, created: 1, ...extra,
+  });
+  const leader = near(0, {lead: 1});
+  const echo = near(1.43, {lost: true});
+  const adjacent = near(3.3);
+  const passing = near(-1.68, {vx: 4});
+  tr.suppressOverlaps([echo, adjacent, leader, passing], 1000);
+  assert.equal(leader.bodyLimit, 1);
+  assert.equal(adjacent.bodyLimit, 1);
+  assert.ok(passing.bodyLimit > .3 && passing.bodyLimit < 1);
+  assert.equal(echo.bodyLimit, 0);
+  assert.equal(echo.py, 1.43);
+  assert.equal(tr.stats.overlapHidden, 1);
+});
+
+test("a one-sample highlight cannot erase an established neighbour near the footprint boundary", () => {
+  const tr = new TrafficTracker();
+  const car = {px: 6.1, py: 1.08, opacity: 1, lead: 0, everShown: true, bodyLimit: 1};
+  const lead = {...car, px: 7.65, py: -.40, opacity: 0, lead: 1};
+  tr.suppressOverlaps([car, lead], 100);
+  assert.equal(car.bodyLimit, 1);
+  lead.opacity = .85;
+  tr.suppressOverlaps([lead, car], 250);
+  assert.ok(car.bodyLimit > .25 && car.bodyLimit < .5);
+  assert.equal(lead.bodyLimit, 1);
+});

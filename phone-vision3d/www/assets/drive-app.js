@@ -1,3 +1,4 @@
+import { bindUpdates, updateAllowed } from './phone-updates.mjs';
 import { allowsNavigationSpeech, NavigationVoice, speedAdvice } from './navigation-voice.js';
 import { chooseRoute, readRelayRoute, readManeuver, RelayRouteDiagnostics, turnProgress } from './route-guidance.js';
 import { startPhoneDiagnostics } from "./phone-diagnostics.js";
@@ -7051,7 +7052,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.31";
+const appVersion = "2.32";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 var qv = `carrot-vision3d.sunpos`;
@@ -7599,6 +7600,8 @@ const phoneDiagnostics = startPhoneDiagnostics({
   getQuality: () => $.quality,
   applyQuality: applyRenderQuality,
 });
+bindUpdates(() => updateAllowed(Ny, My?.state, zv.get("carState")?.vEgo,
+    streamAge("carState", performance.now()), My?.paused));
 document.getElementById(`btnSnap`).addEventListener(`click`, Uy),
   document.getElementById(`btnSnapSheet`).addEventListener(`click`, Uy),
   (document.getElementById(`appVersion`).textContent =

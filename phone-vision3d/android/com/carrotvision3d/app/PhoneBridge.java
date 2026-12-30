@@ -41,6 +41,16 @@ public final class PhoneBridge {
   }
 
   @JavascriptInterface
+  public boolean supportsUpdates() {
+    return !closed && PhoneRelease.APP.equals(activity.getPackageName());
+  }
+
+  @JavascriptInterface
+  public void requestUpdate(String action) {
+    if (supportsUpdates() && action != null) activity.requestUpdate(this, action);
+  }
+
+  @JavascriptInterface
   public boolean supportsSmallWindow() {
     return !closed && activity.supportsSmallWindow();
   }

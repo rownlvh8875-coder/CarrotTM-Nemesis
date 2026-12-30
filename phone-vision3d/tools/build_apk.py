@@ -16,11 +16,14 @@ ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "android"
 MANIFEST = ANDROID / "AndroidManifest.xml"
 ANDROID_ATTR = "{http://schemas.android.com/apk/res/android}"
-CERTIFICATE = "f9013fbd8a558edb76acdced5156823b77b212ec3ebfa104f9a427af5cdcc80c"
+CERTIFICATE = "2847b7d414f03845144d7d38851fed70384345bc6a3c4c5447be9b150499a0d9"
 
 
-def run(*args, capture=False):
-    return subprocess.run(args, check=True, stdout=subprocess.PIPE if capture else None).stdout
+def run(*args, capture=False, signing=False):
+    env = os.environ.copy()
+    if not signing:
+        env.pop("PHONE_SIGNING_SECRET", None)
+    return subprocess.run(args, check=True, env=env, stdout=subprocess.PIPE if capture else None).stdout
 
 
 def put(archive, name, data, compression):
@@ -87,23 +90,32 @@ def build(sdk, assets, work):
 def sign(apk, tools, work):
     store = os.environ.get("PHONE_SIGNING_STORE")
     password_file = os.environ.get("PHONE_SIGNING_PASS_FILE")
-    alias = os.environ.get("PHONE_SIGNING_ALIAS", "santafe-tm")
-    if not (store and Path(store).is_file() and password_file and Path(password_file).is_file()):
-        raise ValueError("Set PHONE_SIGNING_STORE and PHONE_SIGNING_PASS_FILE to existing local files.")
-    # Export only the public DER certificate. The tools read the password directly from its file.
+    alias = os.environ.get("PHONE_SIGNING_ALIAS", "carrottm-release")
+    if not store or not Path(store).is_file():
+        raise ValueError("Set PHONE_SIGNING_STORE to an existing local file.")
+    if os.environ.get("PHONE_SIGNING_SECRET"):
+        source, reference = "env", "PHONE_SIGNING_SECRET"
+    elif password_file and Path(password_file).is_file():
+        source, reference = "file", password_file
+    else:
+        raise ValueError("Supply the signing password through a private process or password file.")
+    # Only the reference, never the password, is passed on the command line.
     cert = run("keytool", "-exportcert", "-alias", alias, "-keystore", store,
-               "-storepass:file", password_file, capture=True)
+               "-storepass:" + source, reference, capture=True, signing=True)
     if hashlib.sha256(cert).hexdigest() != CERTIFICATE:
         raise ValueError("The certificate is not the published phone release certificate.")
 
     signer = tools / "lib" / "apksigner.jar"
     signed = work / "signed.apk"
     run("java", "-jar", signer, "sign", "--ks", store, "--ks-key-alias", alias,
-        "--ks-pass", "file:" + password_file,
+        "--ks-pass", source + ":" + reference,
         "--v1-signing-enabled", "false", "--v2-signing-enabled", "true", "--v3-signing-enabled",
-        "true", "--v4-signing-enabled", "false", "--out", signed, apk)
+        "true", "--v4-signing-enabled", "false", "--out", signed, apk, signing=True)
     report = run("java", "-jar", signer, "verify", "--verbose", "--print-certs", signed, capture=True).decode()
-    fingerprints = re.findall(r"^Signer #\d+ certificate SHA-256 digest: (\w+)$", report, re.MULTILINE)
+    fingerprints = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-f]{64})\r?$", report, re.MULTILINE)
+    for scheme in ("v2", "v3"):
+        if not re.search(rf"^Verified using {scheme} scheme [^\n]*: true\r?$", report, re.MULTILINE):
+            raise ValueError(f"Missing valid {scheme} signature.")
     if fingerprints != [CERTIFICATE]:
         raise ValueError("Signed artifact did not verify with the single published phone certificate.")
     run(native_tool(tools, "zipalign"), "-c", "4", signed)
@@ -124,14 +136,14 @@ def main():
     if assets == destination or assets in destination.parents:
         parser.error("The output directory must be outside the web root.")
     manifest = ElementTree.parse(MANIFEST).getroot()
-    if manifest.get("package") != "com.carrotvision3d.stm":
-        parser.error("The manifest must use the published phone package com.carrotvision3d.stm.")
+    if manifest.get("package") != "com.carrottm.nemesis":
+        parser.error("The manifest must use the published phone package com.carrottm.nemesis.")
     version = manifest.attrib[ANDROID_ATTR + "versionName"]
     if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)+(?:-[A-Za-z0-9.-]+)?", version):
         parser.error("Invalid versionName in AndroidManifest.xml")
     suffix = "" if args.sign else "-unsigned"
     destination.mkdir(parents=True, exist_ok=True)
-    name = destination / f"carrot-vision3d-v{version}-santafe-tm{suffix}.apk"
+    name = destination / f"CarrotTM-{version}{suffix}.apk"
     with tempfile.TemporaryDirectory(prefix=".phone-build-", dir=destination) as temporary:
         work = Path(temporary)
         apk = build(args.sdk.resolve(), assets, work)

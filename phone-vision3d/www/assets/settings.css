@@ -33,6 +33,36 @@
 #sheet .sheet-head > div { flex: 1; }
 #sheet h2 { font-size: 26px; line-height: 1.25; }
 #sheet .sheet-body { mask-image: none; -webkit-mask-image: none; padding: 0 16px 16px; }
+#sheet .update-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin: 8px auto 0;
+}
+#sheet #appVersion { color: var(--hint); font-size: 13px; }
+#sheet #appUpdate {
+  background: transparent;
+  border: 0;
+  color: var(--detail);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 6px;
+}
+#sheet #appUpdate:disabled { color: var(--hint); }
+#btnSettings[data-update] { position: relative; }
+#btnSettings[data-update]::after {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  right: 4px;
+  top: 4px;
+  background: #ff963c;
+  box-shadow: 0 0 0 2px #16212b;
+}
 #sheet .group { background: var(--card); border-radius: 18px; box-shadow: 0 1px 3px #08111e0a; }
 #sheet .group + .group { margin-top: 14px; }
 #sheet .group-title { margin: 18px 6px 8px; }
@@ -140,5 +170,5 @@
   #sheet .menu-value { margin: 0; text-align: left; max-width: 100%; }
   #sheet .menu-link::after { display: none; }
   #sheet #settings-home .row { padding-block: 6px; }
-  #sheet #appVersion { margin-top: 10px; }
+  #sheet .update-row { margin-top: 2px; }
 }
