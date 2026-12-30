@@ -1,0 +1,292 @@
+import {names} from "./vehicle-types.mjs";
+import {CameraFusion,frameTime,cropBudget} from "./camera-fusion.mjs";
+import {stablePreview} from "./detector-rules.mjs";
+import {RoadVideo} from "./road-video.mjs";
+
+const get = id => document.getElementById(id);
+const storageKey = "carrot.tm.types.v1";
+const personalKey = "carrot.tm.private.v1";
+
+export class VehicleCamera {
+  constructor() {
+    this.fusion = new CameraFusion();
+    this.history = this.fusion.history;
+    this.status = get("visionStatus");
+    this.result = get("visionResult");
+    this.preview = get("visionPreview");
+    this.enabled = get("optVehicleTypes");
+    this.personal = get("optPersonalTypes");
+    this.personalStatus = get("personalStatus");
+    try { this.personal.checked = localStorage.getItem(personalKey)==="on"; } catch {}
+    this.personal.onchange = () => {
+      try { localStorage.setItem(personalKey,this.personal.checked ? "on":"off"); } catch {}
+      this.reset();
+    };
+    this.trial = get("visionTrial");
+    this.retryAt = 0;
+    try { this.enabled.checked = localStorage.getItem(storageKey)==="on"; } catch {}
+    this.enabled.onchange = () => {
+      try { localStorage.setItem(storageKey,this.enabled.checked ? "on":"off"); } catch {}
+      this.reset();
+    };
+    get("visionChoose").onclick = () => get("visionFile").click();
+    get("visionFile").onchange = ev => {
+      const file = ev.target.files[0];
+      ev.target.value = "";
+      if (!file) return;
+      this.reset();
+      if (this.hot || this.moving) {
+        this.result.textContent = this.hot ? "발열이 낮아지면 다시 시도하세요." : "정차한 뒤 시험하세요.";
+        return;
+      }
+      this.start("",file);
+    };
+    get("visionStop").onclick = () => this.reset();
+    this.trial.ontoggle = () => { if (!this.trial.open && this.file) this.reset(); };
+    const stop = () => { if (document.hidden) this.reset(); };
+    document.addEventListener("visibilitychange",stop);
+    window.addEventListener("pagehide",()=>this.reset());
+    this.reset();
+  }
+
+  setStatus(text) { if (this.status.textContent !== text) this.status.textContent=text; }
+  reset() {
+    this.fusion.clear();
+    this.previewBoxes=[];
+    this.personalStatus.hidden=!this.personal.checked;
+    this.personalStatus.textContent="개인 모델 선택됨 · 영상 입력 대기";
+    this.retryAt = 0;
+    this.road?.close();
+    this.road = null;
+    this.worker?.terminate();
+    this.worker = null;
+    this.ready = false;
+    this.pending = null;
+    this.host = "";
+    if (this.video) {
+      if (this.frameCallback != null) this.video.cancelVideoFrameCallback?.(this.frameCallback);
+      this.frameCallback = null;
+      this.video.onended = this.video.onerror = null;
+      this.video.pause();
+      this.video.srcObject = null;
+      this.video.removeAttribute("src");
+      this.video.load();
+      this.video = null;
+    }
+    if (this.file) {
+      URL.revokeObjectURL(this.file);
+      this.file = null;
+    }
+    this.surface = null;
+    this.ctx = null;
+    this.preview.hidden = true;
+    this.preview.width = 526;
+    get("visionStop").hidden = true;
+    this.result.textContent = "";
+    this.setStatus(this.enabled.checked ? "콤마 실시간 연결 대기" : "차종 구분 꺼짐");
+  }
+
+  fail(why) {
+    const file = this.file;
+    this.reset();
+    if (file) { this.result.textContent = why; return; }
+    this.retryAt = performance.now()+30000;
+    this.setStatus(why+" · 기본 차량 표시 중");
+  }
+
+  start(host,file) {
+    this.host = host;
+    this.nextFrame = 0;
+    this.lastTime = -1;
+    this.frameStamp = null;
+    this.frameNumber = this.processedFrame = 0;
+    this.lastFrame = performance.now();
+    this.stale = 0;
+    this.baseOnly = false;
+    this.recovery = 0;
+    this.cropLimit = 4;
+    this.fastFrames = 0;
+    try {
+      const video = this.video = document.createElement("video");
+      video.muted = video.playsInline = true;
+      video.onerror = () => {
+        if (video===this.video) this.fail("영상을 열 수 없습니다. H.264 MP4를 확인하세요.");
+      };
+      if (file) {
+        this.file = URL.createObjectURL(file);
+        video.src = this.file;
+        video.preload = "auto";
+        this.result.textContent = "영상과 인식 모델 준비 중";
+        get("visionStop").hidden = false;
+        this.setStatus("저장한 영상 시험 중 · 실시간 분류 일시 정지");
+      } else {
+        this.setStatus("전방 영상 연결 중");
+        // currentTime may advance while a remote picture is frozen. Count decoded
+        // video frames, not screen refreshes, as independent observations.
+        if (video.requestVideoFrameCallback) {
+          const presented = (when, meta) => {
+            if (this.video !== video) return;
+            this.frameNumber++;
+            this.frameStamp = frameTime(when,meta);
+            this.frameCallback = video.requestVideoFrameCallback(presented);
+          };
+          this.frameCallback = video.requestVideoFrameCallback(presented);
+        }
+        this.road = new RoadVideo();
+        const lost = () => { if (video===this.video) this.fail("전방 영상 연결 끊김"); };
+        this.road.connect(host,video,lost).catch(err=>{
+          if (video===this.video) this.fail(err.message==="busy" ? "다른 화면에서 영상 사용 중" : "전방 영상 연결 실패");
+        });
+      }
+      const worker = this.worker = new Worker(new URL("./vehicle-worker.mjs",import.meta.url),{type:"module"});
+      const failed = () => { if (this.worker===worker) this.fail("차종 모델 실행 불가"); };
+      worker.onerror = failed;
+      worker.onmessage = ({data}) => {
+        if (this.worker!==worker) return;
+        if (data.failed) return failed();
+        if (this.personal.checked) {
+          const text=data.personal ? "개인 모델 준비됨" : "개인 모델 사용 불가 · 기본 모델로 분석 중";
+          if (this.personalStatus.textContent!==text) this.personalStatus.textContent=text;
+        }
+        if (data.ready) { this.ready = true; return; }
+        this.receive(data);
+      };
+      worker.postMessage({init:true,personal:this.personal.checked});
+    } catch { this.fail("영상 처리 기능을 사용할 수 없습니다"); }
+  }
+
+  // Invoked by the existing scene clock. Never block that clock on network or inference.
+  update(cars,host,thermal,moving) {
+    this.hot = thermal === "low";
+    this.moving = moving;
+    if (this.file && (get("sheet").hidden || moving || !this.trial.open)) this.reset();
+    if (this.hot || document.hidden) {
+      if (this.video) this.reset();
+      if (this.hot && this.enabled.checked) this.setStatus("발열로 차종 인식 일시 정지");
+      return;
+    }
+    const now = performance.now();
+    if (!this.file) {
+      if (!this.enabled.checked) return;
+      if (host!==this.host && this.video) this.reset();
+      if (!host) { this.setStatus("콤마 실시간 연결 대기"); return; }
+      if (now<this.retryAt) return;
+      if (!this.video) this.start(host);
+      this.fusion.remember(cars,now);
+      this.fusion.apply(cars,now);
+    }
+    const video = this.video;
+    if (!video) return;
+    if (now-this.lastFrame>15000) { this.fail("영상 처리 시간 초과"); return; }
+    if (this.pending || !this.ready || now<this.nextFrame || video.readyState<2 || video.seeking) return;
+    if (!this.file && this.frameCallback != null) {
+      if (this.frameNumber===this.processedFrame || now-this.frameStamp>300) return;
+      this.processedFrame = this.frameNumber;
+    } else if (video.currentTime===this.lastTime) return;
+    const width = Math.min(video.videoWidth,640);
+    const height = Math.round(width*video.videoHeight/video.videoWidth);
+    if (!(width>=128 && height>=72 && height<=width)) { this.fail("가로 전방 영상이 필요합니다"); return; }
+    try {
+      if (!this.surface) {
+        this.surface = document.createElement("canvas");
+        this.ctx = this.surface.getContext("2d",{willReadFrequently:true});
+      }
+      if (this.surface.width!==width || this.surface.height!==height) {
+        this.surface.width=width;
+        this.surface.height=height;
+      }
+      this.ctx.drawImage(video,0,0,width,height);
+      const pixels=this.ctx.getImageData(0,0,width,height).data;
+      this.lastFrame=now;
+      this.lastTime=video.currentTime;
+      this.nextFrame=now+(thermal==="medium" || this.cropLimit<4 ? 500 : 250);
+      const at=this.frameStamp ?? now;
+      this.pending={at,cars:this.file ? [] : this.fusion.targets(at,cars),width,height};
+      const cropLimit=this.file?4:Math.min(this.cropLimit,thermal==="medium"?2:4);
+      // Forward only anonymous frame-local projections for scheduling. The
+      // authoritative identities and timestamped observations stay here.
+      const lead=cars.find(c=>c.lead===1);
+      const targets=!this.file ? this.pending.cars.map((c,id)=>({
+        id,xf:c.xf,yl:c.yl,primary:!!lead && c.id===lead.id
+      })) : undefined;
+      // On repeated overruns keep one crop and avoid the second network.
+      // Restore it only after a fast base frame. File preview is unaffected.
+      const singleModel=!this.file && this.baseOnly;
+      this.worker.postMessage({pixels,width,height,cropLimit,targets,singleModel},[pixels.buffer]);
+    } catch { this.fail("영상 프레임을 읽을 수 없습니다"); }
+  }
+
+  receive({boxes,elapsed}) {
+    const job=this.pending;
+    this.pending=null;
+    if (!job) return;
+    const {at,cars,width,height}=job;
+    if (this.file) {
+      this.paint(stablePreview(boxes,this.previewBoxes),width,height);
+      this.previewBoxes=boxes;
+      const video=this.video;
+      const next = video.currentTime+.5;
+      if (next<video.duration) video.currentTime=next;
+      else {
+        this.result.textContent+=" · 끝";
+        this.ready=false;
+        this.lastFrame=Infinity;
+        this.worker.terminate();
+        this.worker=null;
+      }
+      return;
+    }
+    const now=performance.now();
+    this.fastFrames=now-at<440 ? this.fastFrames+1 : 0;
+    const limit=cropBudget(this.cropLimit,now-at,this.fastFrames);
+    if (limit!==this.cropLimit) this.fastFrames=0;
+    this.cropLimit=limit;
+    if (now-at>700) {
+      // Discard the late result. Reopening WebRTC and all three models
+      // makes overload worse. Probe with a fresh frame at reduced load.
+      this.stale=Math.min(6,this.stale+1);
+      this.nextFrame=Math.max(this.nextFrame,now+Math.min(2000,125*2**(this.stale-1)));
+      if (this.stale>=2) {
+        this.fusion.clear();
+        this.baseOnly=true;
+        this.recovery=0;
+      }
+      this.setStatus("분석 지연 · 새 영상으로 재시도 중 · 기본 차량 표시");
+      return;
+    }
+    this.stale=0;
+    if (this.baseOnly) {
+      this.recovery=now-at<470 ? this.recovery+1 : 0;
+      if (this.recovery>=3) this.baseOnly=false;
+    }
+    const matches=this.fusion.observe(cars,boxes,width,height,at,now);
+    const types=[...new Set(cars.map(c=>names[this.history.value(c.id,now)]).filter(Boolean))];
+    this.setStatus("영상 수신 중 · 레이더 대조 "+matches.length+"건 · "+(types.join(" / ")||"차종 확인 중")+" · "+elapsed+" ms"+(this.baseOnly?" · 기본 모델로 부하 조절 중":this.cropLimit<4?" · 부하 조절 중":""));
+  }
+
+  paint(boxes,width,height) {
+    const canvas=this.preview;
+    canvas.width=width;
+    canvas.height=height;
+    canvas.hidden=false;
+    const ctx=canvas.getContext("2d");
+    ctx.drawImage(this.surface,0,0);
+    ctx.font="bold "+Math.round(width*.033)+"px sans-serif";
+    ctx.lineWidth=2;
+    const labels=[];
+    for (const box of boxes) {
+      if (!box.type) continue;
+      const label=names[box.type];
+      labels.push(label);
+      ctx.strokeStyle="#54f6cb";
+      ctx.strokeRect(box.x,box.y,box.r-box.x,box.b-box.y);
+      const w=ctx.measureText(label).width+10;
+      const x=Math.min(box.x,width-w), y=Math.max(0,box.y-24);
+      ctx.fillStyle="#0e302c";
+      ctx.fillRect(x,y,w,24);
+      ctx.fillStyle="#e2fff8";
+      ctx.fillText(label,x+5,y+19);
+    }
+    this.result.textContent=this.lastTime.toFixed(1)+"초 · "+(labels.join(" / ")||"판정 보류");
+  }
+}

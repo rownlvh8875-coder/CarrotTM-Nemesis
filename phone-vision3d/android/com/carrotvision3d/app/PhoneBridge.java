@@ -22,6 +22,7 @@ public final class PhoneBridge {
   private final ContentResolver resolver;
   private final NavigationSpeech speech;
   private final AtomicBoolean finding = new AtomicBoolean(false);
+  private final AtomicBoolean offering = new AtomicBoolean(false);
   private volatile boolean closed;
   private OutputStream out;
   private Uri pendingUri;
@@ -62,6 +63,24 @@ public final class PhoneBridge {
   @JavascriptInterface
   public void stopNavigationSpeech() {
     speech.requestStop();
+  }
+
+  @JavascriptInterface
+  public boolean roadOffer(String host, String id, String device, String sdp) {
+    if (closed || !RoadSignal.valid(host, id, device, sdp)
+        || !offering.compareAndSet(false, true)) return false;
+    new Thread(() -> {
+      RoadSignal reply = new RoadSignal();
+      try {
+        reply.post(host, id, device, sdp);
+      } catch (Exception ignored) {
+        // Camera signalling must not interrupt compact-state reception.
+      } finally {
+        offering.set(false);
+        if (!closed) activity.deliverVision(this, id, reply.status, reply.sdp);
+      }
+    }, "road-offer").start();
+    return true;
   }
 
   @JavascriptInterface

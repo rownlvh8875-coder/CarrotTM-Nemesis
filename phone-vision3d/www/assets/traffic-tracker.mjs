@@ -1,0 +1,557 @@
+// Shared by live, recording, and simulator traffic display.
+export const trafficDefaults = {
+  MAX_RANGE_M: 170,
+  MODEL_LEAD_MIN_PROB: 0.5,
+  TRACKS_MAX_AGE_MS: 300,
+  INTERP_DELAY_MS: 100,
+  FADE_MS: 250,
+  COAST_MS: 300,
+  STATIONARY_ABS_SPEED: 1.5,
+  MOVING_ABS_SPEED: 3,
+  MOVING_CONFIRM: 3,
+  NOISE: {
+    default: "normal",
+    levels: {
+      low: {
+        confirmMs: 0,
+        oncoming: true,
+        offRoadM: Infinity,
+        maxOffsetM: Infinity,
+        overlap: false,
+        rangeM: Infinity,
+        settleMs: 0,
+        lingerMs: 0,
+      },
+      normal: {
+        confirmMs: 350,
+        oncoming: false,
+        offRoadM: 1.2,
+        maxOffsetM: 9.5,
+        overlap: true,
+        rangeM: 110,
+        settleMs: 400,
+        lingerMs: 500,
+      },
+      high: {
+        confirmMs: 800,
+        oncoming: false,
+        offRoadM: 0.2,
+        maxOffsetM: 5.6,
+        overlap: true,
+        rangeM: 90,
+        settleMs: 800,
+        lingerMs: 700,
+      },
+    },
+    overlapXM: 4.2,
+    overlapYM: 1.4,
+    overlapWideYM: 2.4,
+    overlapWideMps: 0.8,
+    overlapHoldMs: 600,
+    edgeMaxStd: 1.5,
+    hysteresisM: 0.5,
+    rangeHysteresisM: 8,
+    lingerMarginM: 1.5,
+    confirmRangeM: 60,
+    postMaxOffsetM: 12,
+    sccTwinRangeM: 1.5,
+    sccTwinSpeedMps: 1,
+    oncomingFadeM: 22,
+    behindM: -7,
+    coastMaxM: 3,
+    keepOut: { sideM: 1.9, lookS: 0.3 },
+  },
+  SHOW_STATIONARY: false,
+  ASSOC_GATE_X: 4,
+  ASSOC_GATE_Y: 1.6,
+  SPRING_OMEGA: 14,
+  REF_MAX_M: 100,
+  TURN_TAU_S: 0.6,
+};
+
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+const mix = (a, b, t) => a + (b - a) * t;
+const approach = (a, b, step) => a + clamp(b - a, -step, step);
+const maxEvidenceGapMs = 180; // 20 Hz radarState and optional 10 Hz liveTracks
+
+function reference(path, x, limit) {
+  const y = path?.(Math.min(x, limit));
+  return Number.isFinite(y) ? y : 0;
+}
+
+// With SCC alone there is no measured y. A sudden path change or loss
+// of path coverage must not swap a previously tracked lead into another lane.
+function centredPosition(point, tracks, path, now, cfg) {
+  const target = path?.(Math.min(point.xf, cfg.REF_MAX_M));
+  for (const track of tracks.values()) {
+    if (track.lead !== 1 || point.lead !== 1 || now - track.lastRx > cfg.COAST_MS) continue;
+    const dt = (now - track.t) / 1000;
+    if (Math.abs(point.xf - track.x - track.vx * dt) >= cfg.ASSOC_GATE_X
+        || Math.abs(point.vRel - track.vx) > cfg.MOVING_ABS_SPEED) continue;
+    const prediction = track.y + track.vy * dt;
+    return Number.isFinite(target) ? approach(prediction, target, Math.min(0.5, dt * 4)) : prediction;
+  }
+  return Number.isFinite(target) ? target : 0;
+}
+
+// The ID belongs to the radar slot. The renderer owns a separate identity.
+// A sensor ID helps break a tie only after the observation fits the motion.
+function matchCost(track, point, now, cfg) {
+  if (now - track.lastRx > cfg.COAST_MS) return Infinity;
+  const dt = (now - track.t) / 1000;
+  const same = point.id != null && point.id === track.sensorId;
+  const dx = (point.xf - track.x - track.vx * dt) / cfg.ASSOC_GATE_X;
+  const dy = (point.y - track.y - track.vy * dt) / cfg.ASSOC_GATE_Y;
+  const dv = (point.vRel - track.vx) / ((same ? 5 : 3) + 8 * dt);
+  const distance = dx * dx + dy * dy;
+  if (distance >= 1 || Math.abs(dv) > 1) return Infinity;
+  return distance + 0.35 * dv * dv - (same ? 0.15 : 0);
+}
+
+function createTrack(id, point, now) {
+  return {
+    id, sensorId: point.id, created: point.at, lastRx: -Infinity, t: now,
+    x: point.xf, y: point.y, vx: point.vRel, vy: 0, hist: [],
+    px: point.xf, py: point.y, pvx: point.vRel, pvy: 0, turnV: 0,
+    movingN: 0, movingSign: 0, everMoving: false, lastMotion: -Infinity,
+    motionSince: null, candidateSince: null, provisional: false,
+    direction: Math.sign(point.vLead ?? 0), reverseSince: null,
+    lastVision: -Infinity, evidenceStart: point.at, hits: 0, lastConfirmed: -Infinity,
+    visionStart: null, uncertain: false, retired: false,
+    outside: true, flipMs: 0, keptOut: false, overlapUntil: 0,
+    opacity: 0, leadBlend: 0, everShown: false, initialized: false,
+  };
+}
+
+// Start from the measured ego-relative position throughout. Applying a
+// changing path to a delayed path-relative sample can shift every car at once.
+function updateTrack(track, point, now, egoSpeed, cfg) {
+  const dt = (now - track.t) / 1000;
+  const gap = point.at - track.lastRx;
+  if (gap > maxEvidenceGapMs) {
+    track.evidenceStart = point.at;
+    track.hits = track.movingN = 0;
+    track.visionStart = null;
+    track.motionSince = null;
+    track.candidateSince = null;
+    track.reverseSince = null;
+  }
+  track.hits++;
+  if (dt > 0) {
+    const step = clamp(dt, 0.02, 0.25);
+    const predictedY = track.y + track.vy * dt;
+    const sideError = point.y - predictedY;
+    // Allow faster response to a cut-in than to small lateral radar jitter.
+    const gain = clamp((Math.abs(sideError) - 0.12) / 0.55, 0, 1);
+    const alpha = 1 - Math.exp(-step * mix(2.5, 9, gain));
+    track.x = mix(track.x + track.vx * dt, point.xf, 1 - Math.exp(-5 * step));
+    track.vx = mix(track.vx, point.vRel, 1 - Math.exp(-14 * step));
+    track.y = predictedY + alpha * sideError;
+    track.vy = clamp(track.vy * Math.exp(-step * (1 - gain) * 4)
+      + 0.5 * alpha * alpha * sideError / step, -3.5, 3.5);
+  }
+  track.t = now;
+  track.lastRx = point.at;
+  track.sensorId = point.id;
+  track.source = point.source;
+  track.lead = point.lead || 0;
+  track.retired = false;
+  track.raw = point.rawAgeMs != null;
+  track.measuredRadar = !!point.radar;
+  track.roadside = !!point.roadside;
+  track.vAbs = Number.isFinite(point.vLead) ? point.vLead
+    : point.vLead === null ? 0 : egoSpeed + point.vRel;
+  if (point.vision) {
+    track.lastVision = point.at;
+    track.visionStart ??= point.at;
+  } else track.visionStart = null;
+  track.vision = point.at - track.lastVision <= cfg.COAST_MS;
+  // Retain the primary range even for a weak vision-only lead. A marginal
+  // probability must persist before it earns a full 3D vehicle.
+  if ((point.radar && !track.raw && !point.roadside) || point.prob >= 0.65
+      || (track.visionStart != null && point.at - track.visionStart >= 150)) {
+    track.lastConfirmed = point.at;
+  }
+  track.uncertain = track.lead === 1 && point.at - track.lastConfirmed > cfg.COAST_MS;
+  track.stationary = Math.abs(track.vAbs) < cfg.STATIONARY_ABS_SPEED;
+
+  const sign = Math.sign(track.vAbs);
+  if (sign !== track.movingSign) {
+    track.movingN = 0;
+    track.motionSince = null;
+  }
+  track.movingSign = sign;
+  if (!track.stationary) {
+    track.motionSince ??= point.at;
+    if (++track.movingN >= cfg.MOVING_CONFIRM) {
+      track.everMoving = true;
+      if (sign > 0 && Math.abs(track.vAbs) > cfg.MOVING_ABS_SPEED) track.lastMotion = point.at;
+    }
+  } else {
+    track.movingN = 0;
+    track.motionSince = null;
+  }
+  // A single noisy vLead sample used to rotate a whole vehicle around its
+  // bumper and displace its centre by a body length. Keep the raw speed for
+  // motion estimation and debounce only the direction used by the mesh.
+  const oncoming = track.vAbs < -cfg.MOVING_ABS_SPEED;
+  if (!track.everShown || oncoming === (track.direction < 0)) {
+    track.direction = oncoming ? -1 : 1;
+    track.reverseSince = null;
+  } else {
+    track.reverseSince ??= point.at;
+    if (point.at - track.reverseSince >= 200) {
+      track.direction = oncoming ? -1 : 1;
+      track.reverseSince = null;
+    }
+  }
+  // An oncoming return or a brief velocity spike must not turn a stopped
+  // unclassified point into a car indefinitely. Preserve observed queues.
+  const knownVehicle = track.vision || (Number.isFinite(track.lastMotion)
+    && (!track.raw || point.at - track.lastMotion < 1000));
+  track.marker = track.stationary && !knownVehicle && track.lead !== 1;
+  track.hist.push({ t: now, x: track.x, y: track.y, vx: track.vx, vy: track.vy });
+  if (track.hist.length > 8) track.hist.shift();
+}
+
+function interpolate(hist, at, cfg) {
+  const last = hist[hist.length - 1];
+  if (at <= hist[0].t) return hist[0];
+  if (at >= last.t) {
+    const dt = Math.min(at - last.t, cfg.COAST_MS) / 1000;
+    const max = cfg.NOISE.coastMaxM;
+    return { x: last.x + clamp(last.vx * dt, -max, max), y: last.y + last.vy * dt,
+      vx: Math.abs(last.vx * dt) < max ? last.vx : 0, vy: last.vy };
+  }
+  let i = hist.length - 2;
+  while (i > 0 && hist[i].t > at) i--;
+  const a = hist[i], b = hist[i + 1], t = (at - a.t) / (b.t - a.t);
+  return { x: mix(a.x, b.x, t), y: mix(a.y, b.y, t),
+    vx: mix(a.vx, b.vx, t), vy: mix(a.vy, b.vy, t) };
+}
+
+// Exact critically damped response to constant target velocity over a draw
+// interval. An Euler step can oscillate when a hot phone drops to 10–15 fps.
+function smooth(track, target, dt, cfg) {
+  if (!track.initialized) {
+    track.px = target.x;
+    track.py = target.y;
+    track.pvx = target.vx;
+    track.pvy = target.vy;
+    track.initialized = true;
+    return;
+  }
+  const w = cfg.SPRING_OMEGA;
+  const decay = Math.exp(-w * dt);
+  const dx = track.px - target.x + target.vx * dt;
+  const dy = track.py - target.y + target.vy * dt;
+  const ax = track.pvx - target.vx + w * dx;
+  const ay = track.pvy - target.vy + w * dy;
+  track.px = target.x + (dx + ax * dt) * decay;
+  track.py = target.y + (dy + ay * dt) * decay;
+  track.pvx = target.vx + (track.pvx - target.vx - w * ax * dt) * decay;
+  track.pvy = target.vy + (track.pvy - target.vy - w * ay * dt) * decay;
+  track.turnV = mix(track.turnV, track.pvy, 1 - Math.exp(-dt / cfg.TURN_TAU_S));
+}
+
+export class TrafficTracker {
+  constructor(cfg = trafficDefaults) {
+    this.cfg = cfg;
+    this.showStationary = cfg.SHOW_STATIONARY;
+    this.setNoise(cfg.NOISE.default);
+    this.tracks = new Map();
+    this.nextId = 1;
+    this.reset();
+  }
+
+  reset() {
+    this.tracks.clear();
+    this.lastSampleAt = null;
+    this.lastIngest = this.lastRawAt = -Infinity;
+    this.bodyLead = null;
+    this.stats = { visible: 0, hiddenStationary: 0, filtered: 0, pending: 0, uncertain: 0,
+      total: 0, relinked: 0, splits: 0 };
+  }
+
+  setNoise(level) {
+    const { levels, default: fallback } = this.cfg.NOISE;
+    this.noise = levels[level] ?? levels[fallback];
+  }
+
+  ingest(objects, now, egoSpeed, path = null) {
+    if (!Number.isFinite(now) || !Number.isFinite(egoSpeed)) return;
+    if (now < this.lastIngest) this.reset();
+    if (now === this.lastIngest) return;
+    this.lastIngest = now;
+    const cfg = this.cfg;
+    const points = [];
+    let rawAt = this.lastRawAt;
+    this.expire(now);
+    for (const o of objects) {
+      if (!Number.isFinite(o.xf) || !Number.isFinite(o.yl) || !Number.isFinite(o.vRel)
+          || o.xf < -30 || o.xf > cfg.MAX_RANGE_M || o.measured === false) continue;
+      const at = now - (o.rawAgeMs ?? 0);
+      if (o.rawAgeMs != null) {
+        // liveTracks may be reused on several successive radarState frames.
+        if (!(at > this.lastRawAt + 0.01) || o.rawAgeMs < 0 || o.rawAgeMs >= cfg.TRACKS_MAX_AGE_MS) continue;
+        rawAt = Math.max(rawAt, at);
+      }
+      // Only a centred SCC copy lacks a lateral measurement.
+      const y = o.onPath ? centredPosition(o, this.tracks, path, now, cfg) : o.yl;
+      points.push({ ...o, at, y });
+    }
+    this.lastRawAt = rawAt;
+
+    // Rank all plausible pairs before assigning any. A reused slot can swap
+    // with a neighbour, and a measured target may become an anonymous vision lead.
+    const pairs = [];
+    const previousIds = new Set();
+    for (const track of this.tracks.values()) {
+      if (track.sensorId) previousIds.add(track.sensorId);
+    }
+    for (const point of points) {
+      for (const track of this.tracks.values()) {
+        const cost = matchCost(track, point, now, cfg);
+        if (cost === Infinity) continue;
+        // An older raw packet may first become visible when its fused
+        // radarState counterpart drops out. It cannot start a second track.
+        if (point.at <= track.lastRx) point.stale = true;
+        else pairs.push({ track, point, cost });
+      }
+    }
+    pairs.sort((a, b) => a.cost - b.cost);
+    const used = new Set();
+    for (const { point, track } of pairs) {
+      if (point.stale || point.track || used.has(track)) continue;
+      point.track = track;
+      used.add(track);
+      if (point.id !== track.sensorId) this.stats.relinked++;
+    }
+
+    let primary = null;
+    for (const point of points) {
+      if (point.stale) continue;
+      let track = point.track;
+      if (!track) {
+        if (previousIds.has(point.id)) this.stats.splits++;
+        track = createTrack("v" + this.nextId++, point, now);
+        this.tracks.set(track.id, track);
+      }
+      updateTrack(track, point, now, egoSpeed, cfg);
+      if (track.lead === 1) primary = track;
+    }
+    if (primary) {
+      // leadOne sometimes alternates between a radar range and a very
+      // different vision range for two frames. Keep the new distance live.
+      // Confirm only the new *body*, never interpolate across identities.
+      const old = this.bodyLead;
+      const elapsed = old ? now - old.at : Infinity;
+      const delta = old ? primary.x - old.x - old.vx * elapsed / 1000 : 0;
+      // The display lags the sensor. The raw range can converge for a
+      // single packet even as two screen positions remain metres apart.
+      // Check both spaces and latch a conflict through small reversals.
+      const prior = old && this.tracks.get(old.id);
+      const drawnGap = prior?.initialized && primary.initialized
+        ? Math.abs(prior.px - primary.px) : Math.abs(delta);
+      // Two live, nearly collinear radar returns may exchange the lead
+      // flag for a few packets. Both bodies already exist. Delay only
+      // the accent on the farther one, never the measured numeric range.
+      const dualReturn = prior && prior !== primary && prior.t === now &&
+        !prior.retired && !prior.roadside && prior.measuredRadar && now-prior.lastVision<=550 &&
+        primary.measuredRadar && primary.vision && prior.x > 0 &&
+        primary.x - prior.x > 4 && Math.abs(primary.y-prior.y) < 1.35 &&
+        prior.everShown && primary.everShown && now-prior.lastRx < 100;
+      const switching = old && elapsed <= (dualReturn ? 450 : cfg.COAST_MS) && old.id !== primary.id;
+      const conflict = switching && (Math.abs(delta) > 4 || drawnGap > 3.8 ||
+        Math.abs(primary.y - old.y) > 2.3 ||
+        (primary.candidateSince != null && Math.max(Math.abs(delta),drawnGap) > 2));
+      const closerRadar = primary.measuredRadar && !primary.roadside && (delta < -4 ||
+        (delta < 0 && prior?.initialized && primary.initialized && primary.px < prior.px-4));
+      // A recently seen neighbour can still be the wrong lead. A single
+      // far/vision switch must not teleport the highlight to that vehicle.
+      // Keep the numeric range live. A closer measured return wins at once.
+      if (conflict && !closerRadar) primary.candidateSince ??= now;
+      else primary.candidateSince = null;
+      primary.provisional = primary.candidateSince != null
+        && now - primary.candidateSince < (dualReturn ? 415 : primary.roadside || !primary.vision ? 195 : 135);
+      if (!primary.provisional && !primary.uncertain) {
+        this.bodyLead = {id:primary.id,at:now,x:primary.x,y:primary.y,vx:primary.vx};
+      }
+      for (const track of this.tracks.values()) {
+        if (track === primary) continue;
+        track.candidateSince = null;
+        // A provisional range that vanished must not flash a body while
+        // its opacity decays. Require new side evidence after demotion.
+        if (track.provisional && track.lead !== 1 && track.t === now) {
+          if (!track.everShown) track.opacity = 0;
+          track.provisional = false;
+        }
+        if (track.lead === 1) {
+          track.lead = 0;
+          track.retired = true;
+        }
+        track.leadBlend = 0;
+      }
+    } else {
+      for (const track of this.tracks.values()) {
+        track.candidateSince = null;
+        if (track.provisional && track.lead !== 1 && track.t === now) {
+          if (!track.everShown) track.opacity = 0;
+          track.provisional = false;
+        }
+      }
+    }
+  }
+
+  expire(now) {
+    const ttl = this.cfg.COAST_MS + this.cfg.FADE_MS;
+    for (const track of this.tracks.values()) {
+      if (now - track.lastRx >= ttl) this.tracks.delete(track.id);
+    }
+  }
+
+  isNoise(track, path, edges, elapsed) {
+    const cfg = this.cfg, noise = cfg.NOISE, level = this.noise;
+    const x = track.px;
+    const off = track.py - reference(path, x, cfg.REF_MAX_M);
+    track.pending = false;
+    if (track.lead === 1) {
+      track.outside = track.keptOut = false;
+      track.flipMs = 0;
+      return false;
+    }
+    const margin = track.outside ? noise.hysteresisM : 0;
+    const range = level.rangeM - (track.outside ? noise.rangeHysteresisM : 0);
+    const width = track.marker ? Math.max(noise.postMaxOffsetM, level.maxOffsetM) : level.maxOffsetM;
+    let outside = Math.abs(off) > width - margin || x > range;
+    let far = Math.abs(off) > width + noise.lingerMarginM || x > level.rangeM + noise.rangeHysteresisM;
+    if (!outside && !track.marker && edges && Number.isFinite(level.offRoadM)) {
+      const edge = edges(x);
+      if (edge) {
+        const beyond = Math.max(off - (edge.left ?? Infinity), (edge.right ?? -Infinity) - off) - level.offRoadM;
+        outside = beyond > -margin;
+        far ||= beyond > noise.lingerMarginM;
+      }
+    }
+    if (outside === track.outside) track.flipMs = 0;
+    else {
+      track.flipMs += elapsed;
+      if (track.flipMs >= (outside ? level.lingerMs : level.settleMs) || (outside && far)) {
+        track.outside = outside;
+        track.flipMs = 0;
+      }
+    }
+    if (level.confirmMs > 0 && track.source === "vision" && !track.vision) return true;
+    if (level.confirmMs > 0 && !track.everShown) {
+      const duration = level.confirmMs * (1 + Math.max(0, x) / noise.confirmRangeM);
+      const span = track.lastRx - track.evidenceStart;
+      // A roadside reflector may have a long stationary history. Its first
+      // few nonzero velocity samples are not a sustained moving observation.
+      // Raw radar can report several fast samples after a long stationary
+      // echo. Do not reuse its old observation span to confirm a new car.
+      const needsMotion = !track.marker && !track.vision &&
+        (track.raw || !Number.isFinite(track.lastMotion));
+      const sustained = track.motionSince != null && track.lastRx - track.motionSince >=
+        (track.raw ? 400 : 250);
+      if (needsMotion && !sustained) {
+        track.pending = true;
+        return true;
+      }
+      if (span < duration || track.hits < 3 || (track.raw && !track.marker && !track.vision
+          && track.movingN < cfg.MOVING_CONFIRM)) {
+        track.pending = true;
+        return true;
+      }
+    }
+    const keepOut = noise.keepOut;
+    const near = Math.abs(track.py) < keepOut.sideM + (track.keptOut ? noise.hysteresisM : 0);
+    if (near && x + Math.min(0, track.pvx) * keepOut.lookS < 0) track.keptOut = true;
+    else if (x >= 0) track.keptOut = false;
+    if (track.keptOut || track.outside) return true;
+    if (track.marker) return false;
+    if (!level.oncoming && track.vAbs < -cfg.STATIONARY_ABS_SPEED) return true;
+    return x < (track.vAbs < -cfg.MOVING_ABS_SPEED ? noise.oncomingFadeM : noise.behindM);
+  }
+
+  suppressOverlaps(tracks, now) {
+    const noise = this.cfg.NOISE;
+    const kept = [];
+    const candidates = tracks.filter(t => !t.lost && !t.noisy && !t.marker)
+      .sort((a, b) => (b.lead === 1) - (a.lead === 1)
+        || b.everShown - a.everShown || a.created - b.created);
+    for (const t of candidates) {
+      const overlaps = kept.some(o => Math.abs(o.px - t.px) < noise.overlapXM
+        && (Math.abs(o.py - t.py) < noise.overlapYM || (!t.everShown
+          && Math.abs(o.py - t.py) < noise.overlapWideYM
+          && Math.abs(o.vx - t.vx) < noise.overlapWideMps)));
+      if (overlaps) t.overlapUntil = now + noise.overlapHoldMs;
+      if (t.lead !== 1 && now < t.overlapUntil) t.noisy = true;
+      else kept.push(t);
+    }
+  }
+
+  sample(now, path = null, edges = null) {
+    const cfg = this.cfg;
+    const dt = this.lastSampleAt == null ? 1 / 60 : clamp((now - this.lastSampleAt) / 1000, 0, 0.1);
+    this.lastSampleAt = now;
+    this.expire(now);
+    const tracks = Array.from(this.tracks.values());
+    for (const t of tracks) {
+      t.lost = t.retired || now - t.lastRx > cfg.COAST_MS;
+      smooth(t, interpolate(t.hist, now - cfg.INTERP_DELAY_MS, cfg), dt, cfg);
+      t.hidden = t.marker && !this.showStationary;
+      t.noisy = this.isNoise(t, path, edges, dt * 1000);
+    }
+    if (this.noise.overlap) this.suppressOverlaps(tracks, now);
+
+    const result = [];
+    const step = dt * 1000 / cfg.FADE_MS;
+    const stats = this.stats;
+    stats.visible = stats.hiddenStationary = stats.filtered = stats.pending = stats.uncertain = 0;
+    for (const t of tracks) {
+      const show = !t.lost && !t.hidden && !t.noisy;
+      // Preserve an established body at its own position without an
+      // accent while the next leader is still being confirmed.
+      const handoff = t.provisional && this.noise.confirmMs > 0;
+      const rangeOnly = (t.uncertain || (handoff && !t.everShown)) && this.noise.confirmMs > 0;
+      t.opacity = approach(t.opacity, show ? 1 : 0, step);
+      if (show && t.lead === 1) t.opacity = Math.max(t.opacity, 0.3);
+      if (t.keptOut && t.px < 0) t.opacity = 0;
+      if (t.opacity > 0.5 && !t.marker && !rangeOnly) t.everShown = true;
+      t.leadBlend = approach(t.leadBlend, t.lead === 1 && !t.lost ? 1 : 0, step);
+      if (show && t.lead === 1) t.leadBlend = Math.max(t.leadBlend, 0.3);
+      if (t.lost && t.opacity <= 0) this.tracks.delete(t.id);
+      if (show && rangeOnly) stats.uncertain++;
+      else if (show) stats.visible++;
+      else if (!t.lost) {
+        if (t.hidden) stats.hiddenStationary++;
+        else if (t.pending) stats.pending++;
+        else stats.filtered++;
+      }
+      if (t.opacity <= 0.001) continue;
+      result.push({
+        id: t.id, xf: t.px, yl: t.py, vyl: t.turnV, vAbs: t.vAbs,
+        opacity: t.opacity, leadBlend: t.leadBlend, lead: t.lead,
+        source: t.source, marker: t.marker, rangeOnly, handoff,
+        oncoming: t.direction < 0,
+        // Camera association uses time-stamped sensor positions, not the
+        // deliberately delayed and spring-smoothed 3D coordinates.
+        observation: {at:t.t, xf:t.x, yl:t.y, vx:t.vx, vy:t.vy, last:t.lastRx,
+          raw:t.raw, vision:t.vision, radar:t.measuredRadar, lost:t.lost,
+          slow:Math.abs(t.vAbs)<cfg.MOVING_ABS_SPEED},
+      });
+    }
+    stats.total = this.tracks.size;
+    return result.sort((a, b) => a.xf - b.xf);
+  }
+
+  traffic(path = null) {
+    const cars = [];
+    for (const t of this.tracks.values()) {
+      if (t.lost || !t.initialized || !t.everMoving || t.marker
+          || t.lastRx - t.created < (this.cfg.CENTRE?.seenMs ?? 500)) continue;
+      cars.push({ xf: t.px, yl: t.py, off: t.py - reference(path, t.px, this.cfg.REF_MAX_M), vAbs: t.vAbs });
+    }
+    return cars;
+  }
+}

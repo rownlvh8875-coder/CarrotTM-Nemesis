@@ -1,5 +1,7 @@
 # Android 휴대폰판 빌드
 
+> 2.28은 소스 릴리스입니다. 공개 APK는 포함되지 않습니다. 로컬 검증 전용 패키지는 `python tools/build_personal.py`로 서명 전에 빌드할 수 있습니다. [검증 절차와 모델 안내](docs/traffic-228.md)를 참조하세요.
+
 이 프로젝트는 `www/index.html`과 ES 모듈, `android/com/`의 Java 코드 전체, `android/res/`의 리소스로 APK를 만듭니다. 빌드 입력은 이 디렉터리 안에 있습니다. 배포 APK, 역컴파일 도구, Gradle 서버에 연결하지 않고도 로컬 SDK로 빌드할 수 있습니다.
 
 ## 도구 준비
@@ -21,7 +23,7 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 python3 tools/build_apk.py
 ```
 
-Windows PowerShell에서는 `py tools/build_apk.py`를 실행합니다. 결과는 `build/carrot-vision3d-v2.21-santafe-tm-unsigned.apk`입니다. 스크립트가 `aapt2`로 매니페스트와 리소스를 컴파일하고, Java 소스를 컴파일한 뒤 D8으로 DEX를 만듭니다. `www/` 전체를 `assets/www/`에 넣고 `zipalign`을 실행합니다. 다른 경로에서 생성한 웹 파일을 사용할 때는 `--assets /경로/웹루트`를 지정합니다. 버전 이름과 코드는 `android/AndroidManifest.xml`에서 관리합니다.
+Windows PowerShell에서는 `py tools/build_apk.py`를 실행합니다. 결과는 `build/carrot-vision3d-v2.28-santafe-tm-unsigned.apk`입니다. 스크립트가 `aapt2`로 매니페스트와 리소스를 컴파일하고, Java 소스를 컴파일한 뒤 D8으로 DEX를 만듭니다. `www/` 전체를 `assets/www/`에 넣고 `zipalign`을 실행합니다. 다른 경로에서 생성한 웹 파일을 사용할 때는 `--assets /경로/웹루트`를 지정합니다. 버전 이름과 코드는 `android/AndroidManifest.xml`에서 관리합니다.
 
 ## 휴대폰 서명과 업데이트 확인
 
@@ -29,15 +31,15 @@ Windows PowerShell에서는 `py tools/build_apk.py`를 실행합니다. 결과�
 
 ```sh
 python3 tools/build_apk.py --sign
-apk=build/carrot-vision3d-v2.21-santafe-tm.apk
+apk=build/carrot-vision3d-v2.28-santafe-tm.apk
 "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
 "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk"
 sha256sum "$apk"
 ```
 
-서명 전에 공개 인증서의 SHA-256을 검사하고 서명 뒤 완성된 APK의 인증서를 다시 검사합니다. 패키지는 `com.carrotvision3d.stm`, 정식 버전은 `2.21` / `27`, 휴대폰 인증서는 `f9013fbd8a558edb76acdced5156823b77b212ec3ebfa104f9a427af5cdcc80c`입니다. Android 8.0 이상에서 사용할 수 있게 APK 서명 방식 v2와 v3를 사용합니다.
+서명 전에 공개 인증서의 SHA-256을 검사하고 서명 뒤 완성된 APK의 인증서를 다시 검사합니다. 패키지는 `com.carrotvision3d.stm`, 소스 버전은 `2.28` / `35`, 휴대폰 인증서는 `f9013fbd8a558edb76acdced5156823b77b212ec3ebfa104f9a427af5cdcc80c`입니다. Android 8.0 이상에서 사용할 수 있게 APK 서명 방식 v2와 v3를 사용합니다.
 
-같은 커밋의 독립된 두 체크아웃을 동일한 JDK, SDK, Python, zlib로 빌드한 뒤 APK를 `cmp`로 비교할 수 있습니다. 빌드는 파일의 수정 시각과 체크아웃 경로를 ZIP에 기록하지 않습니다. 정식판 `2.21`의 versionCode 27은 정식판 2.20의 23과 2.21-rc.3의 26보다 높습니다. 패키지와 서명 인증서가 같으면 업데이트 후 저장된 지도와 설정을 유지합니다. 시험 빌드는 로컬과 개인 기기에서 검증합니다.
+같은 커밋의 독립된 두 체크아웃을 동일한 JDK, SDK, Python, zlib로 빌드한 뒤 APK를 `cmp`로 비교할 수 있습니다. 빌드는 파일의 수정 시각과 체크아웃 경로를 ZIP에 기록하지 않습니다. 소스 `2.28`의 versionCode 35는 정식판 2.21의 27보다 높습니다. 패키지와 서명 인증서가 같으면 업데이트 후 저장된 지도와 설정을 유지합니다. 시험 빌드는 로컬과 개인 기기에서 검증합니다.
 
 ```sh
 adb install -r "$apk"

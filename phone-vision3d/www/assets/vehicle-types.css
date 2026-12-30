@@ -1,0 +1,9 @@
+#visionOptions { gap: 9px; line-height: 1.55; }
+#visionOptions .small { white-space: normal; overflow-wrap: anywhere; }
+#visionTrial { width: 100%; }
+#visionTrial summary { cursor: pointer; font-size: .88em; font-weight: 600; }
+#visionTrial[open] summary { margin-bottom: 8px; }
+.visionButtons { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+#visionPreview { width: 100%; height: auto; border-radius: 10px; background: #111821; }
+#visionResult { font-variant-numeric: tabular-nums; }
+#visionOptions [hidden] { display: none !important; }

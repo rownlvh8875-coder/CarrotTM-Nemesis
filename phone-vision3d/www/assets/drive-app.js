@@ -6,6 +6,10 @@ import { HdOverlay } from "./hd-lanes/overlay.mjs";
 import { HdPaint } from "./hd-lanes/paint.mjs";
 import { compactDecoder } from './compact-decoder.js';
 import { selectRadarTargets } from './radar-targets.mjs';
+import { TrafficTracker, trafficDefaults } from './traffic-tracker.mjs';
+import { VehicleCamera } from './vehicle-camera.mjs';
+import { names as vehicleNames } from './vehicle-types.mjs';
+import { vehicleBody } from './vehicle-bodies.mjs';
 import {
   wr,
   U,
@@ -94,7 +98,7 @@ var l = [];
 var u = l.length > 0;
 var d = {
   RADAR_TO_CAMERA_M: 1.52,
-  MODEL_LEAD_MIN_PROB: 0.5,
+  ...trafficDefaults,
   DEFAULT_CAMERA_HEIGHT_M: 1.22,
   GROUND_LIFT_M: 0.02,
   USE_MODEL_Z: !1,
@@ -138,82 +142,6 @@ var d = {
   MODEL_STALE_MS: 500,
   STALL: { showMs: 3e3, silenceMs: 900, tries: 3, tryMs: 700 },
   RADAR_STALE_MS: 1e3,
-  TRACKS_MAX_AGE_MS: 300,
-  INTERP_DELAY_MS: 100,
-  FADE_MS: 250,
-  COAST_MS: 300,
-  STATIONARY_ABS_SPEED: 1.5,
-  MOVING_ABS_SPEED: 3,
-  MOVING_CONFIRM: 3,
-  NOISE: {
-    default: `normal`,
-    levels: {
-      low: {
-        confirmMs: 0,
-        oncoming: !0,
-        offRoadM: 1 / 0,
-        maxOffsetM: 1 / 0,
-        overlap: !1,
-        rangeM: 1 / 0,
-        settleMs: 0,
-        lingerMs: 0,
-      },
-      normal: {
-        confirmMs: 350,
-        oncoming: !1,
-        offRoadM: 1.2,
-        maxOffsetM: 9.5,
-        overlap: !0,
-        rangeM: 110,
-        settleMs: 400,
-        lingerMs: 500,
-      },
-      high: {
-        confirmMs: 800,
-        oncoming: !1,
-        offRoadM: 0.2,
-        maxOffsetM: 5.6,
-        overlap: !0,
-        rangeM: 90,
-        settleMs: 800,
-        lingerMs: 700,
-      },
-    },
-    overlapXM: 4.2,
-    overlapYM: 1.4,
-    overlapWideYM: 2.4,
-    overlapWideMps: 0.8,
-    overlapHoldMs: 600,
-    edgeMaxStd: 1.5,
-    hysteresisM: 0.5,
-    rangeHysteresisM: 8,
-    lingerMarginM: 1.5,
-    confirmRangeM: 60,
-    postMaxOffsetM: 12,
-    sccTwinRangeM: 1.5,
-    sccTwinSpeedMps: 1,
-    oncomingFadeM: 22,
-    behindM: -7,
-    coastMaxM: 3,
-    keepOut: { sideM: 1.9, lookS: 0.3 },
-  },
-  SHOW_STATIONARY: !1,
-  ASSOC_GATE_X: 4,
-  ASSOC_GATE_Y: 1.6,
-  JUMP_RESET_M: 6,
-  FILTER_ALPHA_X: 0.2,
-  FILTER_ALPHA_Y: 0.03,
-  FILTER_BETA_Y: 5e-4,
-  FILTER_ALPHA_Y_FAST: 0.22,
-  FILTER_BETA_Y_FAST: 0.027,
-  CUSUM_SLACK: 0.7,
-  CUSUM_LIMIT: 6,
-  CUSUM_FLOOR_M: 0.3,
-  CUSUM_FLOOR_PER_M: 0.004,
-  CUSUM_FLOOR_LIMIT: 3,
-  SPRING_OMEGA: 14,
-  REF_MAX_M: 100,
-  TURN_TAU_S: 0.6,
   TURN_MAX_DEG: 10,
   TURN_SPEED_MPS: [3, 8],
   GEO_SMOOTH: {
@@ -329,7 +257,6 @@ var d = {
   FIND: { afterMs: 4e3, everyMs: 2e4, maxEveryMs: 12e4, timeoutMs: 9e3 },
   LAYOUT: { compactBelowPx: 520, miniBelowPx: 560, narrowBelowPx: 800, narrowCompactBelowPx: 640 },
   MAX_VEHICLES: 16,
-  MAX_RANGE_M: 170,
   CAMERA: {
     back: 13,
     height: 4.2,
@@ -3131,7 +3058,6 @@ var At = class {
     return { ...t, xf: f, yl: p, zu: m };
   }
 };
-var jt = 8;
 function Mt(e, t) {
   let n = e.xf,
     r = e.yl,
@@ -3156,372 +3082,6 @@ function Nt(e, t, n = d) {
     s = (n.TURN_MAX_DEG * Math.PI) / 180;
   return Math.max(-s, Math.min(s, Math.atan2(e, Math.max(5, r)))) * o * o * (3 - 2 * o);
 }
-var Pt = class {
-  constructor(e = d) {
-    (this.cfg = e),
-      (this.tracks = new Map()),
-      (this.anonSeq = 1),
-      (this.showStationary = e.SHOW_STATIONARY),
-      (this.noise = e.NOISE.levels[e.NOISE.default]),
-      (this.stats = { visible: 0, hiddenStationary: 0, filtered: 0, total: 0 }),
-      (this.lastSampleAt = 0),
-      (this.lastIngest = 0);
-  }
-  reset() {
-    this.tracks.clear(), (this.lastIngest = 0);
-  }
-  setNoise(e) {
-    this.noise = this.cfg.NOISE.levels[e] || this.cfg.NOISE.levels[this.cfg.NOISE.default];
-  }
-  ingest(e, t, n, r = null) {
-    let i = this.cfg,
-      a = r ? (e) => r(Math.min(e, i.REF_MAX_M)) : null,
-      o = new Set(),
-      s = [];
-    this.lastIngest = t;
-    for (let t of e) t.d = t.onPath ? 0 : t.yl - (a ? a(t.xf) : 0);
-    if (!!r !== this.hadRef) {
-      this.hadRef = !!r;
-      for (let e of this.tracks.values()) e.hist.length = 0;
-    }
-    this.presentIds = new Set(e.filter((e) => e.id).map((e) => e.id));
-    for (let r of e)
-      if (r.id) {
-        let e = this.tracks.get(r.id);
-        e || (e = this.adopt(r, t, o) || this.create(r.id, r, t)),
-          this.update(e, r, t, n),
-          o.add(e);
-      } else s.push(r);
-    let c = [];
-    for (let e of s)
-      for (let n of this.tracks.values()) {
-        if (!n.anon || o.has(n)) continue;
-        let r = (t - n.fT) / 1e3,
-          a = (e.xf - (n.fx + n.fvx * r)) / i.ASSOC_GATE_X,
-          s = (e.d - (n.fy + n.fvy * r)) / i.ASSOC_GATE_Y,
-          l = a * a + s * s;
-        l < 1 && c.push({ o: e, t: n, cost: l });
-      }
-    c.sort((e, t) => e.cost - t.cost);
-    let l = new Set();
-    for (let e of c)
-      l.has(e.o) || o.has(e.t) || (l.add(e.o), o.add(e.t), this.update(e.t, e.o, t, n));
-    for (let e of s) {
-      if (l.has(e)) continue;
-      let r = `v${this.anonSeq++}`,
-        i = this.adopt(e, t, o) || this.create(r, e, t, !0);
-      this.update(i, e, t, n), o.add(i);
-    }
-    let u = [...o].find((e) => e.lead === 1);
-    if (u) for (let e of this.tracks.values()) e !== u && e.lead === 1 && (e.lead = 0);
-    let d = i.COAST_MS + i.FADE_MS + 1e3;
-    for (let e of [...this.tracks.values()]) t - e.lastRx > d && this.tracks.delete(e.id);
-  }
-  adopt(e, t, n) {
-    let r = this.cfg,
-      i = null,
-      a = 1;
-    for (let o of this.tracks.values()) {
-      if (
-        n.has(o) ||
-        t - o.lastRx > r.COAST_MS ||
-        o.lastRx === t ||
-        this.presentIds?.has(o.id) ||
-        Math.abs((e.vRel || 0) - o.fvx) > r.MOVING_ABS_SPEED
-      )
-        continue;
-      let s = (t - o.fT) / 1e3,
-        c = (e.xf - (o.fx + o.fvx * s)) / r.ASSOC_GATE_X,
-        l = (e.d - (o.fy + o.fvy * s)) / r.ASSOC_GATE_Y,
-        u = c * c + l * l;
-      u < a && ((i = o), (a = u));
-    }
-    if (!i) return null;
-    let o = e.id || `v${this.anonSeq++}`;
-    return this.tracks.delete(i.id), (i.id = o), (i.anon = !e.id), this.tracks.set(o, i), i;
-  }
-  create(e, t, n, r = !1) {
-    let i = {
-      id: e,
-      anon: r,
-      created: n,
-      lastRx: n,
-      fx: t.xf,
-      fy: t.d,
-      fvx: t.vRel || 0,
-      fvy: 0,
-      fT: n,
-      hist: [],
-      n: 0,
-      noise: 0.12,
-      cusumP: 0,
-      cusumN: 0,
-      moveUntil: 0,
-      px: t.xf,
-      py: t.d,
-      pvx: t.vRel || 0,
-      pvy: 0,
-      pInit: !1,
-      opacity: 0,
-      leadBlend: 0,
-      lead: 0,
-      source: t.source,
-      vAbs: 0,
-      movingN: 0,
-      noisy: !1,
-      pending: !1,
-      outside: !0,
-      flipMs: 0,
-      overlapUntil: 0,
-      everShown: !1,
-      leadProxy: !1,
-      keptOut: !1,
-      turnV: 0,
-      my: t.d,
-      everMoving: !1,
-      stationary: !1,
-      hidden: !1,
-      lost: !1,
-    };
-    return this.tracks.set(e, i), i;
-  }
-  update(e, t, n, r) {
-    let i = this.cfg,
-      a = Math.max(0, Math.min(0.5, (n - e.fT) / 1e3)),
-      o = e.fx + e.fvx * a,
-      s = e.fy + e.fvy * a,
-      c = Number.isFinite(t.vRel) ? t.vRel : e.fvx;
-    if (
-      !e.hist.length ||
-      Math.abs(t.xf - o) > i.JUMP_RESET_M ||
-      Math.abs(t.d - s) > i.JUMP_RESET_M / 2
-    )
-      (e.fx = t.xf),
-        (e.fy = t.d),
-        (e.fvx = c),
-        (e.fvy = 0),
-        (e.my = t.d),
-        (e.hist.length = 0),
-        (e.n = 0),
-        (e.cusumP = 0),
-        (e.cusumN = 0),
-        (e.pInit = !1),
-        (e.keptOut = !1);
-    else {
-      (e.n += 1),
-        (e.my += i.FILTER_ALPHA_Y_FAST * (t.d - e.my)),
-        (e.fx = o + i.FILTER_ALPHA_X * (t.xf - o)),
-        (e.fvx = 0.5 * e.fvx + 0.5 * c);
-      let r = t.d - s;
-      e.noise += 0.03 * (Math.min(Math.abs(r), 3 * e.noise + 0.05) - e.noise);
-      let l = i.CUSUM_FLOOR_M + i.CUSUM_FLOOR_PER_M * Math.max(0, o),
-        u = Math.max(l, i.CUSUM_SLACK * e.noise + 0.01),
-        d = Math.max(i.CUSUM_FLOOR_LIMIT * l, i.CUSUM_LIMIT * e.noise + 0.06);
-      (e.cusumP = Math.min(2 * d, Math.max(0, e.cusumP + r - u))),
-        (e.cusumN = Math.min(2 * d, Math.max(0, e.cusumN - r - u))),
-        (Math.max(e.cusumP, e.cusumN) > d || (e.moveUntil > n && Math.abs(e.fvy) > 0.35)) &&
-          (e.moveUntil = n + 700);
-      let f = Math.max(0, Math.min(1, (e.moveUntil - n) / 400)),
-        p = i.FILTER_ALPHA_Y + (i.FILTER_ALPHA_Y_FAST - i.FILTER_ALPHA_Y) * f,
-        m = i.FILTER_BETA_Y + (i.FILTER_BETA_Y_FAST - i.FILTER_BETA_Y) * f;
-      (e.fy = s + (e.n < 8 ? Math.max(p, 1 / (e.n + 1)) : p) * r),
-        a > 0.001 && (e.fvy = Math.max(-2.5, Math.min(2.5, e.fvy + (m * r) / a))),
-        (e.fvy *= 1 - 0.12 * (1 - f));
-    }
-    (e.fT = n),
-      (e.lastRx = n),
-      (e.lost = !1),
-      e.hist.push({ t: n, x: e.fx, y: e.fy, vx: e.fvx, vy: e.fvy }),
-      e.hist.length > jt && e.hist.shift(),
-      (e.lead = t.lead || 0),
-      (e.source = t.source),
-      (e.vAbs = r + c),
-      Math.abs(e.vAbs) > i.MOVING_ABS_SPEED
-        ? ((e.movingN += 1), e.movingN >= i.MOVING_CONFIRM && (e.everMoving = !0))
-        : (e.movingN = 0),
-      (e.stationary = Math.abs(e.vAbs) < i.STATIONARY_ABS_SPEED);
-  }
-  sample(e, t = null, n = null) {
-    let r = this.cfg,
-      i = this.lastSampleAt ? Math.min(0.1, (e - this.lastSampleAt) / 1e3) : 1 / 60;
-    this.lastSampleAt = e;
-    let a = e - r.INTERP_DELAY_MS,
-      o = (i * 1e3) / r.FADE_MS,
-      s = r.SPRING_OMEGA,
-      c = [],
-      l = [],
-      u = 0,
-      d = 0,
-      f = 0;
-    for (let t of [...this.tracks.values()]) {
-      let o = t.hist;
-      if (!o.length) {
-        this.tracks.delete(t.id);
-        continue;
-      }
-      let c,
-        u,
-        d,
-        f,
-        p = o[o.length - 1];
-      if (a <= o[0].t) (c = o[0].x), (u = o[0].y), (d = o[0].vx), (f = o[0].vy);
-      else if (a >= p.t) {
-        let n = a - p.t;
-        (this.lastIngest - t.lastRx > r.COAST_MS || e - this.lastIngest > r.STALL.showMs) &&
-          (t.lost = !0);
-        let i = Math.min(n, r.COAST_MS) / 1e3,
-          o = r.NOISE.coastMaxM;
-        (c = p.x + Math.max(-o, Math.min(o, p.vx * i))),
-          (u = p.y + p.vy * i),
-          (d = p.vx),
-          (f = p.vy);
-      } else {
-        let e = o.length - 2;
-        for (; e > 0 && o[e].t > a; ) --e;
-        let t = o[e],
-          n = o[e + 1],
-          r = (a - t.t) / Math.max(0.001, n.t - t.t);
-        (c = t.x + (n.x - t.x) * r),
-          (u = t.y + (n.y - t.y) * r),
-          (d = t.vx + (n.vx - t.vx) * r),
-          (f = t.vy + (n.vy - t.vy) * r);
-      }
-      t.pInit
-        ? ((t.pvx += (s * s * (c - t.px) + 2 * s * (d - t.pvx)) * i),
-          (t.pvy += (s * s * (u - t.py) + 2 * s * (f - t.pvy)) * i),
-          (t.px += t.pvx * i),
-          (t.py += t.pvy * i),
-          (t.turnV += (t.pvy - t.turnV) * (1 - Math.exp(-i / r.TURN_TAU_S))))
-        : ((t.px = c), (t.py = u), (t.pvx = d), (t.pvy = f), (t.pInit = !0), (t.turnV = 0)),
-        (t.marker = t.stationary && !t.everMoving && !t.lead),
-        (t.hidden = !this.showStationary && t.marker),
-        (t.noisy = this.isNoise(t, e, n, i * 1e3)),
-        l.push(t);
-    }
-    for (let e of l) e.leadProxy = !1;
-    if (this.noise.overlap) {
-      let t = [],
-        n = l
-          .filter((e) => !e.lost && !e.hidden && !e.noisy && !e.marker)
-          .sort((e, t) => (t.lead === 1) - (e.lead === 1) || e.created - t.created),
-        i = (e, t) =>
-          Math.abs(e.px - t.px) < r.NOISE.overlapXM && Math.abs(e.py - t.py) < r.NOISE.overlapYM,
-        a = (e, t) =>
-          Math.abs(e.px - t.px) < r.NOISE.overlapXM &&
-          Math.abs(e.py - t.py) < r.NOISE.overlapWideYM &&
-          Math.abs(e.fvx - t.fvx) < r.NOISE.overlapWideMps,
-        o = (e, t) => !t.everShown && t.lead !== 1 && a(e, t),
-        s = (e, t) =>
-          e.lead === 1 &&
-          !e.everShown &&
-          t.everShown &&
-          t.created < e.created &&
-          (i(e, t) || a(e, t));
-      for (let a of n) {
-        let n = t.find((e) => i(e, a) || o(e, a) || s(e, a));
-        n
-          ? s(n, a)
-            ? ((n.noisy = !0), (a.leadProxy = !0), (t[t.indexOf(n)] = a))
-            : ((a.noisy = !0), (a.overlapUntil = e + r.NOISE.overlapHoldMs))
-          : e < a.overlapUntil && a.lead !== 1
-            ? (a.noisy = !0)
-            : t.push(a);
-      }
-    }
-    for (let e of l) {
-      let n = e.lost || e.hidden || e.noisy ? 0 : 1;
-      (e.opacity += Math.sign(n - e.opacity) * Math.min(o, Math.abs(n - e.opacity))),
-        e.keptOut && e.px < 0 && (e.opacity = 0),
-        e.opacity > 0.5 && (e.everShown = !0);
-      let i = e.lead === 1 || e.leadProxy,
-        a = i && !e.lost ? 1 : 0;
-      (e.leadBlend += Math.sign(a - e.leadBlend) * Math.min(o, Math.abs(a - e.leadBlend))),
-        e.lost && e.opacity <= 0
-          ? this.tracks.delete(e.id)
-          : (e.hidden && !e.lost ? (d += 1) : e.noisy && !e.lost && !e.pending && (f += 1),
-            e.opacity <= 0.001 ||
-              (e.hidden || e.noisy || e.lost || (u += 1),
-              c.push({
-                id: e.id,
-                xf: e.px,
-                yl: e.py + (t ? t(Math.min(e.px, r.REF_MAX_M)) : 0),
-                vyl: e.turnV,
-                vAbs: e.vAbs,
-                opacity: e.opacity,
-                leadBlend: e.leadBlend,
-                lead: i ? 1 : e.lead,
-                source: e.source,
-                marker: e.marker,
-              })));
-    }
-    return (
-      (this.stats.visible = u),
-      (this.stats.hiddenStationary = d),
-      (this.stats.filtered = f),
-      (this.stats.total = this.tracks.size),
-      c.sort((e, t) => e.xf - t.xf),
-      c
-    );
-  }
-  traffic(e = null) {
-    let t = this.cfg,
-      n = [];
-    for (let r of this.tracks.values())
-      r.lost ||
-        !r.pInit ||
-        !r.everMoving ||
-        r.lastRx - r.created < t.CENTRE.seenMs ||
-        n.push({
-          xf: r.px,
-          yl: r.my + (e ? e(Math.min(r.px, t.REF_MAX_M)) : 0),
-          off: r.my,
-          vAbs: r.vAbs,
-        });
-    return n;
-  }
-  inOwnCar(e) {
-    let t = this.cfg.NOISE,
-      n = t.keepOut,
-      r = n.sideM + (e.keptOut ? t.hysteresisM : 0);
-    return (
-      Math.abs(e.py) < r && (e.px < 0 || e.px + Math.min(0, e.pvx) * n.lookS < 0)
-        ? (e.keptOut = !0)
-        : e.px >= 0 && (e.keptOut = !1),
-      e.keptOut
-    );
-  }
-  isNoise(e, t, n, r = 1e3 / 60) {
-    let i = this.cfg,
-      a = this.noise,
-      o = i.NOISE;
-    if (((e.pending = !1), e.lead)) return (e.outside = !1), (e.flipMs = 0), (e.keptOut = !1), !1;
-    let s = e.outside ? o.hysteresisM : 0,
-      c = e.marker ? Math.max(o.postMaxOffsetM, a.maxOffsetM) : a.maxOffsetM,
-      l = e.my,
-      u = Math.abs(l) > c - s || e.px > a.rangeM - (e.outside ? o.rangeHysteresisM : 0),
-      d = Math.abs(l) > c + o.lingerMarginM || e.px > a.rangeM + o.rangeHysteresisM;
-    if (!u && !e.marker && Number.isFinite(a.offRoadM) && n) {
-      let t = n(e.px);
-      if (t) {
-        let e =
-          Math.max(t.left === null ? -1 / 0 : l - t.left, t.right === null ? -1 / 0 : t.right - l) -
-          a.offRoadM;
-        (u = e > -s), (d = d || e > o.lingerMarginM);
-      }
-    }
-    u === e.outside
-      ? (e.flipMs = 0)
-      : ((e.flipMs += r),
-        (e.flipMs >= (u ? a.lingerMs : a.settleMs) || (u && d)) &&
-          ((e.outside = u), (e.flipMs = 0)));
-    let f = a.confirmMs * (1 + Math.max(0, e.px) / o.confirmRangeM);
-    if (f > 0 && e.lastRx - e.created < f) return (e.pending = !0), !0;
-    if (this.inOwnCar(e)) return !0;
-    if (e.marker) return e.outside;
-    let p = e.vAbs < -i.MOVING_ABS_SPEED;
-    return (p && !a.oncoming) || e.px < (p ? o.oncomingFadeM : o.behindM) ? !0 : e.outside;
-  }
-};
 var Ft = class {
   constructor(e = d.INTERP_DELAY_MS, t = d.GEO_SMOOTH.enabled) {
     (this.delay = e), (this.samples = []), (this.smoother = t ? new At() : null);
@@ -5359,6 +4919,7 @@ var Fg = class {
       )),
       (this.near = new Pg(e.scene, this.materials, this.shadowMat, this.max, { spin: !0 })),
       (this.wheelAngle = new Map()),
+      (this.typed = new Map()),
       (this.far = new Pg(e.scene, this.materials, this.shadowMat, this.max)),
       (this.isFar = new Map());
     let r = new bl(xg.widthM, xg.lengthM);
@@ -5412,7 +4973,18 @@ var Fg = class {
   setDetail({ vehicles: e, lodNear: t, lodFar: n }) {
     (this.limit = Math.max(1, Math.min(this.max, e))), (this.lod.near = t), (this.lod.far = n);
   }
+  typeBatch(kind) {
+    if (!kind || kind === "car" || !vehicleNames[kind]) return null;
+    if (!this.typed.has(kind)) {
+      const body = vehicleBody(kind);
+      const batch = new Pg(this.world.scene, this.materials, this.shadowMat, this.max);
+      batch.setTemplate(body, this.bodyColor);
+      this.typed.set(kind, {batch, count: 0, height: body.height});
+    }
+    return this.typed.get(kind);
+  }
   update(e, t, n = 1 / 60) {
+    for (const item of this.typed.values()) item.count = 0;
     let r = 0;
     for (let t of e)
       !t.marker ||
@@ -5429,7 +5001,7 @@ var Fg = class {
       (this.posts.geometry.attributes.instanceOpacity.needsUpdate = !0);
     let i = e
         .filter((e) => !e.marker && e.xf > -40 && e.xf < d.MAX_RANGE_M)
-        .sort((e, t) => Math.abs(e.xf) - Math.abs(t.xf))
+        .sort((e, t) => (t.lead === 1) - (e.lead === 1) || Math.abs(e.xf) - Math.abs(t.xf))
         .slice(0, Math.min(this.max, this.limit))
         .sort((e, t) => t.xf - e.xf),
       a = new Map(),
@@ -5442,20 +5014,28 @@ var Fg = class {
       r && e.xf < this.lod.near ? (r = !1) : !r && e.xf > this.lod.far && (r = !0),
         this.far.ready || (r = !1),
         a.set(e.id, r);
-      let i = e.vAbs < -d.MOVING_ABS_SPEED,
+      let i = e.oncoming ?? (e.vAbs < -d.MOVING_ABS_SPEED),
         u = t(e.xf + this.length / 2) + (i ? Math.PI : Nt(e.vyl, e.vAbs));
-      Xe(i ? e.xf + this.length : e.xf, e.yl, 0, this.pos),
+      if (e.rangeOnly) {
+        // Keep the lead range and ground cue without drawing a car body.
+        if (e.leadBlend > 0.01 && (!l || e.leadBlend > l.leadBlend)) l = { ...e, yaw: u };
+        continue;
+      }
+      const typed = this.typeBatch(e.vehicleType);
+      Xe(i ? e.xf + (typed?.batch.length ?? this.length) : e.xf, e.yl, 0, this.pos),
         this.q.setFromAxisAngle(this.yAxis, u),
         this.m4.compose(this.pos, this.q, this.scl),
-        this.tmpColor.copy(this.bodyColor).lerp(this.accent, 0.85 * e.leadBlend),
-        r && this.far.write(c++, this.m4, e.opacity, this.tmpColor);
+        this.tmpColor.copy(this.bodyColor).lerp(this.accent, e.handoff ? 0 : 0.85 * e.leadBlend),
+        !typed && r && this.far.write(c++, this.m4, e.opacity, this.tmpColor);
       let f =
         ((this.wheelAngle.get(e.id) ?? 0) + fg(i ? -e.vAbs : e.vAbs, n, this.near.radius)) %
         (Math.PI * 2);
       o.set(e.id, f),
-        r || this.near.write(s++, this.m4, e.opacity, this.tmpColor, f),
+        typed ? typed.batch.write(typed.count++, this.m4, e.opacity, this.tmpColor) :
+          r || this.near.write(s++, this.m4, e.opacity, this.tmpColor, f),
         e.leadBlend > 0.01 && (!l || e.leadBlend > l.leadBlend) && (l = { ...e, yaw: u });
     }
+    for (const item of this.typed.values()) item.batch.commit(item.count);
     if (
       ((this.isFar = a),
       (this.wheelAngle = o),
@@ -5470,7 +5050,7 @@ var Fg = class {
         Xe(e, l.yl, d.GROUND_LIFT_M * 2, this.marker.position),
         (this.marker.rotation.y = l.yaw),
         (this.markerMat.opacity = 0.95 * l.leadBlend * l.opacity),
-        (this.marker.visible = !0);
+        (this.marker.visible = !l.handoff);
     } else this.marker.visible = !1;
     return l;
   }
@@ -6252,14 +5832,15 @@ var y_ = class {
   setBlink(e, t) {
     __(this.el.sigL, `lit`, !!e), __(this.el.sigR, `lit`, !!t);
   }
-  placeLeadTag(e, t, n) {
+  placeLeadTag(e, t, n, rangeOnly = false, type = null) {
     let r = this.el.leadTag;
     if (!e || n < 0.05) {
       g_(r, !0);
       return;
     }
     g_(r, !1);
-    let i = `${t >= 100 ? t.toFixed(0) : t.toFixed(1)} m`;
+    const prefix = rangeOnly ? "추정 " : vehicleNames[type] ? vehicleNames[type] + " · " : "";
+    let i = `${prefix}${t >= 100 ? t.toFixed(0) : t.toFixed(1)} m`;
     i !== this.leadText && ((r.textContent = i), (this.leadText = i)),
       (r.style.transform = `translate3d(${e.x.toFixed(1)}px, ${e.y.toFixed(1)}px, 0) translate(-50%, calc(-100% - 12px)) scale(${v_(t).toFixed(3)})`),
       (r.style.opacity = n.toFixed(2));
@@ -6298,6 +5879,7 @@ var b_ = class {
     }
     n.push(
       `objects  shown ${t.tracker.visible}  hidden(stationary) ${t.tracker.hiddenStationary}  tracks ${t.tracker.total}`,
+      `traffic  pending ${t.tracker.pending}  filtered ${t.tracker.filtered}  range only ${t.tracker.uncertain}  re-linked ${t.tracker.relinked}  ID splits ${t.tracker.splits}`,
     ),
       t.recording && n.push(`REC ${t.recording}`),
       t.extra && n.push(t.extra),
@@ -7466,14 +7048,15 @@ function Rv(e) {
   }
 }
 var zv = new _();
-var Bv = new Pt();
+var Bv = new TrafficTracker(d);
 (Bv.showStationary = $.showStationary), Bv.setNoise($.noise);
 var Vv = 0;
 var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.ROAD_FLOW.wrapCells;
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.21";
+const appVersion = "2.28";
+const vehicleCamera = new VehicleCamera();
 var qv = `carrot-vision3d.sunpos`;
 var Jv = {
   lat: d.AUTO_THEME.defaultLat,
@@ -7626,7 +7209,8 @@ function laneClockNow() {
 function jy() {
   if (!laneDisplay.fresh(laneClockNow())) return null;
   let e = Uv.samples[Uv.samples.length - 1]?.geo?.path;
-  return e && e.xf.length > 1 ? (t) => Mt(e, t) : null;
+  if (!e || e.xf.length < 2) return null;
+  return (t) => t <= e.xf[e.xf.length - 1] ? Mt(e, t) : null;
 }
 const roadLaneStatus = new RoadLaneStatus(document.getElementById("roadLaneStatus"));
 const laneDisplay = new LaneDisplay();
@@ -7656,6 +7240,8 @@ function syncLaneStream(receivedAt = performance.now()) {
   const stream = Ny === "live" ? My?.ws : Ny === "replay" ? My?.loops : My;
   if (stream !== laneStream) {
     resetLaneScene();
+    Bv.reset();
+    if (!vehicleCamera.file) vehicleCamera.reset();
     modelFrames.reset();
     mapScenery.resetPose();
     passageMotion.reset();
@@ -7733,6 +7319,8 @@ zv.on((e, t) => {
     const modelAt = Ny === "replay" ? e.t * 1000 : t;
     if (modelAt < modelFrames.receipt) {
       resetLaneScene();
+      Bv.reset();
+      vehicleCamera.fusion.clear();
       modelFrames.reset();
     }
     if ($.hdLanePaint === true) hdOverlay.observe(e.decoded, t, d.RADAR_TO_CAMERA_M);
@@ -7756,7 +7344,7 @@ zv.on((e, t) => {
     });
     if (modelGap || !geometry) Uv.clear();
     if (geometry) Uv.push(geometry, t);
-    if (r && !modelGap && zv.age(`radarState`, t) > d.RADAR_STALE_MS) {
+    if (r && !modelGap && streamAge("carState", t) < 500 && streamAge("radarState", t) > d.RADAR_STALE_MS) {
       let n = r.vEgo;
       Bv.ingest(yt(e.decoded, n), t, n, jy());
     }
@@ -7785,9 +7373,9 @@ zv.on((e, t) => {
   } else if (e.service === `radarState`) {
     laneRadar = null;
     let n = it(zv.get(`carState`));
-    if (!n) return;
+    if (!n || streamAge("carState", t) >= 500) return;
     let r = n.vEgo,
-      i = zv.age(`liveTracks`, t),
+      i = streamAge("liveTracks", t),
       a = $.tracks && i < d.TRACKS_MAX_AGE_MS,
       { objects: o } = selectRadarTargets({
         radarState: e.decoded,
@@ -7814,6 +7402,7 @@ function Fy(e, t = {}) {
   );
 }
 function Iy(e, t = {}) {
+  vehicleCamera.reset();
   stopVoice(true);
   relayReception.reset();
   My?.stop(), resetLaneScene(), modelFrames.reset(), navigationRoad.clear();
@@ -8260,8 +7849,12 @@ function kb(e) {
     (ny.centreOn = $.centreLine !== !1);
   let s = Bv.traffic(tb.count > 1 ? ob : null);
   (ny.traffic = ny.centreOn ? s : null), ny.update(painted, t, laneObservation);
-  let c = Bv.sample(e, tb.count > 1 ? ob : null, Ob(o)),
-    l = ty.vehicleLevel * (1 - i),
+  let c = Bv.sample(e, tb.count > 1 ? ob : null, Ob(o));
+  const liveRoad = Ny === "live" && My?.state === "live" && !My.paused;
+  vehicleCamera.update(c, liveRoad ? My.host : "",
+    thermalEffects === d.QUALITY.levels.low ? "low" : thermalEffects === d.QUALITY.levels.medium ? "medium" : "high",
+    Ny === "live" && Math.abs(n?.vEgo ?? 0) > .25);
+  let l = ty.vehicleLevel * (1 - i),
     u = l >= 0.999 ? c : l <= 0.01 ? Ay : c.map((e) => ({ ...e, opacity: e.opacity * l })),
     f = my.update(u, sb, t);
   ry.update(o?.path, f && f.leadBlend > 0.5 ? f.xf : null, t, Vv);
@@ -8437,8 +8030,8 @@ function kb(e) {
     ty.adaptResolution(t, e),
     ty.render() && phoneDiagnostics.frame(),
     f
-      ? (Xe(f.xf + my.length * 0.5, f.yl, 2.25, nb),
-        xy.placeLeadTag(ty.project(nb, rb), f.xf, f.leadBlend * f.opacity))
+      ? (Xe(f.xf + my.length * 0.5, f.yl, Math.max(2.25, (my.typed.get(f.vehicleType)?.height || 0) + .45), nb),
+        xy.placeLeadTag(ty.project(nb, rb), f.xf, f.leadBlend * f.opacity, f.rangeOnly || f.handoff, f.vehicleType))
       : xy.placeLeadTag(null),
     e - Cb > 50 &&
       ((Cb = e),
