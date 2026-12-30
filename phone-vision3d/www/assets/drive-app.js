@@ -6228,7 +6228,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.36.1";
+const appVersion = "2.36.2";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 var qv = `carrot-vision3d.sunpos`;
@@ -6494,7 +6494,9 @@ zv.on((e, t) => {
       Bv.ingest(yt(e.decoded, n), t, n, jy());
     }
   } else if (e.service === "gpsLocationExternal") {
-    surroundings.observe(e.decoded, t);
+    const age=streamAge("carState",t);
+    const speed=age>=0 && age<500 ? zv.get("carState")?.vEgo : undefined;
+    surroundings.observe(e.decoded, t, speed);
     const gps = surroundings.position(t);
     if (gps) Yv(gps, t);
   } else if (e.service === "carrotMan") {

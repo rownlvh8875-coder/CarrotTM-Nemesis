@@ -26,12 +26,34 @@ function metres(value) {
   return Number(match[1]) * (match[2]?.toLowerCase() === 'ft' ? 0.3048 : 1);
 }
 
+// Retain only a broad facade class when importing OSM. An open canopy
+// or a below-ground structure must not become a wall across the road.
+export function buildingFacade(properties) {
+  const tag=key=>properties?.[key] ?? properties?.tags?.[key];
+  const type=tag('building');
+  if ((!type && tag('kind')!=='building') || tag('location')==='underground' ||
+      Number(tag('layer'))<0 ||
+      ['no','roof','canopy','carport','bridge','gate','underground_parking'].includes(type)) return null;
+  if (['apartments','residential','house','detached','terrace','dormitory'].includes(type)) return 'home';
+  if (['office','commercial','retail','hotel'].includes(type)) return 'office';
+  if (['garage','garages','parking','warehouse','industrial','hangar','storage_tank'].includes(type)) return 'plain';
+  return ['home','office','plain'].includes(tag('facade')) ? tag('facade') : 'neutral';
+}
+
+function buildingDetails(object,origin,properties,levels) {
+  // Anchor tint to the world, not to the order of features within a tile.
+  const x=Math.round(object.center[0]+origin[0]), y=Math.round(object.center[1]+origin[1]);
+  object.shade=((x*37+y*79)%97+97)%97/97;
+  object.levels=Number.isInteger(levels) && levels>=1 && levels<=100 &&
+    object.height/levels>=1.6 && object.height/levels<=12 ? levels : Math.max(1,Math.round(object.height/3.3));
+  object.facade=buildingFacade(properties);
+}
+
 function geometryKind(properties) {
   const p = properties || {};
   const tag = key => p[key] ?? p.tags?.[key];
   const type = tag('kind');
-  const building = tag('building');
-  if (type === 'building' || (building && building !== 'no')) return 'building';
+  if (buildingFacade(p)) return 'building';
   if (markedCrossing(p)) return 'crossing';
   if (surfaceRoad(p)) return 'road';
   if (type === 'sidewalk' || tag('footway') === 'sidewalk') return 'sidewalk';
@@ -160,6 +182,7 @@ export function parseSceneryMap(input) {
       }
       const object = sceneryObject(kind, closed, rings, height, width / Math.cos(centerLat * radians));
       if (!object) continue;
+      if (kind==='building') buildingDetails(object,origin,p,levels);
       objects.push(object);
       count[kind]++;
       if (objects.length > maxObjects) throw new Error('건물·보도가 너무 많습니다. 주행할 구역을 나눠 가져오세요.');
@@ -233,25 +256,46 @@ function footprint(engine, item) {
 // window bays are a distance-faded material, not individual detected windows.
 // Keep one draw per building and no third-party textures.
 function facadeMaterial(material) {
+  const night={value:0};
+  material.userData.night=night;
   material.onBeforeCompile=shader=>{
+    shader.uniforms.streetNight=night;
     shader.vertexShader=shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 elevation;\nvarying vec2 bay;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 elevation;\nvarying vec4 bay;')
       .replace('#include <begin_vertex>','#include <begin_vertex>\nbay=elevation;');
     shader.fragmentShader=shader.fragmentShader
-      .replace('#include <common>','#include <common>\nvarying vec2 bay;')
+      .replace('#include <common>','#include <common>\nvarying vec4 bay;\nuniform float streetNight;')
       .replace('#include <color_fragment>',`#include <color_fragment>
-        vec2 aa = clamp(fwidth(bay)*0.62, 0.006, 0.23);
-        vec2 cell = abs(fract(bay) - vec2(.50,.55));
-        vec2 gate = 1.0 - smoothstep(vec2(.355,.255)-aa,vec2(.355,.255)+aa,cell);
-        float panels = gate.x*gate.y*(1.0-smoothstep(.07,.21,aa.x));
-        float lip = 1.0 - smoothstep(.03,.055+aa.y,abs(fract(bay.y)-.11));
-        float trim = 1.0-smoothstep(.012,.022+aa.x,cell.x);
-        float wallMask = step(0.0,bay.y);
-        vec3 tint=mix(vec3(1.),vec3(.47,.57,.70),panels*(1.-.47*trim));
-        diffuseColor.rgb *= mix(vec3(1.), tint*(1.-.11*lip),wallMask);
+        vec2 aa = clamp(fwidth(bay.xy)*0.62, 0.006, 0.32);
+        vec2 cell = abs(fract(bay.xy) - vec2(.50,.55));
+        bool office=abs(bay.z-1.)<.25;
+        bool home=abs(bay.z-2.)<.25;
+        bool plain=bay.z>2.5;
+        vec2 pane=office ? vec2(.453,.37) : (home ? vec2(.31,.27) : vec2(.36,.28));
+        vec2 gate=1.0-smoothstep(pane-aa,pane+aa,cell);
+        float detail=1.0-smoothstep(.11,.31,max(aa.x,aa.y));
+        float panels=plain ? 0. : gate.x*gate.y*detail;
+        float lip=(1.0-smoothstep(.03,.06+aa.y,abs(fract(bay.y)-.11)))*detail;
+        float trim=(1.0-smoothstep(.012,.022+aa.x,cell.x))*detail;
+        float wallMask=step(0.0,bay.y);
+        float sheen=.86+.20*fract(bay.y);
+        vec3 glazing=office ? vec3(.39,.56,.72) : vec3(.46,.54,.63);
+        vec3 tint=mix(vec3(1.), glazing*sheen,panels*(1.-.45*trim));
+        diffuseColor.rgb *= mix(vec3(1.), tint*(1.-(home ? .19 : .09)*lip),wallMask);
+        float glow=0.;
+        if (streetNight>0. && wallMask>0. && panels>0.) {
+          // Subdued decorative light. Stable per bay, tile and frame.
+          vec2 windowId=floor(bay.xy);
+          float key=fract(dot(windowId,vec2(.4173,.6917))+bay.w);
+          float lit=step(.75,fract(key*(key+4.13)));
+          glow=lit*panels*(1.-.66*trim)*(.54+.46*bay.w);
+        }
+      `)
+      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+        totalEmissiveRadiance += vec3(.145,.104,.066)*glow;
       `);
   };
-  material.customProgramCacheKey=()=>"surrounding-wall-1";
+  material.customProgramCacheKey=()=>"surrounding-wall-2";
   return material;
 }
 
@@ -259,7 +303,11 @@ function buildingGeometry(engine, item, scale) {
   const positions = [];
   const colors = [], elevation=[];
   const y = item.height;
-  const levels=Math.max(1,Math.round(y/3.3));
+  const levels=item.levels ?? Math.max(1,Math.round(y/3.3));
+  const kind=({office:1,home:2,plain:3})[item.facade] ?? 0;
+  const shade=item.shade ?? .5;
+  const red=.92+.16*shade, blue=1.05-.14*shade;
+  const bayWidth=kind===1 ? 2.3 : kind===2 ? 3.2 : 2.65;
   const cap = footprint(engine, item);
   const capPosition = cap.getAttribute('position');
   const capIndex = cap.getIndex();
@@ -267,7 +315,7 @@ function buildingGeometry(engine, item, scale) {
     const index = capIndex ? capIndex.getX(i) : i;
     positions.push(capPosition.getX(index), y, -capPosition.getY(index));
     colors.push(0.86, 0.91, 0.97);
-    elevation.push(-1,-1);
+    elevation.push(-1,-1,0,0);
   }
   cap.dispose();
 
@@ -277,19 +325,19 @@ function buildingGeometry(engine, item, scale) {
       const [bx, by] = ring[(i + 1) % ring.length];
       const a = [ax - item.center[0], -(ay - item.center[1])];
       const b = [bx - item.center[0], -(by - item.center[1])];
-      const bays=Math.max(1,Math.round(Math.hypot(ax-bx,ay-by)*scale/2.65));
+      const bays=Math.max(1,Math.round(Math.hypot(ax-bx,ay-by)*scale/bayWidth));
       const orientation = 0.82 + 0.18 * Math.abs(ax - bx) / (Math.hypot(ax - bx, ay - by) || 1);
       for (const [point, top] of [[a, false], [b, false], [a, true], [b, false], [b, true], [a, true]]) {
         positions.push(point[0], top ? y : 0.02, point[1]);
-        elevation.push(point===a ? 0 : bays,top ? levels : 0);
+        elevation.push(point===a ? 0 : bays,top ? levels : 0,kind,shade);
         const light = orientation * (top ? 1 : 0.73);
-        colors.push(light, light, light);
+        colors.push(light*red, light, light*blue);
       }
     }
   }
   const geometry = new engine.Geometry();
   geometry.setAttribute('position', new engine.Attribute(new Float32Array(positions), 3));
-  geometry.setAttribute('elevation',new engine.Attribute(new Float32Array(elevation),2));
+  geometry.setAttribute('elevation',new engine.Attribute(new Float32Array(elevation),4));
   geometry.setAttribute('color', new engine.Attribute(new Float32Array(colors), 3));
   geometry.computeVertexNormals();
   return geometry;
@@ -321,6 +369,39 @@ function sidewalkGeometry(engine, item) {
   geometry.setAttribute('position', new engine.Attribute(new Float32Array(positions), 3));
   geometry.setIndex(indices);
   return geometry;
+}
+
+// Parsed tile arrays are immutable. Simulation replaces the array on each
+// chunk change, so switching tiles also switches the index. Weak keys let
+// the existing map cache evict everything without a separate lifecycle.
+const grids=new WeakMap();
+const cellSize=128;
+function nearbyIndices(objects,x,y,radius) {
+  if (objects.length<768 || !Number.isFinite(radius) || radius>2000) return null;
+  let grid=grids.get(objects);
+  if (!grid) {
+    grid={cells:new Map(),large:[]};
+    for(let i=0;i<objects.length;i++){
+      const item=objects[i];
+      // Oversized footprints can reach the camera from outside a cell.
+      if (item.radius>cellSize) {grid.large.push(i);continue;}
+      const [east,north]=item.center;
+      const key=Math.floor(east/cellSize)+","+Math.floor(north/cellSize);
+      let bucket=grid.cells.get(key);
+      if (!bucket) grid.cells.set(key,bucket=[]);
+      bucket.push(i);
+    }
+    grids.set(objects,grid);
+  }
+  const reach=radius+cellSize;
+  const result=grid.large.slice();
+  for(let u=Math.floor((x-reach)/cellSize);u<=Math.floor((x+reach)/cellSize);u++){
+    for(let v=Math.floor((y-reach)/cellSize);v<=Math.floor((y+reach)/cellSize);v++){
+      const bucket=grid.cells.get(u+","+v);
+      if (bucket) for (const id of bucket) result.push(id);
+    }
+  }
+  return result;
 }
 
 export class SceneryMapLayer {
@@ -393,15 +474,20 @@ export class SceneryMapLayer {
     const cos = Math.cos(pose.course);
     const range = low ? 115 : mapRange;
     const lane=nearLane(x0,y0,pose.course,pose.scale,observedLeft);
-    for (const item of this.map.objects) {
+    const objects=this.map.objects;
+    const nearby=nearbyIndices(objects,x0,y0,range/pose.scale);
+    const count=nearby ? nearby.length : objects.length;
+    for (let i=0;i<count;i++) {
+      const order=nearby ? nearby[i] : i;
+      const item=objects[order];
       const dx = (item.center[0] - x0) * pose.scale;
       const dy = (item.center[1] - y0) * pose.scale;
       const radius = item.radius * pose.scale;
       const forward = dx * sin + dy * cos;
       const distance = Math.hypot(dx, dy) - radius;
-      if (forward + radius >= -18 && distance <= range) candidates.push({ item, distance });
+      if (forward + radius >= -18 && distance <= range) candidates.push({ item, distance, order });
     }
-    candidates.sort((a, b) => a.distance - b.distance);
+    candidates.sort((a, b) => a.distance - b.distance || a.order - b.order);
     const budget = { crossing:low?6:12, road: low ? 24 : 48, building: low ? 24 : 45, sidewalk: low ? 18 : 32 };
     const keep = new Set();
     for (const { item, distance } of candidates) {
@@ -471,6 +557,7 @@ export class SceneryMapLayer {
     if (theme !== this.theme) {
       this.theme = theme;
       this.road.color.set(theme === 'light' ? '#77818d' : '#333b46');
+      this.wall.userData.night.value=theme==='light' ? 0 : 1;
       this.wall.color.set(theme === 'light' ? '#b7bfcb' : '#647587');
       this.sidewalk.color.set(theme === 'light' ? '#d5d9dd' : '#465260');
     }

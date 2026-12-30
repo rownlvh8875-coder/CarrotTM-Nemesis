@@ -55,7 +55,7 @@ async function run() {
     const errors = [];
     page.on('pageerror', error => errors.push(String(error)));
     page.on('console', message => {
-      if (message.type() === 'error' && /^\[render\]/.test(message.text())) errors.push(message.text());
+      if (message.type() === 'error' && /^(?:\[render\]|THREE\.WebGLProgram)|GL_INVALID/.test(message.text())) errors.push(message.text());
     });
     const external = [];
     await page.route('**/*', route => {
@@ -82,7 +82,7 @@ async function run() {
     const data = { type:'FeatureCollection', features:[
       line({highway:'residential'}, [[126.9996,37.0004],[127.0006,37.0004]]),
       line({footway:'crossing',crossing:'zebra'}, [[126.99991,37.0003],[127.00009,37.0003]]),
-      {type:'Feature',properties:{building:'yes',height:14},geometry:{type:'Polygon',
+      {type:'Feature',properties:{building:'office',height:14,'building:levels':3},geometry:{type:'Polygon',
         coordinates:[[[127.0002,37.0001],[127.0004,37.0001],[127.0004,37.00035],
           [127.0002,37.00035],[127.0002,37.0001]]]}}
     ]};
@@ -91,11 +91,14 @@ async function run() {
     await page.waitForFunction(() => window.__cv.scenery?.placed.visible, null, {timeout:15000});
     const map = await page.evaluate(() => {
       const {scenery,world,config}=window.__cv;
-      return {source:scenery.pose.source, names:[...scenery.meshes.values()].map(m=>m.name).sort(),
+      const elevation=world.scene.getObjectByName('surroundings-building').geometry.getAttribute('elevation');
+      let top=0;
+      for(let i=0;i<elevation.count;i++) top=Math.max(top,elevation.getY(i));
+      return {source:scenery.pose.source, levels:top, names:[...scenery.meshes.values()].map(m=>m.name).sort(),
         subscribed:[...config.SERVICES,...config.OPTIONAL_SERVICES].includes("carrotNavi"),
         route:!!(world.scene.getObjectByName('navigation-route') || world.scene.getObjectByName('navigation-turn'))};
     });
-    assert.deepEqual(map, {source:'gpsLocationExternal',
+    assert.deepEqual(map, {source:'gpsLocationExternal',levels:3,
       names:['surroundings-building','surroundings-crossing','surroundings-road'],subscribed:false,route:false});
     assert.equal(await page.locator('#turnProgress,#optNavVoicePip,[data-settings-open="navigation"]').count(),0);
     await page.waitForFunction(() => {
@@ -154,8 +157,9 @@ async function run() {
       const tick=()=>{
         const buffer=new ArrayBuffer(65),v=new DataView(buffer);
         new Uint8Array(buffer).set([67,86,83,49,7,0,0,0]);
-        v.setFloat64(8,37,true); v.setFloat64(16,127,true);
-        v.setFloat32(24,frame===0?5:0,true); v.setFloat32(32,1,true);
+        v.setFloat64(8,window.jitter ? 37.000035 : 37,true); v.setFloat64(16,127,true);
+        v.setFloat32(24,frame===0 || window.jitter ? 5 : 0,true);
+        v.setFloat32(28,window.jitter ? 170 : 0,true); v.setFloat32(32,1,true);
         v.setUint8(40,1); v.setFloat32(49,2,true);
         v.setFloat64(57,500000+frame*120,true);
         const t=performance.now();
@@ -172,6 +176,16 @@ async function run() {
     await page.locator('#offlinePrefetch').check();
     await page.waitForFunction(()=>window.__cv.scenery.placed.visible,null,{timeout:8500});
     assert.equal(await page.evaluate(()=>window.__cv.scenery.pose.source),'gpsLocationExternal');
+    const before=await page.evaluate(()=>{
+      window.jitter=true;
+      return window.__cv.bus.get('modelV2').frameId;
+    });
+    await page.waitForFunction(frame=>window.__cv.bus.get('modelV2').frameId>=frame+6,before);
+    const stopped=await page.evaluate(()=>{
+      const {lat,heading}=window.__cv.scenery.pose;
+      return {lat,heading};
+    });
+    assert.deepEqual(stopped,{lat:37,heading:0},'stopped car state wins over GNSS drift');
     assert.equal(boxes.length,1,'stationary with fresh GNSS fetches only the current area');
     const [w,s,e,n]=boxes[0].split(',').map(Number);
     assert.ok(w<127 && e>127 && s<37 && n>37);
