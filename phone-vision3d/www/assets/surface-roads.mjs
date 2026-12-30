@@ -19,6 +19,15 @@ export function roadWidth(p) {
   if (m>=2 && m<=40) return m;
   const lanes=Number(get("lanes"));
   if (Number.isInteger(lanes) && lanes>=1 && lanes<=10) return lanes*3.2;
+  // Some two-way roads have only directional counts. A shared turn lane
+  // contributes once. Never mirror an incomplete or ambiguous lane count.
+  if (get("lanes")==null && [undefined,null,"no","0","false"].includes(get("oneway"))) {
+    const forward=get("lanes:forward"),back=get("lanes:backward"),both=get("lanes:both_ways")??0;
+    if (/^[1-9]$/.test(forward) && /^[1-9]$/.test(back) && /^\d$/.test(both)) {
+      const total=Number(forward)+Number(back)+Number(both);
+      if (total<=10) return total*3.2;
+    }
+  }
   const kind=get("highway");
   if (kind==="service" || kind==="living_street") return 3.8;
   if (kind?.endsWith?.("_link") || ["yes","-1","1"].includes(get("oneway"))) return 4.2;

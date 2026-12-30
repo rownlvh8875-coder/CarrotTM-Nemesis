@@ -144,6 +144,19 @@ async function main() {
     });
     assert.equal(count,0);
     assert.equal(weights,2);
+    // A sparse frame after a full batch must only upload its visible prefix.
+    assert.ok(await page.evaluate(()=>{
+      const {vehicles}=window.__cv, bus=vehicles.typeBatch("bus").batch;
+      const shadow=bus.meshes.find(m=>m.userData.part==="Shadow");
+      const matrix=shadow.instanceMatrix;
+      bus.commit(4);
+      bus.commit(1);
+      const version=matrix.version;
+      bus.commit(0);
+      return shadow.geometry.parameters.width>3 && shadow.count===0 &&
+        version===matrix.version && matrix.updateRanges.length===1 &&
+        matrix.updateRanges[0].start===0 && matrix.updateRanges[0].count===16;
+    }));
     await page.evaluate(()=>{
       const kinds=["bus","truck","van","suv","heavy","bike","car"];
       window.__cv.tracker.sample=()=>kinds.map((vehicleType,i)=>({

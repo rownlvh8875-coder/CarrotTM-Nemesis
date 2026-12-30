@@ -4242,6 +4242,18 @@ function Ng(e, t) {
   let a = d.TRI_LIMITS[t] ?? 2e4;
   return e.triangles > a && n.push(`${e.triangles} triangles > ${a}`), n;
 }
+// Vehicle batches reserve space for the busiest scene. Only the active
+// prefix was written this frame, including four wheels per spinning car.
+function uploadInstances(mesh, count) {
+  mesh.count = count;
+  if (!count) return;
+  for (const attr of [mesh.instanceMatrix, mesh.geometry.attributes.instanceOpacity, mesh.instanceColor]) {
+    if (!attr) continue;
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0, count * attr.itemSize);
+    attr.needsUpdate = true;
+  }
+}
 var Pg = class {
   constructor(e, t, n, r, { spin: i = !1 } = {}) {
     (this.spin = i),
@@ -4288,7 +4300,7 @@ var Pg = class {
         this.meshes.push(n),
         this.scene.add(n);
     }
-    let r = new bl(Math.min(e.width, 1.95) + 0.7, e.length + 0.9);
+    let r = new bl(e.width + 0.7, e.length + 0.9);
     r.rotateX(-Math.PI / 2),
       r.translate(0, 0.012, -e.length / 2),
       r.setAttribute(`instanceOpacity`, new _s(new Float32Array(this.max), 1).setUsage(wr));
@@ -4315,15 +4327,8 @@ var Pg = class {
       }
   }
   commit(e) {
-    for (let t of this.meshes)
-      (t.count = e),
-        (t.instanceMatrix.needsUpdate = !0),
-        (t.geometry.attributes.instanceOpacity.needsUpdate = !0),
-        t.instanceColor && (t.instanceColor.needsUpdate = !0);
-    for (let t of this.wheelMeshes)
-      (t.count = e * 4),
-        (t.instanceMatrix.needsUpdate = !0),
-        (t.geometry.attributes.instanceOpacity.needsUpdate = !0);
+    for (const mesh of this.meshes) uploadInstances(mesh, e);
+    for (const mesh of this.wheelMeshes) uploadInstances(mesh, e * 4);
   }
 };
 var Fg = class {
@@ -4423,9 +4428,7 @@ var Fg = class {
         this.posts.setMatrixAt(r, this.m4),
         (this.posts.geometry.attributes.instanceOpacity.array[r] = t.opacity * 0.85),
         (r += 1));
-    (this.posts.count = r),
-      (this.posts.instanceMatrix.needsUpdate = !0),
-      (this.posts.geometry.attributes.instanceOpacity.needsUpdate = !0);
+    uploadInstances(this.posts, r);
     let i = sceneVehicles(e, Math.min(this.max, this.limit), d.MAX_RANGE_M),
       a = new Map(),
       o = new Map(),
@@ -4437,15 +4440,16 @@ var Fg = class {
       r && e.xf < this.lod.near ? (r = !1) : !r && e.xf > this.lod.far && (r = !0),
         this.far.ready || (r = !1),
         a.set(e.id, r);
+      const typed = e.rangeOnly ? null : this.typeBatch(e.vehicleType);
+      const length = typed?.batch.length ?? this.length;
       let i = e.oncoming ?? (e.vAbs < -d.MOVING_ABS_SPEED),
-        u = t(e.xf + this.length / 2) + (i ? Math.PI : Nt(e.vyl, e.vAbs));
+        u = t(e.xf + length / 2) + (i ? Math.PI : Nt(e.vyl, e.vAbs));
       if (e.rangeOnly) {
         // Keep the lead range and ground cue without drawing a car body.
         if (e.leadBlend > 0.01 && (!l || e.leadBlend > l.leadBlend)) l = { ...e, yaw: u };
         continue;
       }
-      const typed = this.typeBatch(e.vehicleType);
-      Xe(i ? e.xf + (typed?.batch.length ?? this.length) : e.xf, e.yl, 0, this.pos),
+      Xe(i ? e.xf + length : e.xf, e.yl, 0, this.pos),
         this.q.setFromAxisAngle(this.yAxis, u),
         this.m4.compose(this.pos, this.q, this.scl),
         this.tmpColor.copy(this.bodyColor).lerp(this.accent, e.handoff ? 0 : 0.24 * (e.bodyBlend ?? e.leadBlend)),
@@ -6228,7 +6232,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.36.4";
+const appVersion = "2.36.5";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 var qv = `carrot-vision3d.sunpos`;

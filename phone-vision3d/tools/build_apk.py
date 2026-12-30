@@ -23,7 +23,14 @@ def run(*args, capture=False, signing=False):
     env = os.environ.copy()
     if not signing:
         env.pop("PHONE_SIGNING_SECRET", None)
-    return subprocess.run(args, check=True, env=env, stdout=subprocess.PIPE if capture else None).stdout
+    # The Windows native tools can fail to open absolute paths containing
+    # Korean characters. Keep Java and signing inputs relative to the caller.
+    cwd = None
+    if os.name == "nt" and Path(args[0]).name in ("aapt2.exe", "zipalign.exe"):
+        cwd = ROOT
+        args = tuple(p.relative_to(ROOT) if isinstance(p, Path) and p.is_relative_to(ROOT)
+                     else p for p in args)
+    return subprocess.run(args, cwd=cwd, check=True, env=env, stdout=subprocess.PIPE if capture else None).stdout
 
 
 def put(archive, name, data, compression):

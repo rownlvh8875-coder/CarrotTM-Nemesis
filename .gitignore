@@ -18,6 +18,8 @@ __pycache__/
 password
 
 # Local driving logs, decoded frames and training data
+*.private.json
+*.candidate.onnx
 *.jsonl
 *.jsonl.gz
 *.npz

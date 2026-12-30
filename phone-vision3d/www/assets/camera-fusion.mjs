@@ -1,6 +1,6 @@
 // Local display only. Reconstruct radar positions at the camera frame timestamp.
 // Sensor coordinates never flow back from the camera or the display.
-import {bodyProfile,tallSuv,recedingRear} from "./camera-profile.mjs";
+import {bodyProfile,tallSuv,recedingRear,steadyRear} from "./camera-profile.mjs";
 import {departingVan} from "./carrier-continuity.mjs";
 import {rearDecision} from "./rear-pair.mjs";
 import {CameraTracks,consensus} from "./camera-tracks.mjs";
@@ -147,6 +147,7 @@ export class CameraFusion {
       const s=car.observation;
       if (!s || s.lost || ![s.at,s.last,s.xf,s.yl,s.vx,s.vy].every(Number.isFinite)) continue;
       const ring=this.samples.get(car.id)||[];
+      if (!ring.length) ring.splitAt=s.at;
       if (ring.length && s.at<=ring.at(-1).at) continue;
       // Never reuse the old body or interpolate across a discontinuous
       // sensor identity. Reject pending camera work from before the split.
@@ -167,7 +168,11 @@ export class CameraFusion {
       while(ring.length>16 || s.at-ring[0].at>600) ring.shift();
       this.samples.set(car.id,ring);
     }
-    for (const [id,ring] of this.samples) if (now-ring.at(-1).at>800) this.samples.delete(id);
+    for (const [id,ring] of this.samples) if (now-ring.at(-1).at>800) {
+      this.samples.delete(id);
+      this.evidence.delete(id);
+      this.history.forget(id);
+    }
     for (const [id,e] of this.evidence) if (now-e.at>1500) this.evidence.delete(id);
   }
 
@@ -192,7 +197,7 @@ export class CameraFusion {
         yl=prev.yl+(next.yl-prev.yl)*t;
       }
       if (xf<2 || xf>48 || Math.abs(yl)>8) continue;
-      aligned.push({id:c.id,xf,yl,weak:c.lead===0 && prev.radar && !prev.vision &&
+      aligned.push({id:c.id,xf,yl,splitAt:ring.splitAt,radar:!!prev.radar,weak:c.lead===0 && prev.radar && !prev.vision &&
         (prev.raw || prev.slow)});
     }
     return aligned;
@@ -202,7 +207,12 @@ export class CameraFusion {
     if (![at,now].every(Number.isFinite) || at<=this.last || at>now || now-at>700) return [];
     this.last=at;
     const linked=this.optical.update(boxes,width,height,at);
-    targets=targets.filter(c=>at>=(this.samples.get(c.id)?.splitAt??-Infinity));
+    // A completed camera job can outlive the last sample of its sensor
+    // track. Reject it even when that ID has already been allocated again.
+    targets=targets.filter(c=>{
+      const splitAt=this.samples.get(c.id)?.splitAt;
+      return at>=(splitAt??-Infinity) && (c.splitAt==null || c.splitAt===splitAt);
+    });
     const matches=matchCamera(targets,boxes,width,height);
     // A small change in pitch can briefly push an established pair
     // outside the nominal projection. Never widen acquisition. Inspect
@@ -251,6 +261,7 @@ export class CameraFusion {
         entry.extents=[];
         entry.sizes=[];
         entry.fullRear=null;
+        entry.steady=null;
         entry.departure=null;
         entry.roof=null;
         entry.rears=[];
@@ -268,6 +279,7 @@ export class CameraFusion {
       if (side) entry.track=track;
       const partial=track?.partial || side;
       const fullMatch=partial ? null : match;
+      const steady=steadyRear(entry,c,fullMatch,width,at,this.history.value(c.id,at));
       const shortRoof=recedingRear(entry,c,match,width,at) &&
         this.history.value(c.id,at)==="van";
       if (partial && shortRoof) ready.set(c.id,"van");
@@ -347,6 +359,8 @@ export class CameraFusion {
             geometry!=="van" && (rear==="van" || (at-entry.promotedAt>1800 &&
               this.history.value(c.id,at)!=="van"))) ready.set(c.id,rear);
         if ((leaving || shortRoof) && geometry!=="compact") ready.set(c.id,"van");
+        if (steady && !ready.has(c.id) && geometry!=="compact" && geometry!=="undecided")
+          ready.set(c.id,steady);
         // At 2 Hz one untyped observation spans the vote timeout. A fresh
         // well-aligned match on the very same optical and sensor pair can
         // renew the existing body without accepting an old vote as new.

@@ -87,7 +87,6 @@ async function run({pixels,width,height,cropLimit=4,targets,singleModel=false}) 
   const light=brightenDarkFrames(pixels,width,height);
   const rows=detectorHeight(width,height,light,targets);
   input=rows===320 ? shortInput : backing;
-  input.fill(114);
   resize(pixels,width,0,0,width,height,dim,Math.floor(height*dim/width),false);
   const result = await detector.run({images:new ort.Tensor("float32",input,[1,3,rows,dim])});
   const boxes=decode(result.output.data,width,height,result.tmPresence?.data,result.tmGeometry?.data,
