@@ -3,6 +3,7 @@ import * as ort from "./vision/ort.wasm.min.mjs";
 import {rearFeatures} from "./rear-features.mjs";
 import {rearReview} from "./rear-review.mjs";
 import {reviewBody} from "./body-review.mjs";
+import {passengerHint} from "./passenger-support.mjs";
 import {refineSparse,rejectSparse} from "./sparse-body.mjs";
 import {veto,recheck} from "./track-scores.mjs";
 import {detectorHeight,detectionLevels} from "./detector-layout.mjs";
@@ -146,6 +147,8 @@ async function run({pixels,width,height,cropLimit=4,targets,singleModel=false}) 
         if (dual) {
           reviewBody(box,width,light,pp,track,aux,focus,dual);
           if (box.id===2) rearReview(box,light,pp,track,aux,focus,dual,rearFeatures(pixels,width,box));
+          const hint=passengerHint(box,light,pp,track,aux,focus,dual);
+          if (hint) box.passengerHint=hint;
         }
       }
     }

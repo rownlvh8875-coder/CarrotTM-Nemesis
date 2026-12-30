@@ -2,6 +2,7 @@
 // Sensor coordinates never flow back from the camera or the display.
 import {bodyProfile,tallSuv,recedingRear,steadyRear,measuredVan,continueSuv} from "./camera-profile.mjs";
 import {departingVan} from "./carrier-continuity.mjs";
+import {passengerSequence} from "./passenger-support.mjs";
 import {rearDecision} from "./rear-pair.mjs";
 import {CameraTracks,consensus} from "./camera-tracks.mjs";
 import {associate,targetsAtFrame,TypeHistory} from "./vehicle-types.mjs";
@@ -171,6 +172,7 @@ export class CameraFusion {
       }
       // Keep a gap in camera association even if the worker returns after
       // the lead has recovered. Never interpolate through a fading estimate.
+      if (!ring.length || ring.sensorId!==car.sensorId || !s.radar) ring.slotSince=s.at;
       ring.sensorId=car.sensorId;
       if (s.radar) ring.supported=true;
       ring.push(car.rangeOnly || car.fadingEstimate ? {...s, estimateOnly:true} : s);
@@ -282,6 +284,7 @@ export class CameraFusion {
         entry.steady=null;
         entry.measuredVan=null;
         entry.measuredSuv=null;
+        entry.passenger=null;
         entry.departure=null;
         entry.roof=null;
         entry.rears=[];
@@ -300,6 +303,9 @@ export class CameraFusion {
       const partial=track?.partial || side;
       const fullMatch=partial ? null : match;
       const live=this.history.value(c.id,at);
+      const slotSince=this.samples.get(c.id)?.slotSince;
+      if (entry.passenger?.at<slotSince) entry.passenger=null;
+      const supported=passengerSequence(entry,c,at<slotSince?null:fullMatch,width,height,at,live);
       const steady=steadyRear(entry,c,fullMatch,width,at,live);
       const keepVan=measuredVan(entry,c,fullMatch,width,at,live);
       const shortRoof=recedingRear(entry,c,match,width,at) &&
@@ -384,6 +390,8 @@ export class CameraFusion {
         if ((leaving || shortRoof || keepVan) && geometry!=="compact") ready.set(c.id,"van");
         if (steady && !ready.has(c.id) && geometry!=="compact" && geometry!=="undecided")
           ready.set(c.id,steady);
+        if (supported && !ready.has(c.id) && (supported==="car" || geometry!=="compact"))
+          ready.set(c.id,supported);
         // At 2 Hz one untyped observation spans the vote timeout. A fresh
         // well-aligned match on the very same optical and sensor pair can
         // renew the existing body without accepting an old vote as new.

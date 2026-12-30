@@ -7,7 +7,8 @@ import {TrafficTracker,trafficDefaults} from "../www/assets/traffic-tracker.mjs"
 import {selectRadarTargets} from "../www/assets/radar-targets.mjs";
 
 export function metrics() {
-  return {ticks:0,confusion:{},empty:0,falseBodies:0,positive:0,blank:0,blankEvents:0,
+  return {ticks:0,confusion:{},distant:{},empty:0,falseBodies:0,positive:0,blank:0,blankEvents:0,
+    camera:{positive:0,unmatched:0,empty:0,falseMatches:0},
     changes:0,returns:0,jumps:0,slotChanges:0,slotJumps:0,leadChanges:0,leadJumps:0};
 }
 
@@ -38,8 +39,19 @@ export function replay({label,start,end,radar,frames},lag,result=metrics()) {
       tracker.ingest(objects,at,vEgo);
     }
     if (pending && pending.at+lag<=now) {
-      const {targets,boxes,at}=pending;
-      fusion.observe(targets,boxes,526,330,at,at+lag);
+      const {targets,boxes,at,primary}=pending;
+      const matches=fusion.observe(targets,boxes,526,330,at,at+lag);
+      // 지연된 결과를 받을 때 앞차가 바뀔 수 있어 촬영 당시의 번호를 사용한다.
+      if (at>=start*1000 && label!=="sensor") {
+        const matched=primary!=null && matches.some(m=>m.id===primary);
+        if (label==="none") {
+          result.camera.empty++;
+          if (matched) result.camera.falseMatches++;
+        } else {
+          result.camera.positive++;
+          if (!matched) result.camera.unmatched++;
+        }
+      }
       pending=null;
     }
     const cars=tracker.sample(now);
@@ -52,7 +64,7 @@ export function replay({label,start,end,radar,frames},lag,result=metrics()) {
         throw Error("영상 번호와 검출 상자를 확인하세요.");
       if (index%(lag===120?5:10) || pending) continue;
       const targets=fusion.targets(at,cars);
-      if (targets.length) pending={targets,boxes,at};
+      if (targets.length) pending={targets,boxes,at,primary:cars.find(c=>c.lead===1)?.id};
     }
     const current=cars.find(c=>c.lead===1);
     if (tick>=start*30) {
@@ -84,6 +96,10 @@ export function replay({label,start,end,radar,frames},lag,result=metrics()) {
           const row=result.confusion[label]??={};
           const key=drawn ? type || "unconfirmed" : "gap";
           row[key]=(row[key]||0)+1;
+          if (current?.xf>=18) {
+            const far=result.distant[label]??={};
+            far[key]=(far[key]||0)+1;
+          }
         }
         if (type) {
           if (lastType?.id===current.id && now-lastType.at<=1000) {
