@@ -3,8 +3,10 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
+import re
 import shutil
 import tempfile
+from xml.etree import ElementTree
 
 import build_apk
 
@@ -22,7 +24,12 @@ def main():
     if assets == destination or assets in destination.parents:
         parser.error("Use a destination outside www")
     destination.mkdir(exist_ok=True, parents=True)
-    output = destination / "CarrotTM-Trial-2.36.4-unsigned.apk"
+    manifest = ElementTree.parse(build_apk.MANIFEST).getroot()
+    version = manifest.get(build_apk.ANDROID_ATTR + "versionName", "")
+    if manifest.get("package") != "com.carrotvision3d.stm.traffictrial" or not re.fullmatch(
+            r"[0-9]+(?:\.[0-9]+)+(?:-[A-Za-z0-9.-]+)?", version):
+        parser.error("Check the private trial package and version in AndroidManifest.trial.xml")
+    output = destination / f"CarrotTM-Trial-{version}-unsigned.apk"
     with tempfile.TemporaryDirectory(dir=destination) as tmp:
         apk = build_apk.build(args.sdk.resolve(), assets, Path(tmp))
         shutil.copyfile(apk, output)

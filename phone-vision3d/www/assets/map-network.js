@@ -282,7 +282,7 @@ export function overpassFeatures(data) {
         const allowed = passage
           ? ['highway', 'tunnel', 'cutting', 'tunnel:name:ko', 'tunnel:name', 'name:ko', 'name', 'width', 'lanes']
           : markedCrossing(element.tags) ? ['footway','crossing','crossing:markings','width']
-          : ['highway','width','lanes','oneway'];
+          : ['highway','width','lanes','oneway','lanes:forward','lanes:backward','lanes:both_ways'];
         for(const key of allowed) {
           if (element.tags[key] != null) properties[key] = element.tags[key];
         }

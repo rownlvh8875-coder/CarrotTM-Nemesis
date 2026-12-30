@@ -34,6 +34,12 @@ export function resizePlanar(data,stride,x0,y0,x1,y1,width,height,dst,rgb) {
   const {left,right,weight}=horizontal(x1-x0,width);
   const sy=(y1-y0)/height, size=dst.length/3;
   const red=rgb?0:2*size, blue=rgb?2*size:0;
+  // Resizing overwrites every image pixel. Pad just the remaining rows in
+  // each detector plane, even when a shorter view shares the same buffer.
+  if (!rgb && width*height<size) {
+    for (let offset=0;offset<dst.length;offset+=size)
+      dst.fill(114,offset+width*height,offset+size);
+  }
   for(let y=0;y<height;y++) {
     const fy=Math.max(0,(y+.5)*sy-.5), iy=Math.floor(fy), v=fy-iy;
     const top=4*((iy+y0)*stride+x0);
