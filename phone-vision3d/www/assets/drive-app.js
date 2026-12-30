@@ -11,6 +11,8 @@ import { TrafficPlan, sceneVehicles } from './traffic-plan.mjs';
 import { VehicleCamera } from './vehicle-camera.mjs';
 import { names as vehicleNames } from './vehicle-types.mjs';
 import { vehicleBody } from './vehicle-bodies.mjs';
+import { finishSantaFe } from './santafe-finish.mjs';
+import { santaFe, loadSantaFe } from './santafe-tm.mjs';
 import {
   wr,
   U,
@@ -95,8 +97,6 @@ import { VehiclePreview } from "./vehicle-preview.js";
     fetch(e.href, n);
   }
 })();
-var l = [];
-var u = l.length > 0;
 var d = {
   RADAR_TO_CAMERA_M: 1.52,
   ...trafficDefaults,
@@ -426,71 +426,9 @@ var d = {
     backoffMaxMs: 6e5,
   },
   LOD: { near: 34, far: 42 },
-  TRI_LIMITS: { car: 2e4, car_far: 8e3, ego: 3e4, egoPrivate: 45e3 },
-  EGO_DIMS: { length: 4.205, width: 1.8, height: 1.555 },
-  EGO_MODELS: [
-    {
-      id: `kona`,
-      name: `코나 EV`,
-      file: `ego.glb`,
-      length: 4.205,
-      width: 1.8,
-      height: 1.555,
-      wheelbase: 2.6,
-      color: `gray`,
-    },
-    {
-      id: `ioniq9`,
-      name: `아이오닉 9`,
-      file: `ego_ioniq9.glb`,
-      length: 5.06,
-      width: 1.98,
-      height: 1.79,
-      wheelbase: 3.13,
-      color: `black`,
-    },
-    {
-      id: `tucson`,
-      name: `투싼 N Line`,
-      file: `ego_tucson.glb`,
-      length: 4.64,
-      width: 1.865,
-      height: 1.665,
-      wheelbase: 2.755,
-      color: `graphite`,
-    },
-    {
-      id: `ioniq5`,
-      name: `아이오닉 5`,
-      file: `ego_ioniq5.glb`,
-      length: 4.655,
-      width: 1.89,
-      height: 1.605,
-      wheelbase: 3,
-      color: `blue`,
-    },
-    {
-      id: `ev6`,
-      name: `EV6`,
-      file: `ego_ev6.glb`,
-      length: 4.695,
-      width: 1.88,
-      height: 1.55,
-      wheelbase: 2.9,
-      color: `white`,
-    },
-    {
-      id: `santafe-tm-2021`,
-      name: `더 뉴 싼타페 TM (2021)`,
-      file: `ego_santafe_tm_2021.glb`,
-      length: 4.785,
-      width: 1.9,
-      height: 1.685,
-      wheelbase: 2.765,
-      color: `white`,
-    },
-  ],
+  EGO_DIMS: santaFe,
   CAR_DIMS: { length: 4.6, width: 1.85, height: 1.45 },
+  TRI_LIMITS: { car: 2e4, car_far: 8e3 },
   ACCENT_DEFAULT: `#2563EB`,
   ACCENT_OPTIONS: [`#2563EB`, `#047857`, `#B45309`, `#7C3AED`],
   EGO_COLORS: [
@@ -596,8 +534,6 @@ function m(e) {
     });
   return 1.05 / (0.2126 * n[0] + 0.7152 * n[1] + 0.0722 * n[2] + 0.05);
 }
-for (let e of d.EGO_MODELS)
-  l.includes(`ego_${e.id}.glb`) && (e.privateFile = `private/ego_${e.id}.glb`);
 function h(e) {
   return /^#[0-9a-fA-F]{6}$/.test(e || ``) && m(e) >= 4.5 ? e : d.ACCENT_DEFAULT;
 }
@@ -747,11 +683,20 @@ var ge = class {
       (this.firedEvents = new Set()),
       (this.brakes = new Map()),
       (this.table = null),
-      this.spawnAt(1, 32, 25.6, 0, { vDesBase: 25.6, kind: `lead` }),
+      this.spawnAt(1, 32, 25.6, 0, { vDesBase: 25.6, kind: `lead`, vehicleType: 'suv' }),
       this.spawnAt(1, 78, 26, 0, { vDesBase: 27 }),
-      this.spawnAt(2, 55, 22.4, 0, { vDesBase: 22.4 }),
-      this.spawnAt(2, 120, 22, 0, { vDesBase: 22 }),
+      this.spawnAt(2, 55, 22.4, 0, { vDesBase: 22.4, vehicleType: 'van' }),
+      this.spawnAt(2, 120, 22, 0, { vDesBase: 22, vehicleType: 'truck' }),
       this.spawnAt(0, -20, 30, 0, { vDesBase: 31 });
+  }
+  // Fixed cast for the built-in simulation only. A sensor ID has no
+  // relationship to vehicle type in a recording or on a real road.
+  styleDemo(cars) {
+    for(const car of cars) {
+      if(car.marker || car.rangeOnly || car.vehicleType || !car.sensorId)continue;
+      const actor=this.agents.find(a=>a.demoId===car.sensorId);
+      if(actor) car.vehicleType=actor.vehicleType;
+    }
   }
   spawnAt(e, t, n, r, i = {}) {
     let a = {
@@ -766,6 +711,8 @@ var ge = class {
       drop: 0,
       phase: this.rand() * 10,
     };
+    a.demoId='r'+a.id;
+    a.vehicleType=i.vehicleType ?? 'car';
     return this.agents.push(a), a;
   }
   setTracks(e) {
@@ -1832,8 +1779,7 @@ var De = {
   centreLine: !0,
   automaticCamera: true,
   layout: `auto`,
-  egoModel: d.EGO_MODELS[0].id,
-  egoColors: {},
+  egoModel: santaFe.id,
   noise: d.NOISE.default,
   pathStyle: `accent`,
   quality: d.QUALITY.default,
@@ -1903,13 +1849,11 @@ function ke(e, { lockHost: t = null } = {}) {
     (r.glass = r.glass !== !1),
     i.has(`refract`) && (r.refract = i.get(`refract`) !== `0`),
     (r.refract = r.refract !== !1),
-    i.has(`ego`) && (r.egoModel = i.get(`ego`)),
-    d.EGO_MODELS.some((e) => e.id === r.egoModel) || (r.egoModel = d.EGO_MODELS[0].id),
-    (!r.egoColors || typeof r.egoColors != `object` || Array.isArray(r.egoColors)) &&
-      (r.egoColors = {}),
-    i.has(`ego`) &&
-      n.egoModel !== r.egoModel &&
-      (r.egoColor = r.egoColors[r.egoModel] || d.EGO_MODELS.find((e) => e.id === r.egoModel).color),
+    // Old trial installs may still point at a removed model or a URL
+    // may name one. Only paint is retained from the old selector.
+    (r.egoModel = santaFe.id),
+    (r.egoColor = n.egoModel === santaFe.id ? n.egoColor : n.egoColors?.[santaFe.id] ?? r.egoColor),
+    delete r.egoColors,
     d.EGO_COLORS.some((e) => e.id === r.egoColor) || (r.egoColor = d.EGO_COLORS[0].id),
     r.theme !== `auto` && !d.THEMES[r.theme] && (r.theme = `auto`),
     i.has(`layout`) && (r.layout = i.get(`layout`)),
@@ -1944,9 +1888,8 @@ var je = class {
           Vector: W,
           HemisphereLight: Su,
           DirectionalLight: Vu,
-          Loader: fh,
         },
-        models: d.EGO_MODELS,
+        createModel: previewSantaFe,
         colors: d.EGO_COLORS,
         settings: e,
       })),
@@ -1978,16 +1921,6 @@ var je = class {
         (t.style.background = e),
         t.addEventListener(`click`, () => this.set(`accent`, e)),
         n.appendChild(t);
-    }
-    let r = R(`egoModels`);
-    for (let e of d.EGO_MODELS) {
-      let t = document.createElement(`button`);
-      (t.type = `button`),
-        t.setAttribute(`role`, `radio`),
-        (t.dataset.egoModel = e.id),
-        (t.textContent = e.name),
-        t.addEventListener(`click`, () => this.setEgoModel(e.id)),
-        r.appendChild(t);
     }
     let i = R(`egoSwatches`);
     for (let e of d.EGO_COLORS) {
@@ -2055,7 +1988,7 @@ var je = class {
       Ae(e, t),
       this.h.onChange(e, t),
       this.refresh(),
-      (e === `egoColor` || e === `egoModel`) && this.preview.sync();
+      e === `egoColor` && this.preview.sync();
   }
   setQuality(e) {
     let t = d.QUALITY.levels[e];
@@ -2069,16 +2002,6 @@ var je = class {
           ((this.s[e] = n), Ae(e, n), this.h.onChange(e, n));
       this.set(`quality`, e);
     }
-  }
-  setEgoModel(e) {
-    let t = d.EGO_MODELS.find((t) => t.id === e);
-    if (!t || e === this.s.egoModel) return;
-    let n = { ...(this.s.egoColors || {}), [this.s.egoModel]: this.s.egoColor };
-    (this.s.egoColors = n),
-      Ae(`egoColors`, n),
-      (this.s.egoColor = d.EGO_COLORS.some((t) => t.id === n[e]) ? n[e] : t.color),
-      Ae(`egoColor`, this.s.egoColor),
-      this.set(`egoModel`, e);
   }
   chooseSource(e) {
     (this.srcKind = e),
@@ -2112,8 +2035,6 @@ var je = class {
       t.setAttribute(`aria-checked`, String(Number(t.dataset.rateOpt) === e.rate));
     for (let t of document.querySelectorAll(`[data-ego]`))
       t.setAttribute(`aria-checked`, String(t.dataset.ego === e.egoColor));
-    for (let t of document.querySelectorAll(`[data-ego-model]`))
-      t.setAttribute(`aria-checked`, String(t.dataset.egoModel === e.egoModel));
     (R(`optTracks`).checked = !!e.tracks),
       (R("optHdLanePaint").checked = e.hdLanePaint === true),
       (R(`optStationary`).checked = !!e.showStationary),
@@ -2126,7 +2047,7 @@ var je = class {
       (R(`btnFind`).hidden = !this.h.canFind?.()),
       (R(`srcReplay`).hidden = this.srcKind !== `replay`);
     const selected = key => this.sheet.querySelector(`[data-${key}][aria-checked="true"]`)?.textContent || "";
-    this.menu.refresh(selected("src-opt"), selected("ego-model"), selected("noise-opt"));
+    this.menu.refresh(selected("src-opt"), "싼타페 TM", selected("noise-opt"));
   }
   setRecording(e, t, n = !1) {
     let r = R(`btnRec`);
@@ -4103,6 +4024,12 @@ function vg(e, t) {
     e.Trim.color.set(t.carTrim),
     e.Rim.color.set(t.carRim);
 }
+function santaFeMaterials(theme) {
+  const materials=_g(theme);
+  materials.Grille=new Pl({color:0xFFFFFF,metalness:.38,roughness:.39});
+  Object.assign(materials.Glass,{roughness:.23,metalness:.17,envMapIntensity:1.1});
+  return finishSantaFe(materials);
+}
 var yg = null;
 function bg() {
   if (yg) return yg;
@@ -4615,13 +4542,13 @@ var Wg = class {
     (this.world = e),
       (this.group = new aa()),
       e.scene.add(this.group),
-      (this.materials = _g(t)),
+      (this.materials = santaFeMaterials(t)),
       Object.assign(this.materials.Body, {
         roughness: 0.34,
         metalness: 0.55,
         envMapIntensity: 1.5,
       }),
-      this.materials.Body.color.set(d.EGO_COLORS[0].hex),
+      this.setColor(d.EGO_COLORS[0].hex),
       this.materials.Taillight.emissive.set(Ig),
       (this.tailColor = new J(t.carTail)),
       (this.shadowMat = new Vo({
@@ -4704,6 +4631,7 @@ var Wg = class {
   }
   setTheme(e) {
     vg(this.materials, e),
+      this.materials.Glass.color.copy(this.materials.Body.color),
       this.materials.Taillight.emissive.set(Ig),
       this.tailColor.set(e.carTail),
       (this.shadowMat.opacity = e.shadow + 0.1),
@@ -4712,6 +4640,7 @@ var Wg = class {
   }
   setColor(e) {
     this.materials.Body.color.set(e);
+    this.materials.Glass.color.set(e);
   }
   setTemplate(e, t = d.EGO_DIMS) {
     for (let e of [...this.group.children]) this.group.remove(e), e.isMesh && e.geometry?.dispose();
@@ -4871,62 +4800,6 @@ var Wg = class {
     }
   }
 };
-function Gg(e, t, n, r, i, a, o, s) {
-  let c = new ic(1, 1, 1),
-    l = c.attributes.position;
-  for (let c = 0; c < l.count; c += 1) {
-    let u = l.getY(c) > 0;
-    l.setXYZ(c, l.getX(c) * (u ? n : e), u ? a : i, l.getZ(c) * (u ? r : t) + (u ? s : o));
-  }
-  return c.computeVertexNormals(), c;
-}
-function Kg(e, t, n, r, i, a) {
-  let o = new ic(e, t, n);
-  return o.translate(r, i, a), o;
-}
-function qg(e, t, n, r, i) {
-  let a = new ac(e, e, t, 14, 1);
-  return a.rotateZ(Math.PI / 2), a.translate(n, r, i), a;
-}
-function Jg(e) {
-  for (let t of e)
-    if ((t.deleteAttribute(`uv`), !t.index)) throw Error(`indexed geometry expected`);
-  return sh(e, !1);
-}
-function Yg(e = `car`, t = null) {
-  let n = t || (e === `ego` ? d.EGO_DIMS : d.CAR_DIMS),
-    r = n.length,
-    i = n.width,
-    a = n.height,
-    o = e === `ego`,
-    s = o ? 0.92 : 0.86,
-    c = -r * 0.5,
-    l = o ? -r * 0.53 : -r * 0.48,
-    u = [
-      Gg(i, r, i - 0.08, r - 0.35, 0.2, s, c, c - 0.05),
-      Kg(i - 0.5, 0.05, o ? 1.95 : 1.45, 0, a - 0.025, l + (o ? 0.12 : 0.05)),
-    ],
-    f = [
-      Gg(i - 0.16, o ? 2.55 : 2.5, i - 0.48, o ? 2 : 1.5, s, a - 0.05, l, l + (o ? 0.12 : 0.05)),
-    ],
-    p = [
-      Kg(0.42, 0.12, 0.04, i / 2 - 0.3, s - 0.16, 0),
-      Kg(0.42, 0.12, 0.04, -(i / 2 - 0.3), s - 0.16, 0),
-    ],
-    m = o ? 0.35 : 0.33,
-    h = i / 2 - 0.13,
-    g = o ? -r + 0.85 : -r + 0.92,
-    _ = o ? -0.75 : -0.95,
-    v = [qg(m, 0.24, h, m, _), qg(m, 0.24, -h, m, _), qg(m, 0.24, h, m, g), qg(m, 0.24, -h, m, g)],
-    y = [
-      { name: `Body`, geometry: Jg(u) },
-      { name: `Glass`, geometry: Jg(f) },
-      { name: `Taillight`, geometry: Jg(p) },
-      { name: `Tire`, geometry: Jg(v) },
-    ];
-  if (e === `ego`) for (let e of y) e.geometry.translate(0, 0, r);
-  return { parts: y, length: r, width: i, height: a, fallback: !0 };
-}
 var Xg = (e) => document.getElementById(e);
 function Zg(e, t) {
   e.textContent !== t && (e.textContent = t);
@@ -6355,7 +6228,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.36";
+const appVersion = "2.36.1";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 var qv = `carrot-vision3d.sunpos`;
@@ -6435,34 +6308,29 @@ var dy = new wv(ty, ey());
 var fy = gv();
 var my = new Fg(ty, ey(), $.accent);
 var hy = new Wg(ty, ey());
-my.setTemplate(Yg(`car`));
-var gy = { car: `fallback`, ego: `fallback` };
-var _y = () => d.EGO_MODELS.find((e) => e.id === $.egoModel) || d.EGO_MODELS[0];
-var vy = 0;
-function yy(e = !1) {
-  let t = _y(),
-    n = ++vy;
-  ty.setEgoLength(t.length), e && (hy.setTemplate(Yg(`ego`, t), t), (gy.ego = `fallback`));
-  let r = t.privateFile ? [t.privateFile, t.file] : [t.file],
-    i = (e) =>
-      Tg(`./models/${r[e]}`, r[e] === t.file ? `ego` : `egoPrivate`)
-        .then((t) => ({ t, file: r[e] }))
-        .catch((t) => {
-          if (e + 1 < r.length) return i(e + 1);
-          throw t;
-        });
-  i(0)
-    .then(({ t: e, file: r }) => {
-      n === vy &&
-        (hy.setTemplate(e, t),
-        (gy.ego = `${t.id}:${e.triangles}${r === t.file ? `` : ` (private)`}`));
-    })
-    .catch((e) => {
-      console.warn(`[model] ${t.file} not loaded, using box car:`, e.message || e),
-        n === vy && (hy.setTemplate(Yg(`ego`, t), t), (gy.ego = `fallback`));
-    });
+const gy = { car: "loading", ego: "loading" };
+ty.setEgoLength(santaFe.length);
+async function previewSantaFe() {
+  const ego=await loadSantaFe();
+  const group=new aa();
+  const paints=santaFeMaterials(ey());
+  for(const {name,geometry} of ego.parts) {
+    const material=paints[name];
+    material.name=name;
+    // Match the road palette without its environment texture in the small preview.
+    if(name==="Rim") material.metalness=.28;
+    group.add(new $o(geometry.clone(),material));
+  }
+  return group;
 }
-yy(!0);
+loadSantaFe().then(ego=>{
+  hy.setTemplate(ego,santaFe);
+  gy.ego=santaFe.id+" · "+ego.triangles;
+}).catch(error=>{
+  gy.ego="error";
+  console.error("[model] Santa Fe unavailable",error);
+  Vy("싼타페 TM 모델을 불러오지 못했습니다. 앱을 다시 열어 주세요.",10000);
+});
 var by = new A_();
 var xy = new y_();
 var Sy = new a_();
@@ -6730,7 +6598,6 @@ var Ry = new je($, {
   onChange(e, t) {
     if (e === "refract") refractionShed = false;
     e === `theme` && (Zv = $v()),
-      e === `egoModel` && (yy(), Ly()),
       (e === `theme` || e === `accent` || e === `egoColor` || e === `glass` || e === `refract`) &&
         Ly(),
       e === `tracks` && My?.setTracks?.(t),
@@ -6858,7 +6725,7 @@ bindUpdates(() => updateAllowed(Ny, My?.state, zv.get("carState")?.vEgo,
 document.getElementById(`btnSnap`).addEventListener(`click`, Uy),
   document.getElementById(`btnSnapSheet`).addEventListener(`click`, Uy),
   (document.getElementById(`appVersion`).textContent =
-    `당근 TM ${appVersion}${u ? ` · 개인용` : ``}`),
+    `당근 TM ${appVersion}`),
   (window.__cvBack = () => !Ry.sheet.hidden && (Ry.menu.back(), !0)),
   Ly(),
   setInterval(() => {
@@ -7109,6 +6976,7 @@ function kb(e) {
   vehicleCamera.update(c, liveRoad ? My.host : "",
     thermalEffects === d.QUALITY.levels.low ? "low" : thermalEffects === d.QUALITY.levels.medium ? "medium" : "high",
     Ny === "live" && Math.abs(n?.vEgo ?? 0) > .25);
+  if (Ny === 'sim' && My instanceof ge) My.styleDemo(c);
   if (trafficPlan.active) {
     const speed = zv.get("carState")?.vEgo;
     const stopped = liveRoad && Number.isFinite(speed) && Math.abs(speed) <= .25 &&
@@ -7144,7 +7012,7 @@ function kb(e) {
     !h && n && ((Vv = (Vv + n.vEgo * t) % Hv), ny.setTravel(Vv, n.vEgo, t));
   let w = ub(h ? null : n, e);
   if (((hy.night = Zv === `dark`), hy.update(h ? null : n, t, e, w), i > 0.01)) {
-    let e = _y();
+    let e = santaFe;
     (ky.length = e.length),
       (ky.width = e.width),
       (ky.wheelbase = e.wheelbase),

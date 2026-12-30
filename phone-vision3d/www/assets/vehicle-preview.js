@@ -23,9 +23,9 @@ function releaseModel(root) {
 }
 
 export class VehiclePreview {
-  constructor({ engine, models, colors, settings }) {
+  constructor({ engine, createModel, colors, settings }) {
     this.engine = engine;
-    this.models = models;
+    this.createModel = createModel;
     this.colors = colors;
     this.settings = settings;
     this.panel = document.getElementById('vehiclePreview');
@@ -49,7 +49,7 @@ export class VehiclePreview {
   }
 
   initRenderer() {
-    const { Renderer, Scene, Camera, HemisphereLight, DirectionalLight, Loader } = this.engine;
+    const { Renderer, Scene, Camera, HemisphereLight, DirectionalLight } = this.engine;
     this.renderer = new Renderer({
       canvas: this.canvas,
       antialias: true,
@@ -59,7 +59,6 @@ export class VehiclePreview {
     this.renderer.setSize(viewportWidth, viewportHeight, false);
     this.scene = new Scene();
     this.camera = new Camera(-1, 1, 1, -1, 0.1, 80);
-    this.loader = new Loader();
     this.scene.add(new HemisphereLight(0xe7f3ff, 0x9ca8bc, 1.8));
     const key = new DirectionalLight(0xfff0df, 1.95);
     key.position.set(-3, 7, -6);
@@ -89,28 +88,20 @@ export class VehiclePreview {
       }
     }
 
-    const spec = this.models.find(model => model.id === this.settings.egoModel);
-    if (this.modelId === spec.id && this.model) {
+    if (this.model) {
       this.request = null;
       this.draw();
       return;
     }
-    if (this.request?.id === spec.id) return;
+    if (this.request) return;
 
-    const request = { id: spec.id };
+    const request = {};
     this.request = request;
     this.setStatus('차량 모델을 불러오는 중…');
 
     let model;
     try {
-      if (spec.privateFile) {
-        try {
-          model = (await this.loader.loadAsync('./models/' + spec.privateFile)).scene;
-        } catch {
-          // Match the road view's fallback to the bundled model.
-        }
-      }
-      model ??= (await this.loader.loadAsync('./models/' + spec.file)).scene;
+      model = await this.createModel();
       if (this.request !== request) {
         releaseModel(model);
         return;
@@ -121,14 +112,14 @@ export class VehiclePreview {
       if (bounds.isEmpty()) throw new Error('Vehicle preview has no geometry');
       releaseModel(this.model);
       this.model = model;
-      this.modelId = spec.id;
+      this.modelId = this.settings.egoModel;
       this.center = bounds.getCenter(new Vector());
       this.dimensions = bounds.getSize(new Vector());
       this.paint = new Set();
       model.traverse(node => {
         if (!node.isMesh) return;
         for (const material of [node.material].flat()) {
-          if (material.name.split('.')[0].toLowerCase() === 'body') {
+          if (['Body','Glass'].includes(material.name)) {
             this.paint.add(material);
             material.metalness = 0.12;
           }

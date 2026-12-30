@@ -1,6 +1,6 @@
 import {passengerShell} from "./passenger-shell.mjs";
 import {shellBuilder} from "./shell-geometry.mjs";
-import { ac as Cylinder } from "./three-runtime.js";
+import { ac as Cylinder, W as Vector, ui as Quaternion } from "./three-runtime.js";
 
 // Same material slots and rear-bumper origin as the GLB traffic cars.
 // Merge each material once, then let the regular traffic batches instance it.
@@ -14,16 +14,51 @@ export function vehicleBody(kind) {
   const tube=(name,x,y,z,r,t)=>solid(name,new Cylinder(r,r,t,16).rotateZ(Math.PI/2),x,y,z);
   const half=width/2;
   if (kind==="bike") {
-    for (const z of [.31,length-.31]) {
-      tube("Tire",0,radius,z,radius,.16);
-      tube("Rim",0,radius,z,radius*.58,.17);
+    // A narrow footprint, separate wheels and a seated rider keep the
+    // two-wheeler distinct even in the small oncoming view.
+    const up=new Vector(0,1,0);
+    function strut(name,a,b,r,tip=r){
+      const axis=new Vector(b[0]-a[0],b[1]-a[1],a[2]-b[2]);
+      const shape=new Cylinder(tip,r,axis.length(),9);
+      shape.applyQuaternion(new Quaternion().setFromUnitVectors(up,axis.normalize()));
+      solid(name,shape,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2);
     }
-    panel("Body",0,.56,.97,.44,.32,1.58);
-    panel("Trim",0,.77,.83,.4,.11,.96);
-    panel("Body",0,1.08,.96,.49,.55,.4);
-    tube("Glass",0,1.49,1.03,.2,.32);
-    panel("Trim",0,1,1.49,.78,.065,.1);
-    panel("Taillight",0,.64,.16,.3,.13,.045);
+    for (const z of [.31,length-.31]) {
+      tube("Tire",0,radius,z,radius,.143);
+      tube("Rim",0,radius,z,radius*.66,.154);
+      tube("Trim",0,radius,z,radius*.54,.156);
+      tube("Rim",0,radius,z,radius*.23,.184);
+    }
+    skin("Trim",[[.215,.073,.69,1.23,.055,.06],[.37,.146,.616,1.395,.098,.11],
+      [.58,.151,.59,1.414,.104,.114]]);
+    skin("Body",[[.543,.118,.555,1.381,.085,.09],[.688,.198,.09,1.583,.11,.14],
+      [.778,.189,.119,1.53,.109,.15],[.829,.161,.23,1.474,.106,.128]]);
+    skin("Trim",[[.77,.165,.187,.984,.089,.115],[.823,.15,.237,.914,.118,.096]]);
+    skin("Body",[[.811,.147,1.248,1.67,.12,.12],[.983,.178,1.402,1.815,.107,.12],
+      [1.048,.114,1.524,1.764,.067,.082]]);
+    panel("Taillight",0,.729,.102,.267,.071,.044);
+    panel("Rim",0,.634,.124,.203,.077,.017);
+    panel("Headlight",0,.964,1.803,.195,.078,.04);
+    // Helmet, visor and jacket.
+    skin("Trim",[[.795,.129,.611,.94,.115,.105],[1.02,.164,.668,1.041,.15,.122],
+      [1.232,.213,.724,1.082,.141,.173],[1.296,.105,.858,1.02,.056,.072]]);
+    skin("Body",[[1.251,.091,.892,1.119,.08,.067],[1.327,.146,.822,1.188,.115,.115],
+      [1.449,.142,.808,1.166,.121,.124],[1.523,.077,.872,1.091,.069,.066],
+      [1.534,.043,.94,1.039,.031,.032]]);
+    skin("Glass",[[1.345,.143,1.011,1.188,.03,.128],[1.421,.14,1.005,1.201,.035,.13]]);
+    for (const s of [-1,1]) {
+      strut("Rim",[s*.103,.29,1.75],[s*.115,.918,1.563],.032);
+      strut("Trim",[s*.10,.29,.31],[s*.104,.458,.96],.047);
+      strut("Trim",[s*.131,.873,.77],[s*.212,.694,1.115],.092,.075);
+      strut("Trim",[s*.212,.694,1.115],[s*.205,.318,.886],.071,.058);
+      strut("Tire",[s*.205,.321,.812],[s*.21,.301,1.018],.063,.047);
+      strut("Trim",[s*.157,1.195,.881],[s*.259,1.013,1.097],.079,.059);
+      strut("Trim",[s*.259,1.013,1.097],[s*.269,.998,1.452],.068,.045);
+      strut("Rim",[s*.176,.985,1.553],[s*.316,1.126,1.601],.012);
+      tube("Glass",s*.341,1.14,1.60,.046,.105);
+    }
+    strut("Rim",[.192,.407,.171],[.181,.335,.742],.06,.074);
+    panel("Trim",0,1,1.49,.644,.045,.072);
   } else {
     const bus=kind==="bus", heavy=kind==="heavy";
     const bed=radius*1.77, floor=radius*.75;

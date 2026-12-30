@@ -17,10 +17,15 @@ async function main() {
     args:["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
   try {
     const page = await browser.newPage({viewport:{width:910,height:522}});
-    const errors = [];
+    const errors = [], glbs=[];
+    await page.addInitScript(()=>{
+      localStorage.setItem("carrot-vision3d.settings.v1",JSON.stringify({
+        egoModel:"ioniq5",egoColor:"blue",egoColors:{"santafe-tm-2021":"silver"}
+      }));
+    });
     let weights = 0;
     page.on("pageerror",e=>errors.push(String(e)));
-    page.on("console",e=>{ if (e.text().startsWith("[render]")) errors.push(e.text()); });
+    page.on("console",e=>{ if (e.type()==="error" || e.text().startsWith("[render]")) errors.push(e.text()); });
     await page.route("**/*",route=>{
       const url = new URL(route.request().url());
       if (url.origin!==origin) return route.abort();
@@ -28,11 +33,28 @@ async function main() {
       const file = path.resolve(root,"."+url.pathname);
       if (!file.startsWith(root+path.sep) || !fs.existsSync(file)) return route.abort();
       if (file.endsWith(".onnx")) weights++;
+      if (file.endsWith(".glb")) glbs.push(path.basename(file));
       return route.fulfill({path:file,headers:{"Content-Security-Policy":policy,"X-Content-Type-Options":"nosniff"},
         contentType:types[path.extname(file)] || "application/octet-stream"});
     });
-    await page.goto(origin+"/index.html?src=sim&simStart=8&park=0&weather=0&scenery=off");
-    await page.waitForFunction(()=>window.__cv?.vehicles.near.ready);
+    await page.goto(origin+"/index.html?src=sim&simStart=8&park=0&weather=0&scenery=off&ego=ev6");
+    await page.waitForFunction(()=>window.__cv?.vehicles.far.ready && window.__cv?.ego.wheels?.sites?.length===4);
+    assert.deepEqual(await page.evaluate(()=>{
+      const cv=window.__cv;
+      const car=cv.ego;
+      const angle=car.wheels.angle;
+      car.update({vEgo:4,brakeLights:true},.12,200,{left:true,right:false});
+      const on=car.materials.Taillight.emissiveIntensity;
+      const left=car.blinkers.left.visible && !car.blinkers.right.visible;
+      car.update({vEgo:4,brakeLights:false},.12,320,{left:false,right:true});
+      const right=car.blinkers.right.visible && !car.blinkers.left.visible;
+      car.update({vEgo:0,brakeLights:false},.12,440,{});
+      return [cv.settings.egoModel,cv.settings.egoColor,car.dims.length,
+        car.wheels.angle!==angle,left,right,on>car.materials.Taillight.emissiveIntensity,
+        !car.blinkers.left.visible && !car.blinkers.right.visible,
+        cv.vehicles.near.length!==car.dims.length && cv.vehicles.far.length!==car.dims.length];
+    }),["santafe-tm-2021","silver",4.785,true,true,true,true,true,true]);
+    await page.waitForFunction(()=>__cv.vehicles.typed.has('suv'),null,{timeout:10000});
     assert.equal(weights,0);
     assert.equal(await page.locator('[data-vision-opt="off"]').getAttribute("aria-checked"),"true");
     await page.locator("#toastOk").evaluate(b=>b.click());
@@ -63,7 +85,20 @@ async function main() {
     await page.keyboard.press("Escape");
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.settingsOpen), "connection");
     await open("display");
-    assert.ok(await page.locator("#egoModels").isVisible());
+    assert.equal(await page.locator("#egoModels,[data-ego-model]").count(),0);
+    assert.equal(await page.locator("#summary-display").textContent(),"싼타페 TM");
+    await page.locator("#vehiclePreview summary").click();
+    const preview=page.locator('#vehiclePreview canvas[data-ready=true]');
+    await preview.waitFor({state:"visible"});
+    assert.equal(await preview.getAttribute("data-model"),"santafe-tm-2021");
+    const front=await preview.screenshot();
+    await page.locator('[data-vehicle-view="rear"]').click();
+    assert.notDeepEqual(await preview.screenshot(),front);
+    await page.locator('[data-ego="white"]').click();
+    assert.equal(await page.evaluate(()=>__cv.ego.materials.Body.color.getHexString()),"f2f4f6");
+    assert.equal(glbs.filter(name=>name==="santafe-tm-2021.glb").length,1);
+    assert.ok(!glbs.some(name=>name.startsWith("ego")));
+    await page.locator("#vehiclePreview summary").click();
     await page.locator('[data-theme-opt="light"]').click();
     await page.waitForFunction(()=>document.documentElement.dataset.theme==="light");
     await page.locator("#btnSettingsBack").click();
@@ -110,18 +145,24 @@ async function main() {
     assert.equal(count,0);
     assert.equal(weights,2);
     await page.evaluate(()=>{
-      const kinds=["bus","truck","van","suv","heavy","bike"];
+      const kinds=["bus","truck","van","suv","heavy","bike","car"];
       window.__cv.tracker.sample=()=>kinds.map((vehicleType,i)=>({
-        vehicleType,xf:[21,13,13,31,38,14][i],yl:[0,3.5,-3.5,3.5,-3.5,0][i],
+        vehicleType,xf:[21,13,13,31,38,14,8][i],yl:[0,3.5,-3.5,3.5,-3.5,0,7][i],
         opacity:1,vAbs:10,vyl:0,leadBlend:i===0?1:0,id:"typed"+i,lead:i===0?1:0
       }));
     });
     await page.waitForFunction(()=>document.querySelector("#leadTag").textContent==="버스 · 21.0 m");
     assert.deepEqual(await page.evaluate(()=>Array.from(window.__cv.vehicles.typed.values(),i=>i.count)),[1,1,1,1,1,1]);
+    assert.ok(await page.evaluate(()=>{
+      const {vehicles,ego}=window.__cv;
+      return vehicles.near.meshes.some(m=>m.userData.part==="Body" && m.count===1)
+        && [...vehicles.typed.values()].every(({batch})=>batch.length!==ego.dims.length)
+        && vehicles.materials.Body!==ego.materials.Body;
+    }));
     await page.evaluate(()=>{ window.__cv.tracker.sample=()=>[]; });
     await page.waitForFunction(()=>[...window.__cv.vehicles.typed.values()].every(i=>i.count===0));
     assert.deepEqual(errors,[]);
-    console.log("Lazy loading, offline WASM, empty scene, typed batches and expiry passed.");
+    console.log("Santa Fe ego, preview, lights, settings migration, WASM, mixed traffic and expiry passed.");
   } finally { await browser.close(); }
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

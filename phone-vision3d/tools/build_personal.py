@@ -22,7 +22,7 @@ def main():
     if assets == destination or assets in destination.parents:
         parser.error("Use a destination outside www")
     destination.mkdir(exist_ok=True, parents=True)
-    output = destination / "CarrotTM-Trial-2.36-unsigned.apk"
+    output = destination / "CarrotTM-Trial-2.36.1-unsigned.apk"
     with tempfile.TemporaryDirectory(dir=destination) as tmp:
         apk = build_apk.build(args.sdk.resolve(), assets, Path(tmp))
         shutil.copyfile(apk, output)

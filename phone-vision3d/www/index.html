@@ -204,7 +204,7 @@
               <button type="button" role="radio" data-vision-opt="basic">기본</button>
               <button type="button" role="radio" data-vision-opt="fine" aria-label="정밀, 승합차와 SUV 추가 분석">정밀</button>
             </div>
-            <span id="visionHelp" class="hint">콤마 전방 영상을 휴대폰에서 분석합니다.</span>
+            <span id="visionHelp" class="hint">정밀을 켜면 콤마 영상으로 승합차와 SUV까지 구분합니다.</span>
           </div>
           <div class="row col roadside-option">
             <label class="roadside-switch" for="offlinePrefetch">
@@ -412,7 +412,7 @@
             <div class="row col" id="visionOptions">
               <span id="visionStatus" class="small"></span>
               <span id="personalStatus" class="k small" hidden></span>
-              <span class="k small">정밀 모드에서는 승합차와 SUV를 두 모델로 구분합니다. 발열이 심하면 분석을 쉽니다.</span>
+              <span class="k small">인식한 차종에 맞춰 주변 차량을 표시합니다. 정밀 모드에서는 승합차와 SUV를 추가로 구분합니다. 발열이 심하면 분석을 쉽니다.</span>
             </div>
           </details>
           <details id="visionTrial">
@@ -430,19 +430,15 @@
       </section>
       <section id="settings-display" data-settings-page="display" hidden>
         <div class="group">
-          <div class="row col">
-            <span class="row-label">내 차 모델</span>
-            <div class="choices" id="egoModels" role="radiogroup" aria-label="내 차 모델"></div>
-          </div>
           <div class="row">
             <span class="row-label">내 차 색</span>
             <div class="swatches" id="egoSwatches" role="radiogroup" aria-label="내 차 색"></div>
           </div>
           <div class="row col">
             <details id="vehiclePreview" class="vehicle-preview">
-              <summary>내 차 3D 미리보기</summary>
+              <summary>싼타페 TM 3D 미리보기</summary>
               <div class="vehicle-preview-stage">
-                <canvas role="img" aria-label="선택한 차량의 3D 미리보기"></canvas>
+                <canvas role="img" aria-label="더 뉴 싼타페 TM 2021년형 3D 미리보기"></canvas>
                 <span role="status" class="vehicle-preview-status"></span>
               </div>
               <div class="vehicle-preview-views" role="group" aria-label="미리보기 시점">
