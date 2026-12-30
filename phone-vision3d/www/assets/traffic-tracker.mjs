@@ -152,6 +152,11 @@ function updateTrack(track, point, now, egoSpeed, cfg) {
   }
   track.t = now;
   track.lastRx = point.at;
+  if (!point.radar || point.rawAgeMs != null || !point.id || gap > maxEvidenceGapMs ||
+      point.id !== track.sensorId || track.raw || !track.measuredRadar) {
+    track.slotSince = point.at;
+    track.lastCrawl = -Infinity;
+  }
   track.sensorId = point.id;
   track.source = point.source;
   track.lead = point.lead || 0;
@@ -209,7 +214,19 @@ function updateTrack(track, point, now, egoSpeed, cfg) {
   // unclassified point into a car indefinitely. Preserve observed queues.
   const knownVehicle = track.vision || (Number.isFinite(track.lastMotion)
     && (!track.raw || point.at - track.lastMotion < 1000));
-  track.marker = track.stationary && !knownVehicle && track.lead !== 1;
+  // In stop-and-go traffic a tracked vehicle can straddle 1.5 m/s.
+  // Briefly retain its body only on the same measured slot. This does
+  // not confirm a new contact or retain a stationary roadside object.
+  if (!track.stationary && !track.marker && track.vAbs > 0) track.lastCrawl = point.at;
+  const creeping = track.everShown && !track.raw && !track.roadside &&
+    track.measuredRadar && track.sensorId != null && point.at - track.slotSince >= 350 &&
+    track.vAbs >= 1 && point.at - track.lastCrawl <= 450;
+  track.marker = track.stationary && !knownVehicle && !creeping && track.lead !== 1;
+  // A track that became a stationary marker may still be everShown.
+  // Its old opacity or history must not qualify a one-packet speed spike.
+  if (track.marker) track.needsRestart = true;
+  else if (track.vision || track.lead === 1 || (track.motionSince != null &&
+      point.at - track.motionSince >= (track.raw ? 400 : 250))) track.needsRestart = false;
   track.hist.push({ t: now, x: track.x, y: track.y, vx: track.vx, vy: track.vy });
   if (track.hist.length > 8) track.hist.shift();
 }
@@ -269,7 +286,7 @@ export class TrafficTracker {
     this.lastSampleAt = null;
     this.lastIngest = this.lastRawAt = -Infinity;
     this.bodyLead = null;
-    this.stats = { visible: 0, hiddenStationary: 0, filtered: 0, pending: 0, uncertain: 0,
+    this.stats = { overlapHidden: 0, edgeKept: 0, visible: 0, hiddenStationary: 0, filtered: 0, pending: 0, uncertain: 0,
       total: 0, relinked: 0, splits: 0 };
   }
 
@@ -361,7 +378,16 @@ export class TrafficTracker {
         primary.measuredRadar && primary.vision && prior.x > 0 &&
         primary.x - prior.x > 4 && Math.abs(primary.y-prior.y) < 1.35 &&
         prior.everShown && primary.everShown && now-prior.lastRx < 100;
-      const switching = old && elapsed <= (dualReturn ? 450 : cfg.COAST_MS) && old.id !== primary.id;
+      // A lead from vision alone sometimes alternates with a radar car
+      // still present in the same corridor. Require that car to be freshly
+      // measured in this packet. The new distance remains available.
+      const visionConflict = prior && prior !== primary && prior.t === now &&
+        !prior.raw && prior.measuredRadar && !prior.roadside && prior.everShown &&
+        now - prior.lastVision <= 500 && now - prior.slotSince >= 300 &&
+        primary.vision && !primary.measuredRadar && primary.x - prior.x > 5 &&
+        prior.x > 0 && Math.abs(prior.y - primary.y) < 2.1;
+      const competing = dualReturn || visionConflict;
+      const switching = old && elapsed <= (competing ? 450 : cfg.COAST_MS) && old.id !== primary.id;
       const conflict = switching && (Math.abs(delta) > 4 || drawnGap > 3.8 ||
         Math.abs(primary.y - old.y) > 2.3 ||
         (primary.candidateSince != null && Math.max(Math.abs(delta),drawnGap) > 2));
@@ -373,7 +399,7 @@ export class TrafficTracker {
       if (conflict && !closerRadar) primary.candidateSince ??= now;
       else primary.candidateSince = null;
       primary.provisional = primary.candidateSince != null
-        && now - primary.candidateSince < (dualReturn ? 415 : primary.roadside || !primary.vision ? 195 : 135);
+        && now - primary.candidateSince < (competing ? 415 : primary.roadside || !primary.vision ? 195 : 135);
       if (!primary.provisional && !primary.uncertain) {
         this.bodyLead = {id:primary.id,at:now,x:primary.x,y:primary.y,vx:primary.vx};
       }
@@ -428,8 +454,17 @@ export class TrafficTracker {
     if (!outside && !track.marker && edges && Number.isFinite(level.offRoadM)) {
       const edge = edges(x);
       if (edge) {
-        const beyond = Math.max(off - (edge.left ?? Infinity), (edge.right ?? -Infinity) - off) - level.offRoadM;
-        outside = beyond > -margin;
+        // An unconfirmed return must clear the full entry margin. Give
+        // a continuously measured, forward-moving car a little room at
+        // the estimated boundary. Keep the strict preset and raw echoes
+        // on their original thresholds.
+        const offset = Math.max(off - (edge.left ?? Infinity), (edge.right ?? -Infinity) - off);
+        const supported = level === noise.levels.normal && track.measuredRadar &&
+          !track.raw && !track.roadside && track.sensorId != null && track.vAbs > cfg.MOVING_ABS_SPEED &&
+          track.lastRx - track.slotSince >= 500 && track.lastRx - track.motionSince >= 500;
+        const beyond = offset - (supported ? 1.35 : level.offRoadM);
+        outside = beyond > (supported ? 0 : -margin);
+        if (supported && !outside && offset > level.offRoadM - margin) this.stats.edgeKept++;
         far ||= beyond > noise.lingerMarginM;
       }
     }
@@ -442,6 +477,10 @@ export class TrafficTracker {
       }
     }
     if (level.confirmMs > 0 && track.source === "vision" && !track.vision) return true;
+    if (level.confirmMs > 0 && track.needsRestart && !track.marker) {
+      track.pending = true;
+      return true;
+    }
     if (level.confirmMs > 0 && !track.everShown) {
       const duration = level.confirmMs * (1 + Math.max(0, x) / noise.confirmRangeM);
       const span = track.lastRx - track.evidenceStart;
@@ -488,6 +527,18 @@ export class TrafficTracker {
       if (t.lead !== 1 && now < t.overlapUntil) t.noisy = true;
       else kept.push(t);
     }
+    // Fading bodies can still intersect a newly established target after
+    // the association pass. Hide only the redundant body, retaining the
+    // underlying track and its history if the two later separate.
+    for (const t of tracks) {
+      if (t.marker || t.lead === 1 || t.opacity <= 0 || (!t.lost && !t.noisy)) continue;
+      if (kept.some(o => !o.uncertain && !o.provisional &&
+          (o.lead === 1 || o.opacity > .5) && Math.abs(o.px - t.px) < 3.2 &&
+          Math.abs(o.py - t.py) < 1.4)) {
+        t.opacity = 0;
+        this.stats.overlapHidden++;
+      }
+    }
   }
 
   sample(now, path = null, edges = null) {
@@ -495,12 +546,19 @@ export class TrafficTracker {
     const dt = this.lastSampleAt == null ? 1 / 60 : clamp((now - this.lastSampleAt) / 1000, 0, 0.1);
     this.lastSampleAt = now;
     this.expire(now);
+    this.stats.overlapHidden = this.stats.edgeKept = 0;
     const tracks = Array.from(this.tracks.values());
     for (const t of tracks) {
       t.lost = t.retired || now - t.lastRx > cfg.COAST_MS;
       smooth(t, interpolate(t.hist, now - cfg.INTERP_DELAY_MS, cfg), dt, cfg);
       t.hidden = t.marker && !this.showStationary;
       t.noisy = this.isNoise(t, path, edges, dt * 1000);
+      // Coasting can preserve a visible body. It must not introduce one
+      // just as a delayed edge or overlap condition clears.
+      if (!t.noisy && !t.everShown && !t.marker && t.lead !== 1 &&
+          this.noise.confirmMs > 0 && now - t.lastRx > maxEvidenceGapMs) {
+        t.noisy = t.pending = true;
+      }
     }
     if (this.noise.overlap) this.suppressOverlaps(tracks, now);
 
@@ -517,6 +575,7 @@ export class TrafficTracker {
       t.opacity = approach(t.opacity, show ? 1 : 0, step);
       if (show && t.lead === 1) t.opacity = Math.max(t.opacity, 0.3);
       if (t.keptOut && t.px < 0) t.opacity = 0;
+      if (t.needsRestart && !t.marker && t.pending) t.opacity = 0;
       if (t.opacity > 0.5 && !t.marker && !rangeOnly) t.everShown = true;
       t.leadBlend = approach(t.leadBlend, t.lead === 1 && !t.lost ? 1 : 0, step);
       if (show && t.lead === 1) t.leadBlend = Math.max(t.leadBlend, 0.3);
@@ -530,7 +589,7 @@ export class TrafficTracker {
       }
       if (t.opacity <= 0.001) continue;
       result.push({
-        id: t.id, xf: t.px, yl: t.py, vyl: t.turnV, vAbs: t.vAbs,
+        id: t.id, sensorId: t.sensorId, xf: t.px, yl: t.py, vyl: t.turnV, vAbs: t.vAbs,
         opacity: t.opacity, leadBlend: t.leadBlend, lead: t.lead,
         source: t.source, marker: t.marker, rangeOnly, handoff,
         oncoming: t.direction < 0,

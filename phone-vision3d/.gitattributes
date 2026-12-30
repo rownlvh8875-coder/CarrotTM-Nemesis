@@ -4,9 +4,14 @@ www/**/*.css text eol=lf
 www/**/*.js text eol=lf
 www/**/*.mjs text eol=lf
 www/**/*.md text eol=lf
+www/**/*.txt text eol=lf
+www/**/*.json text eol=lf
+www/**/*.ndjson text eol=lf
+www/**/*.svg text eol=lf
+www/**/*.webmanifest text eol=lf
 www/assets/vision/*.onnx binary
 www/assets/vision/*.wasm binary
 www/assets/vision/*.mjs -text !eol
-www/assets/vision/*.txt -text
+www/assets/vision/*.txt -text !eol
 # Upstream runtime is distributed byte-for-byte with its published hash.
 www/assets/vision/ort-wasm-simd-threaded.mjs -whitespace

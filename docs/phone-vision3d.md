@@ -1,5 +1,9 @@
 # 안드로이드 휴대폰용 당근 TM
 
+## 2.29
+
+[주변 차량 배치도 사용법과 검증 범위](../phone-vision3d/docs/traffic-229.md)를 참고하세요. 앱 버전 코드는 36입니다. 설치용 공개 APK는 아래 2.21 정식판 안내에서 받을 수 있습니다.
+
 ## 2.28 소스 릴리스
 
 [2.28 소스 다운로드](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.28) · [카메라와 레이더 설정, 주행기록 재생 결과](../phone-vision3d/docs/traffic-228.md)

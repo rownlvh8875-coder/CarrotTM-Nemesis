@@ -7,6 +7,7 @@ import { HdPaint } from "./hd-lanes/paint.mjs";
 import { compactDecoder } from './compact-decoder.js';
 import { selectRadarTargets } from './radar-targets.mjs';
 import { TrafficTracker, trafficDefaults } from './traffic-tracker.mjs';
+import { TrafficPlan, sceneVehicles } from './traffic-plan.mjs';
 import { VehicleCamera } from './vehicle-camera.mjs';
 import { names as vehicleNames } from './vehicle-types.mjs';
 import { vehicleBody } from './vehicle-bodies.mjs';
@@ -2225,6 +2226,7 @@ var je = class {
       this.preview.sync();
   }
   close() {
+    trafficPlan.reset();
     (this.sheet.hidden = !0), (this.backdrop.hidden = !0), R(`btnSettings`).focus();
   }
   set(e, t) {
@@ -4999,11 +5001,7 @@ var Fg = class {
     (this.posts.count = r),
       (this.posts.instanceMatrix.needsUpdate = !0),
       (this.posts.geometry.attributes.instanceOpacity.needsUpdate = !0);
-    let i = e
-        .filter((e) => !e.marker && e.xf > -40 && e.xf < d.MAX_RANGE_M)
-        .sort((e, t) => (t.lead === 1) - (e.lead === 1) || Math.abs(e.xf) - Math.abs(t.xf))
-        .slice(0, Math.min(this.max, this.limit))
-        .sort((e, t) => t.xf - e.xf),
+    let i = sceneVehicles(e, Math.min(this.max, this.limit), d.MAX_RANGE_M),
       a = new Map(),
       o = new Map(),
       s = 0,
@@ -5881,6 +5879,7 @@ var b_ = class {
       `objects  shown ${t.tracker.visible}  hidden(stationary) ${t.tracker.hiddenStationary}  tracks ${t.tracker.total}`,
       `traffic  pending ${t.tracker.pending}  filtered ${t.tracker.filtered}  range only ${t.tracker.uncertain}  re-linked ${t.tracker.relinked}  ID splits ${t.tracker.splits}`,
     ),
+      n.push(`traffic  overlaps hidden ${t.tracker.overlapHidden}  edge allowance ${t.tracker.edgeKept}`),
       t.recording && n.push(`REC ${t.recording}`),
       t.extra && n.push(t.extra),
       (this.stats.textContent = n.join(`
@@ -7055,7 +7054,8 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.28";
+const appVersion = "2.29";
+const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 var qv = `carrot-vision3d.sunpos`;
 var Jv = {
@@ -7403,6 +7403,7 @@ function Fy(e, t = {}) {
 }
 function Iy(e, t = {}) {
   vehicleCamera.reset();
+  trafficPlan.reset();
   stopVoice(true);
   relayReception.reset();
   My?.stop(), resetLaneScene(), modelFrames.reset(), navigationRoad.clear();
@@ -7854,6 +7855,12 @@ function kb(e) {
   vehicleCamera.update(c, liveRoad ? My.host : "",
     thermalEffects === d.QUALITY.levels.low ? "low" : thermalEffects === d.QUALITY.levels.medium ? "medium" : "high",
     Ny === "live" && Math.abs(n?.vEgo ?? 0) > .25);
+  if (trafficPlan.active) {
+    const speed = zv.get("carState")?.vEgo;
+    const stopped = liveRoad && Number.isFinite(speed) && Math.abs(speed) <= .25 &&
+      streamAge("carState", e) < 500;
+    trafficPlan.update(e, Ny, stopped, c, my.limit, d.MAX_RANGE_M, o, Mt);
+  }
   let l = ty.vehicleLevel * (1 - i),
     u = l >= 0.999 ? c : l <= 0.01 ? Ay : c.map((e) => ({ ...e, opacity: e.opacity * l })),
     f = my.update(u, sb, t);

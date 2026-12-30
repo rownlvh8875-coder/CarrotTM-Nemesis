@@ -401,11 +401,29 @@
     <div class="group-title">표시</div>
     <div class="group">
       <label class="row"><span class="row-label">레이더 트랙(liveTracks) 받기</span><input class="switch" type="checkbox" id="optTracks"></label>
+      <details class="traffic-plan" id="trafficPlan">
+        <summary>주변 차량 배치도</summary>
+        <div class="plan-tools">
+          <div role="group" aria-label="앞쪽 표시 거리">
+            <button type="button" data-plan-range="30" aria-pressed="false">30 m</button>
+            <button type="button" data-plan-range="60" aria-pressed="true">60 m</button>
+            <button type="button" data-plan-range="100" aria-pressed="false">100 m</button>
+          </div>
+          <button type="button" id="planFreeze" aria-pressed="false">화면 고정</button>
+        </div>
+        <div class="plan-map">
+          <canvas id="planCanvas" width="780" height="566" aria-label="내 차를 기준으로 본 차량과 도로 경계" aria-describedby="planCount"></canvas>
+          <div id="planMode"></div>
+        </div>
+        <div class="plan-key"><span>레이더+영상</span><span>레이더</span><span>영상</span><span>거리 추정</span></div>
+        <div id="planCount"></div>
+        <p class="k small">차량 옆 숫자는 3D 추적 번호입니다. R은 재사용되는 레이더 번호, 영상은 콤마의 영상 판단입니다. 배치도 고정 중에도 녹화 재생은 계속됩니다.</p>
+      </details>
       <label class="row"><span class="row-label">전방 영상·레이더 연동 (실험)</span><input class="switch" type="checkbox" id="optVehicleTypes" aria-describedby="visionHelp"></label>
       <label class="row"><span class="row-label">개인 차종 모델 사용</span><input class="switch" type="checkbox" id="optPersonalTypes" aria-describedby="personalHelp"></label>
       <div class="row col" id="visionOptions">
         <span id="visionHelp" class="k small">콤마의 전방 영상을 휴대폰에서 분석해 레이더 위치와 대조합니다. 약한 옆차 신호는 영상과 계속 어긋나면 흐리게 표시합니다. 앞차가 갑자기 바뀌면 거리를 먼저 표시할 수 있습니다.</span>
-        <span id="personalHelp" class="k small">2.28은 같은 차량의 영상과 레이더 위치를 대조합니다. 개인 모델을 켜면 승합차와 SUV를 두 모델로 구분합니다. 지연이 크면 분석할 차량 수를 줄이고 새 영상으로 재시도합니다. 발열이 심하면 차종 표시를 쉽니다.</span>
+        <span id="personalHelp" class="k small">2.29는 같은 차량의 영상과 레이더 위치를 대조합니다. 개인 모델을 켜면 승합차와 SUV를 두 모델로 구분합니다. 지연이 크면 분석할 차량 수를 줄이고 새 영상으로 재시도합니다. 발열이 심하면 차종 표시를 쉽니다.</span>
         <span id="visionStatus" role="status" class="small"></span>
         <span id="personalStatus" class="k small" hidden></span>
         <details id="visionTrial">
