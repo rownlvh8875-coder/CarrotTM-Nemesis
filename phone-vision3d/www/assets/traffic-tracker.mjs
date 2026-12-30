@@ -116,7 +116,7 @@ function createTrack(id, point, now) {
     x: point.xf, y: point.y, vx: point.vRel, vy: 0, hist: [],
     px: point.xf, py: point.y, pvx: point.vRel, pvy: 0, turnV: 0,
     movingN: 0, movingSign: 0, everMoving: false, lastMotion: -Infinity,
-    motionSince: null, candidateSince: null, provisional: false,
+    motionSince: null, sustainedAt: -Infinity, candidateSince: null, provisional: false,
     direction: Math.sign(point.vLead ?? 0), reverseSince: null,
     lastVision: -Infinity, evidenceStart: point.at, hits: 0, lastConfirmed: -Infinity,
     visionStart: null, uncertain: false, retired: false, postLeadSince: null,
@@ -141,6 +141,7 @@ function updateTrack(track, point, now, egoSpeed, cfg) {
     track.evidenceStart = point.at;
     track.hits = track.movingN = 0;
     track.visionStart = null;
+    track.sustainedAt = -Infinity;
     track.motionSince = null;
     track.candidateSince = null;
     track.reverseSince = null;
@@ -214,6 +215,8 @@ function updateTrack(track, point, now, egoSpeed, cfg) {
   track.movingSign = sign;
   if (!track.stationary) {
     track.motionSince ??= point.at;
+    if (point.at - track.motionSince >= (track.raw ? 400 : 250))
+      track.sustainedAt = point.at;
     if (++track.movingN >= cfg.MOVING_CONFIRM) {
       track.everMoving = true;
       if (sign > 0 && Math.abs(track.vAbs) > cfg.MOVING_ABS_SPEED) track.lastMotion = point.at;
@@ -533,8 +536,13 @@ export class TrafficTracker {
       // few nonzero velocity samples are not a sustained moving observation.
       // Raw radar can report several fast samples after a long stationary
       // echo. Do not reuse its old observation span to confirm a new car.
+      // A short speed pulse can set lastMotion, then stop before the
+      // first fade-in. Never start a new side body from that stationary
+      // return. Preserve sustained motion, existing queues and live leads.
+      const stoppedPulse = track.stationary && track.measuredRadar &&
+        track.lastRx - track.sustainedAt > 1000;
       const needsMotion = !track.marker && !track.vision &&
-        (track.raw || !Number.isFinite(track.lastMotion));
+        (track.raw || stoppedPulse || !Number.isFinite(track.lastMotion));
       const sustained = track.motionSince != null && track.lastRx - track.motionSince >=
         (track.raw ? 400 : 250);
       if (needsMotion && !sustained) {
