@@ -90,3 +90,15 @@ The optional low-light coefficients in night-weights.mjs were fitted
 with tools/train_233.py on an expanded set of reviewed examples. The
 daylight coefficients and the ONNX model files are unchanged. The two
 sets of logits are interpolated during the transition to low light.
+
+## Source version 2.35
+
+The low-light coefficients in night-weights.mjs were refitted using
+tools/train_233.py. The daylight coefficients remain unchanged.
+
+The 2.34 YOLOX-Tiny graph was converted with tools/detector_layout.py.
+It accepts both 416 and 320 rows at the same width of 416 pixels. The
+convolution weights and geometry constants are identical to 2.34.
+The current file has the following SHA-256 digest.
+
+    46e10c6c6a3f1475b3c2f235fcb923f54ba6066773596a2a4d9b69b575a3a689  yolox_tiny.onnx

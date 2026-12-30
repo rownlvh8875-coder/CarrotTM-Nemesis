@@ -128,7 +128,7 @@ function createTrack(id, point, now) {
 
 // Start from the measured ego-relative position throughout. Applying a
 // changing path to a delayed path-relative sample can shift every car at once.
-function updateTrack(track, point, now, egoSpeed, cfg) {
+function updateTrack(track, point, now, egoSpeed, cfg, firstPacket) {
   const dt = (now - track.t) / 1000;
   const gap = point.at - track.lastRx;
   // A distant, stationary slot can alternate between a post and the
@@ -190,7 +190,14 @@ function updateTrack(track, point, now, egoSpeed, cfg) {
   track.vision = point.at - track.lastVision <= cfg.COAST_MS;
   // Retain the primary range even for a weak vision-only lead. A marginal
   // probability must persist before it earns a full 3D vehicle.
-  if ((point.radar && !track.raw && !point.roadside) || point.prob >= 0.65
+  // A new camera-only range can be a high-score, single-packet outlier.
+  // Count independent sensor observations, never the frames drawn while
+  // coasting. Close returns, measured radar and a live body are immediate.
+  // Preserve immediate initial acquisition on a fresh feed or reset.
+  const opticalStart = !firstPacket && !point.radar && point.vision && point.lead===1 &&
+    !track.everShown && point.xf>=12 && point.at-track.lastConfirmed>cfg.COAST_MS &&
+    point.at-track.visionStart < (point.xf>=45 ? 95 : 40);
+  if ((point.radar && !track.raw && !point.roadside) || (point.prob >= 0.65 && !opticalStart)
       || (track.visionStart != null && point.at - track.visionStart >= 150)) {
     track.lastConfirmed = point.at;
   }
@@ -329,6 +336,7 @@ export class TrafficTracker {
     if (!Number.isFinite(now) || !Number.isFinite(egoSpeed)) return;
     if (now < this.lastIngest) this.reset();
     if (now === this.lastIngest) return;
+    const firstPacket = this.lastIngest === -Infinity;
     this.lastIngest = now;
     const cfg = this.cfg;
     const points = [];
@@ -384,7 +392,7 @@ export class TrafficTracker {
         track = createTrack("v" + this.nextId++, point, now);
         this.tracks.set(track.id, track);
       }
-      updateTrack(track, point, now, egoSpeed, cfg);
+      updateTrack(track, point, now, egoSpeed, cfg, firstPacket);
       if (track.lead === 1) primary = track;
     }
     if (primary) {

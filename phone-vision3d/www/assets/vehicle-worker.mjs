@@ -5,16 +5,19 @@ import {rearReview} from "./rear-review.mjs";
 import {reviewBody} from "./body-review.mjs";
 import {refineSparse,rejectSparse} from "./sparse-body.mjs";
 import {veto,recheck} from "./track-scores.mjs";
+import {detectorHeight,detectionLevels} from "./detector-layout.mjs";
 import {resizePlanar} from "./camera-resize.mjs";
-import {classify, iou, needsCrop} from "./vehicle-types.mjs";
+import {classify, iou, needsCrop, uncertainNightCar} from "./vehicle-types.mjs";
 import {cropContext} from "./personal-types.mjs";
 import {cropScores,backgroundCrop,combineScores,reviewType,bodyScores,refineBody,sceneBackground,uncertainScene,disputedTruck} from "./crop-review.mjs";
 import {acceptDetection,presenceScore,radarOnly,cropOrder} from "./detector-rules.mjs";
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.proxy = false;
 ort.env.wasm.wasmPaths = new URL("./vision/", import.meta.url).href;
-const dim = 416, plane = dim*dim;
-const input = new Float32Array(plane*3);
+const dim = 416;
+const backing=new Float32Array(3*dim*dim);
+const shortInput=backing.subarray(0,3*dim*320);
+let input=backing;
 const crop = new Float32Array(3*192*256);
 const lift = Uint8Array.from({length:256},(_,i)=>Math.round(Math.pow(i/255,.64)*255));
 const reviewCrop = new Float32Array(3*224*224);
@@ -50,12 +53,11 @@ function resize(data,stride,x0,y0,x1,y1,width,height,isCrop) {
   resizePlanar(data,stride,x0,y0,x1,y1,width,height,dst,isCrop);
 }
 
-function decode(raw,w,h,presence,geometry,previous,oldGeometry) {
+function decode(raw,w,h,presence,geometry,previous,oldGeometry,rows) {
   const scale = w/dim, list = [];
-  let i=0;
-  for (const step of [8,16,32]) {
-    const n=dim/step;
-    for (let gy=0; gy<n; gy++) for (let gx=0; gx<n; gx++,i+=85) {
+  for (const {step,columns,lines,offset} of detectionLevels(rows)) {
+    let i=offset*85;
+    for (let gy=0; gy<lines; gy++) for (let gx=0; gx<columns; gx++,i+=85) {
       if (raw[i+4]<.30) continue;
       let id=0;
       for (let k=1;k<80;k++) if (raw[i+5+k]>raw[i+5+id]) id=k;
@@ -67,8 +69,8 @@ function decode(raw,w,h,presence,geometry,previous,oldGeometry) {
       const r=Math.min(w,Math.round(cx+hw)), b=Math.min(h,Math.round(cy+hh));
       if (r-x<6 || b-y<6 || y>=h*.67 || b>=h*.96 || b<=h*.36) continue;
       const box={id,score,x,y,r,b};
-      const z=presenceScore(box,w,h,i/85,presence,geometry);
-      const reference=score<.42 ? presenceScore(box,w,h,i/85,previous,oldGeometry) : NaN;
+      const z=presenceScore(box,w,h,i/85,presence,geometry,rows);
+      const reference=score<.42 ? presenceScore(box,w,h,i/85,previous,oldGeometry,rows) : NaN;
       if (acceptDetection(box,z,w,h,reference)) list.push({...box,z});
     }
   }
@@ -83,11 +85,13 @@ function decode(raw,w,h,presence,geometry,previous,oldGeometry) {
 async function run({pixels,width,height,cropLimit=4,targets,singleModel=false}) {
   if (width<128 || width>960 || height<72 || height>width || pixels.length!==width*height*4) return [];
   const light=brightenDarkFrames(pixels,width,height);
+  const rows=detectorHeight(width,height,light,targets);
+  input=rows===320 ? shortInput : backing;
   input.fill(114);
   resize(pixels,width,0,0,width,height,dim,Math.floor(height*dim/width),false);
-  const result = await detector.run({images:new ort.Tensor("float32",input,[1,3,dim,dim])});
+  const result = await detector.run({images:new ort.Tensor("float32",input,[1,3,rows,dim])});
   const boxes=decode(result.output.data,width,height,result.tmPresence?.data,result.tmGeometry?.data,
-    result.tmReference?.data,result.tmRefGeometry?.data);
+    result.tmReference?.data,result.tmRefGeometry?.data,rows);
   let remaining = cropLimit===1 || cropLimit===2 ? cropLimit : 4;
   for (const box of cropOrder(boxes,width,height,remaining,targets)) {
     const {id,x,y,r,b,z}=box;
@@ -147,6 +151,7 @@ async function run({pixels,width,height,cropLimit=4,targets,singleModel=false}) 
       }
     }
     if (!pp && box.id===2 && box.type==="car") box.generic=true;
+    if (uncertainNightCar(box,light)) box.type=null;
     delete box.attrs;
   }
   return boxes.filter(b=>!b.rejected);

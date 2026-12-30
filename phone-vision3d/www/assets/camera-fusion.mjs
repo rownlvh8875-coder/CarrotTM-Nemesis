@@ -1,5 +1,6 @@
 // Local display only. Reconstruct radar positions at the camera frame timestamp.
 // Sensor coordinates never flow back from the camera or the display.
+import {departingVan} from "./carrier-continuity.mjs";
 import {rearDecision} from "./rear-pair.mjs";
 import {CameraTracks,consensus} from "./camera-tracks.mjs";
 import {associate,targetsAtFrame,TypeHistory} from "./vehicle-types.mjs";
@@ -205,10 +206,14 @@ export class CameraFusion {
     // presence but don't let the default sedan vote win on tall returns.
     for (const c of targets) {
       const m=byId.get(c.id);
-      if (!m?.box.generic || m.type!=="car") continue;
+      if (m?.type!=="car" || !(m.box.generic || m.box.rear?.lowLight)) continue;
       const scale=(c.xf+1.5)/(.77*width);
       const w=(m.box.r-m.box.x)*scale, h=(m.box.b-m.box.y)*scale;
-      if (h>=1.80 && w>=1.82 && w<=2.62 && h>=.91*w) m.type=null;
+      if (m.box.generic && h>=1.80 && w>=1.82 && w<=2.62 && h>=.91*w) m.type=null;
+      // Bright lamps can make a high, wide rear look like a sedan.
+      // A withheld vote never promotes a van or creates a target.
+      if (m.box.rear?.lowLight && w>=2.10 && w<=2.85 && h>=2 && h<=2.8 &&
+          m.cost<=.50 && m.box.appearance?.[2]>=.18 && m.box.appearance[1]<.40) m.type=null;
     }
     // Require another good, well-aligned observation in the same frame.
     // A dark frame, dropout, empty detection list or conflict cannot dim a car.
@@ -223,6 +228,8 @@ export class CameraFusion {
         entry.pairedAt=entry.firstPair=-Infinity;
         entry.track=null;
         entry.extents=[];
+        entry.departure=null;
+        entry.roof=null;
         entry.rears=[];
         entry.promotedAt=-Infinity;
         entry.miss=0;
@@ -231,11 +238,19 @@ export class CameraFusion {
       }
       entry.bridged=!!match?.bridge;
       const rear=rearDecision(entry,c,match,width,at);
+      const leaving=departingVan(entry,c,match,width,at,
+        entry.confirmed==="van" && this.history.value(c.id,at)==="van");
       if (track) {
         entry.track=track;
         const hasView=match.cost<=.98 && match.box.score>=.52;
-        const geometry=hasView && (match.box.appearance || match.type==="van")
+        let geometry=hasView && (match.box.appearance || match.type==="van")
           ? checkCarrier(entry,c,match.box,width,at) : null;
+        // Three nonconsecutive compact estimates in the five-view window
+        // can include old clipped rooflines. Require a fresh compact pair
+        // before revoking a size-confirmed, continuously departing van.
+        if (geometry==="compact" && leaving && entry.extents?.at(-1)?.at===at &&
+            entry.extents.slice(-3,-1).every(v=>!v.compact && v.h>=1.85) &&
+            entry.extents.at(-1).h>=1.80) geometry=null;
         if (geometry==="compact") {
           entry.promotedAt=-Infinity;
           compact.add(c.id);
@@ -294,6 +309,7 @@ export class CameraFusion {
         if (rear && geometry!=="compact" && geometry!=="undecided" &&
             geometry!=="van" && (rear==="van" || (at-entry.promotedAt>1800 &&
               this.history.value(c.id,at)!=="van"))) ready.set(c.id,rear);
+        if (leaving && geometry!=="compact") ready.set(c.id,"van");
       }
       const miss=!match && c.weak && reference && exposed(c,boxes,width,height);
       entry.miss=miss ? entry.miss+1 : 0;
