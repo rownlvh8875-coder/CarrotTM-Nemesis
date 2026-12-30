@@ -1,4 +1,4 @@
-"""Build the private trial package without signing it. See docs/traffic-229.md."""
+"""Build the private trial package without signing it. See docs/traffic-230.md."""
 import argparse
 import hashlib
 import os
@@ -22,7 +22,7 @@ def main():
     if assets == destination or assets in destination.parents:
         parser.error("Use a destination outside www")
     destination.mkdir(exist_ok=True, parents=True)
-    output = destination / "CarrotTM-2.29-unsigned.apk"
+    output = destination / "CarrotTM-2.30-unsigned.apk"
     with tempfile.TemporaryDirectory(dir=destination) as tmp:
         apk = build_apk.build(args.sdk.resolve(), assets, Path(tmp))
         shutil.copyfile(apk, output)

@@ -118,6 +118,13 @@ export class TypeHistory {
       entry.proposedAt=at;
       return;
     }
+    // Older, contradictory single-frame votes must not instantly
+    // overturn a newly confirmed body on the following observation.
+    if (entry.candidate!==type) {
+      entry.candidate=type;
+      entry.votes=0;
+      entry.recent=[];
+    }
     entry.value=type;
     entry.seen=entry.last=at;
     entry.proposal=null;

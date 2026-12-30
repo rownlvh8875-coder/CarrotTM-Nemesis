@@ -159,6 +159,13 @@ function updateTrack(track, point, now, egoSpeed, cfg) {
   }
   track.sensorId = point.id;
   track.source = point.source;
+  // A range-only badge can be fully opaque. Its opacity and elapsed
+  // time are not side evidence when that car loses primary status.
+  if (point.lead !== 1 && !track.everShown && (track.uncertain || track.provisional)) {
+    track.opacity = 0;
+    track.evidenceStart = point.at;
+    track.hits = 1;
+  }
   track.lead = point.lead || 0;
   track.retired = false;
   track.raw = point.rawAgeMs != null;
@@ -383,11 +390,27 @@ export class TrafficTracker {
       // measured in this packet. The new distance remains available.
       const visionConflict = prior && prior !== primary && prior.t === now &&
         !prior.raw && prior.measuredRadar && !prior.roadside && prior.everShown &&
-        now - prior.lastVision <= 500 && now - prior.slotSince >= 300 &&
+        now - prior.lastVision <= 780 && now - prior.slotSince >= 300 &&
         primary.vision && !primary.measuredRadar && primary.x - prior.x > 5 &&
         prior.x > 0 && Math.abs(prior.y - primary.y) < 2.1;
-      const competing = dualReturn || visionConflict;
-      const switching = old && elapsed <= (competing ? 450 : cfg.COAST_MS) && old.id !== primary.id;
+      // A sideways swap between two simultaneously measured cars is
+      // different from a new return straight ahead. Require the previous
+      // car to be present in this packet and the candidate to remain off
+      // the current path. A cut-in or loss of either constraint cancels it.
+      const centre = prior && prior !== primary ? path?.(Math.min(primary.x, cfg.REF_MAX_M)) : null;
+      const lateral = primary.y - centre;
+      const crossLane = prior && prior !== primary && prior.t === now && prior.everShown &&
+        prior.measuredRadar && !prior.raw && !prior.roadside && prior.x > 0 &&
+        now - prior.lastVision <= 450 && primary.measuredRadar && !primary.raw &&
+        !primary.roadside && primary.x > 0 && Number.isFinite(centre) &&
+        Math.abs(primary.y - prior.y) > 1.45 && Math.abs(lateral) > 1.05 &&
+        Math.sign(lateral) * primary.vy > -.65;
+      // Several different distant predictions may split a single
+      // handoff. Do not let the newest one inherit elapsed time from
+      // any earlier candidate. Bound the total hold even during churn.
+      const distantVision = visionConflict && primary.x > 60;
+      const grace = visionConflict ? 780 : dualReturn ? 450 : cfg.COAST_MS;
+      const switching = old && elapsed <= grace && old.id !== primary.id;
       const conflict = switching && (Math.abs(delta) > 4 || drawnGap > 3.8 ||
         Math.abs(primary.y - old.y) > 2.3 ||
         (primary.candidateSince != null && Math.max(Math.abs(delta),drawnGap) > 2));
@@ -395,11 +418,13 @@ export class TrafficTracker {
         (delta < 0 && prior?.initialized && primary.initialized && primary.px < prior.px-4));
       // A recently seen neighbour can still be the wrong lead. A single
       // far/vision switch must not teleport the highlight to that vehicle.
-      // Keep the numeric range live. A closer measured return wins at once.
-      if (conflict && !closerRadar) primary.candidateSince ??= now;
+      // Keep the numeric range live. An on-path closer radar return wins immediately.
+      if (conflict && (!closerRadar || crossLane)) primary.candidateSince ??= now;
       else primary.candidateSince = null;
-      primary.provisional = primary.candidateSince != null
-        && now - primary.candidateSince < (competing ? 415 : primary.roadside || !primary.vision ? 195 : 135);
+      let confirmMs = primary.roadside || !primary.vision ? 195 : 135;
+      if (crossLane) confirmMs = closerRadar ? 95 : 245;
+      if (dualReturn || visionConflict) confirmMs = distantVision ? 575 : 415;
+      primary.provisional = primary.candidateSince != null && now - primary.candidateSince < confirmMs;
       if (!primary.provisional && !primary.uncertain) {
         this.bodyLead = {id:primary.id,at:now,x:primary.x,y:primary.y,vx:primary.vx};
       }
@@ -515,7 +540,9 @@ export class TrafficTracker {
   suppressOverlaps(tracks, now) {
     const noise = this.cfg.NOISE;
     const kept = [];
-    const candidates = tracks.filter(t => !t.lost && !t.noisy && !t.marker)
+    // A distance-only candidate has no body to overlap its neighbour.
+    const candidates = tracks.filter(t => !t.lost && !t.noisy && !t.marker &&
+      !t.uncertain && !(t.provisional && !t.everShown))
       .sort((a, b) => (b.lead === 1) - (a.lead === 1)
         || b.everShown - a.everShown || a.created - b.created);
     for (const t of candidates) {

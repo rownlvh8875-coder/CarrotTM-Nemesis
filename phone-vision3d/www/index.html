@@ -417,13 +417,15 @@
         </div>
         <div class="plan-key"><span>레이더+영상</span><span>레이더</span><span>영상</span><span>거리 추정</span></div>
         <div id="planCount"></div>
+        <label class="row"><span class="row-label">최근 1.5초 이동 궤적</span><input class="switch" type="checkbox" id="planTrails" aria-describedby="trailHelp"></label>
+        <p id="trailHelp" class="k small">내 차에서 본 상대 위치입니다. 추적이 끊기거나 거리가 급변하면 궤적도 끊깁니다.</p>
         <p class="k small">차량 옆 숫자는 3D 추적 번호입니다. R은 재사용되는 레이더 번호, 영상은 콤마의 영상 판단입니다. 배치도 고정 중에도 녹화 재생은 계속됩니다.</p>
       </details>
       <label class="row"><span class="row-label">전방 영상·레이더 연동 (실험)</span><input class="switch" type="checkbox" id="optVehicleTypes" aria-describedby="visionHelp"></label>
       <label class="row"><span class="row-label">개인 차종 모델 사용</span><input class="switch" type="checkbox" id="optPersonalTypes" aria-describedby="personalHelp"></label>
       <div class="row col" id="visionOptions">
         <span id="visionHelp" class="k small">콤마의 전방 영상을 휴대폰에서 분석해 레이더 위치와 대조합니다. 약한 옆차 신호는 영상과 계속 어긋나면 흐리게 표시합니다. 앞차가 갑자기 바뀌면 거리를 먼저 표시할 수 있습니다.</span>
-        <span id="personalHelp" class="k small">2.29는 같은 차량의 영상과 레이더 위치를 대조합니다. 개인 모델을 켜면 승합차와 SUV를 두 모델로 구분합니다. 지연이 크면 분석할 차량 수를 줄이고 새 영상으로 재시도합니다. 발열이 심하면 차종 표시를 쉽니다.</span>
+        <span id="personalHelp" class="k small">2.30은 같은 차량의 영상과 레이더 위치를 대조합니다. 개인 모델을 켜면 승합차와 SUV를 두 모델로 구분합니다. 지연이 크면 분석할 차량 수를 줄이고 새 영상으로 재시도합니다. 발열이 심하면 차종 표시를 쉽니다.</span>
         <span id="visionStatus" role="status" class="small"></span>
         <span id="personalStatus" class="k small" hidden></span>
         <details id="visionTrial">

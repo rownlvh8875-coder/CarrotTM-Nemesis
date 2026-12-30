@@ -57,7 +57,7 @@ identify the base templates. See phone-vision3d/docs/traffic-227.md.
     3bc400b9c0c51d835dad25f742013984201dd159ed162cca0db42cbfee504d81  type.onnx
     2af03cf098f35cf6d9a235ac6fc4d18ea58347440edcc47f8d33b9327491edf3  adapted.onnx
 
-## Current files in source version 2.28
+## Model files from version 2.28
 
 The two classification graphs retain the earlier outputs. Each adds a
 four-way body readout and a separate background logit fitted on additional
@@ -69,3 +69,10 @@ feature datasets are distributed. See phone-vision3d/docs/traffic-228.md.
     66c31dcfe0f91e6ed558f4df0bc52849cc5254ad7db6d556daa19451c7a78e0c  type.onnx
     a2bbf00b949d5bae611373b93007952c59ee0983255e03ec46b0f55e1c19a146  adapted.onnx
     3a7cdbd39ba3d5f7b072375aaf2a812ee0fea89185728521000c6c721c6cec1a  yolox_tiny.onnx
+
+## Source version 2.30
+
+The ONNX files and their hashes above are unchanged. An optional
+three-class calibration in body-review.mjs uses the existing model
+outputs. The coefficients in body-weights.mjs were fitted with
+tools/train_230.py. No training examples are included.

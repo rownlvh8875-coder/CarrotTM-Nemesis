@@ -16,7 +16,25 @@ export function projectCar(c, range) {
   return { x: 195 - 14 * c.yl, y: 236 - c.xf * 210 / range, state, car: c };
 }
 
-function paint(ctx, points, range, road, sample) {
+// Keep only short, continuous runs of *screen* identities. No GPS,
+// sensor slots, inferred positions or history from a previous view.
+export function planTrails(previous, points, now) {
+  const next = new Map();
+  for (const {car:c, state} of points) {
+    if (state === "estimate" || !c.id || c.observation?.lost) continue;
+    const old = previous.get(c.id);
+    const last = old?.at(-1);
+    const dt = last ? now - last.t : 0;
+    const connected = dt > 0 && dt <= 325 && Math.abs(c.yl-last.yl) <= 1.1 &&
+      Math.abs(c.xf-last.xf) <= Math.min(5, 1 + .025 * dt);
+    const history = connected ? old.filter(p => now-p.t <= 1500).slice(-12) : [];
+    history.push({t:now, xf:c.xf, yl:c.yl});
+    next.set(c.id,history);
+  }
+  return next;
+}
+
+function paint(ctx, points, range, road, sample, trails) {
   ctx.setTransform(2,0,0,2,0,0);
   ctx.fillStyle = "#101e2c";
   ctx.fillRect(0,0,390,283);
@@ -56,6 +74,18 @@ function paint(ctx, points, range, road, sample) {
         if (Number.isFinite(lateral)) ctx.lineTo(195 - 14*lateral,236 - m * 210/range);
       }
       ctx.stroke();
+    }
+  }
+  ctx.setLineDash([]);
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = "round";
+  for (const {car,state} of points) {
+    const history = trails.get(car.id);
+    if (!history) continue;
+    for (let i=1; i<history.length; i++) {
+      const a=history[i-1], b=history[i];
+      ctx.globalAlpha=.7 - (history.at(-1).t-b.t)*.0004;
+      line(195-14*a.yl,236-210*a.xf/range,195-14*b.yl,236-210*b.xf/range,palette[state]);
     }
   }
   ctx.restore();
@@ -122,6 +152,8 @@ export class TrafficPlan {
     this.button = byId("planFreeze");
     this.ranges = this.box.querySelectorAll("[data-plan-range]");
     this.range = 60;
+    this.trailSwitch = byId("planTrails");
+    this.trailSwitch.addEventListener("change", () => this.setFrozen(false));
     this.reset();
     this.box.addEventListener("toggle", () => {
       this.reset();
@@ -153,6 +185,7 @@ export class TrafficPlan {
   }
 
   setFrozen(value) {
+    this.trails = new Map();
     this.frozen = value;
     this.button.setAttribute("aria-pressed",String(value));
     this.button.textContent = value ? "고정 해제" : "화면 고정";
@@ -162,6 +195,9 @@ export class TrafficPlan {
 
   update(now, source, stopped, cars, limit, maxRange, road, sample) {
     if (!this.active) return;
+    if (this.source !== source || now < this.lastUpdate) this.reset();
+    this.source = source;
+    this.lastUpdate = now;
     if (source === "live" && !stopped) {
       if (this.mode.textContent !== "일시 정지") {
         this.reset();
@@ -178,7 +214,8 @@ export class TrafficPlan {
     this.mode.textContent = source === "live" ? "정차 중" : source === "replay" ? "녹화 재생" : "시뮬레이션";
     const scene = sceneVehicles(cars,limit,maxRange);
     const pts = scene.map(c=>projectCar(c,this.range)).filter(Boolean);
-    paint(ctx,pts,this.range,road,sample);
+    if (this.trailSwitch.checked) this.trails = planTrails(this.trails,pts,now);
+    paint(ctx,pts,this.range,road,sample,this.trails);
     const lead = pts.find(p=>p.car.lead === 1);
     const parts = ["범위 안 " + pts.length + "대"];
     if (lead) {
