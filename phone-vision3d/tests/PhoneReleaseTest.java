@@ -66,6 +66,13 @@ public final class PhoneReleaseTest {
     expect(!upgrade.matches("trial", "2.34", 41, 40, PhoneRelease.CERT));
     expect(!upgrade.matches(PhoneRelease.APP, "2.34", 41, 40, sha));
     expect(PhoneRelease.parse(release234, "2.34") == null);
+    String release235 = json.replace("2.33", "2.35");
+    PhoneRelease latest235 = PhoneRelease.parse(release235, "2.34");
+    expect(latest235.matches(PhoneRelease.APP, "2.35", 42, 41, PhoneRelease.CERT));
+    expect(!latest235.matches(PhoneRelease.APP, "2.35", 41, 41, PhoneRelease.CERT));
+    expect(!latest235.matches("trial", "2.35", 42, 41, PhoneRelease.CERT));
+    expect(!latest235.matches(PhoneRelease.APP, "2.35", 42, 41, sha));
+    expect(PhoneRelease.parse(release235, "2.35") == null);
     expect(copy(data, 3, sha));
     expect(!copy(data, 2, sha));
     expect(!copy(data, 4, sha));

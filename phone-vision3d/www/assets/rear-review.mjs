@@ -33,9 +33,11 @@ export function rearReview(box,light,pp,track,aux,focus,dual,visual) {
   const scores=rearScores(reviewFeatures(box,pp,track,aux,focus,dual,visual),light);
   if (!scores || scores[3]>.15 || pp[5]>.55 || track[4]>.6) return;
   const [aspect,,,,bar,row,tips]=visual;
-  const lamp=light<45 && aspect>=.48 && bar>=.83 && row>=.20 && row<=.55 &&
-    tips>=.33 && Math.max(track[2],aux[2],focus[2],dual[2])>.20;
+  const wrap=bar===1 && tips>=.5 && row>=.16 && row<=.55 && scores[2]>.20;
+  const lamp=light<45 && aspect>=.48 && bar>=.83 && row<=.55 &&
+    (row>=.20 || wrap) && tips>=.33 &&
+    Math.max(track[2],aux[2],focus[2],dual[2])>.20;
   const pickup=Math.max(box.attrs[5],box.attrs[7])>=.60;
   if (pickup && !lamp) return;
-  box.rear={scores,lamp,pickup};
+  box.rear={scores,lamp,pickup,wrap:lamp && wrap,lowLight:light<45};
 }

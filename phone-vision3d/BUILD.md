@@ -1,6 +1,6 @@
 # Android 휴대폰판 빌드
 
-> 2.32부터 정식 패키지와 서명이 새로 정해졌습니다. Android 8.0 이상에서 이전 앱과 함께 설치할 수 있습니다. [설치와 검증](docs/traffic-234.md) · [릴리스](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.34)
+> 2.32부터 정식 패키지와 서명이 새로 정해졌습니다. Android 8.0 이상에서 이전 앱과 함께 설치할 수 있습니다. [설치와 검증](docs/traffic-235.md) · [릴리스](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.35)
 
 이 프로젝트는 `www/index.html`과 ES 모듈, `android/com/`의 Java 코드 전체, `android/res/`의 리소스로 APK를 만듭니다. 빌드 입력은 이 디렉터리 안에 있습니다. 배포 APK, 역컴파일 도구, Gradle 서버에 연결하지 않고도 로컬 SDK로 빌드할 수 있습니다.
 
@@ -23,7 +23,7 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 python3 tools/build_apk.py
 ```
 
-Windows PowerShell에서는 `py tools/build_apk.py`를 실행합니다. 결과는 `build/CarrotTM-2.34-unsigned.apk`입니다. 스크립트가 `aapt2`로 매니페스트와 리소스를 컴파일하고, Java 소스를 컴파일한 뒤 D8으로 DEX를 만듭니다. `www/` 전체를 `assets/www/`에 넣고 `zipalign`을 실행합니다. 다른 경로에서 생성한 웹 파일을 사용할 때는 `--assets /경로/웹루트`를 지정합니다. 버전 이름과 코드는 `android/AndroidManifest.xml`에서 관리합니다.
+Windows PowerShell에서는 `py tools/build_apk.py`를 실행합니다. 결과는 `build/CarrotTM-2.35-unsigned.apk`입니다. 스크립트가 `aapt2`로 매니페스트와 리소스를 컴파일하고, Java 소스를 컴파일한 뒤 D8으로 DEX를 만듭니다. `www/` 전체를 `assets/www/`에 넣고 `zipalign`을 실행합니다. 다른 경로에서 생성한 웹 파일을 사용할 때는 `--assets /경로/웹루트`를 지정합니다. 버전 이름과 코드는 `android/AndroidManifest.xml`에서 관리합니다.
 
 ## 휴대폰 서명과 업데이트 확인
 
@@ -31,15 +31,15 @@ Windows PowerShell에서는 `py tools/build_apk.py`를 실행합니다. 결과�
 
 ```sh
 python3 tools/build_apk.py --sign
-apk=build/CarrotTM-2.34.apk
+apk=build/CarrotTM-2.35.apk
 "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
 "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk"
 sha256sum "$apk"
 ```
 
-서명 전에 공개 인증서의 SHA-256을 검사하고 서명 뒤 완성된 APK의 인증서를 다시 검사합니다. 패키지는 `com.carrottm.nemesis`, 소스 버전은 `2.34` / `41`, 휴대폰 인증서는 `2847b7d414f03845144d7d38851fed70384345bc6a3c4c5447be9b150499a0d9`입니다. Android 8.0 이상에서 사용할 수 있게 APK 서명 방식 v2와 v3를 사용합니다.
+서명 전에 공개 인증서의 SHA-256을 검사하고 서명 뒤 완성된 APK의 인증서를 다시 검사합니다. 패키지는 `com.carrottm.nemesis`, 소스 버전은 `2.35` / `42`, 휴대폰 인증서는 `2847b7d414f03845144d7d38851fed70384345bc6a3c4c5447be9b150499a0d9`입니다. Android 8.0 이상에서 사용할 수 있게 APK 서명 방식 v2와 v3를 사용합니다.
 
-같은 커밋의 독립된 두 체크아웃을 동일한 JDK, SDK, Python, zlib로 빌드한 뒤 APK를 `cmp`로 비교할 수 있습니다. 빌드는 파일의 수정 시각과 체크아웃 경로를 ZIP에 기록하지 않습니다. 소스 `2.34`의 versionCode는 41입니다. 기존 2.21과 시험판은 패키지와 서명이 다릅니다. 패키지와 서명 인증서가 같으면 업데이트 후 저장된 지도와 설정을 유지합니다. 시험 빌드는 로컬과 개인 기기에서 검증합니다.
+같은 커밋의 독립된 두 체크아웃을 동일한 JDK, SDK, Python, zlib로 빌드한 뒤 APK를 `cmp`로 비교할 수 있습니다. 빌드는 파일의 수정 시각과 체크아웃 경로를 ZIP에 기록하지 않습니다. 소스 `2.35`의 versionCode는 42입니다. 기존 2.21과 시험판은 패키지와 서명이 다릅니다. 패키지와 서명 인증서가 같으면 업데이트 후 저장된 지도와 설정을 유지합니다. 시험 빌드는 로컬과 개인 기기에서 검증합니다.
 
 ```sh
 adb install -r "$apk"

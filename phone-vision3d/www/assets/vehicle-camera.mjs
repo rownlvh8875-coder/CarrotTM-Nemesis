@@ -1,7 +1,7 @@
 import {names} from "./vehicle-types.mjs";
 import {CameraFusion,frameTime,cropBudget} from "./camera-fusion.mjs";
 import {stablePreview} from "./detector-rules.mjs";
-import {cameraSchedule} from "./camera-schedule.mjs";
+import {cameraSchedule,thermalWindow} from "./camera-schedule.mjs";
 import {RoadVideo} from "./road-video.mjs";
 
 const get = id => document.getElementById(id);
@@ -138,6 +138,7 @@ export class VehicleCamera {
     this.recovery = 0;
     this.cropLimit = 4;
     this.workerMs = 0;
+    this.warmWindow = null;
     this.fastFrames = 0;
     try {
       const video = this.video = document.createElement("video");
@@ -244,10 +245,12 @@ export class VehicleCamera {
       const pixels=this.ctx.getImageData(0,0,width,height).data;
       this.lastFrame=now;
       this.lastTime=video.currentTime;
-      const warm=thermal==="medium";
-      const plan=cameraSchedule(this.cropLimit,warm,this.workerMs);
+      this.warmWindow=thermalWindow(this.warmWindow,thermal==="medium",now);
+      const warm=!!this.warmWindow;
+      const sustained=warm && this.warmWindow.last-this.warmWindow.since>=5000;
+      const plan=cameraSchedule(this.cropLimit,warm,this.workerMs,sustained);
       this.nextFrame=now+plan.interval;
-      this.pending={at,cars:projected,width,height,warm};
+      this.pending={at,cars:projected,width,height,warm,sustained};
       const cropLimit=this.file ? 4 : plan.budget;
       // Forward only anonymous frame-local projections for scheduling. The
       // authoritative identities and timestamped observations stay here.
@@ -284,7 +287,7 @@ export class VehicleCamera {
     }
     const now=performance.now();
     this.workerMs=Number.isFinite(elapsed) ? elapsed : 0;
-    const {rest}=cameraSchedule(this.cropLimit,job.warm,this.workerMs);
+    const {rest}=cameraSchedule(this.cropLimit,job.warm,this.workerMs,job.sustained);
     this.nextFrame=Math.max(this.nextFrame,now+rest);
     this.fastFrames=now-at<440 ? this.fastFrames+1 : 0;
     const limit=cropBudget(this.cropLimit,now-at,this.fastFrames);

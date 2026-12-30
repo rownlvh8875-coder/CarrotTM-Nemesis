@@ -4,6 +4,19 @@ export const names = Object.freeze({
   heavy: "대형 화물 추정", bus: "버스", bike: "오토바이",
 });
 
+// Keep the radar range and its geometric match. A partial low-light
+// crop can support presence without casting a default sedan vote.
+export function uncertainNightCar(box,light) {
+  if (!(light<45 && box.id===2 && box.type==="car")) return false;
+  if (box.generic && box.score<.64) {
+    const aspect=(box.r-box.x)/(box.b-box.y);
+    if (aspect>2 || aspect<.75) return true;
+  }
+  const rear=box.rear;
+  return !!(rear?.lamp && (rear.scores[2]>=.38 ||
+    (box.score<.55 && !box.appearance)));
+}
+
 export function iou(a, b) {
   const shared = Math.max(0, Math.min(a.r,b.r) - Math.max(a.x,b.x)) *
     Math.max(0, Math.min(a.b,b.b) - Math.max(a.y,b.y));

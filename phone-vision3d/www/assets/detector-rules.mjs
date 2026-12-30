@@ -29,9 +29,10 @@ export function geometry(box,width,height) {
     Number(id===5),Number(id===7),Math.min(1,w/200)];
 }
 
-export function presenceScore(box,width,height,anchor,presence,weights) {
-  if (presence?.length!==3549 || weights?.length!==33) return NaN;
-  const offset=(anchor<2704?0:anchor<3380?1:2)*11;
+export function presenceScore(box,width,height,anchor,presence,weights,rows=416) {
+  const first=(rows/8)*52, second=first+(rows/16)*26, total=second+(rows/32)*13;
+  if (presence?.length!==total || weights?.length!==33) return NaN;
+  const offset=(anchor<first?0:anchor<second?1:2)*11;
   const features=geometry(box,width,height);
   let z=presence[anchor];
   for(let i=0;i<11;i++) z+=features[i]*weights[offset+i];
