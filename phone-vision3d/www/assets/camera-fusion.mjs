@@ -144,7 +144,9 @@ export class CameraFusion {
           this.history.forget(car.id);
         }
       }
-      ring.push(s);
+      // Keep a gap in camera association even if the worker returns after
+      // the lead has recovered. Never interpolate through a fading estimate.
+      ring.push(car.rangeOnly || car.fadingEstimate ? {...s, estimateOnly:true} : s);
       while(ring.length>16 || s.at-ring[0].at>600) ring.shift();
       this.samples.set(car.id,ring);
     }
@@ -155,7 +157,7 @@ export class CameraFusion {
   targets(at,cars) {
     const aligned=[];
     for (const c of cars) {
-      if (c.marker || c.rangeOnly || c.opacity<.35 || c.observation?.lost) continue;
+      if (c.marker || c.rangeOnly || c.fadingEstimate || c.opacity<.35 || c.observation?.lost) continue;
       const ring=this.samples.get(c.id);
       if (!ring) {
         if (!c.observation) aligned.push(...targetsAtFrame([c]));
@@ -163,11 +165,11 @@ export class CameraFusion {
       }
       let prev;
       for (let i=ring.length-1;i>=0;i--) if (ring[i].at<=at) {prev=ring[i];break;}
-      if (!prev || at-prev.last>180 || at-prev.at>150) continue;
+      if (!prev || prev.estimateOnly || at-prev.last>180 || at-prev.at>150) continue;
       const next=ring.find(p=>p.at>at);
       const dt=(at-prev.at)/1000;
       let xf=prev.xf+prev.vx*dt,yl=prev.yl+prev.vy*dt;
-      if (next && next.at-prev.at<=150 && next.at-next.last<=180) {
+      if (next && !next.estimateOnly && next.at-prev.at<=150 && next.at-next.last<=180) {
         const t=(at-prev.at)/(next.at-prev.at);
         xf=prev.xf+(next.xf-prev.xf)*t;
         yl=prev.yl+(next.yl-prev.yl)*t;

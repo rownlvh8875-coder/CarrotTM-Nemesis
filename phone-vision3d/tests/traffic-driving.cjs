@@ -69,8 +69,33 @@ async function main() {
     await page.waitForFunction(() => document.querySelector("#leadTag").textContent === "18.0 m");
     assert.equal(await tag.evaluate(e => Number(e.style.opacity)), .7);
     assert.equal(await page.evaluate(() => window.__cv.vehicles.lead.bodyBlend), .12);
+    // A short dip on a confirmed stopped lead may fade the mesh. It must
+    // not turn a numeric estimate into a confirmed range or hide the text.
+    await page.evaluate(async () => {
+      const {TrafficTracker}=await import("/assets/traffic-tracker.mjs");
+      const tr=new TrafficTracker();
+      function optical(t,prob) {
+        tr.ingest([{id:null,lead:1,xf:8,yl:0,vRel:0,vLead:0,radar:false,
+          vision:true,prob,source:"vision"}],t,0);
+        return tr.sample(t);
+      }
+      for(let t=0;t<=1000;t+=50)optical(t,.9);
+      optical(1250,.58);
+      const fading=optical(1350,.58);
+      window.__cv.tracker.sample=()=>fading;
+    });
+    await page.waitForFunction(()=>document.querySelector("#leadTag").textContent==="추정 8.0 m");
+    assert.equal(await tag.evaluate(e=>Number(e.style.opacity)),1);
+    const view=await page.evaluate(()=>{
+      const v=window.__cv.vehicles;
+      const mesh=v.near.meshes.find(m=>m.userData.part==="Body");
+      return [mesh.count,mesh.geometry.attributes.instanceOpacity.array[0],v.marker.visible];
+    });
+    assert.equal(view[0],1);
+    assert.ok(view[1]>.35 && view[1]<1);
+    assert.equal(view[2],false);
     assert.deepEqual(errors, []);
-    console.log("Range-only lead, radar handoff, and expiry passed.");
+    console.log("Range-only lead, radar handoff, stationary estimate fade and expiry passed.");
   } finally {
     await browser.close();
   }
