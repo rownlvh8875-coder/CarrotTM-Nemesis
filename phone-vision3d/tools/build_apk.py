@@ -17,7 +17,7 @@ ANDROID = ROOT / "android"
 MANIFEST = ANDROID / "AndroidManifest.xml"
 ANDROID_ATTR = "{http://schemas.android.com/apk/res/android}"
 CERTIFICATE = "2847b7d414f03845144d7d38851fed70384345bc6a3c4c5447be9b150499a0d9"
-RELEASE_EGO_SHA256 = "08ce33b4f68435839cabdd180052cf7529a4e5ad69b88dede60f890fedb0ac29"
+RELEASE_EGO_SHA256 = "614ee6e882f030b72b76161dc14884f3fde022750594cf578e5b0d6e9b23c122"
 
 
 def run(*args, capture=False, signing=False):

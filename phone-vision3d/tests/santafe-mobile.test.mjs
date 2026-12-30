@@ -13,7 +13,7 @@ test("mobile exterior keeps bumper coordinates, wheel pivots and shared geometry
   {skip:!release && !existsSync(file)},async()=>{
     const bytes=readFileSync(file);
     if(release) assert.equal(createHash("sha256").update(bytes).digest("hex"),
-      "08ce33b4f68435839cabdd180052cf7529a4e5ad69b88dede60f890fedb0ac29");
+      "614ee6e882f030b72b76161dc14884f3fde022750594cf578e5b0d6e9b23c122");
     const {scene}=await new Loader().parseAsync(
       bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),"");
     const car=santaFeTemplate(scene);
