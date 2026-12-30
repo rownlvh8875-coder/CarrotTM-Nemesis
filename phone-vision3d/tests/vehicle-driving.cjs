@@ -5,7 +5,7 @@ const path = require("node:path");
 const fs = require("node:fs");
 const { chromium } = require("playwright");
 
-const root = path.resolve(__dirname, "../www");
+const root = path.resolve(process.env.TRIAL_WWW || path.resolve(__dirname, "../www"));
 const origin = "http://appassets.androidplatform.net";
 const policy = "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; frame-src 'none'; " +
   "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -54,6 +54,27 @@ async function main() {
         !car.blinkers.left.visible && !car.blinkers.right.visible,
         cv.vehicles.near.length!==car.dims.length && cv.vehicles.far.length!==car.dims.length];
     }),["santafe-tm-2021","silver",4.785,true,true,true,true,true,true]);
+    if(process.env.TRIAL_WWW){
+      const report=await page.evaluate(()=>{
+        const {ego}=__cv;
+        const w=ego.wheels;
+        ego.update({vEgo:0,steerDeg:140},.1,500,null,14);
+        const yaw=w.brakes.map(b=>b.rotation.y);
+        const axes=w.sites.map((site,i)=>{
+          const m=w.meshes[0].instanceMatrix.array.subarray(i*16,i*16+16);
+          return Math.abs(Math.atan2(-m[2]*-site.side,m[0]*-site.side)-yaw[i])<1e-5;
+        });
+        const angle=w.angle;
+        ego.update({vEgo:5,steerDeg:140},.1,600,{left:true},14);
+        return {axes,front:yaw[0]>0 && yaw[0]===yaw[1],back:yaw.slice(2),
+          roll:w.angle!==angle && w.brakes.every((b,i)=>b.rotation.x===0 && b.rotation.y===yaw[i]),
+          indicators:["left","right"].every((side,i)=>{
+            const geo=ego.blinkers[side].geometry, p=geo.attributes.position;
+            return geo.index.count>0 && geo.index.array.every(idx=>(i?1:-1)*p.getX(idx)>.3);
+          })};
+      });
+      assert.deepEqual(report,{axes:[true,true,true,true],front:true,back:[0,0],roll:true,indicators:true});
+    }
     await page.waitForFunction(()=>__cv.vehicles.typed.has('suv'),null,{timeout:10000});
     assert.equal(weights,0);
     assert.equal(await page.locator('[data-vision-opt="off"]').getAttribute("aria-checked"),"true");

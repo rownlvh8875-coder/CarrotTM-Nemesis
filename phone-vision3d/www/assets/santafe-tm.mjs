@@ -151,7 +151,53 @@ function alignedPart(node) {
   return geometry;
 }
 
+// The optional mobile exterior already uses the drive view's axes and
+// bumper origin. Its wheel pivots are explicit and must not be refitted.
+function exteriorTemplate(scene) {
+  const parts=[], wheelParts=[], brakes=[], sites=[], preview=[], box=new Box3();
+  const corners=['FL','FR','RL','RR'];
+  let triangles=0;
+  scene.updateMatrixWorld(true);
+  for(const node of scene.children) {
+    const {mount,slot:name}=node.userData;
+    const geometry=node.geometry;
+    if(!name || !geometry?.index || !geometry.attributes.normal)
+      throw Error('Incomplete mobile exterior');
+    geometry.computeBoundingBox();
+    box.union(geometry.boundingBox.clone().applyMatrix4(node.matrixWorld));
+    triangles+=geometry.index.count/3;
+    preview.push({name,geometry,matrix:node.matrixWorld.clone()});
+    if(!mount) {
+      parts.push({name,geometry});
+      continue;
+    }
+    const index=corners.indexOf(mount.slice(-2));
+    if(index<0) throw Error('Unknown wheel position');
+    const {x,y,z}=node.position;
+    if(mount.startsWith('Brake_')) {
+      brakes[index]={name,geometry,x,y,z};
+    } else if(mount.startsWith('Wheel_')) {
+      if(index===0) wheelParts.push({name,geometry});
+      if(name==='Tire') sites[index]={x,y,z,r:y,side:Math.sign(x)};
+    }
+  }
+  for(const i of [0,1,2,3]) {
+    const s=sites[i], brake=brakes[i];
+    if(!s || !brake || s.side!==(i%2?1:-1) || s.r<.35 || s.r>.40 ||
+       Math.hypot(s.x-brake.x,s.y-brake.y,s.z-brake.z)>.001)
+      throw Error('Invalid wheel pivot');
+  }
+  if(Math.abs(box.min.y)>.003 || Math.abs(box.min.z)>.003 ||
+     Math.abs(box.max.z-santaFe.length)>.003 ||
+     Math.abs(sites[2].z-sites[0].z-santaFe.wheelbase)>.001 ||
+     !['Body','Glass','Headlight','Taillight'].every(n=>parts.some(p=>p.name===n)))
+    throw Error('Invalid mobile exterior');
+  return {...santaFe,box,triangles,parts,preview,
+    rig:{sites,bodyParts:parts,wheelParts,brakes}};
+}
+
 export function santaFeTemplate(scene) {
+  if(scene.userData.tmExterior===1) return exteriorTemplate(scene);
   const groups=new Map();
   scene.updateMatrixWorld(true);
   scene.traverse(node=>{
