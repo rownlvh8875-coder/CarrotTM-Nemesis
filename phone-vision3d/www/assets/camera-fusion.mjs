@@ -34,6 +34,31 @@ function exposed(car,boxes,width,height) {
     b.y<bottom+height*.065 && b.b>bottom-f*1.6-height*.05);
 }
 
+// How long a vision-only place has to look empty before its mesh is withheld.
+// In recorded drives the detector left a radar-confirmed lead blank in 2 of 405
+// frames at this brightness, never for longer than one frame. In the dark it
+// can miss a real lead for seconds: require another vehicle in the same frame.
+// A faint reference has to hold for longer than a clear one.
+const daylight=60, clearMs=2000, faintMs=2500, gapMs=1200;
+function vacancy(entry,boxes,width,height,at,light) {
+  const beside=score=>boxes.some(b=>b.id===2 && b.score>=score &&
+    b.r-b.x>=width*.08 && b.b-b.y>=height*.12);
+  const clear=light>=daylight || beside(.80);
+  const v=entry.vacant;
+  if (!clear && !beside(.65)) {
+    if (v && at-v.at>gapMs) entry.vacant=null;
+    return;
+  }
+  if (!v || at-v.at>gapMs) {
+    entry.vacant={since:at,at,views:1,faint:!clear};
+    return;
+  }
+  v.at=at;
+  v.views++;
+  v.faint||=!clear;
+}
+const isVacant=v=>v?.views>=4 && v.at-v.since>=(v.faint ? faintMs : clearMs);
+
 // A narrow hatchback can look like a van, especially at night. Estimated
 // image extents are a consistency check, never size or distance readouts.
 function checkCarrier(entry,car,box,width,at) {
@@ -218,7 +243,7 @@ export class CameraFusion {
     return aligned;
   }
 
-  observe(targets,boxes,width,height,at,now) {
+  observe(targets,boxes,width,height,at,now,light) {
     if (![at,now].every(Number.isFinite) || at<=this.last || at>now || now-at>700) return [];
     this.last=at;
     // A completed camera job can outlive the last sample of its sensor
@@ -267,8 +292,6 @@ export class CameraFusion {
     // Require another good, well-aligned observation in the same frame.
     // A dark frame, dropout, empty detection list or conflict cannot dim a car.
     const reference=matches.some(m=>m.box.score>=.65 && m.cost<=.7);
-    const visibleScene=boxes.some(b=>b.id===2 && b.score>=.80 &&
-      b.r-b.x>=width*.08 && b.b-b.y>=height*.12);
     for (const c of targets) {
       const entry=this.evidence.get(c.id)||{at:-Infinity,miss:0,scale:1};
       const match=byId.get(c.id);
@@ -411,14 +434,14 @@ export class CameraFusion {
       }
       const miss=!match && c.weak && reference && exposed(c,boxes,width,height);
       // A parked vision-only return can be a wall. Keep the range but
-      // withhold the mesh only after two seconds of clear, repeated misses.
+      // withhold the mesh only after repeated misses in a readable picture.
       // Never demote a track that has had radar or a paired camera box.
       const ring=this.samples.get(c.id);
       if (ring && match) ring.supported=true;
-      if (c.stationary && ring && !ring.supported && visibleScene &&
-          exposed(c,boxes,width,height)) {
-        if (at-entry.at>600 || entry.emptySince==null) entry.emptySince=at;
-      } else entry.emptySince=null;
+      // An unreadable frame is no evidence either way and is skipped.
+      if (c.stationary && ring && !ring.supported && exposed(c,boxes,width,height))
+        vacancy(entry,boxes,width,height,at,light);
+      else entry.vacant=null;
       entry.miss=miss ? entry.miss+1 : 0;
       entry.at=at;
       entry.weak=c.weak;
@@ -456,7 +479,7 @@ export class CameraFusion {
       if (c.marker || c.rangeOnly) continue;
       const e=this.evidence.get(c.id);
       const s=c.observation;
-      if (e?.emptySince!=null && e.at-e.emptySince>=2000 && now>=e.at && now-e.at<=950 &&
+      if (isVacant(e?.vacant) && now>=e.at && now-e.at<=950 &&
           !this.samples.get(c.id)?.supported && c.lead===1 && s?.vision && !s.radar &&
           !s.lost && !c.fadingEstimate && Math.abs(s.vx)<.35 && Math.abs(c.vAbs)<.35 &&
           s.xf>=7 && Math.abs(s.yl)<.8 && now-s.last<=180) {

@@ -265,7 +265,7 @@ export class VehicleCamera {
     } catch { this.fail("영상 프레임을 읽을 수 없습니다"); }
   }
 
-  receive({boxes,elapsed}) {
+  receive({boxes,elapsed,light}) {
     const job=this.pending;
     this.pending=null;
     if (!job) return;
@@ -311,7 +311,7 @@ export class VehicleCamera {
       this.recovery=now-at<470 ? this.recovery+1 : 0;
       if (this.recovery>=3) this.baseOnly=false;
     }
-    const matches=this.fusion.observe(cars,boxes,width,height,at,now);
+    const matches=this.fusion.observe(cars,boxes,width,height,at,now,light);
     const types=[...new Set(cars.map(c=>names[this.history.value(c.id,now)]).filter(Boolean))];
     this.setStatus("영상 수신 중 · 레이더 대조 "+matches.length+"건 · "+(types.join(" / ")||"차종 확인 중")+" · "+elapsed+" ms"+(this.baseOnly?" · 기본 모델로 부하 조절 중":this.cropLimit<4?" · 부하 조절 중":""),
       this.fallback || this.baseOnly ? "기본 모델로 분석 중" : "전방 영상과 레이더 대조 중");
