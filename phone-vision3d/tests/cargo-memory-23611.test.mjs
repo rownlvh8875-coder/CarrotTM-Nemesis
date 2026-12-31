@@ -75,3 +75,13 @@ test("버스 표가 더 많으면 화물 대신 버스로 유지한다",()=>{
   const shown=play("TBB5B..BB...B..",{w:2.6,h:3});
   assert.ok(shown.slice(5).every(t=>t==="bus"),shown.join());
 });
+
+test("가까이에서 SUV로 뚜렷했던 차량은 멀어져 화물처럼 보여도 화물로 바꾸지 않는다",()=>{
+  views.S={id:2,type:"suv",score:.75,appearance:[.15,.66,.22,-.03],bodyReview:[.08,.84,.08],rear:{scores:[.03,.96,.01,0]}};
+  const shown=play("SSSSSSSS--...777T777T2...-".replace("2","7"),{step:500,lag:390,h:2.05,xf:i=>i<9?13:13+(i-8)*.55});
+  assert.ok(shown.includes("suv"));
+  assert.ok(!shown.includes("truck"),shown.join());
+  // 뚜렷한 외형이 한두 번뿐이면 실제 화물차 판단을 막지 않는다.
+  const lorry=play("-S-T7..T7.TT-T.T",{h:2.05});
+  assert.equal(lorry.at(-1),"truck");
+});
