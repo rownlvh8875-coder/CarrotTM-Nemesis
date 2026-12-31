@@ -84,7 +84,7 @@ async function main() {
     // Outside development the old controls are out of reach and the panel holds five things.
     assert.equal(await page.locator("#btnSettings").isVisible(), false);
     await page.evaluate(() => window.__cv.panel.open());
-    assert.equal(await page.locator("#phonePanel .panel-row").count(), 5);
+    assert.equal(await page.locator("#phonePanel .panel-row").count(), 6);
     await page.locator("#offlinePrefetch").uncheck();
     assert.equal(await page.locator("#offlinePrefetchStatus").textContent(), "");
     await page.locator("#offlinePrefetch").check();

@@ -48,6 +48,9 @@ export class VehicleCamera {
     this.reset();
   }
 
+  /** True while pictures of the comma are really being analysed. */
+  working(now) { return !this.file && now-(this.workedAt ?? -Infinity) < 3000; }
+
   get mode() {
     return !this.enabled ? "off" : this.personal ? "fine" : "basic";
   }
@@ -193,6 +196,7 @@ export class VehicleCamera {
           if (this.personalStatus.textContent!==text) this.personalStatus.textContent=text;
         }
         if (data.ready) { this.ready = true; return; }
+        this.workedAt = performance.now();
         this.receive(data);
       };
       worker.postMessage({init:true,personal:this.personal});

@@ -19,6 +19,8 @@ import { VehicleCamera } from './vehicle-camera.mjs';
 import { RoadUserFigures } from './road-user-figures.mjs';
 import { carFinish } from "./car-finish.mjs";
 import { LeadBrake, LeadBrakeGlow } from "./lead-brake.mjs";
+import { LeadAway, Chime } from "./lead-away.mjs";
+import { DriveCheck, driveLines, driveNote } from "./drive-check.mjs";
 import { postedLimit, LimitSign } from "./speed-limit.mjs";
 import { names as vehicleNames } from './vehicle-types.mjs';
 import { vehicleBody } from './vehicle-bodies.mjs';
@@ -6224,7 +6226,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.47.0";
+const appVersion = "2.48.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6306,6 +6308,9 @@ var fy = gv();
 var my = new Fg(ty, ey(), $.accent);
 my.prepare().catch(error => console.warn("[vehicle bodies]", error));
 var hy = new Wg(ty, ey());
+const leadAway = new LeadAway(), chime = new Chime(), driveCheck = new DriveCheck();
+const awayNote = { alertStatus: 0, alertText1: "앞차가 출발했습니다", alertText2: "주변을 확인하세요" };
+let awayShown = false;
 const leadBrake = new LeadBrake(), leadBrakeGlow = new LeadBrakeGlow(ty.scene, Bg());
 const gy = { car: "loading", ego: "loading" };
 ty.setEgoLength(santaFe.length);
@@ -6929,6 +6934,7 @@ const phonePanel = new PhonePanel({
   host: () => My?.host || $.host,
   onSim: toggleSim,
   simulating: () => Ny === "sim",
+  lastDrive: () => driveLines(driveCheck.drive),
   allowed: () => mayOpenPanel(Ny, zv.get("carState")?.vEgo, zv.age("carState", performance.now())),
 });
 // Before the first area is requested: what is sent, and where to switch it off.
@@ -6941,6 +6947,24 @@ function showMapNotice() {
   if (Ny !== "live" || !document.getElementById("offlinePrefetch").checked) return;
   document.getElementById("toast").dataset.notice = "map";
   Vy("주변 지도를 받으려고 현재 구역 좌표를 100 m 단위로 지도 서버(OpenStreetMap)에 보냅니다. 정차 중 화면을 길게 누르면 끌 수 있습니다.", 2e4);
+}
+function noteDeparture(ego, now) {
+  const age = zv.age("carState", now);
+  const show = leadAway.update({
+    speed: ego?.vEgo, ready: !!ego && age >= 0 && age < 500 && ego.gear && !["P", "R", "N"].includes(ego.gear),
+    lead: zv.get("radarState")?.leadOne, age: zv.age("radarState", now),
+  }, now);
+  if (show && !awayShown) chime.play();
+  awayShown = show;
+}
+function checkDrive(hd, modelAge, now) {
+  if (Ny !== "live") return;
+  const car = zv.age("carState", now) < 1500 ? zv.get("carState") : null;
+  const ended = driveCheck.sample({
+    connected: modelAge < 1500 && !!car, speed: Math.abs(car?.vEgo ?? 0), parked: it(car)?.gear === "P",
+    thermal: phoneDiagnostics.heat, limited: phoneDiagnostics.limited, lanes: hd.status, camera: vehicleCamera.working(now),
+  }, now);
+  if (ended) Vy(driveNote(driveCheck.drive), 12e3);
 }
 function yb(e, t, now) {
   t && (Py = !0);
@@ -7196,7 +7220,7 @@ function kb(e) {
   if (
     (T !== wy.parkedView && ((wy.parkedView = T), Wy.classList.toggle(`is-parked`, T)),
     ty.adaptResolution(t, e),
-    ty.render() && phoneDiagnostics.frame(),
+    ty.render() && (phoneDiagnostics.frame(), Ny === "live" && driveCheck.frame(e)),
     f
       ? (Xe(f.xf, f.yl, 0, nb),
         xy.placeLeadTag(ty.project(nb, rb), f.xf,
@@ -7210,9 +7234,11 @@ function kb(e) {
       : (xy.approach.reset(), h || T || Ty.reverse ? xy.presence.reset() : 0, xy.placeLeadTag(null)),
     e - Cb > 50 &&
       ((Cb = e),
+      noteDeparture(h ? null : n, e),
       xy.update({
         ego: n,
-        sd: g,
+        // A message of the comma always comes first.
+        sd: awayShown && !(g?.alertText1 || g?.alertText2) ? { ...g, ...awayNote } : g,
         carSignal:
           !h && zv.age(`longitudinalPlan`, e) < 1500 ? gt(zv.get(`longitudinalPlan`)) : null,
         lc: zv.age(`lateralPlan`, e) < 1e3 ? ot(zv.get(`lateralPlan`)) : null,
@@ -7222,7 +7248,7 @@ function kb(e) {
       })),
     e - wb > 200)
   ) {
-    (wb = e), yb(m, Number.isFinite(p), e), updateRecord();
+    (wb = e), yb(m, Number.isFinite(p), e), updateRecord(), checkDrive(hd, p, e);
     if (updateNotice && phonePanel.allowed()) Vy(updateNotice, 8e3), (updateNotice = "");
     if (phonePanel.visible && !phonePanel.allowed()) phonePanel.close();
     let t = vb.visible && !M_(Jy) ? Gy.getBoundingClientRect().top : 0,
@@ -7289,6 +7315,7 @@ var Mb = 0;
 document.addEventListener(`visibilitychange`, () => {
   resetLaneScene();
   if (document.hidden) {
+    driveCheck.pause();
     mapScenery.resetPose();
     surroundings.reset();
     passageMotion.reset();
@@ -7350,7 +7377,7 @@ document.getElementById(`toastOk`).addEventListener(`click`, () => {
     bus: zv,
     tracker: Bv,
     scenery: mapScenery,
-    leadBrakeGlow, leadBrake,
+    leadBrakeGlow, leadBrake, leadAway, driveCheck,
     world: ty,
     geoBuf: Uv,
     get source() {

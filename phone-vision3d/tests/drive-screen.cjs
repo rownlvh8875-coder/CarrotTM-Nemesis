@@ -23,6 +23,7 @@ const scenes = {
   close: { car: { gearShifter: "drive", vEgo: 14, vCruiseCluster: 60, brakeLights: true }, lead: 20, closing: 12, light: 1, slowing: -3 },
   beside: { car: { gearShifter: "drive", vEgo: 22, vCruiseCluster: 80, rightBlindspot: true }, lead: 22 },
   light: { car: { gearShifter: "drive", vEgo: 0, vCruiseCluster: 60 }, lead: 4.3, light: 2 },
+  away: { car: { gearShifter: "drive", vEgo: 0, vCruiseCluster: 60 }, lead: 4.3, leaves: 6 },
   reverse: { car: { gearShifter: "reverse", vEgo: 1 } },
 };
 
@@ -38,7 +39,11 @@ function recording(scene) {
     const add = (service, decoded) => rows.push(JSON.stringify({ t, service, decoded }));
     add("carState", scene.car);
     add("modelV2", { ...model, frameId: i + 1, velocity: { x: x.map(() => scene.car.vEgo) } });
-    add("radarState", { leadOne: scene.lead ? { dRel: scene.lead, yRel: 0.1, vRel: -(scene.closing || 0), vLead: scene.car.vEgo - (scene.closing || 0),
+    // The car ahead drives off after `leaves` seconds.
+    const gone = scene.leaves ? Math.max(0, t - scene.leaves) : 0;
+    if (scene.leaves) add("radarState", { leadOne: { dRel: scene.lead + .75 * gone * gone, yRel: 0.1, vRel: 1.5 * gone, vLead: 1.5 * gone,
+      vLeadK: 1.5 * gone, aLeadK: gone ? 1.5 : 0, status: true, radar: true, radarTrackId: 12, modelProb: 0.95 } });
+    else add("radarState", { leadOne: scene.lead ? { dRel: scene.lead, yRel: 0.1, vRel: -(scene.closing || 0), vLead: scene.car.vEgo - (scene.closing || 0),
       vLeadK: scene.car.vEgo - (scene.closing || 0), aLeadK: scene.slowing || 0, status: true, radar: true, radarTrackId: 12, modelProb: 0.95 } : { status: false } });
     // A comma without navigation keeps sending its filler limit.
     add("carrotMan", scene.limit ? { activeCarrot: 2, nRoadLimitSpeed: scene.limit } : { activeCarrot: 0, nRoadLimitSpeed: 30 });
@@ -85,6 +90,16 @@ async function main() {
       await page.waitForTimeout(1500);
       assert.equal(await page.locator("#stale").isHidden(), true);
 
+      if (name === "away") {
+        // Nothing is said while it stands, one message when it has left, and that goes by itself.
+        assert.equal(await page.locator("#alert").isHidden(), true);
+        await page.waitForFunction(() => !document.querySelector("#alert").hidden, null, { timeout: 25000 });
+        assert.equal(await page.locator("#alert1").textContent(), "앞차가 출발했습니다");
+        assert.equal(await page.locator("#alert").getAttribute("data-status"), "note");
+        await page.waitForFunction(() => document.querySelector("#alert").hidden, null, { timeout: 15000 });
+        await page.close();
+        continue;
+      }
       const tone = { approach: "soon", close: "now" }[name] || "";
       // Software rendering of the release model may take a while to settle.
       if (tone) await page.waitForFunction(t => document.querySelector("#leadTag").dataset.approach === t, tone);

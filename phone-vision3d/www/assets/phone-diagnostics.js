@@ -180,6 +180,9 @@ export function startPhoneDiagnostics({getQuality, applyQuality, getRouteSummary
   return {
     refreshQuality,
     get effectiveQuality() { return effectiveQuality; },
+    /** Heat reported by Android, or null; and whether it holds the picture quality down. */
+    get heat() { return thermal.status; },
+    get limited() { return thermal.cap < 2; },
     frame() { if (displayTimer !== null) rate.frame(); },
   };
 }

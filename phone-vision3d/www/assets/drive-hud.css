@@ -269,3 +269,5 @@
 /* a question for the driver comes first; the notice returns after the answer */
 .app:has(.connect:not([hidden], [data-kind=searching])) ~ .toast { display: none; }
 .connect-sub { word-break: keep-all; }
+
+.check-lines { margin: 6px 0 0; padding: 0; list-style: none; font-size: 13.5px; line-height: 1.55; opacity: .82; }
