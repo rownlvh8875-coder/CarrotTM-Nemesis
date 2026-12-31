@@ -126,8 +126,9 @@ export async function analyse(frames, { tiles = new URL("../www/hdlanes/", impor
     }
     const hint = estimator.mapPrior(now, changing);
     let fit = hd.sample(true, now, null, hint);
-    for (let i = 0; fit.status === "no_tile" && store.pending.size && i < 400; i++) {
-      await new Promise(done => setImmediate(done));
+    // A busy disk must not change the result.
+    for (const end = Date.now() + 5000; fit.status === "no_tile" && store.pending.size && Date.now() < end;) {
+      await new Promise(done => setTimeout(done, 1));
       if (!store.pending.size) fit = hd.sample(true, now, null, hint);
     }
     status[fit.status] = (status[fit.status] ?? 0) + 1;
