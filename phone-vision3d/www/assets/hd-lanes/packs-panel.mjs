@@ -24,6 +24,7 @@ async function carried(load, id) {
   const info = await load("hdpack/index.json");
   if (!info.ok) return null;
   const { id: found, file } = await info.json();
+  // A public app has an empty list here.
   if (typeof found !== "string" || !/^[\w-]+\.cthd$/.test(file) || found === id) return null;
   const response = await load(`hdpack/${file}`);
   if (!response.ok) return null;

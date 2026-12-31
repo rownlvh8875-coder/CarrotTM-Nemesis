@@ -58,7 +58,7 @@ def pack_lane_file(archive, lane_file):
 
 
 def pack_assets(archive, assets, release_ego=None, lane_file=None):
-    if (assets / "hdpack").exists() or any(assets.rglob("*.cthd")):
+    if any(assets.rglob("*.cthd")):
         raise ValueError("구간 파일을 www에 두지 마세요. 공개 APK에 들어갈 수 있습니다.")
     # Only replace the ego path inside this APK. Never copy the input directory.
     ego = assets / "models" / "santafe-tm-2021.glb"
@@ -75,6 +75,8 @@ def pack_assets(archive, assets, release_ego=None, lane_file=None):
     for path in sorted(assets.rglob("*")):
         if path.is_symlink():
             raise ValueError(f"Use a regular file in the web root: {path}")
+        if lane_file is not None and path == assets / "hdpack" / "index.json":
+            continue
         if path.is_file():
             data = mobile if path == ego and mobile is not None else path.read_bytes()
             put(archive, "assets/www/" + path.relative_to(assets).as_posix(), data, ZIP_DEFLATED)

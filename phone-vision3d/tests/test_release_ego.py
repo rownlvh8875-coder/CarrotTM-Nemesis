@@ -52,7 +52,9 @@ class ReleaseEgoTest(unittest.TestCase):
     def test_lane_file_only_when_asked(self):
         lanes = self.root / "own.cthd"
         lanes.write_bytes(b"HLP1 surveyed lanes")
-        self.assertFalse([n for n in self.packed() if "hdpack" in n])
+        (self.www / "hdpack").mkdir()
+        (self.www / "hdpack" / "index.json").write_bytes(b"{}")
+        self.assertEqual({n: d for n, d in self.packed().items() if "hdpack" in n}, {"assets/www/hdpack/index.json": b"{}"})
         result = self.packed(None, lanes)
         self.assertEqual(result["assets/www/hdpack/lanes.cthd"], lanes.read_bytes())
         self.assertIn(hashlib.sha256(lanes.read_bytes()).hexdigest().encode(), result["assets/www/hdpack/index.json"])

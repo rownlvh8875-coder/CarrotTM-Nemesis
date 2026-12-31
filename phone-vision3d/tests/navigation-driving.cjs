@@ -89,6 +89,8 @@ async function run() {
     await page.locator('#mapFile').setInputFiles({name:"street.geojson", mimeType:'application/json',
       buffer:Buffer.from(JSON.stringify(data))});
     await page.waitForFunction(() => window.__cv.scenery?.placed.visible, null, {timeout:15000});
+    // Drawn nearest first over several frames: wait for the last of the three.
+    await page.waitForFunction(() => window.__cv.scenery.meshes.size === 3, null, {timeout:15000});
     const map = await page.evaluate(() => {
       const {scenery,world,config}=window.__cv;
       const points=world.scene.getObjectByName('surroundings-building').geometry.getAttribute('position');

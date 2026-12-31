@@ -26,7 +26,7 @@ const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascrip
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hd-pack-')), good = path.join(dir, 'a.cthd'), bad = path.join(dir, 'b.cthd');
   await fs.writeFile(good, writePack({ ...manifest, name: '시험 구간' }, tiles));
   await fs.writeFile(bad, 'not a lane file');
-  let carrying = false;
+  let carrying = false; // otherwise the app's own empty list is served
   const server = http.createServer(async (req, res) => {
     const name = new URL(req.url, 'http://localhost').pathname;
     if (name === '/hd-drive.ndjson') return res.end(drive);
