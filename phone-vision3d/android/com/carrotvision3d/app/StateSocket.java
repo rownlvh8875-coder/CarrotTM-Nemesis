@@ -77,6 +77,7 @@ final class StateSocket implements Runnable {
   @Override
   public void run() {
     String reason = "closed";
+    boolean opened = false;
     try (Socket open = new Socket()) {
       socket = open;
       if (stopped) return;
@@ -91,13 +92,15 @@ final class StateSocket implements Runnable {
         return;
       }
       open.setSoTimeout(READ_MS);
+      opened = true;
       if (!stopped) listener.opened();
       read(in, out);
     } catch (ConnectException refused) {
       String text = String.valueOf(refused.getMessage()).toLowerCase(Locale.ROOT);
       reason = text.contains("refused") ? "refused" : "unreachable";
     } catch (SocketTimeoutException | UnknownHostException | java.net.NoRouteToHostException silent) {
-      reason = "unreachable";
+      // A quiet socket that was open is a lost connection, not a wrong address.
+      reason = opened ? "closed" : "unreachable";
     } catch (ProtocolError broken) {
       reason = "protocol";
     } catch (IOException | RuntimeException lost) {
