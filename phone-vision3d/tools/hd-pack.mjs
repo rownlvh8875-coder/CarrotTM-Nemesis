@@ -1,11 +1,14 @@
 // Turn NGII high definition road maps (SHP, as a ZIP or an extracted folder) into one
 // lane file for the phone. Nothing has to be installed besides Node.
 //   node tools/hd-pack.mjs <map.zip | folder> [more …] --name "호원IC–상일IC" --out howon-sangil.cthd
+// Finished .cthd files can be given too: they are joined into the new file, so roads that
+// cross are both there. Of two surveys of one stretch only the newest is used.
+// A nationwide road can be cut to one area with --area south,west,north,east (degrees).
 import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { inflateRawSync } from "node:zlib";
-import { cellE7 } from "../www/assets/hd-lanes/storage.mjs";
+import { cellE7, decodeTile } from "../www/assets/hd-lanes/storage.mjs";
 import { readPack, writePack } from "../www/assets/hd-lanes/pack.mjs";
 
 const layers = ["A2_LINK", "B2_SURFACELINEMARK"];
@@ -171,8 +174,51 @@ export function clip(points, [south, west, north, east]) {
   return pieces;
 }
 
-export function convert(sources, name) {
+// Which sections lie on top of a newer survey of the same stretch?
+export function superseded(sections) {
+  const metres = ([lat, lon]) => [lat * .0111132, lon * .0111320 * Math.cos(lat / 1e7 * Math.PI / 180)], size = 4;
+  const old = new Set(), list = [...sections].sort((a, b) => a[1].date < b[1].date ? 1 : -1), grids = new Map();
+  const grid = lines => {
+    const cells = new Map();
+    for (const line of lines) for (let i = 1; i < line.length; i++) {
+      const a = metres(line[i - 1]), b = metres(line[i]), n = Math.max(1, Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]) / 2));
+      for (let j = 0; j <= n; j++) {
+        const p = [a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n], key = `${Math.floor(p[0] / size)}_${Math.floor(p[1] / size)}`;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push(p);
+      }
+    }
+    return cells;
+  };
+  for (const [name, { lines }] of list) {
+    for (const [newer, cells] of grids) {
+      let on = 0;
+      for (const line of lines) {
+        const [y, x] = metres(line[line.length >> 1]), r = Math.floor(y / size), c = Math.floor(x / size);
+        let near = false;
+        for (let i = -1; i < 2 && !near; i++) for (let j = -1; j < 2 && !near; j++)
+          near = (cells.get(`${r + i}_${c + j}`) ?? []).some(p => Math.hypot(p[0] - y, p[1] - x) < 1.6);
+        if (near) on++;
+      }
+      if (on > lines.length / 2) { old.add(name); break; }
+    }
+    if (!old.has(name)) grids.set(name, grid(lines));
+  }
+  return old;
+}
+
+export function parseArea(text) {
+  const box = text.split(",").map(Number), [south, west, north, east] = box;
+  if (box.length !== 4 || box.some(v => !Number.isFinite(v)) || south >= north || west >= east || south < -90 || north > 90 || west < -180 || east > 180)
+    throw Error("--area needs south,west,north,east in degrees");
+  return box;
+}
+
+export function convert(sources, name, area = null, packs = []) {
+  const box = area?.map(v => v * 1e7);
+  let outside = 0;
   const found = new Map(layers.map(layer => [layer, new Map()])), versions = new Set(), dates = new Set();
+  const sections = new Map(), read = [];
   let repeated = 0;
   for (const { label, files } of sources) {
     const at = new Map([...files.keys()].map(key => [key.toUpperCase(), key]));
@@ -186,16 +232,38 @@ export function convert(sources, name) {
       const code = get("CPG")?.toString("latin1").trim() ?? "";
       const rows = readTable(dbf, /utf|65001/i.test(code) ? "utf-8" : "euc-kr"), shapes = readShapes(shp), degrees = projection(prj.toString("utf8"));
       if (rows.length !== shapes.length) throw Error(`${label}: ${layer} has ${shapes.length} lines but ${rows.length} rows`);
+      const section = `${label}|${group.split("/").slice(0, -2).join("/")}`;
+      read.push({ layer, section, rows });
+      if (layer === "A2_LINK" && !sections.has(section)) sections.set(section, { date: "", lines: [], from: group });
       rows.forEach((row, i) => {
         if (row.deleted || !shapes[i].length) return;
         if (!row.id) throw Error(`${label}: ${layer} row ${i + 1} has no ID`);
-        // The same road is often delivered twice, in two projections or two sheets.
-        if (found.get(layer).has(row.id)) { repeated++; return; }
+        const lines = shapes[i].filter(part => part.length > 1).map(part => simplify(part).map(degrees).map(([lat, lon]) => [lat * 1e7, lon * 1e7]));
+        row.lines = lines;
+        const all = sections.get(section);
+        if (layer !== "A2_LINK" || all.from !== group) return;
+        if (/^20\d{6}$/.test(row.updatedate ?? "") && row.updatedate > all.date) all.date = row.updatedate;
+        if (lines.length) all.lines.push(lines[0]);
+      });
+    }
+  }
+  const old = superseded(sections);
+  for (const { layer, section, rows } of read) {
+    if (old.has(section)) continue;
+    const kept = found.get(layer);
+    for (const row of rows) {
+        const { lines } = row;
+        if (!lines?.length) continue;
+        // The same road is often delivered twice, in two projections or two sheets. Now and
+        // then two different roads carry one ID: the second is kept under its own section.
+        let key = row.id;
+        const same = other => Math.hypot(other.lines[0][0][0] - lines[0][0][0], other.lines[0][0][1] - lines[0][0][1]) < 300;
+        if (kept.has(key) && !same(kept.get(key))) key = `${row.id}@${section}`;
+        if (kept.has(key)) { repeated++; continue; }
+        if (box && !lines.some(line => clip(line, box).length)) { outside++; continue; }
         if (row.version) versions.add(row.version);
         if (row.updatedate) dates.add(row.updatedate);
-        const lines = shapes[i].filter(part => part.length > 1).map(part => simplify(part).map(degrees).map(([lat, lon]) => [lat * 1e7, lon * 1e7]));
-        found.get(layer).set(row.id, { row, lines });
-      });
+        kept.set(key, { row, lines, section });
     }
   }
   const links = found.get("A2_LINK"), marks = found.get("B2_SURFACELINEMARK");
@@ -203,8 +271,8 @@ export function convert(sources, name) {
   const ids = new Map([...links.keys()].sort().map((id, i) => [id, i + 1])), numbers = [0];
   const cells = new Map();
   const code = value => /^\d{1,5}$/.test(value ?? "") && Number(value) <= 65535 ? Number(value) : 0;
-  const put = (id, row, type, kind, lines) => {
-    const right = ids.get(row.r_linkid) ?? 0, left = ids.get(row.l_linkid) ?? 0;
+  const put = (id, { row, lines, section }, type, kind) => {
+    const other = link => ids.get(`${link}@${section}`) ?? ids.get(link) ?? 0, right = other(row.r_linkid), left = other(row.l_linkid);
     for (const line of lines) {
       const lat = line.map(p => p[0]), lon = line.map(p => p[1]), low = Math.min(...lat), high = Math.max(...lat), west = Math.min(...lon), east = Math.max(...lon);
       const dy = Math.ceil(bufferM * 1e7 / 110000), dx = Math.ceil(bufferM * 1e7 / (111000 * Math.cos((high + cellE7 + dy) / 1e7 * Math.PI / 180)));
@@ -221,15 +289,36 @@ export function convert(sources, name) {
     }
   };
   for (const [key, id] of ids) {
-    const { row, lines } = links.get(key), n = code(row.laneno);
+    const link = links.get(key), n = code(link.row.laneno);
     numbers[id] = n >= 1 && n <= 20 ? n : 0;
-    put(id, row, 0, 0, lines);
+    put(id, link, 0, 0);
   }
-  let next = ids.size + 1, skipped = 0;
+  // Finished files: lanes first, so that lane numbers stay one short list, then their paint.
+  const joined = packs.map(({ tiles, laneNumbers }) => {
+    const base = numbers.length - 1;
+    for (const n of laneNumbers.slice(1)) numbers.push(n);
+    return { tiles, laneNumbers, base };
+  });
+  let next = numbers.length, skipped = 0;
+  const firstPaint = next;
+  for (const { tiles, laneNumbers, base } of joined) {
+    const paint = new Map();
+    for (const [key, tile] of tiles) for (const line of decodeTile(tile, laneNumbers)) {
+      const lane = !line.type && !line.kind, at = v => v ? base + v : 0;
+      if (lane && line.id >= laneNumbers.length) throw Error("a joined file has lanes without a number");
+      if (!lane && !paint.has(line.id)) paint.set(line.id, next++);
+      const out = Buffer.alloc(18 + 8 * line.lat.length);
+      [lane ? at(line.id) : paint.get(line.id), at(line.right), at(line.left)].forEach((v, i) => out.writeInt32BE(v, 4 * i));
+      [line.type, line.kind, line.lat.length].forEach((v, i) => out.writeUInt16BE(v, 12 + 2 * i));
+      line.lat.forEach((v, i) => { out.writeInt32BE(v, 18 + 8 * i); out.writeInt32BE(line.lon[i], 22 + 8 * i); });
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(out);
+    }
+  }
   for (const key of [...marks.keys()].sort()) {
-    const { row, lines } = marks.get(key), type = code(row.type), kind = code(row.kind);
+    const mark = marks.get(key), type = code(mark.row.type), kind = code(mark.row.kind);
     if (!type && !kind) { skipped++; continue; }
-    put(next++, row, type, kind, lines);
+    put(next++, mark, type, kind);
   }
   const tiles = new Map([...cells].sort(([a], [b]) => a < b ? -1 : 1).map(([key, parts]) => {
     const head = Buffer.alloc(8);
@@ -246,18 +335,19 @@ export function convert(sources, name) {
   readPack(pack);
   const km = [...links.values()].flatMap(l => l.lines).reduce((sum, line) => sum + line.slice(1).reduce((s, p, i) =>
     s + Math.hypot(p[0] - line[i][0], (p[1] - line[i][1]) * Math.cos(p[0] / 1e7 * Math.PI / 180)) * 1.112e-5, 0), 0);
-  return { pack, summary: { lanes: links.size, paint: next - 1 - ids.size, laneKm: Math.round(km * 10) / 10, numbered: numbers.filter(Boolean).length, tiles: tiles.size, bytes: pack.length, version: manifest.version, repeated, skipped } };
+  return { pack, summary: { lanes: numbers.length - 1, paint: next - firstPaint, laneKm: Math.round(km * 10) / 10, numbered: numbers.filter(Boolean).length, tiles: tiles.size, bytes: pack.length, version: manifest.version, repeated, skipped, olderSurveys: old.size, ...(box && { outside }) } };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const inputs = [], options = {};
   for (let i = 2; i < process.argv.length; i++) process.argv[i].startsWith("--") ? options[process.argv[i].slice(2)] = process.argv[++i] : inputs.push(process.argv[i]);
   if (!inputs.length || !options.out || !options.name) {
-    console.error('node tools/hd-pack.mjs <map.zip | folder> [more …] --name "호원IC–상일IC" --out file.cthd');
+    console.error('node tools/hd-pack.mjs <map.zip | folder> [more …] --name "호원IC–상일IC" --out file.cthd [--area south,west,north,east]');
     process.exit(2);
   }
-  const sources = inputs.map(path => ({ label: path, ...(statSync(path).isDirectory() ? folderFiles(path) : zipFiles(path)) }));
-  const { pack, summary } = convert(sources, options.name);
+  const finished = inputs.filter(path => path.endsWith(".cthd"));
+  const sources = inputs.filter(path => !finished.includes(path)).map(path => ({ label: path, ...(statSync(path).isDirectory() ? folderFiles(path) : zipFiles(path)) }));
+  const { pack, summary } = convert(sources, options.name, options.area ? parseArea(options.area) : null, finished.map(path => readPack(readFileSync(path))));
   sources.forEach(source => source.close());
   writeFileSync(options.out, pack);
   console.log(JSON.stringify(summary, null, 1));

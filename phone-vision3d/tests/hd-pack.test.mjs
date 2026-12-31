@@ -6,7 +6,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { clip, convert, projection, simplify } from "../tools/hd-pack.mjs";
+import { clip, convert, parseArea, projection, simplify } from "../tools/hd-pack.mjs";
 import { readPack, writePack } from "../www/assets/hd-lanes/pack.mjs";
 import { decodeTile, TileStore } from "../www/assets/hd-lanes/storage.mjs";
 import { fitHdLanes } from "../www/assets/hd-lanes/match.mjs";
@@ -125,6 +125,44 @@ test("a ZIP becomes a lane file on the command line", async () => {
     assert.equal(readPack(await readFile(join(dir, "a.cthd"))).name, "호원IC–상일IC");
    }
   } finally { await rm(dir, { recursive: true }); }
+});
+
+test("a long road can be cut to one area", () => {
+  const far = sheet("far/", prj, 1_000_000, 1_850_000).map(([name, data]) => [name, name.endsWith(".dbf") ? Buffer.from(data.toString("latin1").replace(/([AB])([123]) /g, "$1$29"), "latin1") : data]);
+  const both = [source([...sheet("near/"), ...far])], [lat, lon] = projection(prj)([1_000_000, 1_950_300]);
+  assert.equal(convert(both, "a").summary.lanes, 4);
+  const cut = convert(both, "a", parseArea([lat - .1, lon - .1, lat + .1, lon + .1].join(","))).summary;
+  assert.deepEqual([cut.lanes, cut.paint, cut.outside], [2, 3, 5]);
+  assert.throws(() => convert(both, "a", [10, 10, 11, 11]), /needs both/);
+  for (const bad of ["1,2,3", "38,127,37,128", "a,b,c,d", ""]) assert.throws(() => parseArea(bad), /--area/);
+});
+
+test("an older survey of the same stretch is left out, a different road with the same ID is kept", () => {
+  const dated = (files, date, first = "A") => files.map(([name, data]) => [name, name.endsWith(".dbf") ? Buffer.from(data.toString("latin1").replace("VERSION", "VERSION").replaceAll("Version", "UpdateD").replaceAll("2025", date).replace(/A([12]) /g, `${first}$1 `), "latin1") : data]);
+  const rename = files => files.map(([name, data]) => { if (!name.endsWith(".dbf")) return [name, data]; const b = Buffer.from(data), at = b.indexOf("UpdateD"); if (at > 0) b.write("UpdateDate", at, "latin1"); return [name, b]; });
+  const now = rename(dated(sheet("new/map/"), "20240101")), before = rename(dated(sheet("old/map/", prj, 1_000_000.3), "20200101", "C"));
+  for (const order of [[...now, ...before], [...before, ...now]]) {
+    const { summary } = convert([source(order)], "a");
+    assert.deepEqual([summary.lanes, summary.paint, summary.olderSurveys, summary.version], [2, 3, 1, "20240101"]);
+  }
+  const elsewhere = sheet("far/map/", prj, 1_000_000, 1_940_000), { pack, summary } = convert([source([...now, ...elsewhere])], "a");
+  assert.deepEqual([summary.lanes, summary.paint, summary.olderSurveys], [4, 6, 0]);
+  const map = readPack(pack), [lat, lon] = projection(prj)([1_000_000, 1_940_300]), store = new TileStore(() => {});
+  store.setPacks([map]);
+  const lanes = store.at(lat, lon, 0).filter(l => !l.type && !l.kind), right = lanes.find(l => l.laneNo === 1).right;
+  assert.equal(lanes.find(l => l.id === right).laneNo, 2, "neighbours stay inside their own section");
+});
+
+test("finished files are joined where their roads meet", () => {
+  const a = convert([source(sheet())], "a").pack, b = [source(sheet("", prj, 1_000_030))], { pack, summary } = convert(b, "both", null, [readPack(a)]);
+  assert.deepEqual([summary.lanes, summary.paint, summary.numbered], [4, 6, 4]);
+  const [lat, lon] = projection(prj)([1_000_030, 1_950_300]), store = new TileStore(() => {});
+  store.setPacks([readPack(pack)]);
+  const tile = store.at(lat, lon, 0), lanes = tile.filter(l => !l.type && !l.kind);
+  assert.equal(lanes.length, 4);
+  assert.equal(new Set(tile.map(l => l.id)).size, 10);
+  for (const l of lanes.filter(l => l.laneNo === 1)) assert.equal(lanes.find(o => o.id === l.right).laneNo, 2);
+  assert.equal(tile.filter(l => l.kind === 503).every(l => lanes.some(o => o.id === l.right) && lanes.some(o => o.id === l.left)), true);
 });
 
 test("damaged and foreign files are refused before anything is stored", () => {
