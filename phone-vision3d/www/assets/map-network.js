@@ -1,5 +1,5 @@
 import { surfaceRoad, markedCrossing, crossingPoint } from './surface-roads.mjs';
-import { elevatedRoad } from './road-levels.mjs';
+import { elevatedRoad, signalPoint } from './road-levels.mjs';
 import { passageTags } from './passage-tags.js';
 import { parseSceneryMap, buildingFacade } from './map-scenery.js';
 import { areaMetadata, listAreas, readArea, saveArea, visitArea, deleteArea } from './map-store.js';
@@ -279,9 +279,9 @@ export function overpassFeatures(data) {
     for (const member of element.members) if (member.type === 'way') used.add(kind + '/' + member.ref);
   }
   for (const element of data.elements) {
-    if (element.type === 'node' && crossingPoint(element.tags) && validPoint(element)) {
-      const properties = { highway: 'crossing' };
-      for (const key of ['crossing', 'crossing:markings']) if (element.tags[key] != null) properties[key] = element.tags[key];
+    if (element.type === 'node' && (crossingPoint(element.tags) || signalPoint(element.tags)) && validPoint(element)) {
+      const properties = { highway: element.tags.highway };
+      for (const key of ['crossing', 'crossing:markings', 'crossing:signals']) if (element.tags[key] != null) properties[key] = element.tags[key];
       features.push({type: 'Feature', geometry: {type: 'Point', coordinates: [element.lon, element.lat]}, properties});
       continue;
     }
@@ -297,6 +297,7 @@ export function overpassFeatures(data) {
           ? ['highway', 'tunnel', 'cutting', 'tunnel:name:ko', 'tunnel:name', 'name:ko', 'name', 'width', 'lanes', 'layer', 'oneway']
           : markedCrossing(element.tags) ? ['footway','crossing','crossing:markings','width']
           : ['highway','width','lanes','oneway','lanes:forward','lanes:backward','lanes:both_ways',
+            'turn:lanes','turn:lanes:forward','turn:lanes:backward',
             ...(deck ? ['bridge','layer','bridge:name:ko','bridge:name','name:ko','name'] : []),
             ...(element.tags.highway.endsWith('_link') ? ['destination:ko','destination'] : [])];
         for(const key of allowed) {
@@ -317,7 +318,7 @@ export function overpassFeatures(data) {
   }
   const result = pack(features, '© OpenStreetMap contributors');
   result.surfaceRoads=true;
-  result.roadLevels=true;
+  result.roadLevels=2;
   const base = data.osm3s?.timestamp_osm_base;
   if (typeof base === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(base) && Number.isFinite(Date.parse(base))) {
     result.osmBase = new Date(base).toISOString();

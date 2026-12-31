@@ -30,6 +30,23 @@ export function elevatedRoad(p) {
   return { layer, name: roadLabel([get("bridge:name:ko"), get("bridge:name"), get("name:ko"), get("name")]) };
 }
 
+// A traffic light registered in the map: that there is one, never its colour.
+export function signalPoint(p) {
+  const get = tagOf(p);
+  return get("highway") === "traffic_signals" || get("highway") === "crossing" &&
+    (get("crossing") === "traffic_signals" || get("crossing:signals") === "yes");
+}
+
+const arrows = new Set(["left", "through", "right", "slight_left", "slight_right", "sharp_left", "sharp_right", "reverse"]);
+// Arrows painted on the lanes, left to right. Null unless every lane is understood.
+export function laneArrows(value) {
+  if (typeof value !== "string" || value.length > 160) return null;
+  const lanes = value.split("|").map(lane => lane.split(";").map(v => v.trim()).filter(v => v && v !== "none"));
+  if (lanes.length > 7 || lanes.some(lane => lane.some(v => !arrows.has(v) && !v.startsWith("merge_to_")))) return null;
+  const result = lanes.map(lane => [...new Set(lane.filter(v => arrows.has(v)).map(v => v.replace(/^(slight|sharp)_/, "")))]);
+  return result.some(lane => lane.length) ? result : null;
+}
+
 // Everything the guide needs from one mapped way. Null: not a road for cars.
 export function roadWay(p) {
   const get = tagOf(p), kind = get("highway");
@@ -46,12 +63,14 @@ export function roadWay(p) {
     vague: !!deck && deck.layer === 0,
     name: deck?.name ?? "", width: roadWidth(p), measured: get("lanes") != null || get("width") != null,
     direction: oneway === "-1" ? -1 : ["yes", "1", "true"].includes(oneway) || kind === "motorway" ? 1 : 0,
+    arrows: { "1": laneArrows(get("turn:lanes:forward") ?? (oneway && oneway !== "no" ? get("turn:lanes") : null)),
+      "-1": laneArrows(get("turn:lanes:backward")) },
     destination: roadLabel([get("destination:ko"), get("destination")]),
   };
 }
 
 export class RoadNet {
-  constructor() { this.ways = []; this.nodes = new Map(); }
+  constructor() { this.ways = []; this.nodes = new Map(); this.signals = []; }
   add(way, points, keys) {
     if (this.ways.length >= 6000 || points.length < 2) return null;
     const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
@@ -162,7 +181,8 @@ export class RoadGuide {
           major: /^(motorway|trunk)_link$/.test(n.way.kind) || !!n.way.destination });
       const crossing = here.some(({ way: o }) => o !== way && o !== chosen?.way && !o.link && !o.minor);
       if (crossing && !way.link && way.level === 0 && net.arms(way.keys[index]) >= 3 &&
-          !events.some(e => e.type === "junction" && distance - e.distance < 45)) events.push({ type: "junction", distance });
+          !events.some(e => e.type === "junction" && distance - e.distance < 45)) events.push({ type: "junction", distance,
+          signal: net.signals.some(s => Math.hypot(s[0] - point[0], s[1] - point[1]) * scale < 32) });
       if (!last) { index += step; continue; }
       if (!chosen) break;
       if (bridge && !chosen.way.deck) { bridge.end = distance; bridge = null; }
@@ -192,7 +212,7 @@ export class RoadGuide {
       if (this.way) this.trail = [this.way, ...this.trail.filter(w => w !== best.way)].slice(0, 4);
       this.way = best.way;
     }
-    this.state = { way: best.way, level: best.way.level, unsure, ...ahead, x, y, scale };
+    this.state = { arrows: best.way.arrows[best.step], way: best.way, level: best.way.level, unsure, ...ahead, x, y, scale };
     return this.state;
   }
 
@@ -251,7 +271,7 @@ export class RoadGuide {
     const [exit, merge, junction] = ["exit", "merge", "junction"].map(type => next?.type === type && next);
     if (exit) return { type: "exit", text: `${exit.side} 진출로 ${metres(exit.distance)}` + (exit.destination ? ` · ${exit.destination} 방면` : "") };
     if (merge) return { type: "merge", text: `${merge.side} 합류 ${metres(merge.distance)}` };
-    if (junction) return { type: "junction", text: `교차로 ${metres(junction.distance)}` };
+    if (junction) return { type: "junction", text: `${junction.signal ? "신호 " : ""}교차로 ${metres(junction.distance)}` };
     const on = s.events.find(e => e.type === "bridge" && e.distance <= 12);
     if (on?.name) return { type: "bridge", text: on.name + (on.ref.end > 20 ? ` · 끝까지 ${metres(on.ref.end)}` : "") };
     return null;

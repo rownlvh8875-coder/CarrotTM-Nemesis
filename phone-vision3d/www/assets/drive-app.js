@@ -3904,9 +3904,9 @@ function _g(e, { instanced: t = !1 } = {}) {
     Body: r(
       new Pl({
         color: 16777215,
-        roughness: 0.58,
-        metalness: 0.06,
-        envMapIntensity: 0.9,
+        roughness: 0.38,
+        metalness: 0.08,
+        envMapIntensity: 1.15,
         transparent: n,
       }),
     ),
@@ -4714,13 +4714,13 @@ var Wg = class {
         let r = new bl(e, t);
         return r.rotateX(-Math.PI / 2), r.translate(0, 0.035, n), r;
       },
-      // The pool starts under the car, is brightest at the bumper and gone 22 m ahead.
+      // The pool starts under the car, is brightest at the bumper, opens up and is gone 38 m ahead.
       beam = new bl(this.dims.width + 4.4, 1, 1, 2),
       p;
     beam.rotateX(-Math.PI / 2);
-    [[-22, 1], [-1, 0.5], [1.6, 0.02]].forEach(([z, v], row) => {
+    [[-38, 1, 1.9], [-1, 0.5, 1], [1.6, 0.02, 1]].forEach(([z, v, wide], row) => {
       for (let i = row * 2; i < row * 2 + 2; i += 1)
-        beam.attributes.position.setY(i, 0.035), beam.attributes.position.setZ(i, z), beam.attributes.uv.setY(i, v);
+        beam.attributes.position.setX(i, beam.attributes.position.getX(i) * wide), beam.attributes.position.setY(i, 0.035), beam.attributes.position.setZ(i, z), beam.attributes.uv.setY(i, v);
     });
     p = sh([f(this.dims.width + 1.4, 3.2, e.length + 1.1), beam]);
     p.setAttribute(`color`, new qa(new Float32Array(p.attributes.position.count * 3), 3)),
@@ -4771,7 +4771,7 @@ var Wg = class {
     if (this.groundGlow) {
       let e = this.groundGlow.geometry.attributes.color,
         t = (0.42 - 0.27 * this.dim) * i,
-        n = 0.2 * a;
+        n = 0.5 * a;
       for (let n = 0; n < 4; n += 1)
         e.setXYZ(n, this.brakeCol.r * t, this.brakeCol.g * t, this.brakeCol.b * t);
       for (let t = 4; t < 10; t += 1)
@@ -6188,7 +6188,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.40.0";
+const appVersion = "2.41.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7138,6 +7138,7 @@ function kb(e) {
   roadLaneStatus.display({
     now: modelClock, driving: !r && !h && !Ty.reverse && carStateAge < 500 && forwardGear,
     changing: changingLanes, guideCount: null,
+    arrows: mapScenery.guide.state && !mapScenery.guide.state.unsure && useSceneryMap ? mapScenery.guide.state.arrows : null,
   }, hd);
   hdPaint.update(hd, Vv);
   if (hdStatus.dataset.status !== hd.status) hdStatus.dataset.status = hd.status;

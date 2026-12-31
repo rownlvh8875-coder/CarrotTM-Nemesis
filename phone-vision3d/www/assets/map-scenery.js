@@ -1,5 +1,6 @@
 import { themes } from './fsd-look.mjs';
-import { RoadNet, RoadGuide, roadWay, deckPath, deckSections, deckGeometry, junctionPatches, crossingAcross } from './road-levels.mjs';
+import { RoadNet, RoadGuide, roadWay, signalPoint, deckPath, deckSections, deckGeometry, junctionPatches, crossingAcross } from './road-levels.mjs';
+import { wallFields, addWindows, shadeGeometry } from './scene-light.mjs';
 import {nearLane, conflictsWithLane, surfaceRoad, roadWidth, roadSections, roadGeometry, markedCrossing, crossingPoint, crossingGeometry} from './surface-roads.mjs';
 import { passageTags } from './passage-tags.js';
 import { PassageLayer } from './passage-layer.js';
@@ -159,7 +160,7 @@ export function parseSceneryMap(input) {
   const objects = [];
   const passages = [];
   const count = { building: 0, sidewalk: 0, passage: 0, road: 0, crossing: 0, bridge: 0 };
-  const net = new RoadNet(), crossingPoints = [];
+  const net = new RoadNet(), crossingPoints = [], signals = [];
   let roadPoints=0;
   let origin = null;
   let passagePoints = 0;
@@ -167,6 +168,7 @@ export function parseSceneryMap(input) {
     if (feature?.type !== 'Feature') continue;
     const p = feature.properties || {};
     if (feature.geometry?.type === 'Point') {
+      if (signalPoint(p) && validPosition(...feature.geometry.coordinates)) signals.push(feature.geometry.coordinates);
       if (crossingPoint(p) && validPosition(...feature.geometry.coordinates)) crossingPoints.push(feature.geometry.coordinates);
       continue;
     }
@@ -255,6 +257,7 @@ export function parseSceneryMap(input) {
       if (objects.length > maxObjects) throw new Error('건물·보도가 너무 많습니다. 주행할 구역을 나눠 가져오세요.');
     }
   }
+  if (origin) net.signals = signals.map(([lon, lat]) => mercator(lon, lat)).map(([x, y]) => [x - origin[0], y - origin[1]]);
   addRoadLevels(net, objects, count, crossingPoints);
   if (!objects.length && !passages.length) throw new Error('도로·건물·보도 또는 차량용 터널·절개지 좌표를 찾지 못했습니다.');
   return {
@@ -323,6 +326,7 @@ function footprint(engine, item) {
 function buildingGeometry(engine, item, scale) {
   const positions = [];
   const colors = [];
+  const facade = [];
   const y = item.height;
 
   const shade=item.shade ?? .5;
@@ -334,6 +338,7 @@ function buildingGeometry(engine, item, scale) {
     const index = capIndex ? capIndex.getX(i) : i;
     positions.push(capPosition.getX(index), y, -capPosition.getY(index));
     colors.push(0.86, 0.91, 0.97);
+    facade.push(0, 0, 0);
   }
   cap.dispose();
 
@@ -343,17 +348,20 @@ function buildingGeometry(engine, item, scale) {
       const [bx, by] = ring[(i + 1) % ring.length];
       const a = [ax - item.center[0], -(ay - item.center[1])];
       const b = [bx - item.center[0], -(by - item.center[1])];
+      const fields = wallFields(item.facade, Math.hypot(ax - bx, ay - by) * scale);
       const orientation = 0.82 + 0.18 * Math.abs(ax - bx) / (Math.hypot(ax - bx, ay - by) || 1);
-      for (const [point, top] of [[a, false], [b, false], [a, true], [b, false], [b, true], [a, true]]) {
+      for (const [point, top, along] of [[a, false, 0], [b, false, 1], [a, true, 0], [b, false, 1], [b, true, 1], [a, true, 0]]) {
         positions.push(point[0], top ? y : 0.02, point[1]);
         const light = orientation * (top ? 1 : 0.73);
         colors.push(light*red, light, light*blue);
+        facade.push(along * fields.count, top ? item.levels ?? Math.max(1, Math.round(y / 3.3)) : 0, fields.type);
       }
     }
   }
   const geometry = new engine.Geometry();
   geometry.setAttribute('position', new engine.Attribute(new Float32Array(positions), 3));
   geometry.setAttribute('color', new engine.Attribute(new Float32Array(colors), 3));
+  geometry.setAttribute('facade', new engine.Attribute(new Float32Array(facade), 3));
   geometry.computeVertexNormals();
   return geometry;
 }
@@ -430,6 +438,11 @@ export class SceneryMapLayer {
     scene.add(this.placed);
     // Quiet masses: only footprint and height come from the map.
     this.wall = new engine.StandardMaterial({ roughness: 1, vertexColors: true, side: 2 });
+    this.night = { value: 0 };
+    addWindows(this.wall, this.night);
+    // Soft shade on the ground, one mesh for everything that stands there.
+    this.shade = new engine.BasicMaterial({color: '#ffffff', vertexColors: true, transparent: true, depthWrite: false, side: 2, forceSinglePass: true});
+    this.shadeMesh = null;
     this.crossing = new engine.BasicMaterial({color:'#ced5dc', side:2, transparent:true, opacity:.76, depthWrite:false});
     this.road = new engine.BasicMaterial({color: '#303943', vertexColors:true, side:2});
     this.sidewalk = new engine.BasicMaterial({color: '#626b75', side: 2});
@@ -445,9 +458,10 @@ export class SceneryMapLayer {
     };
     // Empty and unseen: lets the app prepare every material before the first house, crossing or bridge.
     // The same attributes as the real shapes: the shader depends on them.
-    for (const [material, ...names] of [[this.wall, 'color', 'normal'], [this.road, 'color'], [this.sidewalk], [this.crossing], [this.deck, 'color']]) {
+    for (const [material, ...names] of [[this.wall, 'color', 'normal', 'facade'], [this.shade, 'color'], [this.road, 'color'], [this.sidewalk], [this.crossing], [this.deck, 'color']]) {
       const empty = new engine.Geometry();
-      for (const name of ['position', ...names]) empty.setAttribute(name, new engine.Attribute(new Float32Array(9), 3));
+      const size = name => material === this.shade && name === 'color' ? 4 : 3;
+      for (const name of ['position', ...names]) empty.setAttribute(name, new engine.Attribute(new Float32Array(3 * size(name)), size(name)));
       const ready = new engine.Mesh(empty, material);
       ready.visible = false;
       scene.add(ready);
@@ -493,6 +507,24 @@ export class SceneryMapLayer {
     this.badge.hidden = true;
     this.guide.reset();
     this.notice.hidden = true;
+  }
+
+  // Rebuilt only when a house or a bridge came or went.
+  updateShade(scale) {
+    const items = [...this.meshes.keys()].filter(item => item.kind === 'building' || item.kind === 'deck' && item.raise > 0);
+    if (this.shaded?.length === items.length && items.every((item, i) => item === this.shaded[i])) return;
+    this.shaded = items;
+    if (this.shadeMesh) {
+      this.origin.remove(this.shadeMesh);
+      this.shadeMesh.geometry.dispose();
+      this.shadeMesh = null;
+    }
+    if (!items.length) return;
+    this.shadeMesh = new this.engine.Mesh(shadeGeometry(this.engine, items, scale), this.shade);
+    this.shadeMesh.name = 'surroundings-shade';
+    this.shadeMesh.renderOrder = -2;
+    this.shadeMesh.frustumCulled = false;
+    this.origin.add(this.shadeMesh);
   }
 
   removeMeshes(keep = new Set()) {
@@ -665,6 +697,7 @@ export class SceneryMapLayer {
     const local = this.pose;
     if (now - this.lastScan > 320) {
       this.scan(local, low, observedLeft, speed);
+      this.updateShade(local.scale);
       this.lastScan = now;
     }
     if (theme !== this.theme) {
@@ -673,6 +706,8 @@ export class SceneryMapLayer {
       this.road.color.set(palette.mapRoad);
       this.deck.color.set(palette.deck);
       this.wall.color.set(palette.building);
+      this.night.value = theme === 'light' ? 0 : 1;
+      this.shadeLevel = theme === 'light' ? .8 : 1;
       // Part of the light is even, so no side turns into a dark block.
       this.wall.emissive.set(palette.building).multiplyScalar(theme === 'light' ? 0.24 : 0.12);
       this.sidewalk.color.set(palette.sidewalk);
@@ -692,6 +727,7 @@ export class SceneryMapLayer {
     }
     this.crossing.opacity=alpha*.6;
     this.deck.opacity=alpha;
+    this.shade.opacity=alpha*this.shadeLevel;
     const badgeState = state || this.placed.visible ? this.source : 'empty';
     if (this.badge.dataset.state !== badgeState || this.attribution !== this.map.attribution) {
       this.badge.dataset.state = badgeState;

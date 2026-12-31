@@ -8,7 +8,7 @@ export function areaMetadata(entry) {
   return {
     id: entry.id, name: entry.name, saved: entry.saved, autoFetched: !!entry.autoFetched,
     bytes: new Blob([JSON.stringify(entry.data)]).size,
-    roadLevels: entry.data?.roadLevels===true,
+    roadLevels: entry.data?.roadLevels===2,
     osmBase: entry.data?.osmBase, visits: 0, lastVisit: 0,
   };
 }

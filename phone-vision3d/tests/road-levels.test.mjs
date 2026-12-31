@@ -94,7 +94,7 @@ test("map answers keep bridge names and destinations, not street names", () => {
     { type: "node", lat: 37.001, lon: 127, tags: { highway: "crossing", crossing: "traffic_signals", name: "앞" } },
     { type: "node", lat: 37.0015, lon: 127, tags: { highway: "crossing", crossing: "unmarked" } }] });
   const text = JSON.stringify(data);
-  assert.ok(data.roadLevels && text.includes("한들교") && text.includes("대전"));
+  assert.ok(data.roadLevels === 2 && text.includes("한들교") && text.includes("대전"));
   assert.ok(!text.includes("어느길") && !text.includes("램프") && !text.includes("앞"));
   const map = parseSceneryMap(data);
   assert.equal(map.count.bridge, 1);

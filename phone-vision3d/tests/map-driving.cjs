@@ -182,10 +182,10 @@ async function checkStorage() {
   await Promise.all(Array.from({ length: 12 }, (_, i) => add('auto' + i)));
   same((await listAreas()).length, 13, '동시 쓰기 및 8개 초과 저장');
   same((await add('legacy')).inserted, false, '자동으로 수동 지도 덮어쓰기');
-  const upgraded = {...item('auto3'), data:{...geometry, surfaceRoads:true, roadLevels:true}};
+  const upgraded = {...item('auto3'), data:{...geometry, surfaceRoads:true, roadLevels:2}};
   const upgrade = entry => saveArea(entry, areaMetadata(entry));
   same((await upgrade(upgraded)).inserted, true, '도로 포함 자동 지도 갱신');
-  same((await readArea(upgraded.id)).data.roadLevels, true, '도로 포함 내용 저장');
+  same((await readArea(upgraded.id)).data.roadLevels, 2, '도로 포함 내용 저장');
   same((await upgrade(upgraded)).inserted, false, '동일 지도 반복 다운로드 방지');
   same((await upgrade({...upgraded, id:'legacy'})).inserted, false, '수동 지도 보존');
   const before = await listAreas();

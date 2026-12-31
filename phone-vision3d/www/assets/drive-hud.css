@@ -155,6 +155,9 @@
 .lane-bars:empty { display: none; }
 .lane-bars i { width: 5px; height: 15px; border-radius: 2px; background: currentColor; opacity: .28; }
 .lane-bars i.on { width: 8px; background: #2f6bff; opacity: 1; }
+.lane-bars i.arrow, .lane-bars i.arrow.on { width: 17px; height: 20px; background: none; opacity: .5; }
+.lane-bars i.arrow.on { color: #2f6bff; opacity: 1; }
+.lane-bars svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .rec-bar {
   position: absolute; z-index: 6; right: calc(12px + var(--safe-r)); bottom: calc(10px + var(--safe-b));
   padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; color: #fff; background: rgba(176,24,34,.9);

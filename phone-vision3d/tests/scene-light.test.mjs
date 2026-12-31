@@ -1,0 +1,60 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { wallFields, addWindows, shadeGeometry } from "../www/assets/scene-light.mjs";
+import { laneArrows, signalPoint, RoadNet, RoadGuide, roadWay } from "../www/assets/road-levels.mjs";
+import { co as Geometry, Xa as Attribute } from "../www/assets/three-runtime.js";
+
+test("windows come in whole fields and only where the building type has them", () => {
+  assert.deepEqual(wallFields("home", 18), { type: 1, count: 5 });
+  assert.equal(wallFields("plain", 30).type, 0);
+  assert.equal(wallFields("office", 1.5).type, 0);
+  assert.equal(wallFields(undefined, 20).type, 1);
+});
+
+test("the window code finds its places in the shader", () => {
+  const material = {}, night = { value: 0 };
+  addWindows(material, night);
+  const shader = { uniforms: {}, vertexShader: "void main() {\n}", fragmentShader: "void main() {\n#include <color_fragment>\n}" };
+  material.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.windowNight, night);
+  assert.match(shader.vertexShader, /vFacade = facade/);
+  assert.match(shader.fragmentShader, /totalEmissiveRadiance \+=/);
+});
+
+test("shade lies outside the walls in either drawing direction and fades to nothing", () => {
+  const ring = [[0, 0], [10, 0], [10, 8], [0, 8]];
+  for (const points of [ring, [...ring].reverse()]) {
+    const geo = shadeGeometry({ Geometry, Attribute }, [{ kind: "building", rings: [points], height: 12 }], 1);
+    const p = geo.getAttribute("position"), c = geo.getAttribute("color");
+    assert.equal(p.count, 8);
+    for (let i = 0; i < p.count; i++) {
+      const outside = p.getX(i) < 0 || p.getX(i) > 10 || -p.getZ(i) < 0 || -p.getZ(i) > 8;
+      assert.equal(c.getW(i) === 0, outside);
+    }
+  }
+  const deck = { kind: "deck", raise: 1, width: 9, rings: [[[0, 0, 0], [20, 0, 1], [60, 0, 1]]] };
+  assert.equal(shadeGeometry({ Geometry, Attribute }, [deck], 1).getAttribute("position").count, 8);
+  assert.equal(shadeGeometry({ Geometry, Attribute }, [{ ...deck, raise: 0 }], 1).getAttribute("position").count, 0);
+});
+
+test("lane arrows are used only when every lane is understood", () => {
+  assert.deepEqual(laneArrows("left|through|through;slight_right"), [["left"], ["through"], ["through", "right"]]);
+  assert.deepEqual(laneArrows("left||"), [["left"], [], []]);
+  for (const bad of ["", "none|none", "left|<b>", null, "x".repeat(200)]) assert.equal(laneArrows(bad), null);
+  const both = roadWay({ highway: "primary", "turn:lanes": "left|through" });
+  assert.equal(both.arrows["1"], null, "a two-way road does not say whose lanes these are");
+});
+
+test("a junction is called signalled only next to a registered traffic light", () => {
+  assert.ok(signalPoint({ highway: "traffic_signals" }) && signalPoint({ highway: "crossing", crossing: "traffic_signals" }));
+  assert.ok(!signalPoint({ highway: "crossing", crossing: "marked" }));
+  const n = new RoadNet();
+  for (const [tags, points] of [[{ highway: "primary" }, [[0, -200], [0, 150], [0, 800]]], [{ highway: "secondary" }, [[-90, 150], [0, 150], [90, 150]]]])
+    n.add({ ...roadWay(tags), scale: 1 }, points, points.map(p => p.join()));
+  const say = () => { const g = new RoadGuide(); g.update(n, 0, 0, 0, 1); return g.notice(14).text; };
+  assert.equal(say(), "교차로 150 m");
+  n.signals = [[0, 60]];
+  assert.equal(say(), "교차로 150 m");
+  n.signals.push([8, 140]);
+  assert.equal(say(), "신호 교차로 150 m");
+});
