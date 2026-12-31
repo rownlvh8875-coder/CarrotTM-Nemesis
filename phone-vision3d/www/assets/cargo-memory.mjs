@@ -53,9 +53,9 @@ export class CargoMemory {
     const n={truck:0,bus:0,maybeTruck:0,maybeBus:0,passenger:0};
     for (const v of votes) n[v.kind]++;
     const large=n.truck+n.bus+n.maybeTruck+n.maybeBus;
-    if (large && known) return "mixed";
     if (large && n.passenger>=2 && n.passenger>=.5*large) return "mixed";
-    if (large<3 || n.passenger>.25*large) return null;
+    // Scattered votes stop here. A steady, direct lorry decision still wins.
+    if (known || large<3 || n.passenger>.25*large) return null;
     if (n.bus>=2 && n.bus>n.truck) return "bus";
     return n.truck>=2 && n.truck>=n.bus ? "truck" : null;
   }
