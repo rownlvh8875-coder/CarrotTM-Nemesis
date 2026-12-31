@@ -30,6 +30,23 @@ final class PhoneUpdater {
   PhoneUpdater(MainActivity activity) {
     this.activity = activity;
     prefs = activity.getSharedPreferences("updates", Context.MODE_PRIVATE);
+    if (PhoneRelease.APP.equals(activity.getPackageName())) worker.execute(this::tidy);
+  }
+
+  /** Removes a package that is installed by now and pieces of downloads that were cut off. */
+  private void tidy() {
+    try {
+      File[] pieces = activity.getCacheDir().listFiles(
+          (folder, name) -> name.startsWith("carrottm-") && name.endsWith(".apk"));
+      // Downloads run on this same thread, so none is being written now.
+      if (pieces != null) for (File piece : pieces) piece.delete();
+      File ready = UpdateProvider.file(activity);
+      if (!ready.isFile()) return;
+      PackageInfo apk = activity.getPackageManager().getPackageArchiveInfo(ready.getPath(), 0);
+      if (apk == null || code(apk) <= code(installed())) ready.delete();
+    } catch (Exception unavailable) {
+      // Only storage is at stake. The next start tries again.
+    }
   }
 
   void close() {

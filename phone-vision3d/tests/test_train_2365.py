@@ -10,6 +10,7 @@ from onnx import numpy_helper
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import train_2365 as train
+from halve_weights import widened
 
 
 class TrainingTest(unittest.TestCase):
@@ -33,7 +34,7 @@ class TrainingTest(unittest.TestCase):
             train.fit(None, tuple(column[1:] for column in self.data))
 
     def test_frozen_parameters(self):
-        model = onnx.load(ROOT / "www/assets/vision/adapted.onnx")
+        model = widened(onnx.load(ROOT / "www/assets/vision/adapted.onnx"))
         weights = {v.name: v.SerializeToString() for v in model.graph.initializer}
         old = train.parameters(model)[0].copy()
         train.fit(model, self.data)

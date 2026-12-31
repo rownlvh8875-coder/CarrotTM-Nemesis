@@ -15,7 +15,7 @@ const bounds=name=>ego.parts.find(p=>p.name===name).geometry.boundingBox;
 
 test("only the attached Santa Fe GLB is installed for ego; independent traffic LOD assets remain",()=>{
   assert.deepEqual(readdirSync(models).filter(f=>f.endsWith('.glb')).sort(),
-    ['car.glb','car_far.glb',santaFe.file,'scenery.glb','signs.glb']);
+    ['car.glb','car_far.glb',santaFe.file,'scenery.glb']);
   assert.equal(createHash("sha256").update(bytes).digest("hex"),
     "0e5681f8ec5c94dae843048f694df0b6ab5f386982a3dec7de871ae6edf39115");
   assert.equal(raw.scene.children.length,56);

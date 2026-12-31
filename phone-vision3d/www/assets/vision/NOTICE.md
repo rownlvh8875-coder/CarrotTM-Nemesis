@@ -102,3 +102,14 @@ convolution weights and geometry constants are identical to 2.34.
 The current file has the following SHA-256 digest.
 
     46e10c6c6a3f1475b3c2f235fcb923f54ba6066773596a2a4d9b69b575a3a689  yolox_tiny.onnx
+
+## Model files from version 2.47
+
+Weights of all three graphs are stored as float16 with a Cast to float32
+behind each of them (tools/halve_weights.py). Structure, outputs and
+coefficients are otherwise those of the 2.36.4 and 2.35 files above. Results
+are computed in float32 as before.
+
+    b1dedbb6fcbfad18493fb707e9bc97f1291212971ba6ddc7ff58a66c8b80aeaa  yolox_tiny.onnx
+    c567b44021785058df8c5bbd283358221b007b00f6485881f256b4c4c86d7972  type.onnx
+    2a84034aec2d87e820152d74e5b4ce24a5458979f4f08c005c4f16d344fb543a  adapted.onnx
