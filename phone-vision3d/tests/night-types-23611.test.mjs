@@ -57,12 +57,12 @@ test("승용 계열이 아닌 외형이 반복되면 승용·SUV·승합 표시�
   }
 });
 
-test("그 밖 점수가 높아도 승용 점수가 더 높은 야간 세단은 계속 승용이다",()=>{
-  // 2.36.11 초기 규칙이 승용 표시를 지웠던 세단의 점수.
-  const looks=[[.42,.24,.04,.29],[.51,.21,-.03,.30],[.40,.20,.10,.30],[.39,.22,.05,.32]];
+test("그 밖 점수가 가끔만 높은 야간 세단은 계속 승용이다",()=>{
+  // 2.36.11 초기 규칙이 승용 표시를 지웠던 세단의 연속 점수.
+  const other=[.29,.23,.22,.30,.37,.27,.28,.23,.23,.30,.32,.27];
   for (const rate of rates) {
-    const shown=play(i=>({id:2,score:.65,type:"car",appearance:looks[i%4],rear:{scores:[.88,.07,.02,.03]}}),
-      rate,{xf:12,w:1.9,h:1.45,count:32});
+    const shown=play(i=>({id:2,score:.65,type:"car",appearance:[.42,.24,.04,other[i%12]],rear:{scores:[.88,.07,.02,.03]}}),
+      rate,{xf:12,w:1.9,h:1.45,count:36});
     assert.ok(shown.slice(8).every(t=>t==="car"),shown.join());
   }
 });
