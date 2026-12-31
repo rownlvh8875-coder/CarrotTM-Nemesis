@@ -50,7 +50,7 @@ const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascrip
     const status = text => page.waitForFunction(t => document.querySelector('#hdPackStatus').textContent.includes(t), text, { timeout: 15000 });
     const matched = () => page.waitForFunction(() => document.querySelector('#hdLaneStatus').dataset.status === 'matched', null, { timeout: 25000 });
     await open();
-    await status('추가한 구간 없음');
+    await status('적용한 지도: 판교JC–조남JC');
     assert.equal(await page.locator('#hdPackRemove').isHidden(), true);
     await page.locator('#hdPackFile').setInputFiles(bad);
     await status('.cthd');
@@ -59,19 +59,17 @@ const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascrip
     assert.equal(await page.locator('#optHdLanePaint').isChecked(), true, 'opening a file switches the lanes on');
     await matched();
     await open();
-    await status('추가한 구간 1개');
+    await status('판교JC–조남JC, 시험 구간');
     await matched();
     if (process.env.SHOT) {
-      await page.evaluate(() => { document.querySelector('#btnSettings').click(); });
-      await page.evaluate(() => { document.querySelector('#allSettings').open = true; document.querySelector('[data-settings-open="connection"]').click();
-        const row = document.querySelector('#hdPackFile'); for (let e = row; e; e = e.parentElement) if (e.tagName === 'DETAILS') e.open = true; row.closest('.row').scrollIntoView({ block: 'end' }); });
+      await page.evaluate(() => { document.querySelector('#phonePanel').hidden = false; });
       await page.waitForTimeout(600);
       await page.screenshot({ path: process.env.SHOT });
     }
     await page.locator('#hdPackRemove').evaluate(button => button.click());
     await status('시험 구간 지움');
     await open();
-    await status('추가한 구간 없음');
+    await status('적용한 지도: 판교JC–조남JC');
     await page.waitForTimeout(3000);
     assert.notEqual(await page.locator('#hdLaneStatus').getAttribute('data-status'), 'matched');
     // An app built with a lane file: nothing to open or switch on, even where the switch was off before.
@@ -84,7 +82,7 @@ const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascrip
     // The next, public version carries none: the phone's copy stays.
     carrying = false;
     await open();
-    await status('추가한 구간 1개');
+    await status('판교JC–조남JC, 시험 구간');
     await matched();
     // What the driver removes or switches off stays that way.
     await page.locator('#hdPackRemove').evaluate(button => button.click());
@@ -93,7 +91,7 @@ const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascrip
     carrying = true;
     await open();
     await page.waitForTimeout(1500);
-    assert.match(await page.locator('#hdPackStatus').textContent(), /추가한 구간 없음/);
+    assert.match(await page.locator('#hdPackStatus').textContent(), /판교JC–조남JC$/);
     assert.equal(await page.locator('#optHdLanePaint').isChecked(), false);
     assert.deepEqual(errors, []);
     console.log('Lane file: opened, driven on, kept after a restart, bad file refused, removed; a carried file applies itself once.');

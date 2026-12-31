@@ -51,9 +51,10 @@ const texts = {
 
 const get = id => document.getElementById(id);
 
-/** An address field that accepts only what `parse` accepts. */
-function hostField(input, button, error, parse, use) {
+/** An address field that accepts only what `parse` accepts. Left empty it means: search, where that is offered. */
+function hostField(input, button, error, parse, use, search) {
   const submit = () => {
+    if (search && !input.value.trim()) return input.blur(), search();
     const host = parse(input.value.trim().replace(/^[a-z]+:\/\//i, "").replace(/[/?#].*$/, "").replace(/:\d+$/, ""));
     input.setAttribute("aria-invalid", String(!host));
     error.hidden = !!host;
@@ -105,7 +106,7 @@ export class PhonePanel {
     this.host = host;
     this.allowed = allowed;
     hostField(get("panelHost"), get("panelConnect"), get("panelHostError"), parse,
-      address => { this.close(); onHost(address); });
+      address => { this.close(); onHost(address); }, () => { this.close(); onHost(""); });
     this.simulating = simulating;
     this.recording = recording;
     get("panelRec").addEventListener("click", () => { this.close(); onRecord(); });

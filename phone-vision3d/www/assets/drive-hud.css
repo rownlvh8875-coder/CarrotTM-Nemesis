@@ -228,6 +228,11 @@
 .phone-panel .row-label { font-size: 15px; font-weight: 600; }
 .phone-panel .update-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
 .phone-panel :is(.btn, #appUpdate) { min-height: 44px; }
+#hdPackStatus, #hdLaneStatus, #hdLaneTrial:not([hidden]) { display: block; margin-top: 6px; font-size: 13.5px; }
+#hdLaneStatus:empty { display: none; }
+:root[data-theme=dark] .phone-panel .roadside-state { color: #7fa8ff; }
+.pack-files { font-size: 13px; }
+.pack-files > summary { padding: 8px 0; color: var(--muted); }
 #appUpdate { padding: 0 16px; border: 0; border-radius: 999px; background: var(--fill); font-weight: 600; }
 #panelSim, #panelClose { width: 100%; margin-top: 16px; }
 #panelClose { margin-top: 10px; }

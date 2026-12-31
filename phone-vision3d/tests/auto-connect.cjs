@@ -93,10 +93,23 @@ const cases = {
     await hold(page);
     assert.equal(await page.locator("#phonePanel").isVisible(), true);
     assert.equal(await page.locator("#panelHost").inputValue(), "192.168.43.7");
-    assert.equal(await page.locator("#phonePanel .panel-row").count(), 4);
+    assert.equal(await page.locator("#phonePanel .panel-row").count(), 5);
+    // Whether the surveyed lanes are in use has to be visible here: there is no other settings screen.
+    assert.equal(await page.locator("#optHdLanePaint").isVisible(), true);
+    assert.match(await page.locator("#hdPackStatus").innerText(), /^적용한 지도: 판교JC–조남JC/);
+    await page.locator("#panelClose").evaluate(button => button.scrollIntoView());
+    assert.equal(await page.locator("#panelClose").isVisible(), true);
     await shot(page, "panel");
     assert.equal(await page.evaluate(() => window.__cvBack()), true);
     assert.equal(await page.locator("#phonePanel").isVisible(), false);
+    // An empty address is no mistake: it starts the search again.
+    await hold(page);
+    await page.locator("#panelHost").fill("");
+    await page.locator("#panelConnect").click();
+    assert.equal(await page.locator("#phonePanel").isVisible(), false);
+    assert.equal(await page.locator("#panelHostError").isHidden(), true);
+    await page.evaluate(() => window.__cvDevices(["192.168.43.7"]));
+    assert.equal(await host(page), "192.168.43.7");
     return page;
   },
   async "changed address"(browser) {

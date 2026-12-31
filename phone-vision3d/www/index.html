@@ -367,20 +367,6 @@
             </div>
           </details>
           </details>
-          <details class="more-settings">
-            <summary>정밀 차선 시험</summary>
-            <label class="row"><span class="row-label">정밀 차선 표시 (자동)</span><input class="switch" type="checkbox" id="optHdLanePaint" aria-describedby="hdLaneHelp"></label>
-            <div class="row row-note"><span id="hdLaneHelp" class="k small">콤마가 본 양쪽 차선과 지도가 맞는 구간에 지도 도색을 표시합니다. 맞는 구간이 없으면 기본 차선이 보입니다. 판교JC–조남JC는 들어 있고, 다른 구간은 파일(.cthd)로 추가합니다. 국토교통부 국토지리정보원 정밀도로지도 · 공공누리 제1유형 · A2·B2 변환. <span id="hdLaneStatus"></span></span></div>
-            <div class="row row-note k small" id="hdLaneTrial" hidden></div>
-            <div class="row row-note">
-              <div class="map-actions">
-                <label class="btn file-btn">구간 파일 열기<input id="hdPackFile" type="file"></label>
-                <select id="hdPacks" aria-label="추가한 정밀 차선 구간" hidden></select>
-                <button type="button" class="btn" id="hdPackRemove" hidden>선택 구간 지우기</button>
-              </div>
-              <span id="hdPackStatus" class="k small" role="status"></span>
-            </div>
-          </details>
         </div>
       </section>
       <section id="settings-traffic" data-settings-page="traffic" hidden>
@@ -530,6 +516,26 @@
         </label>
         <span class="hint" id="offlinePrefetchHelp">도로·건물·보도를 표시합니다. 켜져 있으면 주변 구역 좌표를 100 m 단위로 지도 서버에 보냅니다.</span>
         <span id="offlinePrefetchStatus" class="roadside-state" role="status"></span>
+      </div>
+    </div>
+    <div class="panel-row">
+      <div class="roadside-option">
+        <label class="roadside-switch" for="optHdLanePaint">
+          <span class="row-label">정밀 차선</span>
+          <input id="optHdLanePaint" class="switch" type="checkbox" aria-describedby="hdLaneHelp">
+        </label>
+        <span class="hint" id="hdLaneHelp">지도와 콤마가 본 차선이 맞는 곳에 실제 도색을 표시합니다. 국토지리정보원 정밀도로지도(A2·B2 변환) · 판교JC–조남JC는 공공누리 제1유형</span>
+        <span id="hdPackStatus" class="roadside-state" role="status"></span>
+        <span id="hdLaneStatus" class="roadside-state"></span>
+        <span id="hdLaneTrial" class="hint" hidden></span>
+        <details class="pack-files">
+          <summary>구간 파일</summary>
+          <div class="map-actions">
+            <label class="btn file-btn">구간 파일 열기<input id="hdPackFile" type="file"></label>
+            <select id="hdPacks" aria-label="추가한 정밀 차선 구간" hidden></select>
+            <button type="button" class="btn" id="hdPackRemove" hidden>선택 구간 지우기</button>
+          </div>
+        </details>
       </div>
     </div>
     <div class="panel-row">

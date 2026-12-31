@@ -117,7 +117,7 @@ async function run() {
       return !summary.hidden && /맞춤 0\/[1-9]\d*.*위치 대기 [1-9]/.test(summary.textContent);
     },null,{timeout:8000});
     await page.locator('#optHdLanePaint').evaluate(button => button.click());
-    assert.equal(await page.locator('#hdLaneTrial').isVisible(), false);
+    await page.waitForFunction(() => document.querySelector('#hdLaneTrial').hidden, null, {timeout:8000});
     await page.locator('#btnSettingsBack').click();
     await page.locator('#allSettings').evaluate(e => { e.open = true; });
     await page.locator('[data-settings-open="display"]').click();

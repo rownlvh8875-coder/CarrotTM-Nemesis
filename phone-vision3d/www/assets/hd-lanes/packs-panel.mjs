@@ -40,7 +40,7 @@ export function connectPacks({ file, list, status, remove }, { onChange, onAdded
     if (packs.some(pack => pack.name === chosen)) list.value = chosen;
     list.hidden = remove.hidden = !packs.length;
     file.disabled = remove.disabled = busy;
-    status.textContent = message ?? (packs.length ? `추가한 구간 ${packs.length}개` : "추가한 구간 없음");
+    status.textContent = message ?? ["적용한 지도: 판교JC–조남JC", ...packs.map(pack => pack.name)].join(", ");
   };
   const ready = stored("readonly", store => store.getAll()).then(rows => {
     let bad = 0;
