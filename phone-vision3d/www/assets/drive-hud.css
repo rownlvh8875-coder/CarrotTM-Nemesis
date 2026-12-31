@@ -127,3 +127,6 @@
 :root[data-layout=mini] .hud.has-alert .hud-tools { bottom: calc(16px + var(--alert-h, 60px) + var(--safe-b)); }
 
 .is-pip .lead-card, .is-pip .lead-mark { display: none !important; }
+
+.connect-note { margin: 6px 6px 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); word-break: keep-all; }
+#allSettings > summary { padding: 4px 0; }

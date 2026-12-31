@@ -105,7 +105,11 @@ function snapPosition(fix) {
 function storedSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(settingsKey) || '{}');
+    // The 3D map is on unless its owner has said otherwise or uses another map.
+    const chosen = saved.prefetchChosen === true || saved.mode === 'live' || saved.prefetch === true;
+    if (!chosen) Object.assign(saved, { mode: 'offline', autoOffline: true, prefetch: true });
     return {
+      prefetchChosen: chosen,
       key: typeof saved.key === 'string' ? saved.key : '',
       domain: typeof saved.domain === 'string' ? saved.domain : '',
       mode: ['live', 'offline'].includes(saved.mode) ? saved.mode : 'file',
@@ -114,7 +118,7 @@ function storedSettings() {
       prefetch: saved.prefetch === true,
     };
   } catch {
-    return { key: '', domain: '', mode: 'file', area: '', autoOffline: true, prefetch: false };
+    return { key: '', domain: '', mode: 'offline', area: '', autoOffline: true, prefetch: true, prefetchChosen: false };
   }
 }
 
@@ -409,6 +413,7 @@ class NetworkMaps {
     f.offlinePrefetch.checked = this.options.prefetch;
     f.offlinePrefetch.addEventListener('change', () => {
       this.options.prefetch = f.offlinePrefetch.checked;
+      this.options.prefetchChosen = true;
       this.cancelPrefetch();
       if (this.options.prefetch) {
         this.skippedAreas = [];
@@ -421,7 +426,12 @@ class NetworkMaps {
       }
     });
     f.vworldCheck.addEventListener('click', () => this.check());
-    f.mapNetworkMode.addEventListener('change', () => this.selectMode(f.mapNetworkMode.value));
+    // Opening a map file replaces the map for now. Only a deliberate choice of
+    // source or a switch turned off keeps the automatic map away next time.
+    f.mapNetworkMode.addEventListener('change', () => {
+      this.options.prefetchChosen = true;
+      this.selectMode(f.mapNetworkMode.value);
+    });
     for (const field of [f.mapDownloadLat, f.mapDownloadLon]) {
       field.addEventListener('input', () => {
         this.followDownloadPosition = false;
@@ -434,6 +444,7 @@ class NetworkMaps {
     f.offlineMaps.addEventListener('change', () => this.selectArea(f.offlineMaps.value, { manual: true }));
     f.offlineAuto.addEventListener('change', () => {
       const automatic = f.offlineAuto.checked;
+      this.options.prefetchChosen = true;
       if (!automatic) this.stopAutomaticMaps();
       if (!automatic && this.autoArea) {
         this.manualArea = this.autoArea;

@@ -86,11 +86,14 @@ async function main() {
     const mode = name => page.locator('[data-vision-opt="' + name + '"]');
     const prefs = () => page.evaluate(() => ["carrot.tm.types.v1","carrot.tm.private.v1"]
       .map(key => localStorage.getItem(key)));
-    assert.equal(await page.locator("#settings-home [role=radiogroup]:visible").count(), 1);
-    assert.equal(await page.locator("#offlinePrefetch").isChecked(), false);
-    assert.deepEqual(await page.locator(".menu-link:visible").evaluateAll(links =>
-      links.map(el => el.dataset.settingsOpen)), ["connection","traffic","display"]);
-    await page.locator("#offlinePrefetch").check();
+    assert.deepEqual(await page.locator("#settings-home [role=radiogroup]:visible").evaluateAll(e => e.map(x => x.id)), ["egoSwatches"]);
+    // The map is on without touching anything; the rest is folded away.
+    assert.equal(await page.locator("#offlinePrefetch").isChecked(), true);
+    const links = () => page.locator(".menu-link:visible").evaluateAll(list => list.map(el => el.dataset.settingsOpen));
+    assert.deepEqual(await links(), ["connection"]);
+    const unfold = () => page.locator("#allSettings").evaluate(e => { e.open = true; });
+    await unfold();
+    assert.deepEqual(await links(), ["connection","traffic","display"]);
     assert.equal(await page.locator("#mapNetworkMode").inputValue(), "offline");
     assert.equal(await page.locator("#offlineAuto").isChecked(), true);
     await page.locator("#offlinePrefetch").uncheck();
@@ -107,6 +110,7 @@ async function main() {
     assert.ok(await page.locator("#srcReplay").isVisible());
     await page.keyboard.press("Escape");
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.settingsOpen), "connection");
+    await unfold();
     await open("display");
     assert.equal(await page.locator("#egoModels,[data-ego-model]").count(),0);
     assert.equal(await page.locator("#summary-display").textContent(),"싼타페 TM");
@@ -118,7 +122,7 @@ async function main() {
     const front=await preview.screenshot();
     await page.locator('[data-vehicle-view="rear"]').click();
     assert.notDeepEqual(await preview.screenshot(),front);
-    await page.locator('[data-ego="white"]').click();
+    await page.locator('[data-ego="white"]').evaluate(b=>b.click());
     assert.equal(await page.evaluate(()=>__cv.ego.materials.Body.color.getHexString()),"f2f4f6");
     assert.equal(glbs.filter(name=>name==="santafe-tm-2021.glb").length,1);
     assert.ok(!glbs.some(name=>name.startsWith("ego")));

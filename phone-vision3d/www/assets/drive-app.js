@@ -1,4 +1,5 @@
-import { ApproachCue, LeadReadout, driveFrame, leadLabel } from "./drive-view.mjs";
+import { SteadyPose } from "./steady-pose.mjs";
+import { ApproachCue, LeadPresence, LeadReadout, driveFrame, leadLabel } from "./drive-view.mjs";
 import { bindUpdates, updateAllowed } from './phone-updates.mjs';
 import { SurroundingsPosition } from "./surroundings-position.mjs";
 import { startPhoneDiagnostics } from "./phone-diagnostics.js";
@@ -5177,7 +5178,8 @@ var y_ = class {
       (this.lanesKey = ``),
       (this.leadText = ``),
       (this.lead = new LeadReadout()),
-      (this.approach = new ApproachCue());
+      (this.approach = new ApproachCue()),
+      (this.presence = new LeadPresence());
     // Half a screen lifts the distance and the buttons above the message.
     typeof ResizeObserver < `u` &&
       new ResizeObserver(() => {
@@ -5264,6 +5266,10 @@ var y_ = class {
   // The distance stands still in the corner; only a small mark follows the car.
   placeLeadTag(e, t, n, rangeOnly = false, type = null, level = 0) {
     const { leadTag: card, leadMark: mark, leadType, leadValue } = this.el;
+    const now = performance.now();
+    const lead = this.presence.update(t == null || n < 0.05 ? null : { t, n, rangeOnly, type }, now);
+    if (lead) ({ t, rangeOnly, type } = lead), (n = lead.held ? 1 : n), (e = lead.held ? null : e);
+    else t = null;
     if (t == null || n < 0.05) {
       g_(card, !0), g_(mark, !0), this.lead.reset(), (this.leadText = ``);
       return;
@@ -5522,6 +5528,7 @@ var L_ = class {
         sub: P_(`connectSub`),
         list: P_(`connectList`),
         host: P_(`connectHost`),
+        note: P_(`connectMapNote`),
         ip: P_(`connectIp`),
         go: P_(`connectGo`),
         err: P_(`connectErr`),
@@ -5568,6 +5575,8 @@ var L_ = class {
       this.manual = !1;
       return;
     }
+    // Said before anything is sent: the 3D map is on without having been asked for.
+    t.note.hidden = !document.getElementById(`offlinePrefetch`).checked;
     let [r, i] = F_[e.kind] || F_.connecting;
     if (
       ((t.title.textContent = r),
@@ -6587,6 +6596,8 @@ function selectBackdrop() {
 }
 const passageMotion = new PassageMotion();
 const surroundings = new SurroundingsPosition();
+const steadyPose = new SteadyPose();
+const parkedMap = { on: false, seenAt: -Infinity, roadAt: -Infinity };
 const hdOverlay = new HdOverlay();
 const hdPaint = new HdPaint({ Mesh: $o, Geometry: co, Attribute: qa, Material: Vo, Color: J },
   ty.scene, ny, d.LANE_WIDTH_M / 2);
@@ -6684,7 +6695,7 @@ function Fy(e, t = {}) {
 function Iy(e, t = {}) {
   vehicleCamera.reset();
   trafficPlan.reset();
-  My?.stop(), resetLaneScene(), modelFrames.reset(), surroundings.reset();
+  My?.stop(), resetLaneScene(), modelFrames.reset(), surroundings.reset(), steadyPose.reset();
   ty.driveOrbit.reset(performance.now());
   replayScenery = t.mapDemo ?? null;
   simulatedScenery = e === "sim" ? new SimulationMap(te, w) : null;
@@ -7102,7 +7113,8 @@ function kb(e) {
   Sb = e;
   let n = it(zv.get(`carState`));
   n && Dy && (n.gear = Dy), Dm(Ty, n, zv.age(`carState`, e), e);
-  let r = Ey ? Ey === `1` : Ty.parked;
+  // With the surroundings on screen, a parked car stays on the map.
+  let r = Ey ? Ey === `1` : Ty.parked && !parkedMap.on;
   ty.setParked(r), ty.setReverse(!r && Ty.reverse);
   let i = ty.reverseLevel,
     a = ty.sceneLevel * (1 - i);
@@ -7193,27 +7205,34 @@ function kb(e) {
   const mapFix = liveRoad && !document.hidden
     ? gps || mapPosition(null, Infinity, vehicle, vehicleAge, mapScenery.passage.independent)
     : null;
+  const standing = [`P`, `N`].includes(n?.gear) && Math.abs(n.vEgo) < 1 && !h && !Ty.reverse &&
+    carStateAge >= 0 && carStateAge < 1500 && Ny !== `sim`;
   const mapSpeed = forwardGear && carStateAge >= 0 && carStateAge < 1500 ? n.vEgo : 0;
   networkMaps.update({
     fix: mapFix,
-    speedMps: forwardGear && carStateAge < 650 ? mapSpeed : NaN,
+    speedMps: (forwardGear || standing) && carStateAge < 650 ? mapSpeed : NaN,
     enabled: Ny === "live" && $.scenery === "map",
     now: laneClock,
   });
   const continuingPassage = Ny === "live" && mapScenery.passageState?.confirmedInside &&
     (carStateAge >= 650 || forwardGear) && !Ty.reverse;
+  // Lane marks that fade for a moment must not take the streets with them.
+  if (roadActive || standing) parkedMap.roadAt = laneClock;
+  const lasting = forwardGear && !h && !T && laneClock - parkedMap.roadAt < 1500;
   const useSceneryMap =
-    (roadActive || continuingPassage) && $.scenery === "map";
+    (roadActive || standing || lasting || continuingPassage) && !Ty.reverse && $.scenery === "map";
   const sceneryPose = !useSceneryMap
     ? null
     : simulatedScenery
       ? simulatedScenery.pose(My?.ego)
-      : surroundings.pose(laneClock, mapSpeed) ??
-        mapPose(null, Infinity, vehicle, vehicleAge, mapSpeed) ??
+      : steadyPose.update([
+        surroundings.pose(laneClock, mapSpeed),
+        mapPose(null, Infinity, vehicle, vehicleAge, mapSpeed),
         // Historical recordings (including our bundled map demo) may have
         // only a vehicle pose here. No live subscription or route guidance.
-        (Ny === "replay" ? mapPose(zv.get("carrotNavi"), streamAge("carrotNavi", laneClock),
-          null, Infinity, mapSpeed) : null);
+        Ny === "replay" ? mapPose(zv.get("carrotNavi"), streamAge("carrotNavi", laneClock),
+          null, Infinity, mapSpeed) : null,
+      ], mapSpeed, laneClock);
   mapScenery.update({
     enabled: useSceneryMap,
     trackPassage: Ny === "live",
@@ -7226,6 +7245,8 @@ function kb(e) {
     pose: sceneryPose,
     observedLeft: observedLaneCenter,
   });
+  if (standing && mapScenery.placed.visible) parkedMap.seenAt = laneClock;
+  parkedMap.on = standing && laneClock - parkedMap.seenAt < 3000;
   const changingLanes = laneChangeActive(laneClock);
   const laneHint = roadActive ? roadLaneStatus.estimator.mapPrior(modelClock, changingLanes) : null;
   const hd = hdOverlay.sample(
@@ -7253,7 +7274,7 @@ function kb(e) {
             measured: !h && !f.rangeOnly && !f.handoff && !!f.observation?.radar && !f.observation.lost &&
               e - f.observation.last < 300,
           }, e)))
-      : (xy.approach.reset(), xy.placeLeadTag(null)),
+      : (xy.approach.reset(), h || T || Ty.reverse ? xy.presence.reset() : 0, xy.placeLeadTag(null)),
     e - Cb > 50 &&
       ((Cb = e),
       xy.update({

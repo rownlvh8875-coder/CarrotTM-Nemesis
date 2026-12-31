@@ -114,3 +114,38 @@ export class ApproachCue {
     return this.level;
   }
 }
+
+// A camera-only distance comes and goes several times a second when a far car is
+// hard to see. Show it once it lasts, and let it bridge its own short gaps.
+// A radar-confirmed car is never delayed and never kept after it is gone.
+export const LEAD_HOLD = { showAfterMs: 600, keepMs: 1200, gapMs: 300 };
+
+export class LeadPresence {
+  constructor() { this.reset(); }
+
+  reset() {
+    this.since = this.seenAt = this.shownAt = null;
+    this.kept = null;
+  }
+
+  // lead: { metres, rangeOnly, ... } or null. Returns what to show, or null.
+  update(lead, now) {
+    if (lead && !lead.rangeOnly) {
+      this.since = this.seenAt = this.shownAt = now;
+      this.kept = null;
+      return lead;
+    }
+    if (lead) {
+      if (this.since === null || now - this.seenAt > LEAD_HOLD.gapMs && !this.kept) this.since = now;
+      this.seenAt = now;
+      // A car already on screen that is only seen by the camera now stays there.
+      const carried = this.shownAt !== null && now - this.shownAt <= LEAD_HOLD.gapMs;
+      if (this.kept || carried || now - this.since >= LEAD_HOLD.showAfterMs) return this.kept = lead;
+      return null;
+    }
+    if (this.kept && now - this.seenAt <= LEAD_HOLD.keepMs) return { ...this.kept, held: true };
+    this.kept = null;
+    if (this.seenAt !== null && now - this.seenAt > LEAD_HOLD.gapMs) this.since = null;
+    return null;
+  }
+}

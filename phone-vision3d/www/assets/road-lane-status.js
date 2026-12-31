@@ -15,6 +15,8 @@ function fuseMap(camera, map) {
     confidence: map.total_lanes ? 0.94 : Math.max(camera.confidence, map.leftBoundary ? 0.76 : 0.73) };
 }
 
+const showAfterMs = 1500, keepMs = 3000;
+
 export class RoadLaneStatus {
   constructor(element) {
     this.element = element;
@@ -29,6 +31,7 @@ export class RoadLaneStatus {
     this.estimate = null;
     this.result = null;
     this.diagnostics = '';
+    this.clearSteady();
     this.paint('', '');
   }
 
@@ -44,13 +47,36 @@ export class RoadLaneStatus {
     this.diagnostics = '추정 차로 ' + (index ?? '–') + '/' + (total ?? '–')
       + ' · 신뢰도 ' + Math.round(confidence * 100) + '%'
       + (value !== camera && confidence >= 0.55 ? ' · 정밀지도' : '');
-    if (total !== null && confidence >= 0.55) {
-      this.estimate = { count: total, position: index };
-      this.paint('편도 ' + total + '차로 추정', index ? '왼쪽에서 ' + index + '번째' : '');
-    } else {
-      this.estimate = null;
-      this.paint(guideCount === null ? '' : '내비 안내 ' + guideCount + '차로', '');
-    }
+    const seen = total !== null && confidence >= 0.55 ? { count: total, position: index } : null;
+    this.estimate = seen;
+    const shown = this.steady(seen, now, changing);
+    if (shown) this.paint('편도 ' + shown.count + '차로 추정', shown.position ? '왼쪽에서 ' + shown.position + '번째' : '');
+    else this.paint(guideCount === null ? '' : '내비 안내 ' + guideCount + '차로', '');
+  }
+
+  // Lane marks fade in and out many times a minute. Show a count once it has
+  // been the same for a while, and keep it through short gaps.
+  steady(seen, now, changing) {
+    if (!Number.isFinite(now) || now < this.steadyAt || now - this.steadyAt > 5000) this.clearSteady();
+    this.steadyAt = now;
+    const key = value => value.count * 10 + (value.position ?? 0);
+    if (seen) {
+      if (!this.candidate || key(this.candidate) !== key(seen)) {
+        this.candidateSince = now;
+        this.candidate = seen;
+      }
+      this.candidateAt = now;
+      if (now - this.candidateSince >= showAfterMs) this.held = seen;
+      if (this.held && key(this.held) === key(seen)) this.heldAt = now;
+    } else if (this.candidate && now - this.candidateAt > 400) this.candidate = null;
+    // After a lane change the old position is wrong at once.
+    if (this.held && (changing && this.held.position || now - this.heldAt > keepMs)) this.held = null;
+    return this.held;
+  }
+
+  clearSteady() {
+    this.candidate = this.held = null;
+    this.candidateAt = this.candidateSince = this.heldAt = this.steadyAt = -Infinity;
   }
 
   paint(total, position) {

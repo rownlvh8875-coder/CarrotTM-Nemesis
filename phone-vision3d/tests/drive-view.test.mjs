@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ApproachCue, LeadReadout, driveFrame, leadLabel } from "../www/assets/drive-view.mjs";
+import { ApproachCue, LeadPresence, LeadReadout, driveFrame, leadLabel } from "../www/assets/drive-view.mjs";
 
 test("only a tall window is magnified, and only while driving", () => {
   for (const [w, h] of [[892, 412], [446, 412], [412, 446], [673, 841], [1280, 800]])
@@ -97,4 +97,20 @@ test("the colour runs out soon after measurements stop", () => {
   assert.equal(drive(cue, 1, () => near), 2);
   assert.equal(cue.update({ id: 1, ...near, measured: false }, 1100), 2);
   assert.equal(cue.update({ id: 1, ...near, measured: false }, 1900), 0);
+});
+
+test("a flickering camera-only distance is steady, a radar car is immediate", () => {
+  const p = new LeadPresence(), far = { t: 26, rangeOnly: true }, real = { t: 22, rangeOnly: false };
+  assert.equal(p.update(far, 0), null);
+  assert.equal(p.update(null, 130), null);
+  assert.equal(p.update(null, 600), null, "a blip never shows");
+  for (let now = 1000; now < 1600; now += 50) assert.equal(p.update(far, now), null);
+  assert.equal(p.update(far, 1600).t, 26);
+  assert.equal(p.update(null, 2200).held, true);
+  assert.equal(p.update(far, 2300).t, 26, "back without a gap on screen");
+  assert.equal(p.update(null, 3600), null);
+  assert.equal(p.update(real, 3650), real);
+  assert.equal(p.update(null, 3700), null, "a radar car that is gone is not kept");
+  assert.equal(p.update(real, 5000), real);
+  assert.equal(p.update(far, 5050), far, "no hole when only the camera still sees it");
 });

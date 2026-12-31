@@ -16,6 +16,10 @@ function turn(a,b) {
   return Math.abs(((b-a+540)%360)-180);
 }
 
+// carState reports a standstill as a speed that wavers around zero. A reading of
+// -0.001 m/s is still standing still, not a missing speed.
+const wheelSpeed=speed => Number.isFinite(speed) && speed>-1 ? Math.max(0,speed) : speed;
+
 export class SurroundingsPosition {
   constructor() { this.reset(); }
 
@@ -26,6 +30,7 @@ export class SurroundingsPosition {
   }
 
   observe(sample, now, vehicleSpeed) {
+    vehicleSpeed=wheelSpeed(vehicleSpeed);
     const {latitude:lat, longitude:lon, speed, bearingDeg, bearingAccuracyDeg,
       hasFix, horizontalAccuracy, unixTimestampMillis} = sample ?? {};
     const stamped = Number.isFinite(unixTimestampMillis) && unixTimestampMillis>0;
@@ -98,6 +103,7 @@ export class SurroundingsPosition {
   }
 
   pose(now, speed) {
+    speed=wheelSpeed(speed);
     const p=this.position(now);
     if (!p || !Number.isFinite(this.heading) || !this.courseOrigin) return null;
     if (this.pending && !this.pending.measured && !this.stop) return null;
