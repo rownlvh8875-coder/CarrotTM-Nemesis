@@ -1,6 +1,13 @@
 # 당근 TM 2.36.10 · 내 차 외장 음영 개선
 
-상태: **배포 준비**. 서명한 APK를 공개할 때 README와 [설치 안내](../../docs/phone-vision3d.md)의 버전, 다운로드 주소와 APK SHA-256을 함께 바꿉니다.
+**2.36.10 정식판** · [APK 다운로드](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/download/phone-v2.36.10/CarrotTM-2.36.10.apk) · [릴리스와 체크섬](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.36.10) · [설치 안내](../../docs/phone-vision3d.md)
+
+| 배포 항목 | 확인한 값 |
+| --- | --- |
+| 패키지와 버전 코드 | `com.carrottm.nemesis` · 54 |
+| APK 크기 | 43,205,541바이트 |
+| APK SHA-256 | `9bca8edfced73d3834b0630ff1f3f6fe7d84fd06b5de94c4b765bf1f3b758495` |
+| 정식 서명 인증서 SHA-256 | `2847b7d414f03845144d7d38851fed70384345bc6a3c4c5447be9b150499a0d9` |
 
 ## 변경 내용
 
@@ -17,8 +24,11 @@
 
 ## 출처
 
-원작과 라이선스 표시는 [2.36.9 기록](traffic-2369.md)과 [고지 파일](../tools/santafe-tm-NOTICE.txt)을 따릅니다. Sketchfab 원본 페이지는 삭제된 상태이며 사유는 확인되지 않았습니다. 정식 APK에 넣으면 공개 배포에 해당합니다.
+원작과 라이선스 표시는 [2.36.9 기록](traffic-2369.md)과 [고지 파일](../tools/santafe-tm-NOTICE.txt)을 따릅니다. Sketchfab 원본 페이지는 삭제된 상태이며 사유는 확인되지 않았습니다. 정식 APK에는 수정한 모델과 함께 원작자, 출처, CC BY 라이선스와 수정 내역을 담았습니다.
 
 ## 검증
 
-PC Chrome에서 새 외장을 넣은 웹 파일로 바퀴 회전, 앞바퀴 조향, 브레이크, 방향지시등과 미리보기를 확인했습니다. glTF 표준 검사에서 오류와 경고가 없었습니다. APK 빌드와 서명, 실제 휴대폰의 설치, 프레임률과 발열은 미확인입니다.
+- JavaScript 테스트 325개, Python 테스트 6개, Java 업데이트 검사와 브라우저 테스트 4종이 통과했습니다. 모델 준비 단계의 glTF 표준 검사에서 오류와 경고가 없었습니다.
+- 정식 APK의 패키지, 버전, v2·v3 서명, 정식 인증서와 GLB 해시를 확인했습니다. 2.36.9와 비교해 APK 안에서 달라진 파일은 매니페스트, 버전 표시가 있는 `drive-app.js`와 내 차 GLB입니다.
+- 서명한 APK의 웹 파일을 PC Chromium에서 열고 합성 장면으로 정차 화면, 바퀴 회전, 앞바퀴 조향, 브레이크, 방향지시등과 미리보기를 확인했습니다. 주변 SUV에는 기존 모델을 사용합니다.
+- 실제 휴대폰에서 2.36.9 위에 설치한 결과, 정차 화면, 프레임률과 발열은 확인하지 못했습니다.
