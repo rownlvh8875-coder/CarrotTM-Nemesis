@@ -67,6 +67,16 @@ test("그 밖 점수가 가끔만 높은 야간 세단은 계속 승용이다",(
   }
 });
 
+test("승합 외형이 남아 있는 소형 승합차는 멀어져도 승합 표시를 유지한다",()=>{
+  const near={id:2,score:.80,type:"van",appearance:[.21,.13,.56,.10],bodyReview:[.03,.08,.89],rear:{scores:[.04,.02,.93,.01]}};
+  const far=[[.28,.09,.30,.33],[.32,.04,.32,.31]];
+  for (const rate of rates) {
+    const shown=play(i=>i<14?near:{id:2,score:.65,type:"van",appearance:far[i%2]},rate,{xf:9,w:2.05,h:2.05,count:28});
+    assert.equal(shown[13],"van");
+    assert.ok(shown.slice(14).every(t=>t==="van"),shown.join());
+  }
+});
+
 test("한 번 튄 외형이나 화물 검출만으로 승용차 표시를 바꾸지 않는다",()=>{
   for (const rate of rates) {
     const sedan={id:2,score:.88,type:"car",appearance:[.75,.15,.08,.02],bodyReview:[.8,.18,.02],rear:{scores:[.9,.08,.01,.01]}};
