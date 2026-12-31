@@ -3,6 +3,9 @@ import { fitHdLanes, unavailable } from "./match.mjs";
 import { TileStore } from "./storage.mjs";
 
 const maxAge = 600;
+// Beyond about 5 m the next lane could fit just as well, so the receiver itself
+// has to report clearly less than that.
+const gpsAccuracy = 3;
 const noVision = unavailable("no_vision"), noPose = unavailable("no_pose"), noTile = unavailable("no_tile");
 const off = unavailable("off");
 const fresh = (receipt, now) => Number.isFinite(receipt) && now >= receipt && now - receipt < maxAge;
@@ -47,10 +50,12 @@ export class HdOverlay {
     this.reset();
   }
   reset() {
-    this.model = this.navFix = this.vehicleFix = this.last = null;
+    this.model = this.navFix = this.vehicleFix = this.gpsFix = this.last = null;
     this.navId = this.vehicleId = null;
   }
-  observe(model, receipt, offset) {
+  // The comma's own GPS position belongs to the camera frame it arrived with, so
+  // a newer position never blanks the lanes between two frames.
+  observe(model, receipt, offset, gps) {
     const id = model?.frameId;
     if (!Number.isInteger(id) || id < 0 || id > 0xffffffff || !Number.isFinite(receipt)) {
       this.model = this.last = null;
@@ -63,6 +68,7 @@ export class HdOverlay {
       return;
     }
     this.model = { id, lanes, receipt };
+    this.gpsFix = gps?.accuracy <= gpsAccuracy && validPose(gps) ? gps : null;
     this.last = null;
   }
   navigation(nav, receipt) {
@@ -113,6 +119,8 @@ export class HdOverlay {
         pose = this.navFix; source = "carrotNavi";
       } else if (aligned(this.vehicleFix)) {
         pose = this.vehicleFix; source = "carrotMan";
+      } else if (aligned(this.gpsFix)) {
+        pose = this.gpsFix; source = "gps";
       } else return noPose;
     }
 

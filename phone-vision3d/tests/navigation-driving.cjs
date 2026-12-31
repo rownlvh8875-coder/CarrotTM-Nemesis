@@ -159,13 +159,14 @@ async function run() {
         const buffer=new ArrayBuffer(65),v=new DataView(buffer);
         new Uint8Array(buffer).set([67,86,83,49,7,0,0,0]);
         v.setFloat64(8,window.jitter ? 37.000035 : 37,true); v.setFloat64(16,127,true);
-        v.setFloat32(24,frame===0 || window.jitter ? 5 : 0,true);
+        v.setFloat32(24,frame<3 || window.jitter ? 5 : 0,true);
         v.setFloat32(28,window.jitter ? 170 : 0,true); v.setFloat32(32,1,true);
         v.setUint8(40,1); v.setFloat32(49,2,true);
         v.setFloat64(57,500000+frame*120,true);
         const t=performance.now();
         source.ws.onmessage({data:buffer});
-        bus.push({t:t/1000,service:'carState',decoded:{gearShifter:'drive',vEgo:0}},t);
+        // Roll in first: a car that never moved has no known direction.
+        bus.push({t:t/1000,service:'carState',decoded:{gearShifter:'drive',vEgo:frame<3 ? 5 : 0}},t);
         bus.push({t:t/1000,service:'modelV2',decoded:{...model,frameId:++frame}},t);
       };
       tick(); window.liveTimer=setInterval(tick,120);
@@ -186,7 +187,8 @@ async function run() {
       const {lat,heading}=window.__cv.scenery.pose;
       return {lat,heading};
     });
-    assert.deepEqual(stopped,{lat:37,heading:0},'stopped car state wins over GNSS drift');
+    // Up to 1 m from rolling in; the drift itself is 3.9 m and 170 degrees.
+    assert.ok(Math.abs(stopped.lat-37)<9e-6 && stopped.heading===0,'stopped car state wins over GNSS drift '+JSON.stringify(stopped));
     assert.equal(boxes.length,1,'stationary with fresh GNSS fetches only the current area');
     const [w,s,e,n]=boxes[0].split(',').map(Number);
     assert.ok(w<127 && e>127 && s<37 && n>37);

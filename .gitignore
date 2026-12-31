@@ -31,3 +31,6 @@ password
 *.m2ts
 cam*.ts
 qcamera.ts
+
+# Surveyed lane maps: their terms do not allow passing them on
+*.cthd

@@ -96,10 +96,17 @@ export class SurroundingsPosition {
     } else if (!this.anchor || now-this.anchor.at>5000) this.anchor=point;
     if (now===this.lastHeading) this.courseOrigin=point;
     this.fix=point;
+    this.accuracy=horizontalAccuracy ?? Infinity;
   }
 
   position(now) {
     return this.fix && now>=this.fix.at && now-this.fix.at<fixLifetime ? this.fix : null;
+  }
+
+  // The measured position itself, for finding the lane on a surveyed map.
+  measured(now, speed) {
+    const p=this.pose(now,speed), fix=this.fix;
+    return p && {lat:fix.lat,lon:fix.lon,heading:p.heading%360,receipt:fix.at,accuracy:this.accuracy};
   }
 
   pose(now, speed) {

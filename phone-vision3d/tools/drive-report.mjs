@@ -1,6 +1,6 @@
 // Local only: how well the lane number, the HD lane match, the position and the
 // connection did in a drive recording. The report holds times, never places.
-//   node tools/drive-report.mjs <recording.jsonl> [folder with HLT1 tiles]
+//   node tools/drive-report.mjs <recording.jsonl> [lane files .cthd …]
 import { createReadStream, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { LaneEstimator, laneMatchConfidence } from "../www/assets/lane-estimator.js";
 import { HdOverlay } from "../www/assets/hd-lanes/overlay.mjs";
 import { TileStore } from "../www/assets/hd-lanes/storage.mjs";
+import { readPack } from "../www/assets/hd-lanes/pack.mjs";
 import { trafficDefaults } from "../www/assets/traffic-tracker.mjs";
 import { selectRadarTargets } from "../www/assets/radar-targets.mjs";
 
@@ -50,12 +51,13 @@ class Ranges {
   }
 }
 
-export async function analyse(frames, { tiles = new URL("../www/hdlanes/", import.meta.url) } = {}) {
+export async function analyse(frames, { tiles = new URL("../www/hdlanes/", import.meta.url), packs = [] } = {}) {
   const app = appAdapters();
   const store = new TileStore(async name => {
     const data = await readFile(new URL(name, tiles));
     return { ok: true, json: async () => JSON.parse(data), arrayBuffer: async () => data.buffer.slice(data.byteOffset, data.byteOffset + data.length) };
   });
+  store.setPacks(packs);
   const estimator = new LaneEstimator(), hd = new HdOverlay(store);
   const latest = new Map(), services = new Map();
   const age = (name, t) => latest.has(name) ? t - latest.get(name).t : Infinity;
@@ -169,11 +171,11 @@ export async function* recording(path) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [path, tiles] = process.argv.slice(2);
+  const [path, ...files] = process.argv.slice(2);
   if (!path) {
-    console.error("node tools/drive-report.mjs <recording.jsonl> [HLT1 folder]");
+    console.error("node tools/drive-report.mjs <recording.jsonl> [lane files .cthd …]");
     process.exit(2);
   }
-  const options = tiles ? { tiles: pathToFileURL(tiles.replace(/[\\/]*$/, "/")) } : {};
-  console.log(JSON.stringify(await analyse(recording(path), options), null, 1));
+  const packs = files.map(file => readPack(readFileSync(file)));
+  console.log(JSON.stringify(await analyse(recording(path), { packs }), null, 1));
 }

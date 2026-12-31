@@ -1,4 +1,4 @@
-const cellE7 = 50000;
+export const cellE7 = 50000;
 const maxBytes = 512 * 1024;
 const packUrl = new URL("../../hdlanes/", import.meta.url);
 const cell = degrees => Math.floor(Math.round(degrees * 1e7) / cellE7);
@@ -44,8 +44,29 @@ export class TileStore {
     this.cache = new Map();
     this.pending = new Set();
     this.retryAt = new Map();
+    this.packs = [];
+  }
+  // Opened files. Where two of them meet, the one with more of the cell is used.
+  setPacks(packs) {
+    this.packs = packs;
+    this.cache.clear();
+  }
+  fromPacks(name) {
+    const key = `pack/${name}`;
+    if (this.cache.has(key)) return this.cache.get(key);
+    const pack = this.packs.filter(p => p.tiles.has(name)).sort((a, b) => b.tiles.get(name).length - a.tiles.get(name).length)[0];
+    if (!pack) return null;
+    const tile = decodeTile(pack.tiles.get(name), pack.laneNumbers);
+    this.keep(key, tile);
+    return tile;
+  }
+  keep(key, tile) {
+    if (this.cache.size >= 4) this.cache.delete(this.cache.keys().next().value);
+    this.cache.set(key, tile);
   }
   at(lat, lon, now) {
+    const own = this.packs.length ? this.fromPacks(tileName(lat, lon)) : null;
+    if (own) return own;
     const key = this.files ? tileName(lat, lon) : "manifest.json";
     if (this.cache.has(key)) return this.cache.get(key);
     if (this.files && !Object.hasOwn(this.files, key)) return null;
@@ -71,8 +92,7 @@ export class TileStore {
       const bytes = await response.arrayBuffer();
       if (bytes.byteLength !== this.files[key]) throw Error("HD tile length");
       const tile = decodeTile(bytes, this.laneNumbers);
-      if (this.cache.size >= 4) this.cache.delete(this.cache.keys().next().value);
-      this.cache.set(key, tile);
+      this.keep(key, tile);
     }
     this.retryAt.delete(key);
   }

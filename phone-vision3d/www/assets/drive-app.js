@@ -9,6 +9,7 @@ import { startPhoneDiagnostics } from "./phone-diagnostics.js";
 import { PhoneOrbitCamera } from './auto-camera.js';
 import { HdOverlay } from "./hd-lanes/overlay.mjs";
 import { HdPaint } from "./hd-lanes/paint.mjs";
+import { connectPacks } from "./hd-lanes/packs-panel.mjs";
 import { compactDecoder } from './compact-decoder.js';
 import { openState, connectionProblem } from './state-socket.mjs';
 import { selectRadarTargets } from './radar-targets.mjs';
@@ -1739,7 +1740,7 @@ function ke(e, { lockHost: t = null } = {}) {
     n = {};
   }
   // Everything else is automatic now. Values saved by the old settings are left alone.
-  n = Object.fromEntries(["host", "egoModel", "egoColor", "egoColors"].filter((key) => key in n).map((key) => [key, n[key]]));
+  n = Object.fromEntries(["host", "egoModel", "egoColor", "egoColors", "hdLanePaint"].filter((key) => key in n).map((key) => [key, n[key]]));
   L = { ...n };
   let r = { ...De, ...n },
     i = e;
@@ -1779,6 +1780,7 @@ function ke(e, { lockHost: t = null } = {}) {
     [`auto`, `tablet`, `phone`].includes(r.layout) || (r.layout = `auto`),
     i.has(`noise`) && (r.noise = i.get(`noise`)),
     d.NOISE.levels[r.noise] || (r.noise = d.NOISE.default),
+    (r.hdLanePaint = r.hdLanePaint === true),
     (r.pathStyle = "accent"),
     (r.weather = false),
     (r.scenery = i.get("scenery") === "off" || (!i.has("scenery") && r.scenery === "off") ? "off" : "map"),
@@ -6188,7 +6190,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.41.0";
+const appVersion = "2.42.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6437,7 +6439,8 @@ zv.on((e, t) => {
       vehicleCamera.fusion.clear();
       modelFrames.reset();
     }
-    if ($.hdLanePaint === true) hdOverlay.observe(e.decoded, t, d.RADAR_TO_CAMERA_M);
+    if ($.hdLanePaint === true) hdOverlay.observe(e.decoded, t, d.RADAR_TO_CAMERA_M,
+      surroundings.measured(t, streamAge("carState", t) < 500 ? zv.get("carState")?.vEgo : undefined));
     if (!modelFrames.accept(e.decoded?.frameId, modelAt)) return;
     laneFrameRevision++;
     const modelGap = modelAt - laneDisplay.modelAt > d.MODEL_STALE_MS;
@@ -6635,6 +6638,13 @@ connectScenerySettings(
     Ry.close();
   },
 );
+connectPacks({
+  file: document.getElementById("hdPackFile"), list: document.getElementById("hdPacks"),
+  status: document.getElementById("hdPackStatus"), remove: document.getElementById("hdPackRemove"),
+}, {
+  onChange(packs) { hdOverlay.tiles.setPacks(packs); hdOverlay.reset(); },
+  onAdded() { Ry.set("hdLanePaint", true); },
+});
 function zy(e) {
   Lv
     ? (Ry.setRecording(!1, `저장 중…`, !1),
