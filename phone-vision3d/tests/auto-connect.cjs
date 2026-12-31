@@ -30,7 +30,9 @@ function standIn(saved) {
     const line = y => ({ x: xf, y: xf.map(() => y), z: zero });
     let frame = 0;
     window.feed = setInterval(() => {
-      const t = performance.now(), push = (service, decoded) => bus.push({ t: t / 1000, service, decoded }, t);
+      // A real message also resets the silence watchdog and ends a rescue.
+      if (source.rescue.active || source.rescue.failed) source.endRescue();
+      const t = source.lastMsg = performance.now(), push = (service, decoded) => bus.push({ t: t / 1000, service, decoded }, t);
       push("carState", { gearShifter: gear, vEgo: speed });
       push("modelV2", { frameId: ++frame, position: line(0), laneLines: [-5.2, -1.7, 1.7, 5.2].map(line),
         laneLineProbs: [.9, .9, .9, .9], laneLineStds: [.1, .1, .1, .1], roadEdges: [-6, 6].map(line), roadEdgeStds: [.2, .2] });

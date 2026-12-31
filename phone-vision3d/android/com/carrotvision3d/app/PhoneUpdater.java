@@ -77,7 +77,7 @@ final class PhoneUpdater {
     } else if ("ready".equals(action) || "permission".equals(action)) {
       install();
     } else if ("available".equals(action) && release != null) {
-      download(release);
+      download();
     } else {
       check(true);
     }
@@ -91,25 +91,31 @@ final class PhoneUpdater {
       try {
         PackageInfo local = installed();
         if (!PhoneRelease.CERT.equals(signer(local))) throw new SecurityException();
-        String json = PhoneRelease.check();
-        PhoneRelease next = PhoneRelease.parse(json, local.versionName);
+        PhoneRelease next = latest(local);
         if (closed) return;
-        // Cache only the fields used by the updater, never release notes or URLs.
-        JSONObject cached = new JSONObject();
-        cached.put("draft", false).put("prerelease", false)
-            .put("tag_name", "phone-v" + (next == null ? local.versionName : next.version));
-        if (next != null) {
-          JSONObject apk = new JSONObject().put("name", "CarrotTM-" + next.version + ".apk")
-              .put("size", next.size).put("state", "uploaded").put("digest", "sha256:" + next.sha);
-          cached.put("assets", new org.json.JSONArray().put(apk));
-        }
-        prefs.edit().putLong("checked", System.currentTimeMillis()).putString("release", cached.toString()).apply();
         if (next == null && !closed) UpdateProvider.file(activity).delete();
         finish(next, next == null ? (manual ? "current" : "check") : "available");
       } catch (Exception unavailable) {
         finish(null, manual ? "offline" : "check");
       }
     });
+  }
+
+  /** Asks GitHub for the newest official release; null when this app already is that version. */
+  private PhoneRelease latest(PackageInfo local) throws Exception {
+    PhoneRelease next = PhoneRelease.parse(PhoneRelease.check(), local.versionName);
+    if (closed) return next;
+    // Cache only the fields used by the updater, never release notes or URLs.
+    JSONObject cached = new JSONObject();
+    cached.put("draft", false).put("prerelease", false)
+        .put("tag_name", "phone-v" + (next == null ? local.versionName : next.version));
+    if (next != null) {
+      JSONObject apk = new JSONObject().put("name", "CarrotTM-" + next.version + ".apk")
+          .put("size", next.size).put("state", "uploaded").put("digest", "sha256:" + next.sha);
+      cached.put("assets", new org.json.JSONArray().put(apk));
+    }
+    prefs.edit().putLong("checked", System.currentTimeMillis()).putString("release", cached.toString()).apply();
+    return next;
   }
 
   private void finish(PhoneRelease next, String message) {
@@ -140,15 +146,21 @@ final class PhoneUpdater {
     return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
   }
 
-  private void download(PhoneRelease target) {
+  // The offer on the button can be half a day old, so a tap always takes the release
+  // that is the latest at that moment.
+  private void download() {
     busy = true;
     show("downloading");
     worker.execute(() -> {
       File part = null;
       try {
         PackageInfo local = installed();
-        if (!PhoneRelease.CERT.equals(signer(local)) || !PhoneRelease.newer(target.version, local.versionName))
-          throw new SecurityException();
+        if (!PhoneRelease.CERT.equals(signer(local))) throw new SecurityException();
+        PhoneRelease target = latest(local);
+        if (target == null) {
+          finish(null, "current");
+          return;
+        }
         part = File.createTempFile("carrottm-", ".apk", activity.getCacheDir());
         target.download(part);
         PackageInfo apk = activity.getPackageManager().getPackageArchiveInfo(part.getPath(), flags());
