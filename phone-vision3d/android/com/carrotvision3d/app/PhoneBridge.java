@@ -12,6 +12,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONArray;
 
@@ -21,6 +22,7 @@ public final class PhoneBridge {
   private final ContentResolver resolver;
   private final AtomicBoolean finding = new AtomicBoolean(false);
   private final AtomicBoolean offering = new AtomicBoolean(false);
+  private final ConcurrentHashMap<String, Link> links = new ConcurrentHashMap<>();
   private volatile boolean closed;
   private OutputStream out;
   private Uri pendingUri;
@@ -74,6 +76,36 @@ public final class PhoneBridge {
       }
     }, "road-offer").start();
     return true;
+  }
+
+  private static final class Link {
+    StateSocket socket;
+    StateRelay relay;
+
+    void stop() {
+      relay.stop();
+      socket.stop();
+    }
+  }
+
+  /** Driving state only. The page cannot choose the port, path or headers. */
+  @JavascriptInterface
+  public boolean stateOpen(String id, String host, String services) {
+    if (closed || !StateRelay.valid(id) || !StateSocket.valid(host, services) || links.size() >= 4) return false;
+    Link link = new Link();
+    link.relay = new StateRelay(id, (script, done) -> activity.deliverState(this, script, done),
+        () -> links.remove(id, link));
+    link.socket = new StateSocket(host, services, link.relay);
+    if (links.putIfAbsent(id, link) != null) return false;
+    new Thread(link.socket, "state-socket").start();
+    if (closed) stateClose(id);
+    return true;
+  }
+
+  @JavascriptInterface
+  public void stateClose(String id) {
+    Link link = id == null ? null : links.remove(id);
+    if (link != null) link.stop();
   }
 
   @JavascriptInterface
@@ -162,6 +194,7 @@ public final class PhoneBridge {
 
   synchronized void close() {
     closed = true;
+    for (String id : links.keySet()) stateClose(id);
     cancelSave();
   }
 
