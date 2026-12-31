@@ -1,5 +1,6 @@
 import { SteadyPose } from "./steady-pose.mjs";
 import { themes, pathBand, leadSpot } from "./fsd-look.mjs";
+import { Hills, PathArrows } from "./road-dressing.mjs";
 import { connectKind, pickHost, scanDue, mayOpenPanel, ConnectCard, PhonePanel } from "./connect-flow.mjs";
 import { ApproachCue, LeadPresence, LeadReadout, driveFrame, leadLabel } from "./drive-view.mjs";
 import { bindUpdates, updateAllowed } from './phone-updates.mjs';
@@ -222,8 +223,8 @@ var d = {
     aheadM: 185,
     oncomingMinM: 1.5,
     oncomingMemS: 90,
-    treeGapM: [9, 26],
-    treeBackM: [3.5, 8],
+    treeGapM: [5, 15],
+    treeBackM: [5, 13],
     coniferShare: 0.3,
     buildingGapM: [34, 78],
     buildingBackM: [16, 30],
@@ -2941,6 +2942,7 @@ var Lm = class {
       this.ground.position.set(0, -0.02, -250),
       (this.ground.renderOrder = -10),
       this.scene.add(this.ground),
+      (this.hills = new Hills(this.scene, t)),
       (this.frameAvg = 1 / 60),
       (this.slowFor = 0),
       (this.fastFor = 0),
@@ -2968,7 +2970,7 @@ var Lm = class {
       o.copy(t).lerp(r, Math.max(0, Math.min(1, s / n.topDeg)) ** n.curve),
         a.setXYZ(e, o.r, o.g, o.b);
     }
-    (a.needsUpdate = !0), this.hemi.groundColor.set(e.ground);
+    (a.needsUpdate = !0), this.hemi.groundColor.set(e.ground), this.hills?.setTheme(e);
     let s = e === d.THEMES.light;
     (this.hemi.intensity = s ? 0.45 : 0.35), (this.scene.environmentIntensity = s ? 0.36 : 0.3);
   }
@@ -3736,6 +3738,7 @@ var $m = class {
       (this.ribbon = new Zm(d.PATH.band.length - 1, this.mat)),
       (this.ribbon.mesh.renderOrder = 2),
       e.scene.add(this.ribbon.mesh),
+      (this.arrows = new PathArrows(e.scene, Xe, () => new W())),
       (this.rs = Jm(null)),
       (this.color = new J(t)),
       (this.idle = new J(n?.pathIdle || `#8D96A3`)),
@@ -3755,7 +3758,7 @@ var $m = class {
     this.style = e === `rainbow` ? `rainbow` : `accent`;
   }
   setLevel(e) {
-    (this.mat.opacity = e), (this.ribbon.mesh.visible = e > 0.01);
+    (this.shown = e), (this.mat.opacity = e), (this.ribbon.mesh.visible = e > 0.01);
   }
   setEngaged(e) {
     this.engaged = !!e;
@@ -3768,7 +3771,7 @@ var $m = class {
       s = Z.length;
     if (!e || e.xf.length < 2) {
       for (let e = 0; e < o; e += 1) this.ribbon.hide(e);
-      this.ribbon.commit(), (this.length = 0);
+      this.ribbon.commit(), (this.length = 0), this.arrows.update(null, 0, 0, n);
       return;
     }
     let c = Jm(e, Z, this.rs),
@@ -3795,7 +3798,7 @@ var $m = class {
       },
       y = (e) => {
         if (e < f) return 0;
-        let t = 0.84 * (1 - Math.min(1, (e - f) / m)) ** 1.15 + 0.08,
+        let t = 0.9 * (1 - Math.min(1, (e - f) / m)) ** 0.55 + 0.08,
           n = Math.min(1, (u - e) / 2),
           r = Math.min(1, (e - f) / 2);
         return g * t * Math.max(0, n) * r;
@@ -3834,6 +3837,7 @@ var $m = class {
       }
     }
     this.ribbon.commit();
+    this.arrows.update(x > 0 ? (at) => Mt(e, at) : null, u, h * (this.shown ?? 1), Math.min(n, 0.1));
   }
 };
 function fg(e, t, n) {
@@ -4455,10 +4459,10 @@ function Ug() {
     for (let t = 0; t < 64; t += 1) {
       let i = (t + 0.5) / 64,
         a = (e + 0.5) / 128,
-        o = r(0, 0.3, i) * r(0, 0.07, 1 - i),
-        s = r(0, 0.26, a) * r(0, 0.26, 1 - a),
-        c = 0.1 + 0.42 * i * i,
-        l = 0.55 * Math.exp(-(((i - 0.9) / 0.03) ** 2)),
+        o = r(0, 0.24, i) * r(0, 0.24, 1 - i),
+        s = r(0, 0.3, a) * r(0, 0.3, 1 - a),
+        c = 0.95,
+        l = 0,
         u = Math.round(255 * Math.min(1, (c + l) * o * s)),
         d = (e * 64 + t) * 4;
       (n.data[d] = u), (n.data[d + 1] = u), (n.data[d + 2] = u), (n.data[d + 3] = 255);
@@ -4538,7 +4542,7 @@ var Wg = class {
       (this.warnColor = new J(t.zone ?? t.warn)),
       (this.dangerColor = new J(t.danger));
     for (let t of [`left`, `right`]) {
-      let n = new bl(3, 8.6);
+      let n = new bl(3.3, 17);
       n.rotateX(-Math.PI / 2);
       let r = new Vo({
           color: this.warnColor,
@@ -4549,7 +4553,7 @@ var Wg = class {
           side: 2,
         }),
         i = new $o(n, r);
-      i.position.set(t === `left` ? -3.4 : 3.4, 0.03, 3.4),
+      i.position.set(t === `left` ? -3.4 : 3.4, 0.03, 6),
         t === `right` && (i.scale.x = -1),
         (i.renderOrder = 2),
         (i.visible = !1),
@@ -4773,9 +4777,9 @@ var Wg = class {
       this.zoneLevel[r] += (+!!i - this.zoneLevel[r]) * Math.min(1, t * 6);
       let o = this.zoneMats[r],
         s = i && a;
-      o.color.copy(s ? this.dangerColor : this.warnColor);
+      o.color.copy(this.dangerColor);
       let c = s ? 0.6 + 0.4 * Math.abs(Math.sin(n / 160)) : 1;
-      (o.opacity = (s ? 0.9 : 0.62) * this.zoneLevel[r] * c * this.sceneLevel),
+      (o.opacity = (s ? 0.95 : 0.72) * this.zoneLevel[r] * c * this.sceneLevel),
         (this.zones[r].visible = o.opacity > 0.01);
     }
   }
@@ -6170,7 +6174,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.37.1";
+const appVersion = "2.38.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6824,11 +6828,19 @@ function _b(e) {
     Ry.refresh(),
     showMapNotice();
 }
-const vb = new ConnectCard({ parse: Oe, onHost: _b, onSim: () => Iy("sim") });
+const simBar = document.getElementById("simBar");
+function toggleSim() {
+  if (Ny !== "sim") Iy("sim");
+  else Iy("live"), Ry.refresh(), showMapNotice();
+}
+document.getElementById("simExit").addEventListener("click", toggleSim);
+const vb = new ConnectCard({ parse: Oe, onHost: _b, onSim: toggleSim });
 const phonePanel = new PhonePanel({
   parse: Oe,
   onHost: _b,
   host: () => My?.host || $.host,
+  onSim: toggleSim,
+  simulating: () => Ny === "sim",
   allowed: () => mayOpenPanel(Ny, zv.get("carState")?.vEgo, zv.age("carState", performance.now())),
 });
 // Before the first area is requested: what is sent, and where to switch it off.
@@ -6848,6 +6860,7 @@ function yb(e, t, now) {
   const host = My?.host || "";
   const kind = connectKind({ now, since: pb.downSince || now, connected, hosts: pb.hosts, host, canFind: fb() });
   vb.set(kind, pb.hosts, host);
+  if (simBar.hidden === (Ny === "sim")) simBar.hidden = Ny !== "sim";
 }
 var bb = 0;
 var xb = !1;
@@ -6975,12 +6988,16 @@ function kb(e) {
       bounds: ny.bounds,
       assumed: ny.assumed,
       objects: u,
-      // Trees and posts were decoration. Nothing the car has not observed is drawn.
-      mode: "off",
+      // Trees are a backdrop like the hills: off the road, never where the map has
+      // houses and, on a real road, never on the side the oncoming lanes may be.
+      // Cars and people are only ever drawn when they were observed.
+      mode: thermalEffects.scenery === "off" || (Ny !== "sim" && mapScenery.placed.visible && mapScenery.built) ? "off" : "trees",
       limitKph: null,
-      closed: _v(fy, h ? null : s, t),
+      closed: Ny === "sim" ? _v(fy, null, t) : { ..._v(fy, h ? null : s, t), left: !0 },
     }),
-    !h && n && ((Vv = (Vv + n.vEgo * t) % Hv), ny.setTravel(Vv, n.vEgo, t));
+    !h && n && ((Vv = (Vv + n.vEgo * t) % Hv), ny.setTravel(Vv, n.vEgo, t),
+      Number.isFinite(n.steerDeg) &&
+        ty.hills.turn(-(n.vEgo * t * Math.tan((n.steerDeg / (Oy.steerRatio || 15)) * Math.PI / 180)) / santaFe.wheelbase));
   let w = ub(h ? null : n, e);
   if (((hy.night = Zv === `dark`), hy.update(h ? null : n, t, e, w, Oy.steerRatio), i > 0.01)) {
     let e = santaFe;

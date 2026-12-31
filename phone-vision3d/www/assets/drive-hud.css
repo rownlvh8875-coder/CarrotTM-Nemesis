@@ -174,7 +174,8 @@
 .map-shown, :root[data-compact] .map-shown, :root[data-narrow] .has-lanes .map-shown {
   top: auto; right: auto; left: calc(14px + var(--safe-l)); bottom: calc(10px + var(--safe-b));
   padding: 0; max-width: calc(100vw - 150px); text-align: left; white-space: nowrap;
-  font-size: 11px; font-weight: 500; color: var(--muted); background: none; box-shadow: none; backdrop-filter: none;
+  font-size: 11px; font-weight: 600; color: rgba(255,255,255,.92); text-shadow: 0 0 3px rgba(0,0,0,.75), 0 0 1px rgba(0,0,0,.8);
+  background: none; box-shadow: none; backdrop-filter: none;
 }
 :root[data-layout=mini] .map-shown, :root[data-layout=mini] .hud.is-waiting .map-shown { top: auto; }
 :root[data-layout=mini] .hud.has-alert .map-shown { bottom: calc(18px + var(--alert-h, 60px) + var(--safe-b)); }
@@ -195,9 +196,11 @@
 }
 :root .connect[data-kind=searching] .connect-card {
   flex-direction: row; justify-content: center; gap: 11px; width: auto; padding: 11px 20px 11px 16px;
-  border-radius: 999px; box-shadow: none;
+  border-radius: 999px; box-shadow: none; white-space: nowrap;
 }
-.connect[data-kind=searching] :is(.connect-sub, .connect-actions) { display: none; }
+.connect[data-kind=searching] .connect-sub { display: none; }
+:root .connect[data-kind=searching] .connect-actions { margin: 0; width: auto; pointer-events: auto; }
+:root .connect[data-kind=searching] #connectSim { min-height: 40px; padding: 0 16px; font-size: 15px; white-space: nowrap; }
 :root .connect[data-kind=searching] .connect-title { font-size: 16px; font-weight: 600; letter-spacing: 0; }
 
 .phone-panel {
@@ -211,7 +214,18 @@
 .phone-panel .update-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
 .phone-panel :is(.btn, #appUpdate) { min-height: 44px; }
 #appUpdate { padding: 0 16px; border: 0; border-radius: 999px; background: var(--fill); font-weight: 600; }
-#panelClose { width: 100%; margin-top: 16px; }
+#panelSim, #panelClose { width: 100%; margin-top: 16px; }
+#panelClose { margin-top: 10px; }
+
+.sim-bar {
+  position: absolute; z-index: 6; right: calc(12px + var(--safe-r)); bottom: calc(10px + var(--safe-b)); pointer-events: auto;
+  display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 14px; border-radius: 999px;
+  font-size: 13px; font-weight: 600; color: #fff; background: rgba(20,24,30,.78);
+}
+.sim-bar[hidden] { display: none; }
+.sim-bar button {
+  min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; font: inherit; color: #fff; background: rgba(255,255,255,.18);
+}
 
 .toast, :root[data-compact] .toast, :root[data-narrow] .toast, :root[data-narrow][data-compact] .toast {
   top: auto; bottom: calc(40px + var(--safe-b)); border-radius: 22px; line-height: 1.45; word-break: keep-all;

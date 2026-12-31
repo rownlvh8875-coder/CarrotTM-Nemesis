@@ -8,8 +8,8 @@ const shared = {
 export const themes = {
   dark: {
     ...shared,
-    sky: "#1D232B", skyTop: "#0B0E13", ground: "#13171C",
-    road: "#262C34", kerb: "#101419", verge: "#1A1F26",
+    sky: "#1D232B", skyTop: "#0B0E13", ground: "#141B18", hill: "#161C22",
+    road: "#262C34", kerb: "#101419", verge: "#1B211F",
     lane: "#F3F6F9", edge: "#8793A0",
     roadFlow: .10, roadGrain: .16,
     pathIdle: "#8D96A3", text: "#F5F5F7", muted: "rgba(235,235,245,0.66)",
@@ -21,28 +21,45 @@ export const themes = {
     carGlass: "#0F1318", carTire: "#08090B", carTrim: "#14171B", carRim: "#6E767F",
     post: "#5C646E", shadow: .6,
     building: "#2B323B", mapRoad: "#20262D", sidewalk: "#1B2027", crossing: "#AEB8C2",
-    scenery: { Trunk: "#22262B", Leaf: "#1F2C27", LeafDark: "#19241F", Wall: "#1E232B",
+    scenery: { Trunk: "#22262B", Leaf: "#22332A", LeafDark: "#1A2821", Wall: "#1E232B",
       WallB: "#181C22", Window: "#33404F", Roof: "#15191E" },
   },
   light: {
     ...shared,
-    sky: "#E6E9EC", skyTop: "#F6F7F8", ground: "#DEE2E5",
-    road: "#9BA2AA", kerb: "#C9CED3", verge: "#D6DADE",
+    sky: "#E8EDF0", skyTop: "#B9D0E6", ground: "#A3B589", hill: "#93A9B8",
+    road: "#4C5056", kerb: "#BFC3BE", verge: "#A9AF9A",
     lane: "#FFFFFF", edge: "#D3D8DD",
-    roadFlow: .03, roadGrain: .06,
-    pathIdle: "#7C8794", text: "#1D1D1F", muted: "rgba(60,60,67,0.80)",
+    roadFlow: .08, roadGrain: .15,
+    pathIdle: "#A4ADB8", text: "#1D1D1F", muted: "rgba(60,60,67,0.80)",
     ok: "#1B7F3B", okBg: "rgba(52,199,89,0.22)",
     track: "rgba(60,60,67,0.16)", bar: "rgba(60,60,67,0.78)",
     warn: "#B25000", danger: "#D70015", zone: "#FF8A00",
     roadUser: "#59636E",
-    carBody: "#E3E6E9", leadBody: "#6B747E",
+    carBody: "#C6CBD1", leadBody: "#F7F9FB",
     carGlass: "#3A424B", carTire: "#23272C", carTrim: "#454C54", carRim: "#B9C0C7",
     post: "#A7AEB6", shadow: .34,
-    building: "#E4E7EA", mapRoad: "#B3B9C0", sidewalk: "#D2D7DB", crossing: "#F4F6F7",
-    scenery: { Trunk: "#7C7168", Leaf: "#8FAE8B", LeafDark: "#779A7B", Wall: "#F2F4F6",
+    building: "#E4E7EA", mapRoad: "#6A6E74", sidewalk: "#C2C5C0", crossing: "#F4F6F7",
+    scenery: { Trunk: "#7C7168", Leaf: "#6F9155", LeafDark: "#4F7549", Wall: "#F2F4F6",
       WallB: "#DDE1E6", Window: "#A9B7C7", Roof: "#CED3D9" },
   },
 };
+
+/** Height in metres of the hills on the horizon, around the full circle. */
+export function hillHeight(angle) {
+  return Math.max(12, 23 + 9 * Math.sin(angle * 3 + .7) + 6 * Math.sin(angle * 7 + 2.1) + 2.5 * Math.sin(angle * 17));
+}
+
+// Arrows along the path: spacing, length, half width and thickness in metres.
+export const chevrons = { every: 13, count: 8, length: .85, half: .62, thick: .5, speed: 5 };
+
+/** Distances of the arrows now shown and how strongly, between the car and the end of the path. */
+export function chevronSpots(phase, end) {
+  const { every, count } = chevrons;
+  return Array.from({ length: count }, (_, i) => {
+    const x = 1 + ((phase % every) + every) % every + i * every;
+    return { x, alpha: Math.max(0, Math.min(1, (x - 1) / 3, (end - 1.5 - x) / 5, (75 - x) / 30)) };
+  });
+}
 
 // Offsets across the path (1 is its half width) and their opacity.
 export const pathBand = [[1.05, 0], [.94, 1], [.7, .8], [-.7, .8], [-.94, 1], [-1.05, 0]];

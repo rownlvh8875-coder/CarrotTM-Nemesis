@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { themes, leadSpot, pathBand } from "../www/assets/fsd-look.mjs";
+import { themes, leadSpot, pathBand, chevrons, chevronSpots, hillHeight } from "../www/assets/fsd-look.mjs";
 
 const luminance = hex => {
   const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -46,4 +46,21 @@ test("a very close car never pushes the distance onto the own car", () => {
 test("the distance stays inside the window", () => {
   assert.equal(leadSpot({ ...box, x: 5, y: 400 }).x, 8);
   assert.equal(leadSpot({ ...box, x: 409, y: 400 }).x, 412 - 70 - 8);
+});
+
+test("path arrows stay between the car and the end of the path", () => {
+  for (const end of [6, 20, 60, 110]) for (let phase = 0; phase < 40; phase += .7)
+    for (const { x, alpha } of chevronSpots(phase, end)) {
+      assert.ok(alpha >= 0 && alpha <= 1);
+      if (alpha > 0) assert.ok(x > 0 && x + chevrons.length < end);
+    }
+});
+
+test("path arrows appear and disappear without a jump", () => {
+  const strength = phase => chevronSpots(phase, 200).reduce((sum, spot) => sum + spot.alpha, 0);
+  for (let phase = 0; phase < 26; phase += .1) assert.ok(Math.abs(strength(phase + .1) - strength(phase)) < .15);
+});
+
+test("the hills close the circle", () => {
+  assert.ok(Math.abs(hillHeight(0) - hillHeight(Math.PI * 2)) < 1e-6);
 });

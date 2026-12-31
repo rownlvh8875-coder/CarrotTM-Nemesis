@@ -445,6 +445,8 @@ export class SceneryMapLayer {
       keep.add(item);
     }
     this.removeMeshes(keep);
+    // Houses beside the road: the backdrop leaves this place to the map.
+    this.built = candidates.some(({ item, distance }) => item.kind === "building" && distance < 70);
     for (const item of keep) {
       if (this.meshes.has(item)) continue;
       const building = item.kind === 'building';

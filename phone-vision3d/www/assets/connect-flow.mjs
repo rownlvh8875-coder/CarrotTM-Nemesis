@@ -84,7 +84,7 @@ export class ConnectCard {
     if (!kind) return;
     this.root.dataset.kind = kind;
     [get("connectTitle").textContent, get("connectSub").textContent] = texts[kind];
-    get("connectHost").hidden = get("connectSim").hidden = kind !== "manual";
+    get("connectHost").hidden = kind !== "manual";
     if (kind === "manual" && !get("connectIp").value) get("connectIp").value = host;
     get("connectList").hidden = kind !== "many";
     get("connectList").replaceChildren(...(kind === "many" ? hosts : []).map(address => {
@@ -99,13 +99,15 @@ export class ConnectCard {
 }
 
 export class PhonePanel {
-  constructor({ parse, onHost, allowed, host }) {
+  constructor({ parse, onHost, allowed, host, onSim, simulating }) {
     this.root = get("phonePanel");
     this.backdrop = get("panelBackdrop");
     this.host = host;
     this.allowed = allowed;
     hostField(get("panelHost"), get("panelConnect"), get("panelHostError"), parse,
       address => { this.close(); onHost(address); });
+    this.simulating = simulating;
+    get("panelSim").addEventListener("click", () => { this.close(); onSim(); });
     get("panelClose").addEventListener("click", () => this.close());
     this.backdrop.addEventListener("click", () => {
       // The finger that opened the panel is still coming up.
@@ -121,6 +123,7 @@ export class PhonePanel {
     this.openedAt = performance.now();
     get("panelHost").value = this.host();
     get("panelHostError").hidden = true;
+    get("panelSim").textContent = this.simulating() ? "시뮬레이션 끝내고 콤마 연결" : "시뮬레이션 보기";
     this.root.hidden = this.backdrop.hidden = false;
     get("panelClose").focus({ preventScroll: true });
   }

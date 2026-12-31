@@ -69,6 +69,12 @@ const cases = {
     const page = await open(browser, null);
     assert.equal(await host(page), "");
     await page.locator("#connect[data-kind=searching]").waitFor();
+    // Without a comma the simulation is one tap away, and so is the way back.
+    assert.equal(await page.locator("#simBar").isVisible(), false);
+    await page.locator("#connectSim").click();
+    await page.locator("#simBar").waitFor();
+    await page.locator("#simExit").click();
+    await page.locator("#connect[data-kind=searching]").waitFor();
     await page.waitForTimeout(1500);
     assert.equal(await page.locator("#connectTitle").textContent(), "콤마를 찾는 중");
     assert.equal(await page.locator("#connectHost").isVisible(), false);
