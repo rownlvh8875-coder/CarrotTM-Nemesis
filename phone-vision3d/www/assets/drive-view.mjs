@@ -1,0 +1,151 @@
+// Framing and lead readout of the drive screen. Presentation only: distances
+// arrive from the tracker and nothing here feeds back into it.
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const smooth = t => t * t * (3 - 2 * t);
+
+export const TALL = { from: .8, full: .5, zoom: 1.28, rise: .15 };
+
+// A tall screen used to give its upper half to empty sky. Magnify the drive
+// view there and move it up. Wide and square windows keep the earlier framing,
+// as do the parked and reverse views (drive = 0).
+export function driveFrame(width, height, drive = 1) {
+  if (!(width > 0) || !(height > 0)) return { zoom: 1, rise: 0 };
+  const tall = smooth(clamp01((TALL.from - width / height) / (TALL.from - TALL.full)));
+  const share = tall * clamp01(drive);
+  return { zoom: 1 + (TALL.zoom - 1) * share, rise: height * TALL.rise * share };
+}
+
+// Whole metres from 10 m on, so the large number does not flicker. A change is
+// taken only once the distance has clearly left the number being shown.
+export class LeadReadout {
+  constructor() { this.shown = null; }
+
+  reset() { this.shown = null; }
+
+  value(metres) {
+    if (!Number.isFinite(metres) || metres < 0) { this.reset(); return "–"; }
+    const fine = this.shown?.fine ? metres < 10.3 : metres < 9.8;
+    const step = fine ? .1 : 1;
+    if (!this.shown || this.shown.fine !== fine ||
+        Math.abs(metres - this.shown.at) > step * .7) {
+      this.shown = { fine, at: Math.round(metres / step) * step };
+    }
+    return this.shown.at.toFixed(fine ? 1 : 0);
+  }
+}
+
+// The exact wording, kept for screen readers and tests.
+export function leadLabel(metres, rangeOnly, name) {
+  const prefix = rangeOnly ? "추정 " : name ? `${name} · ` : "";
+  return `${prefix}${metres >= 100 ? metres.toFixed(0) : metres.toFixed(1)} m`;
+}
+
+// How hard this car would have to brake to match the speed of the one ahead
+// before reaching it, or to stop behind it while it is itself braking. Colours
+// the distance only. It is not a collision warning
+// and plays no part in steering or braking.
+export const APPROACH = {
+  gap: 2.5, minSpeed: 2.8, minClosing: 1.5, soon: { need: 1.6, ttc: 6 }, now: { need: 3.2 },
+  leadBrake: 1, confirmMs: 250, holdMs: 700, keep: .7,
+};
+
+export class ApproachCue {
+  constructor() { this.reset(); }
+
+  reset() {
+    this.level = 0;
+    this.id = null;
+    this.risingAt = null;
+    this.calmAt = null;
+    this.quick = this.slow = this.at = null;
+  }
+
+  // Deceleration of the car ahead, from two running means of its speed.
+  leadBraking(speed, now) {
+    const dt = this.at === null ? Infinity : (now - this.at) / 1000;
+    this.at = now;
+    if (!(dt >= 0 && dt < .5)) {
+      this.quick = this.slow = speed;
+      return 0;
+    }
+    this.quick += (speed - this.quick) * (1 - Math.exp(-dt / .2));
+    this.slow += (speed - this.slow) * (1 - Math.exp(-dt / .7));
+    return (this.slow - this.quick) / .5;
+  }
+
+  // speed and leadSpeed in m/s. measured: radar-confirmed now.
+  update({ id, metres, speed, leadSpeed, measured }, now) {
+    if (id !== this.id || !Number.isFinite(now)) {
+      this.reset();
+      this.id = id;
+    }
+    const closing = speed - leadSpeed;
+    const braking = measured && Number.isFinite(leadSpeed) ? this.leadBraking(leadSpeed, now) : 0;
+    // Without a fresh measurement nothing is raised, and a shown colour runs out.
+    const at = scale => {
+      if (!measured || !(metres > 0) || !(closing >= APPROACH.minClosing * scale) ||
+          !(speed >= APPROACH.minSpeed * scale)) return 0;
+      const room = Math.max(1, metres - APPROACH.gap);
+      const match = closing * closing / (2 * room);
+      const stop = braking >= APPROACH.leadBrake && leadSpeed > 0
+        ? speed * speed / (2 * (room + leadSpeed * leadSpeed / (2 * braking))) : 0;
+      const need = Math.max(match, stop);
+      if (need >= APPROACH.now.need * scale) return 2;
+      return need >= APPROACH.soon.need * scale && metres / closing <= APPROACH.soon.ttc / scale ? 1 : 0;
+    };
+    const enter = at(1), stay = Math.min(this.level, at(APPROACH.keep));
+    if (enter > this.level) {
+      this.calmAt = null;
+      this.risingAt ??= now;
+      if (now - this.risingAt >= APPROACH.confirmMs) {
+        this.level = enter;
+        this.risingAt = null;
+      }
+      return this.level;
+    }
+    this.risingAt = null;
+    if (stay < this.level) {
+      this.calmAt ??= now;
+      if (now - this.calmAt >= APPROACH.holdMs) {
+        this.level = stay;
+        this.calmAt = null;
+      }
+    } else this.calmAt = null;
+    return this.level;
+  }
+}
+
+// A camera-only distance comes and goes several times a second when a far car is
+// hard to see. Show it once it lasts, and let it bridge its own short gaps.
+// A radar-confirmed car is never delayed and never kept after it is gone.
+export const LEAD_HOLD = { showAfterMs: 600, keepMs: 1200, gapMs: 300 };
+
+export class LeadPresence {
+  constructor() { this.reset(); }
+
+  reset() {
+    this.since = this.seenAt = this.shownAt = null;
+    this.kept = null;
+  }
+
+  // lead: { metres, rangeOnly, ... } or null. Returns what to show, or null.
+  update(lead, now) {
+    if (lead && !lead.rangeOnly) {
+      this.since = this.seenAt = this.shownAt = now;
+      this.kept = null;
+      return lead;
+    }
+    if (lead) {
+      if (this.since === null || now - this.seenAt > LEAD_HOLD.gapMs && !this.kept) this.since = now;
+      this.seenAt = now;
+      // A car already on screen that is only seen by the camera now stays there.
+      const carried = this.shownAt !== null && now - this.shownAt <= LEAD_HOLD.gapMs;
+      if (this.kept || carried || now - this.since >= LEAD_HOLD.showAfterMs) return this.kept = lead;
+      return null;
+    }
+    if (this.kept && now - this.seenAt <= LEAD_HOLD.keepMs) return { ...this.kept, held: true };
+    this.kept = null;
+    if (this.seenAt !== null && now - this.seenAt > LEAD_HOLD.gapMs) this.since = null;
+    return null;
+  }
+}

@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="./assets/vehicle-types.css">
   <link rel="stylesheet" href="./assets/settings.css">
   <link rel="stylesheet" href="./assets/surroundings.css">
+  <link rel="stylesheet" href="./assets/drive-hud.css">
 </head>
 <body>
   <div id="app" class="app">
@@ -65,6 +66,7 @@
                   <span class="ts-lamp arrow" id="tsRight" hidden><svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg></span>
                   <span class="ts-lamp arrow" id="tsUturn" hidden><svg viewBox="0 0 24 24"><path d="M8 20V10a4.5 4.5 0 0 1 9 0v5M13 12l4 4 4-4"/></svg></span>
                 </div>
+              <span class="ts-name" id="tsName"></span>
               <span class="ts-sec num" id="tsSec"></span>
               <span class="ts-dist num" id="tsDist"></span>
             </div>
@@ -105,7 +107,12 @@
           </div>
         </div>
 
-        <div class="lead-tag num" id="leadTag" hidden>– m</div>
+        <!-- The car ahead: its distance in a fixed corner, and a small mark over the car itself. -->
+        <div class="lead-mark" id="leadMark" aria-hidden="true" hidden></div>
+        <div class="lead-card" id="leadTag" role="img" hidden>
+          <div class="lead-name"><span>앞차</span><span id="leadType"></span></div>
+          <div class="lead-value num"><b id="leadValue">–</b><i>m</i></div>
+        </div>
 
 
         <!-- Messages from the driving assist (selfdriveState.alertText1/2). The look follows
@@ -156,6 +163,7 @@
               <button type="button" class="btn tint" id="connectGo">연결</button>
               <div class="k small err" id="connectErr" hidden>IP 주소만 입력하세요. 예: 192.168.0.10</div>
             </div>
+            <p class="connect-note" id="connectMapNote" hidden>주변 3D 지도를 받기 위해 현재 구역 좌표를 100 m 단위로 지도 서버(OpenStreetMap)에 보냅니다. 설정에서 끌 수 있습니다.</p>
             <div class="connect-actions">
               <button type="button" class="btn" id="connectRetry" hidden>다시 찾기</button>
               <button type="button" class="btn" id="connectManual">IP 직접 입력</button>
@@ -196,7 +204,29 @@
     <!-- the title and the close button stay where they are; only this part scrolls -->
     <div class="sheet-body">
       <section id="settings-home" data-settings-page="home">
+        <!-- Everything here has a working default: the app opens straight into the map. -->
+        <div class="group menu-links">
+          <button type="button" class="menu-link" data-settings-open="connection" aria-controls="settings-connection">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q10-9 20 0M5.5 12q6.5-6 13 0M9 16q3-3 6 0M12 20h.01"/></svg>
+            <span>연결과 녹화</span><span class="menu-value" id="summary-connection"></span>
+          </button>
+        </div>
         <div class="group">
+          <div class="row">
+            <span class="row-label">내 차 색</span>
+            <div class="swatches" id="egoSwatches" role="radiogroup" aria-label="내 차 색"></div>
+          </div>
+          <div class="row col roadside-option">
+            <label class="roadside-switch" for="offlinePrefetch">
+              <span class="row-label">주변 3D 지도</span>
+              <input id="offlinePrefetch" class="switch" type="checkbox" aria-describedby="offlinePrefetchHelp">
+            </label>
+            <span class="hint" id="offlinePrefetchHelp">도로·건물·보도를 표시합니다. 켜져 있으면 주변 구역 좌표를 100 m 단위로 지도 서버에 보냅니다.</span>
+            <span id="offlinePrefetchStatus" class="roadside-state" role="status"></span>
+          </div>
+        </div>
+        <details class="group more-settings" id="allSettings">
+          <summary>자세한 설정</summary>
           <div class="row type-control">
             <span class="row-label">차종 구분</span>
             <div class="seg" role="radiogroup" aria-label="차종 구분" aria-describedby="visionHelp">
@@ -206,20 +236,7 @@
             </div>
             <span id="visionHelp" class="hint">정밀을 켜면 콤마 영상으로 승합차와 SUV까지 구분합니다.</span>
           </div>
-          <div class="row col roadside-option">
-            <label class="roadside-switch" for="offlinePrefetch">
-              <span class="row-label">주변 지도 자동 수신</span>
-              <input id="offlinePrefetch" class="switch" type="checkbox" aria-describedby="offlinePrefetchHelp">
-            </label>
-            <span class="hint" id="offlinePrefetchHelp">도로·건물·보도를 표시합니다. 켜면 주변 구역 좌표가 외부 지도 서버로 전송됩니다.</span>
-            <span id="offlinePrefetchStatus" class="roadside-state" role="status"></span>
-          </div>
-        </div>
-        <div class="group menu-links">
-          <button type="button" class="menu-link" data-settings-open="connection" aria-controls="settings-connection">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q10-9 20 0M5.5 12q6.5-6 13 0M9 16q3-3 6 0M12 20h.01"/></svg>
-            <span>연결과 녹화</span><span class="menu-value" id="summary-connection"></span>
-          </button>
+          <div class="menu-links">
           <button type="button" class="menu-link" data-settings-open="traffic" aria-controls="settings-traffic">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9 9 0 0 0-9 9M12 7a5 5 0 1 0 5 5M12 12l7-7M12 12h.01"/></svg>
             <span>주변 차량</span><span class="menu-value" id="summary-traffic"></span>
@@ -228,7 +245,8 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10l2-5h12l2 5m-16 0h16l1 3v5H3v-5l1-3ZM6 14h2m8 0h2M5 18v2m14-2v2"/></svg>
             <span>내 차와 화면</span><span class="menu-value" id="summary-display"></span>
           </button>
-        </div>
+          </div>
+        </details>
         <div class="sheet-note ver num update-row">
           <span id="appVersion"></span>
           <button id="appUpdate" type="button" aria-live="polite" hidden></button>
@@ -430,10 +448,6 @@
       </section>
       <section id="settings-display" data-settings-page="display" hidden>
         <div class="group">
-          <div class="row">
-            <span class="row-label">내 차 색</span>
-            <div class="swatches" id="egoSwatches" role="radiogroup" aria-label="내 차 색"></div>
-          </div>
           <div class="row col">
             <details id="vehiclePreview" class="vehicle-preview">
               <summary>싼타페 TM 3D 미리보기</summary>

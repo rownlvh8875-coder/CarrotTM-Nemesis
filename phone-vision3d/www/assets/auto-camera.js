@@ -47,6 +47,7 @@ export class AutoCamera {
     this.touching = false;
     this.lastStep = -1;
     this.speedBand = -1;
+    this.calmKph = -1;
   }
 
   manualInput(now, gesture) {
@@ -83,6 +84,8 @@ export class AutoCamera {
       }
     }
 
+    if (this.street) return this.steady(measured, now, elapsed);
+
     let pitch = neutral.pitch, zoom = neutral.zoom;
     const distance = frame?.displayTurnM >= 0 ? frame.displayTurnM : frame?.turnM;
     let turn = 0;
@@ -93,15 +96,8 @@ export class AutoCamera {
     let yaw = 22 * turn;
     if (this.speedBand >= 0) {
       const t = smoothstep((this.speedBand - 30) / 50);
-      // Keep the road horizon visible at a standstill and preserve the
-      // steeper, wider portrait view. Gestures still operate on the real pose.
-      if (this.street) {
-        pitch = 21.6 - 2.55*t + this.portrait*(7.9 - 5.95*t);
-        zoom = .556 - .137*t - this.portrait*(.06 - .01*t);
-      } else {
-        pitch = 30 - 9 * t;
-        zoom = 0.51 - 0.15 * t;
-      }
+      pitch = 30 - 9 * t;
+      zoom = 0.51 - 0.15 * t;
       if (frame?.freshVision && frame.motionSpeedMps > 3) {
         const lateral = frame.curvature * frame.motionSpeedMps ** 2;
         yaw = clamp(yaw + quantize(-3 * lateral, 1.8, 1.5, 9), -22, 22);
@@ -118,6 +114,38 @@ export class AutoCamera {
     this.yaw = approach(fromYaw, yaw, 16 * seconds, blend, 0.08);
     this.pitch = approach(this.pitch, pitch, 12 * seconds, blend, 0.04);
     this.zoom = approach(this.zoom, zoom, 0.13 * seconds, blend, 0.0004);
+    return true;
+  }
+
+  // The drive screen: still for as long as the speed stays in one range. Bends,
+  // braking and small speed changes do not move the picture. Only a lasting
+  // change of speed makes it glide, once and slowly, to the matching view.
+  steady(measured, now, elapsed) {
+    const known = Number.isFinite(measured) && measured >= 0;
+    const speed = known ? clamp(measured, 30, 80) : -1;
+    if (!known) this.leftAt = null;
+    else if (this.calmKph < 0) this.calmKph = speed;
+    else if (Math.abs(speed - this.calmKph) < 12) this.leftAt = null;
+    else {
+      this.leftAt ??= now;
+      if (now - this.leftAt >= 1500) {
+        this.calmKph = Math.round(speed / 10) * 10;
+        this.leftAt = null;
+      }
+    }
+    if (this.calmKph < 0) return false;
+    // Keep the road horizon visible at a standstill and preserve the
+    // steeper, wider portrait view. Gestures still operate on the real pose.
+    const t = smoothstep((this.calmKph - 30) / 50);
+    const pitch = 21.6 - 2.55*t + this.portrait*(7.9 - 5.95*t);
+    const zoom = .556 - .137*t - this.portrait*(.06 - .01*t);
+    const yaw = wrap(this.yaw + 180) - 180;
+    if (yaw === 0 && this.pitch === pitch && this.zoom === zoom) return false;
+    const seconds = Math.min(elapsed, 300) / 1000;
+    const blend = 1 - Math.exp(-seconds / 1.1);
+    this.yaw = approach(yaw, 0, 40 * seconds, 1 - Math.exp(-seconds / .38), .08);
+    this.pitch = approach(this.pitch, pitch, 5 * seconds, blend, .02);
+    this.zoom = approach(this.zoom, zoom, .05 * seconds, blend, .0004);
     return true;
   }
 }

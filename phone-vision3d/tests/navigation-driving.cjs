@@ -107,7 +107,7 @@ async function run() {
         && /추정 차로 2\/4.*안정 추정 [1-9]/.test(document.querySelector('#laneDiagnostics').textContent);
     }, null, {timeout:15000});
     await page.locator('#btnSettings').evaluate(button => button.click());
-    assert.equal(await page.locator('#offlinePrefetch').isChecked(),false);
+    assert.equal(await page.locator('#offlinePrefetch').isChecked(),false,'an opened map file replaces the automatic one');
     await page.locator('[data-settings-open="connection"]').click();
     assert.equal(await page.locator('#hdLaneTrial').isVisible(), false);
     await page.locator('#optHdLanePaint').evaluate(button => button.click());
@@ -117,6 +117,7 @@ async function run() {
     },null,{timeout:8000});
     await page.locator('#optHdLanePaint').evaluate(button => button.click());
     await page.locator('#btnSettingsBack').click();
+    await page.locator('#allSettings').evaluate(e => { e.open = true; });
     await page.locator('[data-settings-open="display"]').click();
     await page.locator('#openSmallWindow').evaluate(button => button.click());
     assert.ok(await page.locator('html').evaluate(node => node.classList.contains('is-pip')));
@@ -170,11 +171,11 @@ async function run() {
       tick(); window.liveTimer=setInterval(tick,120);
     },frames.find(row=>row.service==='modelV2').decoded);
     await page.waitForFunction(()=>window.__cv.bus.get('modelV2')?.frameId>=8);
-    assert.equal(boxes.length,0,'no opt-in, no request');
+    // The map comes up by itself; nothing in the settings was touched.
+    await page.waitForFunction(()=>window.__cv.scenery.placed.visible,null,{timeout:12000});
+    assert.match(await page.locator('#connectMapNote').textContent(),/100 m 단위.*OpenStreetMap/);
     await page.locator('#toastOk').evaluate(b=>b.click());
     await page.locator('#btnSettings').evaluate(b=>b.click());
-    await page.locator('#offlinePrefetch').check();
-    await page.waitForFunction(()=>window.__cv.scenery.placed.visible,null,{timeout:8500});
     assert.equal(await page.evaluate(()=>window.__cv.scenery.pose.source),'gpsLocationExternal');
     const before=await page.evaluate(()=>{
       window.jitter=true;
@@ -190,6 +191,10 @@ async function run() {
     const [w,s,e,n]=boxes[0].split(',').map(Number);
     assert.ok(w<127 && e>127 && s<37 && n>37);
     await page.locator('#offlinePrefetch').uncheck();
+    assert.equal(await page.evaluate(()=>{
+      const saved=JSON.parse(localStorage.getItem('carrot-tm.map-network'));
+      return saved.prefetch===false && saved.prefetchChosen===true;
+    }),true,'switching it off is remembered');
     const noCoordinates=await page.evaluate(async()=>{
       clearInterval(window.liveTimer);
       const cv=window.__cv;
@@ -200,7 +205,7 @@ async function run() {
     assert.ok(noCoordinates,'do not add GNSS to recording or snapshots');
     assert.deepEqual(errors,[]);
     assert.deepEqual(external,[]);
-    console.log('Live GPS decoding, opt-in area loading at rest and recording privacy passed.');
+    console.log('Live GPS decoding, automatic area loading at rest and recording privacy passed.');
   } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));

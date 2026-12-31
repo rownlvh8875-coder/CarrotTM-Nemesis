@@ -1,3 +1,5 @@
+import { SteadyPose } from "./steady-pose.mjs";
+import { ApproachCue, LeadPresence, LeadReadout, driveFrame, leadLabel } from "./drive-view.mjs";
 import { bindUpdates, updateAllowed } from './phone-updates.mjs';
 import { SurroundingsPosition } from "./surroundings-position.mjs";
 import { startPhoneDiagnostics } from "./phone-diagnostics.js";
@@ -373,13 +375,13 @@ var d = {
   ROAD_FALLBACK_MARGIN_M: 1.2,
   FOG_NEAR: 70,
   FOG_FAR: 185,
-  MAX_DPR: 2,
+  MAX_DPR: 2.5,
   SNAPSHOT: { seconds: 120, carStateEvery: 3 },
   QUALITY: {
     default: `high`,
     levels: {
       high: {
-        maxDpr: 2,
+        maxDpr: 2.5,
         fps: 0,
         lodNear: 34,
         lodFar: 42,
@@ -447,12 +449,12 @@ var d = {
       roadGrain: 0.4,
       kerb: `#0D1014`,
       verge: `#171B21`,
-      sky: `#0C0F12`,
-      ground: `#11151A`,
+      sky: `#17202C`,
+      ground: `#10151B`,
       road: `#262D37`,
       lane: `#E4E8EC`,
       edge: `#ADB8C5`,
-      skyTop: `#0F1B2C`,
+      skyTop: `#080D16`,
       scenery: {
         Trunk: `#22262B`,
         Leaf: `#1F2C27`,
@@ -2990,6 +2992,7 @@ var Lm = class {
       (this.liftGoal = 0),
       (this.rise = 0),
       (this.riseGoal = 0),
+      (this.driveShare = 0),
       (this.parked = !0),
       (this.showcase = 1),
       (this.pose = {}),
@@ -3109,8 +3112,12 @@ var Lm = class {
   frame() {
     let e = this.width,
       t = this.height,
-      n = wm(e, t, this.lift, this.rise);
-    (this.camera.fov = n.fov),
+      n = wm(e, t, this.lift, this.rise),
+      view = driveFrame(e, t, this.driveShare);
+    n.shiftY -= view.rise;
+    // Zoom leaves the field of view, which the chase camera steers by, as it was.
+    (this.camera.zoom = view.zoom),
+      (this.camera.fov = n.fov),
       n.shiftX || n.shiftY
         ? this.camera.setViewOffset(e, t, -n.shiftX, -n.shiftY, e, t)
         : this.camera.clearViewOffset(),
@@ -3194,6 +3201,8 @@ var Lm = class {
         length: this.egoCenterZ * 2,
       },
       t = Nm(this.showcase, e, this.pose);
+    const share = (1 - t.b) * (1 - Am(this.rev));
+    if (share !== this.driveShare) (this.driveShare = share), this.frame();
     this.driveOrbit.apply(t, e, this.camera.fov);
     this.rev > 0 && Mm(t, jm(e, this.revPose), Am(this.rev)),
       this.camera.position.set(t.px, t.py, t.pz),
@@ -3586,6 +3595,7 @@ vFlow = vec2(-position.z, -position.x);`,
                 `float grainFadeQ = clamp(1.0 - max(fwidth(grainQ.x), fwidth(grainQ.y)) * 1.3, 0.0, 1.0);`,
                 `float grain = (grainNoise(grainP) - 0.5) * 0.6 * grainFadeP + (grainNoise(grainQ) - 0.5) * 0.4 * grainFadeQ;`,
                 `diffuseColor.rgb *= 1.0 + uFlowAmp.z * 2.0 * grain;`,
+                `diffuseColor.rgb *= 1.0 + 0.34 * smoothstep(6.0, 70.0, vFlow.x);`,
                 `#ifdef USE_COLOR_ALPHA`,
                 `diffuseColor.rgb = mix(flowBase, diffuseColor.rgb, vColor.a);`,
                 `#endif`,
@@ -4634,6 +4644,7 @@ var Wg = class {
       (this.headCol = new J(Rg)),
       (this.night = !1),
       (this.lamp = 0),
+      (this.dim = 0),
       (this.headMat = new bo({
         map: Bg(),
         color: Rg,
@@ -4812,7 +4823,15 @@ var Wg = class {
         let r = new bl(e, t);
         return r.rotateX(-Math.PI / 2), r.translate(0, 0.035, n), r;
       },
-      p = sh([f(this.dims.width + 1.4, 3.2, e.length + 1.1), f(this.dims.width + 2.8, 12, -5.6)]);
+      // The pool starts under the car, is brightest at the bumper and gone 22 m ahead.
+      beam = new bl(this.dims.width + 4.4, 1, 1, 2),
+      p;
+    beam.rotateX(-Math.PI / 2);
+    [[-22, 1], [-1, 0.5], [1.6, 0.02]].forEach(([z, v], row) => {
+      for (let i = row * 2; i < row * 2 + 2; i += 1)
+        beam.attributes.position.setY(i, 0.035), beam.attributes.position.setZ(i, z), beam.attributes.uv.setY(i, v);
+    });
+    p = sh([f(this.dims.width + 1.4, 3.2, e.length + 1.1), beam]);
     p.setAttribute(`color`, new qa(new Float32Array(p.attributes.position.count * 3), 3)),
       (this.groundGlow = new $o(p, this.groundMat)),
       (this.groundGlow.frustumCulled = !1),
@@ -4844,10 +4863,12 @@ var Wg = class {
         (this.wheels.angle + fg(e.vEgo, t, this.wheels.sites[0].r)) % (Math.PI * 2)),
       this.placeWheels(R_(e.steerDeg,ratio))),
       (this.brake += (+!!e?.brakeLights - this.brake) * Math.min(1, t * 18));
+    // At night the own brake lights are nearest the driver's eye: keep them red, not glaring.
+    this.dim += (+this.night - this.dim) * Math.min(1, t * 4);
     let i = this.brake;
     this.materials.Taillight.color.copy(this.tailColor).multiplyScalar(0.42 + 0.58 * i),
-      (this.materials.Taillight.emissiveIntensity = 0.1 + 2.9 * i),
-      (this.haloMats.brake.opacity = 0.85 * i * this.sceneLevel),
+      (this.materials.Taillight.emissiveIntensity = 0.1 + (2.9 - 1.3 * this.dim) * i),
+      (this.haloMats.brake.opacity = (0.85 - 0.45 * this.dim) * i * this.sceneLevel),
       this.stopMat.color.copy(this.stopOff).lerp(this.stopOn, i),
       (this.lamp += ((e && this.night ? 1 : 0) - this.lamp) * Math.min(1, t * 4));
     let a = this.lamp;
@@ -4858,11 +4879,11 @@ var Wg = class {
       e.sprite.visible = this.headMat.opacity > 0.01 && o * e.sign > -0.3;
     if (this.groundGlow) {
       let e = this.groundGlow.geometry.attributes.color,
-        t = 0.42 * i,
-        n = 0.34 * a;
+        t = (0.42 - 0.27 * this.dim) * i,
+        n = 0.2 * a;
       for (let n = 0; n < 4; n += 1)
         e.setXYZ(n, this.brakeCol.r * t, this.brakeCol.g * t, this.brakeCol.b * t);
-      for (let t = 4; t < 8; t += 1)
+      for (let t = 4; t < 10; t += 1)
         e.setXYZ(t, this.headCol.r * n, this.headCol.g * n, this.headCol.b * n);
       (e.needsUpdate = !0), (this.groundGlow.visible = i > 0.01 || a > 0.01);
     }
@@ -5137,6 +5158,10 @@ var y_ = class {
       sigR: l_(`sigRight`),
       lc: l_(`lcChip`),
       leadTag: l_(`leadTag`),
+      leadMark: l_(`leadMark`),
+      leadType: l_(`leadType`),
+      leadValue: l_(`leadValue`),
+      signals: l_(`sigLeft`).parentElement,
       alert: l_(`alert`),
       alert1: l_(`alert1`),
       alert2: l_(`alert2`),
@@ -5146,11 +5171,21 @@ var y_ = class {
       hud: l_(`hud`),
       ts: l_(`tsWrap`),
       tsSec: l_(`tsSec`),
+      tsName: l_(`tsName`),
       tsDist: l_(`tsDist`),
       tsLamp: Object.fromEntries(u_.map((e) => [e, l_(f_[e])])),
     }),
       (this.lanesKey = ``),
-      (this.leadText = ``);
+      (this.leadText = ``),
+      (this.lead = new LeadReadout()),
+      (this.approach = new ApproachCue()),
+      (this.presence = new LeadPresence());
+    // Half a screen lifts the distance and the buttons above the message.
+    typeof ResizeObserver < `u` &&
+      new ResizeObserver(() => {
+        const height = this.el.alert.offsetHeight;
+        height && this.el.hud.style.setProperty(`--alert-h`, `${height}px`);
+      }).observe(this.el.alert);
   }
   update({
     ego: e,
@@ -5166,6 +5201,7 @@ var y_ = class {
     h_(c.speed, u ? `P` : e ? String(Math.round(e.speedKph)) : `–`),
       __(c.speedRow, `is-gear`, u),
       g_(c.gears, !l),
+      __(c.gears, `is-forward`, !!l && ![`P`, `R`, `N`].includes(l.current)),
       l &&
         c.gearEls.forEach((e, t) => {
           h_(e, l.letters[t]),
@@ -5176,6 +5212,7 @@ var y_ = class {
     let d = !!t?.enabled;
     __(c.chip, `on`, d),
       h_(c.chipText, d ? `작동 중` : `대기`),
+      g_(c.cruiseChip, !e?.cruiseKph),
       h_(c.cruise, e?.cruiseKph ? String(Math.round(e.cruiseKph)) : `–`);
     for (let [t, n, r] of [
       [c.sigL, e?.leftBlinker, e?.leftBlindspot],
@@ -5188,6 +5225,12 @@ var y_ = class {
       h_(c.lc, r.state === 1 ? `${e} 차로 변경 준비` : `${e}으로 차로 변경 중`);
     }
     const m = p_[o] ?? null;
+    const turning = !!(e?.leftBlinker || e?.rightBlinker || e?.leftBlindspot || e?.rightBlindspot);
+    __(c.signals, `no-turn`, !turning), __(c.signals, `is-idle`, !turning && !m);
+    // Standing at a light: show it large. The comma tells only red or green, no time left.
+    const waiting = !!m && !i && !turning && !!l && ![`P`, `R`, `N`].includes(l.current) && Math.abs(e.vEgo) < 0.3;
+    __(c.hud, `is-waiting`, waiting);
+    h_(c.tsName, waiting ? (o === `red` ? `빨간불 추정` : `초록불 추정`) : ``);
     if ((g_(c.ts, !m), m)) {
       const e = "car";
       c.ts.dataset.src !== e && (c.ts.dataset.src = e);
@@ -5205,6 +5248,7 @@ var y_ = class {
     }
     let g = t?.alertText1 || ``,
       _ = t?.alertText2 || ``;
+    __(c.hud, `has-alert`, !!(g || _));
     if ((g_(c.alert, !g && !_), g || _)) {
       h_(c.alert1, g || _), h_(c.alert2, g ? _ : ``);
       let e = t.alertStatus === 2 ? `critical` : t.alertStatus === 1 ? `prompt` : `note`;
@@ -5219,18 +5263,29 @@ var y_ = class {
   setBlink(e, t) {
     __(this.el.sigL, `lit`, !!e), __(this.el.sigR, `lit`, !!t);
   }
-  placeLeadTag(e, t, n, rangeOnly = false, type = null) {
-    let r = this.el.leadTag;
-    if (!e || n < 0.05) {
-      g_(r, !0);
+  // The distance stands still in the corner; only a small mark follows the car.
+  placeLeadTag(e, t, n, rangeOnly = false, type = null, level = 0) {
+    const { leadTag: card, leadMark: mark, leadType, leadValue } = this.el;
+    const now = performance.now();
+    const lead = this.presence.update(t == null || n < 0.05 ? null : { t, n, rangeOnly, type }, now);
+    if (lead) ({ t, rangeOnly, type } = lead), (n = lead.held ? 1 : n), (e = lead.held ? null : e);
+    else t = null;
+    if (t == null || n < 0.05) {
+      g_(card, !0), g_(mark, !0), this.lead.reset(), (this.leadText = ``);
       return;
     }
-    g_(r, !1);
-    const prefix = rangeOnly ? "추정 " : vehicleNames[type] ? vehicleNames[type] + " · " : "";
-    let i = `${prefix}${t >= 100 ? t.toFixed(0) : t.toFixed(1)} m`;
-    i !== this.leadText && ((r.textContent = i), (this.leadText = i)),
-      (r.style.transform = `translate3d(${e.x.toFixed(1)}px, ${e.y.toFixed(1)}px, 0) translate(-50%, calc(-100% - 12px)) scale(${v_(t).toFixed(3)})`),
-      (r.style.opacity = n.toFixed(2));
+    const name = vehicleNames[type] ?? ``, label = leadLabel(t, rangeOnly, name);
+    if (label !== this.leadText) {
+      (this.leadText = label), card.setAttribute(`aria-label`, `앞차 ${label}`);
+      h_(leadType, rangeOnly ? `추정` : name), h_(leadValue, this.lead.value(t));
+      __(card, `is-range`, rangeOnly);
+    }
+    const tone = level === 2 ? `now` : level === 1 ? `soon` : ``;
+    card.dataset.approach !== tone && ((card.dataset.approach = tone), (mark.dataset.approach = tone));
+    g_(card, !1), (card.style.opacity = n.toFixed(2)), g_(mark, !e);
+    if (e)
+      (mark.style.transform = `translate3d(${e.x.toFixed(1)}px, ${e.y.toFixed(1)}px, 0) translate(-50%, calc(-100% - 5px)) scale(${v_(t).toFixed(3)})`),
+        (mark.style.opacity = n.toFixed(2));
   }
 };
 var b_ = class {
@@ -5473,6 +5528,7 @@ var L_ = class {
         sub: P_(`connectSub`),
         list: P_(`connectList`),
         host: P_(`connectHost`),
+        note: P_(`connectMapNote`),
         ip: P_(`connectIp`),
         go: P_(`connectGo`),
         err: P_(`connectErr`),
@@ -5519,6 +5575,8 @@ var L_ = class {
       this.manual = !1;
       return;
     }
+    // Said before anything is sent: the 3D map is on without having been asked for.
+    t.note.hidden = !document.getElementById(`offlinePrefetch`).checked;
     let [r, i] = F_[e.kind] || F_.connecting;
     if (
       ((t.title.textContent = r),
@@ -5928,6 +5986,14 @@ function bv() {
     }
   return t.putImageData(n, 0, 0), new ec(e);
 }
+// Flat facets make a tree the loudest thing beside the road. Shade the crown by
+// where a point sits on it: light on top, dark underneath.
+function roundFoliage(geometry) {
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox, at = geometry.attributes.position, up = geometry.attributes.normal;
+  const height = Math.max(0.01, max.y - min.y);
+  for (let i = 0; i < at.count; i += 1) up.setY(i, ((at.getY(i) - min.y) / height) * 2 - 1);
+}
 var xv = [`Trunk`, `Leaf`, `LeafDark`, `Wall`, `WallB`, `Window`, `Roof`];
 var Sv = Z.length;
 async function Cv(e) {
@@ -5946,6 +6012,7 @@ async function Cv(e) {
       if (i < 0 || a < 0) return;
       let o = e.geometry.index ? e.geometry.toNonIndexed() : e.geometry.clone();
       o.applyMatrix4(e.matrixWorld), o.computeVertexNormals();
+      a === 1 || a === 2 ? roundFoliage(o) : 0;
       let s = o.attributes.position.count,
         c = new Float32Array(s * 3);
       for (let e = 0; e < s; e += 1)
@@ -6037,7 +6104,8 @@ transformed *= step(abs(shape - iShape), 0.5);`,
     for (let e = 0; e < n.count; e += 1) {
       let t = i[n.getX(e)],
         a = n.getZ(e),
-        o = a > 0.5 ? 1.07 : a < -0.3 ? 0.78 : 0.9 + 0.1 * a;
+        leaf = n.getX(e) === 1 || n.getX(e) === 2,
+        o = leaf ? 0.94 + 0.2 * a : a > 0.5 ? 1.07 : a < -0.3 ? 0.78 : 0.9 + 0.1 * a;
       r.setXYZ(e, Math.min(1, t.r * o), Math.min(1, t.g * o), Math.min(1, t.b * o));
     }
     (r.needsUpdate = !0), (this.shadowMat.opacity = e.shadow * d.SCENERY.shadow.strength);
@@ -6308,7 +6376,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.36.11";
+const appVersion = "2.36.12";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 var qv = `carrot-vision3d.sunpos`;
@@ -6528,6 +6596,8 @@ function selectBackdrop() {
 }
 const passageMotion = new PassageMotion();
 const surroundings = new SurroundingsPosition();
+const steadyPose = new SteadyPose();
+const parkedMap = { on: false, seenAt: -Infinity, roadAt: -Infinity };
 const hdOverlay = new HdOverlay();
 const hdPaint = new HdPaint({ Mesh: $o, Geometry: co, Attribute: qa, Material: Vo, Color: J },
   ty.scene, ny, d.LANE_WIDTH_M / 2);
@@ -6625,7 +6695,7 @@ function Fy(e, t = {}) {
 function Iy(e, t = {}) {
   vehicleCamera.reset();
   trafficPlan.reset();
-  My?.stop(), resetLaneScene(), modelFrames.reset(), surroundings.reset();
+  My?.stop(), resetLaneScene(), modelFrames.reset(), surroundings.reset(), steadyPose.reset();
   ty.driveOrbit.reset(performance.now());
   replayScenery = t.mapDemo ?? null;
   simulatedScenery = e === "sim" ? new SimulationMap(te, w) : null;
@@ -7043,7 +7113,8 @@ function kb(e) {
   Sb = e;
   let n = it(zv.get(`carState`));
   n && Dy && (n.gear = Dy), Dm(Ty, n, zv.age(`carState`, e), e);
-  let r = Ey ? Ey === `1` : Ty.parked;
+  // With the surroundings on screen, a parked car stays on the map.
+  let r = Ey ? Ey === `1` : Ty.parked && !parkedMap.on;
   ty.setParked(r), ty.setReverse(!r && Ty.reverse);
   let i = ty.reverseLevel,
     a = ty.sceneLevel * (1 - i);
@@ -7134,27 +7205,34 @@ function kb(e) {
   const mapFix = liveRoad && !document.hidden
     ? gps || mapPosition(null, Infinity, vehicle, vehicleAge, mapScenery.passage.independent)
     : null;
+  const standing = [`P`, `N`].includes(n?.gear) && Math.abs(n.vEgo) < 1 && !h && !Ty.reverse &&
+    carStateAge >= 0 && carStateAge < 1500 && Ny !== `sim`;
   const mapSpeed = forwardGear && carStateAge >= 0 && carStateAge < 1500 ? n.vEgo : 0;
   networkMaps.update({
     fix: mapFix,
-    speedMps: forwardGear && carStateAge < 650 ? mapSpeed : NaN,
+    speedMps: (forwardGear || standing) && carStateAge < 650 ? mapSpeed : NaN,
     enabled: Ny === "live" && $.scenery === "map",
     now: laneClock,
   });
   const continuingPassage = Ny === "live" && mapScenery.passageState?.confirmedInside &&
     (carStateAge >= 650 || forwardGear) && !Ty.reverse;
+  // Lane marks that fade for a moment must not take the streets with them.
+  if (roadActive || standing) parkedMap.roadAt = laneClock;
+  const lasting = forwardGear && !h && !T && laneClock - parkedMap.roadAt < 1500;
   const useSceneryMap =
-    (roadActive || continuingPassage) && $.scenery === "map";
+    (roadActive || standing || lasting || continuingPassage) && !Ty.reverse && $.scenery === "map";
   const sceneryPose = !useSceneryMap
     ? null
     : simulatedScenery
       ? simulatedScenery.pose(My?.ego)
-      : surroundings.pose(laneClock, mapSpeed) ??
-        mapPose(null, Infinity, vehicle, vehicleAge, mapSpeed) ??
+      : steadyPose.update([
+        surroundings.pose(laneClock, mapSpeed),
+        mapPose(null, Infinity, vehicle, vehicleAge, mapSpeed),
         // Historical recordings (including our bundled map demo) may have
         // only a vehicle pose here. No live subscription or route guidance.
-        (Ny === "replay" ? mapPose(zv.get("carrotNavi"), streamAge("carrotNavi", laneClock),
-          null, Infinity, mapSpeed) : null);
+        Ny === "replay" ? mapPose(zv.get("carrotNavi"), streamAge("carrotNavi", laneClock),
+          null, Infinity, mapSpeed) : null,
+      ], mapSpeed, laneClock);
   mapScenery.update({
     enabled: useSceneryMap,
     trackPassage: Ny === "live",
@@ -7167,6 +7245,8 @@ function kb(e) {
     pose: sceneryPose,
     observedLeft: observedLaneCenter,
   });
+  if (standing && mapScenery.placed.visible) parkedMap.seenAt = laneClock;
+  parkedMap.on = standing && laneClock - parkedMap.seenAt < 3000;
   const changingLanes = laneChangeActive(laneClock);
   const laneHint = roadActive ? roadLaneStatus.estimator.mapPrior(modelClock, changingLanes) : null;
   const hd = hdOverlay.sample(
@@ -7188,8 +7268,13 @@ function kb(e) {
       ? (Xe(f.xf + my.length * 0.5, f.yl, Math.max(2.25, (my.typed.get(f.vehicleType)?.height || 0) + .45), nb),
         xy.placeLeadTag(ty.project(nb, rb), f.xf,
           f.rangeOpacity == null ? f.leadBlend * f.opacity : f.rangeOpacity * l,
-          f.rangeOnly || f.handoff, f.vehicleType))
-      : xy.placeLeadTag(null),
+          f.rangeOnly || f.handoff, f.vehicleType, xy.approach.update({
+            id: f.id, metres: f.xf, speed: n?.vEgo, leadSpeed: f.vAbs,
+            // Colour only a distance the radar has just measured, never an estimate.
+            measured: !h && !f.rangeOnly && !f.handoff && !!f.observation?.radar && !f.observation.lost &&
+              e - f.observation.last < 300,
+          }, e)))
+      : (xy.approach.reset(), h || T || Ty.reverse ? xy.presence.reset() : 0, xy.placeLeadTag(null)),
     e - Cb > 50 &&
       ((Cb = e),
       xy.update({

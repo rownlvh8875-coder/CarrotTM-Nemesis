@@ -45,11 +45,11 @@ async function main() {
     await page.goto(origin + "/index.html?src=replay&file=/traffic.ndjson&park=0&weather=0&scenery=off");
     const tag = page.locator("#leadTag");
     await page.waitForFunction(() => window.__cv?.vehicles.lead?.rangeOnly && !document.querySelector("#leadTag").hidden);
-    assert.match(await tag.textContent(), /^추정 22\.0 m$/);
+    assert.equal(await tag.getAttribute("aria-label"), "앞차 추정 22.0 m");
     const id = await page.evaluate(() => window.__cv.vehicles.lead.id);
     await page.waitForFunction(() => window.__cv.vehicles.lead?.source === "fusion");
     assert.equal(await page.evaluate(() => window.__cv.vehicles.lead.id), id);
-    assert.equal(await tag.textContent(), "22.0 m");
+    assert.equal(await tag.getAttribute("aria-label"), "앞차 22.0 m");
     await page.waitForFunction(() => window.__cv.source.position > 8.8 && window.__cv.tracker.stats.total === 0);
     assert.equal(await tag.isHidden(), true);
     // Freeze the first output frame of a closer confirmed handoff so
@@ -66,7 +66,7 @@ async function main() {
       const first = frame(850,"near",18);
       window.__cv.tracker.sample = () => first;
     });
-    await page.waitForFunction(() => document.querySelector("#leadTag").textContent === "18.0 m");
+    await page.waitForFunction(() => document.querySelector("#leadTag").getAttribute("aria-label") === "앞차 18.0 m");
     assert.equal(await tag.evaluate(e => Number(e.style.opacity)), .7);
     assert.equal(await page.evaluate(() => window.__cv.vehicles.lead.bodyBlend), .12);
     // A short dip on a confirmed stopped lead may fade the mesh. It must
@@ -84,7 +84,7 @@ async function main() {
       const fading=optical(1350,.58);
       window.__cv.tracker.sample=()=>fading;
     });
-    await page.waitForFunction(()=>document.querySelector("#leadTag").textContent==="추정 8.0 m");
+    await page.waitForFunction(()=>document.querySelector("#leadTag").getAttribute("aria-label") === "앞차 추정 8.0 m");
     assert.equal(await tag.evaluate(e=>Number(e.style.opacity)),1);
     const view=await page.evaluate(()=>{
       const v=window.__cv.vehicles;
@@ -112,7 +112,7 @@ async function main() {
       window.__cv.tracker.sample=()=>[{...c}];
     });
     await page.waitForFunction(()=>window.__cv.vehicles.typed.get("van")?.count===1);
-    assert.match(await tag.textContent(),/승합 추정.*4\.2 m/);
+    assert.match(await tag.getAttribute("aria-label"),/승합 추정.*4\.2 m/);
     assert.equal(await page.evaluate(()=>window.__cv.vehicles.typed.get("suv")?.count || 0),0);
     assert.deepEqual(errors, []);
     console.log("Range-only lead, radar handoff, stationary estimate fade, expiry and a jittering close van passed.");

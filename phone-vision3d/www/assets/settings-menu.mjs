@@ -41,7 +41,10 @@ export class SettingsMenu {
 
   back() {
     if (!this.link) return this.close();
+    // Come back to the open list the page was chosen from.
+    const list = this.link.closest("details");
     this.clear();
+    if (list) list.open = true;
     this.show();
   }
 
