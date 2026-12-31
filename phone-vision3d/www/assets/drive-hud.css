@@ -25,7 +25,11 @@
 
 /* turn signals, blind spots and the light: here only while one of them has something to say */
 .hud-tc.is-idle { display: none; }
-.hud-tc.no-turn .signal { display: none; }
+.hud-tc.no-turn .signal, .hud-tc .signal:not(.on) { display: none; }
+.signal.on svg { opacity: .42; }
+.signal.lit svg { opacity: 1; }
+/* the dot only joins the arrow when a car stands on that side */
+.hud-tc .signal:not(.bsd-on) .bsd { display: none; }
 :root[data-compact] .hud-tc { height: 38px; }
 :root[data-compact]:not([data-narrow]) .hud-tc { top: calc(8px + var(--safe-t)); }
 :root[data-compact] .hud-tc .signal svg { width: 28px; height: 28px; }
@@ -130,6 +134,16 @@
 .speed, .speed-side, .unit { text-shadow: none; }
 .unit, :root[data-compact] .unit { font-size: 15px; font-weight: 500; }
 .gears.is-forward { display: none; }
+
+/* the posted limit, as on the road: above "km/h", so the row never gets wider */
+.limit {
+  box-sizing: border-box; width: 44px; height: 44px; display: grid; place-items: center; align-self: flex-start;
+  border: 5px solid #d8202a; border-radius: 50%; color: #14161a; background: #fff;
+  font-size: 16px; line-height: 1; font-weight: 700; letter-spacing: -.05em; text-shadow: none; transition: background .25s, color .25s;
+}
+.limit[hidden] { display: none; }
+.limit.over { color: #fff; background: #d8202a; }
+:root[data-compact] .limit { width: 38px; height: 38px; border-width: 4px; font-size: 14px; }
 
 .hud > .chips {
   position: absolute; top: calc(20px + var(--safe-t)); right: calc(24px + var(--safe-r));

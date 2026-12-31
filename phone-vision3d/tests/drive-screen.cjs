@@ -16,11 +16,12 @@ const scenes = {
   quiet: { car: { gearShifter: "drive", vEgo: 22, vCruiseCluster: 80 }, lead: 22 },
   busy: {
     car: { gearShifter: "drive", vEgo: 30.6, vCruiseCluster: 110, leftBlinker: true, leftBlindspot: true, rightBlindspot: true },
-    lead: 128, light: 1, change: true, map: "© OpenStreetMap contributors",
+    lead: 128, light: 1, change: true, limit: 100, map: "© OpenStreetMap contributors",
     alert: { enabled: true, alertStatus: 2, alertText1: "핸들을 잡아주세요", alertText2: "전방을 주시하고 언제든 직접 운전할 준비를 하세요" },
   },
-  approach: { car: { gearShifter: "drive", vEgo: 14, vCruiseCluster: 60 }, lead: 20, closing: 8 },
-  close: { car: { gearShifter: "drive", vEgo: 14, vCruiseCluster: 60, brakeLights: true }, lead: 20, closing: 12, light: 1 },
+  approach: { car: { gearShifter: "drive", vEgo: 14, vCruiseCluster: 60 }, lead: 20, closing: 8, limit: 80 },
+  close: { car: { gearShifter: "drive", vEgo: 14, vCruiseCluster: 60, brakeLights: true }, lead: 20, closing: 12, light: 1, slowing: -3 },
+  beside: { car: { gearShifter: "drive", vEgo: 22, vCruiseCluster: 80, rightBlindspot: true }, lead: 22 },
   light: { car: { gearShifter: "drive", vEgo: 0, vCruiseCluster: 60 }, lead: 4.3, light: 2 },
   reverse: { car: { gearShifter: "reverse", vEgo: 1 } },
 };
@@ -38,7 +39,9 @@ function recording(scene) {
     add("carState", scene.car);
     add("modelV2", { ...model, frameId: i + 1, velocity: { x: x.map(() => scene.car.vEgo) } });
     add("radarState", { leadOne: scene.lead ? { dRel: scene.lead, yRel: 0.1, vRel: -(scene.closing || 0), vLead: scene.car.vEgo - (scene.closing || 0),
-      status: true, radar: true, radarTrackId: 12, modelProb: 0.95 } : { status: false } });
+      vLeadK: scene.car.vEgo - (scene.closing || 0), aLeadK: scene.slowing || 0, status: true, radar: true, radarTrackId: 12, modelProb: 0.95 } : { status: false } });
+    // A comma without navigation keeps sending its filler limit.
+    add("carrotMan", scene.limit ? { activeCarrot: 2, nRoadLimitSpeed: scene.limit } : { activeCarrot: 0, nRoadLimitSpeed: 30 });
     if (scene.light) add("longitudinalPlan", { trafficState: scene.light });
     if (scene.change) add("lateralPlan", { laneChangeState: 2, laneChangeDirection: 1 });
     add("selfdriveState", scene.alert || { enabled: true });
@@ -94,6 +97,16 @@ async function main() {
         light: document.querySelector("#tsName").textContent,
         shown: document.querySelector("#leadValue").textContent,
       }));
+      const sign = await page.evaluate(() => { const e = document.querySelector("#speedLimit"); return e.offsetWidth ? e.textContent + (e.classList.contains("over") ? " over" : "") : ""; });
+      assert.equal(sign, { busy: "100 over", approach: "80" }[name] || "");
+      assert.equal(await page.evaluate(() => window.__cv.leadBrakeGlow.group.visible), name === "close", "only a braking car ahead is lit");
+      // A car beside without a signal is shown on the road alone, and quietly.
+      if (name === "beside") {
+        assert.equal(look.idle, true);
+        const zone = await page.evaluate(() => window.__cv.ego.zoneMats.right.opacity);
+        assert.ok(zone > .15 && zone < .4, String(zone));
+      }
+      if (name === "busy") assert.equal(await page.locator("#sigRight").isVisible(), false);
       // Driving forward needs no gear letter.
       if (name === "quiet") assert.deepEqual(look, { gears: "", idle: true, arrows: false, label: "앞차 22.0 m", shown: "22", tone: "", light: "" });
       if (name === "busy") assert.deepEqual([look.idle, look.arrows, look.shown], [false, true, "128"]);

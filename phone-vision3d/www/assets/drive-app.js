@@ -17,6 +17,8 @@ import { TrafficTracker, trafficDefaults } from './traffic-tracker.mjs';
 import { TrafficPlan, sceneVehicles } from './traffic-plan.mjs';
 import { VehicleCamera } from './vehicle-camera.mjs';
 import { RoadUserFigures } from './road-user-figures.mjs';
+import { LeadBrake, LeadBrakeGlow } from "./lead-brake.mjs";
+import { postedLimit, LimitSign } from "./speed-limit.mjs";
 import { names as vehicleNames } from './vehicle-types.mjs';
 import { vehicleBody } from './vehicle-bodies.mjs';
 import { finishSantaFe } from './santafe-finish.mjs';
@@ -714,7 +716,8 @@ var ge = class {
       let i = this.brakes.get(t.id);
       i && (r -= i.amount);
       let a = this.idm(t, r, o, 1.2);
-      (t.v = Math.max(15, t.v + a * e)), (t.s += t.v * e);
+      const before = t.v;
+      (t.v = Math.max(15, t.v + a * e)), (t.s += t.v * e), (t.a = (t.v - before) / e);
     }
     this.agents = this.agents.filter((e) => {
       let t = e.s - n.s;
@@ -802,7 +805,7 @@ var ge = class {
     for (let e of [30, 75, 102])
       t(`B${e}`, e, () => {
         let e = this.leadAgent();
-        e && !this.brakes.has(e.id) && this.brakes.set(e.id, { until: this.time + 3, amount: 1.8 });
+        e && !this.brakes.has(e.id) && this.brakes.set(e.id, { until: this.time + 2.5, amount: 6 });
       });
     for (let [e, t] of this.brakes) this.time > t.until && this.brakes.delete(e);
   }
@@ -1159,7 +1162,7 @@ var ge = class {
         dPath: n.yRel - this.toEgo(e.s + Math.max(0, n.xf), t(e.s + Math.max(0, n.xf))).yl,
         vLat: 0,
         vLeadK: e.v + n.vRel,
-        aLeadK: 0,
+        aLeadK: n.a?.a ?? 0,
         fcw: !1,
         status: !0,
         aLeadTau: 1.5,
@@ -1237,7 +1240,8 @@ var ge = class {
     );
   }
   buildCarrotMan() {
-    return { activeCarrot: 2, xPosLat: 0, xPosLon: 0, xPosSpeed: this.ego.v * 3.6, trafficState: 0 };
+    return { activeCarrot: 2, xPosLat: 0, xPosLon: 0, xPosSpeed: this.ego.v * 3.6, trafficState: 0,
+      nRoadLimitSpeed: this.loopT() > 45 && this.loopT() < 75 ? 80 : 100 };
   }
   buildLiveCalibration() {
     return {
@@ -4378,6 +4382,12 @@ var Fg = class {
     }
     return this.typed.get(kind);
   }
+  /** Tail light shape of the drawing used for this car. */
+  tailShape(car) {
+    const batch = this.typed.get(car.rangeOnly ? null : car.vehicleType)?.batch ??
+      (this.isFar.get(car.id) ? this.far : this.near);
+    return batch.meshes.find(mesh => mesh.userData.part === "Taillight")?.geometry ?? null;
+  }
   update(e, t, n = 1 / 60) {
     for (const item of this.typed.values()) item.count = 0;
     let r = 0;
@@ -4581,7 +4591,7 @@ var Wg = class {
         (this.zones[t] = i),
         (this.zoneMats[t] = r);
     }
-    (this.zoneLevel = { left: 0, right: 0 }), (this.sceneLevel = 1);
+    (this.zoneLevel = { left: 0, right: 0 }), (this.zoneTurn = { left: 0, right: 0 }), (this.sceneLevel = 1);
   }
   setSceneLevel(e) {
     this.sceneLevel = e;
@@ -4799,7 +4809,9 @@ var Wg = class {
         s = i && a;
       o.color.copy(this.dangerColor);
       let c = s ? 0.6 + 0.4 * Math.abs(Math.sin(n / 160)) : 1;
-      (o.opacity = (s ? 0.95 : 0.72) * this.zoneLevel[r] * c * this.sceneLevel),
+      // A car beside is normal. It matters once the driver signals to that side.
+      this.zoneTurn[r] += (+!!s - this.zoneTurn[r]) * Math.min(1, t * 8);
+      (o.opacity = (0.3 + 0.65 * this.zoneTurn[r]) * this.zoneLevel[r] * c * this.sceneLevel),
         (this.zones[r].visible = o.opacity > 0.01);
     }
   }
@@ -5064,6 +5076,7 @@ var y_ = class {
       leadType: l_(`leadType`),
       leadValue: l_(`leadValue`),
       signals: l_(`sigLeft`).parentElement,
+      limit: new LimitSign(l_(`speedLimit`)),
       alert: l_(`alert`),
       alert1: l_(`alert1`),
       alert2: l_(`alert2`),
@@ -5103,11 +5116,13 @@ var y_ = class {
     stale: i,
     carSignal: o = null,
     view: s = `driving`,
+    limit = null,
   }) {
     let c = this.el,
       l = c_(e?.gear),
       u = s === `parked` && e?.gear === `P`;
     h_(c.speed, u ? `P` : e ? String(Math.round(e.speedKph)) : `–`),
+      c.limit.update(e && !i && s === `driving` && l && ![`P`, `R`, `N`].includes(l.current) ? limit : null, Math.round(e?.speedKph ?? 0)),
       __(c.speedRow, `is-gear`, u),
       g_(c.gears, !l),
       __(c.gears, `is-forward`, !!l && ![`P`, `R`, `N`].includes(l.current)),
@@ -5134,7 +5149,8 @@ var y_ = class {
       h_(c.lc, r.state === 1 ? `${e} 차로 변경 준비` : `${e}으로 차로 변경 중`);
     }
     const m = p_[o] ?? null;
-    const turning = !!(e?.leftBlinker || e?.rightBlinker || e?.leftBlindspot || e?.rightBlindspot);
+    // A blind spot without a signal is shown on the road beside the car.
+    const turning = !!(e?.leftBlinker || e?.rightBlinker);
     __(c.signals, `no-turn`, !turning), __(c.signals, `is-idle`, !turning && !m);
     // Standing at a light: show it large. The comma tells only red or green, no time left.
     const waiting = !!m && !i && !turning && !!l && ![`P`, `R`, `N`].includes(l.current) && Math.abs(e.vEgo) < 0.3;
@@ -6200,7 +6216,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.44.0";
+const appVersion = "2.45.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6282,6 +6298,7 @@ var fy = gv();
 var my = new Fg(ty, ey(), $.accent);
 my.prepare().catch(error => console.warn("[vehicle bodies]", error));
 var hy = new Wg(ty, ey());
+const leadBrake = new LeadBrake(), leadBrakeGlow = new LeadBrakeGlow(ty.scene, Bg());
 const gy = { car: "loading", ego: "loading" };
 ty.setEgoLength(santaFe.length);
 async function previewSantaFe() {
@@ -7035,6 +7052,10 @@ function kb(e) {
     // Old positions are never left standing as if they were live.
     u = quiet > d.STALL.showMs ? Ay : l >= 0.999 ? c : l <= 0.01 ? Ay : c.map((e) => ({ ...e, opacity: e.opacity * l })),
     f = my.update(u, sb, t);
+  const braking = leadBrake.update(zv.get("radarState")?.leadOne, zv.age("radarState", e), e);
+  // Only on the drawing of the very car that was measured.
+  leadBrakeGlow.update(f?.lead === 1 && Math.abs(f.xf - leadBrake.distance) < 4 ? braking : 0, f, f && my.tailShape(f),
+    Zv === "dark", at => Xe(f.xf, f.yl, 0, at));
   ry.update(o?.path, f && f.leadBlend > 0.5 ? f.xf : null, t, Vv);
   let p = zv.age(`modelV2`, e),
     m = My?.connection ?? { state: `idle`, text: `` };
@@ -7189,6 +7210,7 @@ function kb(e) {
         lc: zv.age(`lateralPlan`, e) < 1e3 ? ot(zv.get(`lateralPlan`)) : null,
         stale: h,
         view: T ? `parked` : i > 0.5 && Ty.reverse ? `reverse` : `driving`,
+        limit: postedLimit(vehicle, vehicleAge),
       })),
     e - wb > 200)
   ) {
@@ -7320,6 +7342,7 @@ document.getElementById(`toastOk`).addEventListener(`click`, () => {
     bus: zv,
     tracker: Bv,
     scenery: mapScenery,
+    leadBrakeGlow, leadBrake,
     world: ty,
     geoBuf: Uv,
     get source() {
