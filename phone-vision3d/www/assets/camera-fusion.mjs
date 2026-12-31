@@ -61,20 +61,18 @@ function vacancy(entry,boxes,width,height,at,light) {
 const isVacant=v=>v?.views>=4 && v.at-v.since>=(v.faint ? faintMs : clearMs);
 
 // The appearance head has a fourth output for bodies that are no passenger
-// car. A small lorry the detector called a car kept it highest for seconds.
-// Dark sedans reach .30 too, so it must be the strongest output twice to start.
-// After that .30 is enough to continue: a lorry's lamps also raise its car score.
+// car. A small lorry the detector called a car kept it above .30 in most views.
+// Dark sedans pass .30 now and then, so most recent views have to agree.
 const passenger=["car","suv","van"];
 function foreignBody(entry,box,at) {
-  const seen=(entry.foreign||[]).filter(t=>at-t<=4500);
-  if (seen.length<2) entry.foreignOn=false;
-  entry.foreign=seen;
-  const look=box?.appearance;
-  if (look?.length===4 && box.score>=.45) {
-    if (look[3]>=(entry.foreignOn ? .30 : Math.max(.30,...look.slice(0,3)))) seen.push(at);
-    else if (look[3]<.20) entry.foreign=[];
+  const views=(entry.foreign||[]).filter(v=>at-v.at<=4500);
+  entry.foreign=views;
+  if (box?.appearance?.length===4 && box.score>=.45) {
+    if (box.appearance[3]<.20) entry.foreign=[];
+    else views.push({at,high:box.appearance[3]>=.30});
   }
-  return entry.foreignOn=entry.foreign.length>=2;
+  const high=entry.foreign.filter(v=>v.high).length;
+  return high>=2 && high>=.60*entry.foreign.length;
 }
 
 // A narrow hatchback can look like a van, especially at night. Estimated
