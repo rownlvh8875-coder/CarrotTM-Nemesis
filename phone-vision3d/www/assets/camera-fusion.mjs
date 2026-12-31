@@ -2,6 +2,7 @@
 // Sensor coordinates never flow back from the camera or the display.
 import {bodyProfile,tallSuv,recedingRear,steadyRear,measuredVan,continueSuv} from "./camera-profile.mjs";
 import {departingVan} from "./carrier-continuity.mjs";
+import {CargoMemory,voteKind,tooLowForBus} from "./cargo-memory.mjs";
 import {passengerSequence} from "./passenger-support.mjs";
 import {rearDecision} from "./rear-pair.mjs";
 import {CameraTracks,consensus} from "./camera-tracks.mjs";
@@ -169,6 +170,7 @@ export class CameraFusion {
   constructor() {
     this.history=new TypeHistory();
     this.optical=new CameraTracks();
+    this.cargo=new CargoMemory();
     this.samples=new Map();
     this.evidence=new Map();
     this.clear();
@@ -176,6 +178,7 @@ export class CameraFusion {
   clear() {
     this.history.clear();
     this.optical.clear();
+    this.cargo.clear();
     this.samples.clear();
     this.evidence.clear();
     this.last=this.tick=-Infinity;
@@ -209,6 +212,7 @@ export class CameraFusion {
           ring.supported=false;
           this.evidence.delete(car.id);
           this.history.forget(car.id);
+          this.cargo.forget(car.id);
         }
       }
       // Keep a gap in camera association even if the worker returns after
@@ -224,6 +228,7 @@ export class CameraFusion {
       this.samples.delete(id);
       this.evidence.delete(id);
       this.history.forget(id);
+      this.cargo.forget(id);
     }
     for (const [id,e] of this.evidence) if (now-e.at>1500) this.evidence.delete(id);
   }
@@ -288,7 +293,7 @@ export class CameraFusion {
       }
     }
     const byId=new Map(matches.map(m=>[m.id,m]));
-    const ready=new Map(),compact=new Set(),pending=new Set();
+    const ready=new Map(),compact=new Set(),pending=new Set(),large=new Map();
     // A small COCO car box has no passenger-body classifier. Keep its
     // presence but don't let the default sedan vote win on tall returns.
     for (const c of targets) {
@@ -453,7 +458,19 @@ export class CameraFusion {
             ready.set(c.id,label);
         }
       }
-      if (foreignBody(entry,match?.box,at)) {
+      const foreign=foreignBody(entry,match?.box,at);
+      const low=!!match && tooLowForBus(match.box,c,width);
+      if (low && match.type==="bus") match.type=null;
+      const cargo=this.cargo.observe(c.id,voteKind(match?.box,foreign,low),at,
+        this.cargo.known(c.id,match?.box,at));
+      if (cargo==="mixed") {
+        // An upright tailgate can pass for a lorry for a few frames.
+        if (match?.type==="truck") match.type=null;
+      } else if (cargo) {
+        large.set(c.id,cargo);
+        ready.delete(c.id);
+      }
+      if (foreign) {
         ready.delete(c.id);
         if (passenger.includes(this.history.value(c.id,at))) this.history.forget(c.id);
         if (passenger.includes(entry.confirmed)) entry.confirmed=null;
@@ -488,6 +505,7 @@ export class CameraFusion {
       (!ready.has(m.id) || ready.get(m.id)===m.type) &&
       (!m.bridge || this.history.value(m.id,at)===m.type)),at,now);
     for (const [id,type] of ready) this.history.confirmBody(id,type,at);
+    for (const [id,type] of large) this.history.hold(id,type,at);
     for (const {id,type:local} of matches) {
       const type=ready.get(id)||local;
       const e=this.evidence.get(id);
