@@ -188,7 +188,7 @@ async function main() {
         opacity:1,vAbs:10,vyl:0,leadBlend:i===0?1:0,id:"typed"+i,lead:i===0?1:0
       }));
     });
-    await page.waitForFunction(()=>document.querySelector("#leadTag").textContent==="버스 · 21.0 m");
+    await page.waitForFunction(()=>document.querySelector("#leadTag").getAttribute("aria-label") === "앞차 버스 · 21.0 m");
     assert.deepEqual(await page.evaluate(()=>Array.from(window.__cv.vehicles.typed.values(),i=>i.count)),[1,1,1,1,1,1]);
     assert.ok(await page.evaluate(()=>{
       const {vehicles,ego}=window.__cv;

@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="./assets/vehicle-types.css">
   <link rel="stylesheet" href="./assets/settings.css">
   <link rel="stylesheet" href="./assets/surroundings.css">
+  <link rel="stylesheet" href="./assets/drive-hud.css">
 </head>
 <body>
   <div id="app" class="app">
@@ -105,7 +106,12 @@
           </div>
         </div>
 
-        <div class="lead-tag num" id="leadTag" hidden>– m</div>
+        <!-- The car ahead: its distance in a fixed corner, and a small mark over the car itself. -->
+        <div class="lead-mark" id="leadMark" aria-hidden="true" hidden></div>
+        <div class="lead-card" id="leadTag" role="img" hidden>
+          <div class="lead-name"><span>앞차</span><span id="leadType"></span></div>
+          <div class="lead-value num"><b id="leadValue">–</b><i>m</i></div>
+        </div>
 
 
         <!-- Messages from the driving assist (selfdriveState.alertText1/2). The look follows

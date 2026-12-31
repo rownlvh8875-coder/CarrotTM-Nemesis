@@ -1,3 +1,4 @@
+import { LeadReadout, driveFrame, leadLabel } from "./drive-view.mjs";
 import { bindUpdates, updateAllowed } from './phone-updates.mjs';
 import { SurroundingsPosition } from "./surroundings-position.mjs";
 import { startPhoneDiagnostics } from "./phone-diagnostics.js";
@@ -2990,6 +2991,7 @@ var Lm = class {
       (this.liftGoal = 0),
       (this.rise = 0),
       (this.riseGoal = 0),
+      (this.driveShare = 0),
       (this.parked = !0),
       (this.showcase = 1),
       (this.pose = {}),
@@ -3109,8 +3111,12 @@ var Lm = class {
   frame() {
     let e = this.width,
       t = this.height,
-      n = wm(e, t, this.lift, this.rise);
-    (this.camera.fov = n.fov),
+      n = wm(e, t, this.lift, this.rise),
+      view = driveFrame(e, t, this.driveShare);
+    n.shiftY -= view.rise;
+    // Zoom leaves the field of view, which the chase camera steers by, as it was.
+    (this.camera.zoom = view.zoom),
+      (this.camera.fov = n.fov),
       n.shiftX || n.shiftY
         ? this.camera.setViewOffset(e, t, -n.shiftX, -n.shiftY, e, t)
         : this.camera.clearViewOffset(),
@@ -3194,6 +3200,8 @@ var Lm = class {
         length: this.egoCenterZ * 2,
       },
       t = Nm(this.showcase, e, this.pose);
+    const share = (1 - t.b) * (1 - Am(this.rev));
+    if (share !== this.driveShare) (this.driveShare = share), this.frame();
     this.driveOrbit.apply(t, e, this.camera.fov);
     this.rev > 0 && Mm(t, jm(e, this.revPose), Am(this.rev)),
       this.camera.position.set(t.px, t.py, t.pz),
@@ -5137,6 +5145,10 @@ var y_ = class {
       sigR: l_(`sigRight`),
       lc: l_(`lcChip`),
       leadTag: l_(`leadTag`),
+      leadMark: l_(`leadMark`),
+      leadType: l_(`leadType`),
+      leadValue: l_(`leadValue`),
+      signals: l_(`sigLeft`).parentElement,
       alert: l_(`alert`),
       alert1: l_(`alert1`),
       alert2: l_(`alert2`),
@@ -5150,7 +5162,14 @@ var y_ = class {
       tsLamp: Object.fromEntries(u_.map((e) => [e, l_(f_[e])])),
     }),
       (this.lanesKey = ``),
-      (this.leadText = ``);
+      (this.leadText = ``),
+      (this.lead = new LeadReadout());
+    // Half a screen lifts the distance and the buttons above the message.
+    typeof ResizeObserver < `u` &&
+      new ResizeObserver(() => {
+        const height = this.el.alert.offsetHeight;
+        height && this.el.hud.style.setProperty(`--alert-h`, `${height}px`);
+      }).observe(this.el.alert);
   }
   update({
     ego: e,
@@ -5166,6 +5185,7 @@ var y_ = class {
     h_(c.speed, u ? `P` : e ? String(Math.round(e.speedKph)) : `–`),
       __(c.speedRow, `is-gear`, u),
       g_(c.gears, !l),
+      __(c.gears, `is-forward`, !!l && ![`P`, `R`, `N`].includes(l.current)),
       l &&
         c.gearEls.forEach((e, t) => {
           h_(e, l.letters[t]),
@@ -5176,6 +5196,7 @@ var y_ = class {
     let d = !!t?.enabled;
     __(c.chip, `on`, d),
       h_(c.chipText, d ? `작동 중` : `대기`),
+      g_(c.cruiseChip, !e?.cruiseKph),
       h_(c.cruise, e?.cruiseKph ? String(Math.round(e.cruiseKph)) : `–`);
     for (let [t, n, r] of [
       [c.sigL, e?.leftBlinker, e?.leftBlindspot],
@@ -5188,6 +5209,8 @@ var y_ = class {
       h_(c.lc, r.state === 1 ? `${e} 차로 변경 준비` : `${e}으로 차로 변경 중`);
     }
     const m = p_[o] ?? null;
+    const turning = !!(e?.leftBlinker || e?.rightBlinker || e?.leftBlindspot || e?.rightBlindspot);
+    __(c.signals, `no-turn`, !turning), __(c.signals, `is-idle`, !turning && !m);
     if ((g_(c.ts, !m), m)) {
       const e = "car";
       c.ts.dataset.src !== e && (c.ts.dataset.src = e);
@@ -5205,6 +5228,7 @@ var y_ = class {
     }
     let g = t?.alertText1 || ``,
       _ = t?.alertText2 || ``;
+    __(c.hud, `has-alert`, !!(g || _));
     if ((g_(c.alert, !g && !_), g || _)) {
       h_(c.alert1, g || _), h_(c.alert2, g ? _ : ``);
       let e = t.alertStatus === 2 ? `critical` : t.alertStatus === 1 ? `prompt` : `note`;
@@ -5219,18 +5243,23 @@ var y_ = class {
   setBlink(e, t) {
     __(this.el.sigL, `lit`, !!e), __(this.el.sigR, `lit`, !!t);
   }
+  // The distance stands still in the corner; only a small mark follows the car.
   placeLeadTag(e, t, n, rangeOnly = false, type = null) {
-    let r = this.el.leadTag;
-    if (!e || n < 0.05) {
-      g_(r, !0);
+    const { leadTag: card, leadMark: mark, leadType, leadValue } = this.el;
+    if (t == null || n < 0.05) {
+      g_(card, !0), g_(mark, !0), this.lead.reset(), (this.leadText = ``);
       return;
     }
-    g_(r, !1);
-    const prefix = rangeOnly ? "추정 " : vehicleNames[type] ? vehicleNames[type] + " · " : "";
-    let i = `${prefix}${t >= 100 ? t.toFixed(0) : t.toFixed(1)} m`;
-    i !== this.leadText && ((r.textContent = i), (this.leadText = i)),
-      (r.style.transform = `translate3d(${e.x.toFixed(1)}px, ${e.y.toFixed(1)}px, 0) translate(-50%, calc(-100% - 12px)) scale(${v_(t).toFixed(3)})`),
-      (r.style.opacity = n.toFixed(2));
+    const name = vehicleNames[type] ?? ``, label = leadLabel(t, rangeOnly, name);
+    if (label !== this.leadText) {
+      (this.leadText = label), card.setAttribute(`aria-label`, `앞차 ${label}`);
+      h_(leadType, rangeOnly ? `추정` : name), h_(leadValue, this.lead.value(t));
+      __(card, `is-range`, rangeOnly);
+    }
+    g_(card, !1), (card.style.opacity = n.toFixed(2)), g_(mark, !e);
+    if (e)
+      (mark.style.transform = `translate3d(${e.x.toFixed(1)}px, ${e.y.toFixed(1)}px, 0) translate(-50%, calc(-100% - 5px)) scale(${v_(t).toFixed(3)})`),
+        (mark.style.opacity = n.toFixed(2));
   }
 };
 var b_ = class {
