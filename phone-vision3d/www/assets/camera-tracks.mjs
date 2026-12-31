@@ -145,5 +145,8 @@ export function consensus(track,at) {
   // of immediately overriding three agreeing, classified crops.
   const opposite=first===0 ? "suv" : first===1 ? "car" : null;
   if (opposite && v.slice(-3).every(x=>x.type===opposite)) return null;
+  // One stray vote must not reopen a dispute the rest already settled.
+  const votes=type=>v.filter(x=>x.type===type).length;
+  if (opposite && votes(opposite)>=3 && votes(opposite)>=3*votes(body[first])) return null;
   return body[first];
 }
