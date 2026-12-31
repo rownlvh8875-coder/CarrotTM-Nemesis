@@ -57,6 +57,16 @@ test("승용 계열이 아닌 외형이 반복되면 승용·SUV·승합 표시�
   }
 });
 
+test("그 밖 점수가 높아도 승용 점수가 더 높은 야간 세단은 계속 승용이다",()=>{
+  // 2.36.11 초기 규칙이 승용 표시를 지웠던 세단의 점수.
+  const looks=[[.42,.24,.04,.29],[.51,.21,-.03,.30],[.40,.20,.10,.30],[.39,.22,.05,.32]];
+  for (const rate of rates) {
+    const shown=play(i=>({id:2,score:.65,type:"car",appearance:looks[i%4],rear:{scores:[.88,.07,.02,.03]}}),
+      rate,{xf:12,w:1.9,h:1.45,count:32});
+    assert.ok(shown.slice(8).every(t=>t==="car"),shown.join());
+  }
+});
+
 test("한 번 튄 외형이나 화물 검출만으로 승용차 표시를 바꾸지 않는다",()=>{
   for (const rate of rates) {
     const sedan={id:2,score:.88,type:"car",appearance:[.75,.15,.08,.02],bodyReview:[.8,.18,.02],rear:{scores:[.9,.08,.01,.01]}};

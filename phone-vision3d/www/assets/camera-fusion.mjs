@@ -62,14 +62,14 @@ function vacancy(entry,boxes,width,height,at,light) {
 const isVacant=v=>v?.views>=4 && v.at-v.since>=(v.faint ? faintMs : clearMs);
 
 // The appearance head has a fourth output for bodies that are no passenger
-// car. In labelled drives it never reached .30 on 1,196 car, SUV and van
-// crops, and stayed above it on a small lorry the detector called a car.
+// car. A small lorry the detector called a car kept it highest for seconds.
+// Dark sedans reach .30 too, so it must also be the strongest of the four.
 const passenger=["car","suv","van"];
 function foreignBody(entry,box,at) {
   const seen=(entry.foreign||[]).filter(t=>at-t<=4500);
   entry.foreign=seen;
   if (box?.appearance?.length===4 && box.score>=.45) {
-    if (box.appearance[3]>=.30) seen.push(at);
+    if (box.appearance[3]>=Math.max(.30,...box.appearance.slice(0,3))) seen.push(at);
     else if (box.appearance[3]<.20) entry.foreign=[];
   }
   return entry.foreign.length>=2;
