@@ -91,13 +91,23 @@ public final class PhoneBridge {
   /** Driving state only. The page cannot choose the port, path or headers. */
   @JavascriptInterface
   public boolean stateOpen(String id, String host, String services) {
-    if (closed || !StateRelay.valid(id) || !StateSocket.valid(host, services) || links.size() >= 4) return false;
+    return StateSocket.valid(host, services) && open(id, host, services);
+  }
+
+  /** Road camera pictures for recognition on this phone. Read only, nothing is stored. */
+  @JavascriptInterface
+  public boolean cameraOpen(String id, String host) {
+    return StateSocket.valid(host, "camera") && open(id, host, null);
+  }
+
+  private boolean open(String id, String host, String services) {
+    if (closed || !StateRelay.valid(id) || links.size() >= 4) return false;
     Link link = new Link();
     link.relay = new StateRelay(id, (script, done) -> activity.deliverState(this, script, done),
-        () -> links.remove(id, link));
+        () -> links.remove(id, link), services == null);
     link.socket = new StateSocket(host, services, link.relay);
     if (links.putIfAbsent(id, link) != null) return false;
-    new Thread(link.socket, "state-socket").start();
+    new Thread(link.socket, services == null ? "camera-socket" : "state-socket").start();
     if (closed) stateClose(id);
     return true;
   }

@@ -1,0 +1,136 @@
+// People and riders seen by the road camera. Display only: a faint figure at
+// an estimated place, never a distance, a warning or an input to the car.
+import {detectionLevels} from "./detector-layout.mjs";
+import {iou} from "./vehicle-types.mjs";
+
+const cameraHeight = 1.4, farthest = 40;
+
+/** Detector output to people and riders, in picture pixels. */
+export function collectUsers(raw, w, h, rows, light=255) {
+  // In a dark car park the detector keeps seeing people in reflections and gaps.
+  const least = light < 30 ? .66 : .35;
+  const scale = w/416, found = {0:[],1:[],2:[]};
+  for (const {step,columns,lines,offset} of detectionLevels(rows)) {
+    let i = offset*85;
+    for (let gy=0; gy<lines; gy++) for (let gx=0; gx<columns; gx++,i+=85) {
+      if (!(raw[i+4] >= .30)) continue;
+      let id = 0;
+      for (let k=1; k<80; k++) if (raw[i+5+k] > raw[i+5+id]) id = k;
+      const score = raw[i+4]*raw[i+5+id];
+      // 0 person, 1 bicycle, 3 motorcycle, 2/5/7 larger vehicles.
+      const group = id===0 ? 0 : id===1 || id===3 ? 1 : id===2 || id===5 || id===7 ? 2 : -1;
+      if (group < 0 || score < .35) continue;
+      const s = step*scale, cx = (gx+raw[i])*s, cy = (gy+raw[i+1])*s;
+      const hw = Math.exp(raw[i+2])*s/2, hh = Math.exp(raw[i+3])*s/2;
+      found[group].push({score,x:Math.max(0,cx-hw),y:Math.max(0,cy-hh),r:Math.min(w,cx+hw),b:Math.min(h,cy+hh)});
+    }
+  }
+  const [people,bikes,vehicles] = [0,1,2].map(group => {
+    const keep = [];
+    for (const box of found[group].sort((a,b) => b.score-a.score))
+      if (keep.length < 16 && !keep.some(other => iou(other,box) > .45)) keep.push(box);
+    return keep;
+  });
+  const out = [], ridden = new Set();
+  for (const p of people) {
+    const area = (p.r-p.x)*(p.b-p.y);
+    const covered = v => Math.max(0,Math.min(p.r,v.r)-Math.max(p.x,v.x))*Math.max(0,Math.min(p.b,v.b)-Math.max(p.y,v.y));
+    // Someone sitting in a vehicle: inside its outline, with no feet on the road.
+    if (vehicles.some(v => covered(v) > area*.7 && p.b < v.b-(v.b-v.y)*.08)) continue;
+    const middle = (p.x+p.r)/2;
+    const bike = bikes.find(v => !ridden.has(v) && middle > v.x-(v.r-v.x)*.15 && middle < v.r+(v.r-v.x)*.15 &&
+      p.b > v.y && p.b < v.b+(v.b-v.y)*.25 && p.y < v.y);
+    if (bike) ridden.add(bike);
+    if (Math.max(p.score,bike?.score || 0) < least) continue;
+    out.push(bike ? {kind:"bike",score:Math.max(p.score,bike.score),
+      x:Math.min(p.x,bike.x),y:Math.min(p.y,bike.y),r:Math.max(p.r,bike.r),b:Math.max(p.b,bike.b)} : {kind:"person",...p});
+  }
+  return out;
+}
+
+/** The same projection as the radar match uses, read backwards from the foot of the box. */
+export function placeUser(box, w, h, horizon=0) {
+  const drop = box.b-h*(.445+horizon);
+  if (!(drop > 0) || box.b > h*.97 || box.x < 1 || box.r > w-1) return null;
+  const scale = drop/cameraHeight, xf = .77*w/scale-1.5;
+  const yl = (w*.51-(box.x+box.r)/2)/scale, tall = (box.b-box.y)/scale;
+  // A foot hidden behind a car or a bent road gives an impossible height.
+  if (xf < 2 || xf > farthest || Math.abs(yl) > 10 || tall < .95 || tall > 2.4) return null;
+  return {xf,yl};
+}
+
+/** Cars at a distance known from the radar show how far the camera is tilted. */
+export class HorizonTrim {
+  constructor() { this.clear(); }
+  clear() { this.samples = []; this.value = 0; }
+  observe(pairs, w, h) {
+    for (const {xf,box} of pairs) {
+      if (!(xf >= 8 && xf <= 40)) continue;
+      const off = (box.b-1.4*.77*w/(xf+1.5))/h-.445;
+      if (!(Math.abs(off) < .046)) continue;
+      this.samples.push(off);
+      if (this.samples.length > 21) this.samples.shift();
+    }
+    if (this.samples.length >= 5) this.value = this.samples.slice().sort((a,b) => a-b)[this.samples.length>>1];
+  }
+}
+
+export class RoadUsers {
+  constructor() { this.count = 0; this.clear(); }
+  clear() { this.tracks = []; this.last = -Infinity; }
+
+  observe(boxes, w, h, at, now, speed, horizon=0) {
+    if (!(at > this.last) || !(now-at >= 0 && now-at <= 700)) return;
+    if (at-this.last > 1200) this.tracks = [];
+    this.last = at;
+    const seen = boxes.map(box => ({box,place:placeUser(box,w,h,horizon)})).filter(s => s.place);
+    const pairs = [];
+    for (const track of this.tracks) {
+      // The second sighting decides: standing by the road, or moving along with the car.
+      for (const v of track.hits === 1 && speed > 4 ? [0,speed] : [track.v]) for (const s of seen) {
+        const x = track.xf+(v-speed)*(at-track.at)/1000;
+        const dx = Math.abs(s.place.xf-x)/Math.max(2.5,x*.2), dy = Math.abs(s.place.yl-track.yl)/1.5;
+        if (track.kind === s.box.kind || track.hits < 3) if (dx < 1 && dy < 1) pairs.push({track,s,v,
+          cost:dx+dy+(v && track.hits === 1 ? .4 : 0)});
+      }
+    }
+    const taken = new Set();
+    for (const {track,s,v} of pairs.sort((a,b) => a.cost-b.cost)) {
+      if (taken.has(track) || taken.has(s)) continue;
+      taken.add(track).add(s);
+      const dt = (at-track.at)/1000, x = track.xf+(v-speed)*dt, off = s.place.xf-x;
+      track.xf = x+off*.45;
+      track.yl += (s.place.yl-track.yl)*.5;
+      track.v = Math.max(-9,Math.min(25,v+off*.12/Math.max(.1,dt)));
+      track.kind = s.box.kind;
+      track.at = track.seen = at;
+      track.hits++;
+    }
+    // Until it is confirmed, one miss starts the count again.
+    this.tracks = this.tracks.filter(t => taken.has(t) || (t.shown && at-t.seen < 1200));
+    for (const s of seen) if (!taken.has(s) && s.box.score >= .45 && this.tracks.length < 12)
+      this.tracks.push({id:++this.count,kind:s.box.kind,...s.place,v:0,at,seen:at,hits:1,shown:false,opacity:0,drawn:now});
+  }
+
+  /** Where they are now. Between pictures the own car's movement carries them on. */
+  sample(now, speed, cars) {
+    const out = [];
+    for (const t of this.tracks) {
+      if (t.hits >= 3) t.shown = true;
+      const age = now-t.seen, dt = Math.max(0,Math.min(100,now-t.drawn))/1000;
+      t.drawn = now;
+      const goal = t.shown && age < 700 ? .8 : 0;
+      t.opacity += Math.max(-dt/.35,Math.min(dt/.12,goal-t.opacity));
+      const x = t.xf+(t.v-speed)*(now-t.at)/1000;
+      // The correction of a new picture is spread out instead of jumping.
+      t.x = t.x === undefined || Math.abs(x-t.x) > 6 ? x : t.x-(speed-t.v)*dt+(x-t.x+(speed-t.v)*dt)*Math.min(1,dt*7);
+      t.y = t.y === undefined ? t.yl : t.y+(t.yl-t.y)*Math.min(1,dt*7);
+      if (age >= 1150 || t.opacity < .02 || t.x < .5) continue;
+      if (cars.some(c => c.opacity > .2 && Math.abs(c.xf-t.x) < 2.5+t.x*.1 && Math.abs(c.yl-t.y) < 1.2)) continue;
+      // Nobody walks this fast: a rider whose vehicle was not recognised.
+      const riding = t.kind === "bike" || (t.hits >= 5 && t.v > Math.max(4,speed*.5));
+      out.push({id:t.id,kind:riding ? "bike" : "person",xf:t.x,yl:t.y,opacity:t.opacity});
+    }
+    return out;
+  }
+}

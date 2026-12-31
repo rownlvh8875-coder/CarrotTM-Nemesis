@@ -14,6 +14,7 @@ import { selectRadarTargets } from './radar-targets.mjs';
 import { TrafficTracker, trafficDefaults } from './traffic-tracker.mjs';
 import { TrafficPlan, sceneVehicles } from './traffic-plan.mjs';
 import { VehicleCamera } from './vehicle-camera.mjs';
+import { RoadUserFigures } from './road-user-figures.mjs';
 import { names as vehicleNames } from './vehicle-types.mjs';
 import { vehicleBody } from './vehicle-bodies.mjs';
 import { finishSantaFe } from './santafe-finish.mjs';
@@ -6158,6 +6159,7 @@ var Gv = new Ce(zv);
 const appVersion = "2.36.12";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
+let roadUserFigures = null, shownUsers = [];
 var qv = `carrot-vision3d.sunpos`;
 var Jv = {
   lat: d.AUTO_THEME.defaultLat,
@@ -6525,6 +6527,7 @@ function Ly() {
     ny.setTheme(e),
     my.setTheme(e),
     hy.setTheme(e),
+    roadUserFigures?.setColour(e.roadUser),
     dy.setTheme(e),
     ry.setAccent($.accent),
     my.setAccent($.accent),
@@ -6884,6 +6887,15 @@ const emptyRoad = (() => {
     path: null,
   };
 })();
+// The simulation shows what recognition adds: someone on the pavement, a rider at the edge.
+function demoUsers(now, road) {
+  const edge = road?.edges?.[1];
+  if (!edge) return Ay;
+  return [["person", 1.6, 46, 0], ["person", 2.3, 46, 1.4], ["bike", -.6, 71, 30]].map(([kind, side, loop, start], id) => {
+    const xf = loop - ((Vv + start) % loop) + (id === 1 ? .7 : 0);
+    return { id, kind, xf, yl: Mt(edge, xf) - side, opacity: .8 * Math.min(1, Math.max(0, (40 - xf) / 4)) };
+  }).filter(user => user.opacity > 0 && user.xf > 1);
+}
 function kb(e) {
   let t = Sb ? Math.min(0.1, (e - Sb) / 1e3) : 1 / 60;
   Sb = e;
@@ -6911,7 +6923,7 @@ function kb(e) {
   const liveRoad = Ny === "live" && My?.state === "live" && !My.paused;
   vehicleCamera.update(c, liveRoad ? My.host : "",
     thermalEffects === d.QUALITY.levels.low ? "low" : thermalEffects === d.QUALITY.levels.medium ? "medium" : "high",
-    Ny === "live" && Math.abs(n?.vEgo ?? 0) > .25);
+    Ny === "live" && Math.abs(n?.vEgo ?? 0) > .25, n?.vEgo ?? 0);
   if (Ny === 'sim' && My instanceof ge) My.styleDemo(c);
   if (trafficPlan.active) {
     const speed = zv.get("carState")?.vEgo;
@@ -6932,6 +6944,11 @@ function kb(e) {
   let h = Pv(p, m, My?.recovery, Ny),
     g = h ? null : at(zv.get(`selfdriveState`));
   __(Wy, "is-fading", !h && quiet > d.STALL.fadeMs && Number.isFinite(quiet));
+  const people = Ny === "live" ? vehicleCamera.users.sample(e, n?.vEgo ?? 0, u)
+    : Ny === "sim" && Fv.get("people") !== "0" ? demoUsers(e, o) : Ay;
+  shownUsers = people;
+  if (people.length && !roadUserFigures) roadUserFigures = new RoadUserFigures(ty.scene, ey().roadUser);
+  roadUserFigures?.update(people, h || quiet > d.STALL.fadeMs ? 0 : l, (xf, yl, at) => Xe(xf, yl, 0, at));
   ry.setEngaged(!!g?.enabled);
   let x = !h && zv.age(`lateralPlan`, e) < 1e3 ? ot(zv.get(`lateralPlan`)) : null,
     S = x && x.dir ? o?.lanes?.[x.dir === 1 ? 1 : 2] : null,
@@ -7213,5 +7230,8 @@ document.getElementById(`toastOk`).addEventListener(`click`, () => {
     drive: Ty,
     reverseGuide: sy,
     panel: phonePanel,
+    users: () => shownUsers,
+    camera: vehicleCamera,
+    figures: () => roadUserFigures,
     weather: Xv,
   });

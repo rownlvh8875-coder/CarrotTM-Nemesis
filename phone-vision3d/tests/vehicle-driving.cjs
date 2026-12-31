@@ -79,7 +79,8 @@ async function main() {
     }
     await page.waitForFunction(()=>__cv.vehicles.typed.has('suv'),null,{timeout:10000});
     assert.equal(weights,0);
-    assert.equal(await page.locator('[data-vision-opt="off"]').getAttribute("aria-checked"),"true");
+    // Recognition is on by itself, with the finer model, whatever was saved before.
+    assert.equal(await page.locator('[data-vision-opt="fine"]').getAttribute("aria-checked"),"true");
     // Outside development the old controls are out of reach and the panel holds three things.
     assert.equal(await page.locator("#btnSettings").isVisible(), false);
     await page.evaluate(() => window.__cv.panel.open());
@@ -92,8 +93,7 @@ async function main() {
     await page.locator("#btnSettings").evaluate(b=>b.click());
     const open = name => page.locator('[data-settings-open="' + name + '"]').click();
     const mode = name => page.locator('[data-vision-opt="' + name + '"]');
-    const prefs = () => page.evaluate(() => ["carrot.tm.types.v1","carrot.tm.private.v1"]
-      .map(key => localStorage.getItem(key)));
+    const chosen = () => page.evaluate(() => [window.__cv.camera.enabled, window.__cv.camera.personal]);
     assert.deepEqual(await page.locator("#settings-home [role=radiogroup]:visible").evaluateAll(e => e.map(x => x.id)), ["egoSwatches"]);
     // The map is on without touching anything; the rest is folded away.
     assert.equal(await page.locator("#offlinePrefetch").isChecked(), true);
@@ -104,12 +104,10 @@ async function main() {
     assert.deepEqual(await links(), ["connection","traffic","display"]);
     assert.equal(await page.locator("#mapNetworkMode").inputValue(), "offline");
     assert.equal(await page.locator("#offlineAuto").isChecked(), true);
-    await mode("fine").click();
-    assert.deepEqual(await prefs(), ["on","on"]);
     await mode("off").click();
-    assert.deepEqual(await prefs(), ["off","on"]);
+    assert.deepEqual(await chosen(), [false,true]);
     await mode("basic").click();
-    assert.deepEqual(await prefs(), ["on","off"]);
+    assert.deepEqual(await chosen(), [true,false]);
     await mode("off").click();
     await open("connection");
     await page.locator('[data-src-opt="replay"]').click();

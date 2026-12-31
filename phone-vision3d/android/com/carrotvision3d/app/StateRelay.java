@@ -13,10 +13,13 @@ final class StateRelay implements StateSocket.Listener {
 
   // A page that stalls gets the newest driving state, not a growing backlog.
   static final int MAX_FRAMES = 60;
+  // Two seconds of video.
+  static final int MAX_PICTURES = 40;
 
   private final String id;
   private final Page page;
   private final Runnable ended;
+  private final boolean video;
   private final ArrayDeque<String> events = new ArrayDeque<>();
   private final ArrayDeque<String> frames = new ArrayDeque<>();
   private String end;
@@ -24,6 +27,11 @@ final class StateRelay implements StateSocket.Listener {
   private boolean stopped;
 
   StateRelay(String id, Page page, Runnable ended) {
+    this(id, page, ended, false);
+  }
+
+  StateRelay(String id, Page page, Runnable ended, boolean video) {
+    this.video = video;
     this.id = id;
     this.page = page;
     this.ended = ended;
@@ -56,7 +64,11 @@ final class StateRelay implements StateSocket.Listener {
   public void frame(byte[] message) {
     String body = Base64.getEncoder().encodeToString(message);
     synchronized (this) {
-      if (frames.size() >= MAX_FRAMES) frames.removeFirst();
+      if (video && frames.size() >= MAX_PICTURES) {
+        // Each picture builds on the one before. Tell the page that some are missing.
+        frames.clear();
+        frames.add("[\"gap\"]");
+      } else if (frames.size() >= MAX_FRAMES) frames.removeFirst();
       frames.add("[\"frame\",\"" + body + "\"]");
     }
     flush();

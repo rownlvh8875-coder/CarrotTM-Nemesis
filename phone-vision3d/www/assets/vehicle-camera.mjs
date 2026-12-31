@@ -3,15 +3,17 @@ import {CameraFusion,frameTime,cropBudget} from "./camera-fusion.mjs";
 import {stablePreview} from "./detector-rules.mjs";
 import {cameraSchedule,thermalWindow} from "./camera-schedule.mjs";
 import {RoadVideo} from "./road-video.mjs";
+import {RoadCamera} from "./road-camera.mjs";
+import {RoadUsers,HorizonTrim} from "./road-users.mjs";
 
 const get = id => document.getElementById(id);
-const storageKey = "carrot.tm.types.v1";
-const personalKey = "carrot.tm.private.v1";
 
 export class VehicleCamera {
   constructor() {
     this.fusion = new CameraFusion();
     this.history = this.fusion.history;
+    this.users = new RoadUsers();
+    this.horizon = new HorizonTrim();
     this.status = get("visionStatus");
     this.hint = get("visionHelp");
     this.result = get("visionResult");
@@ -19,11 +21,9 @@ export class VehicleCamera {
     this.personalStatus = get("personalStatus");
     this.trial = get("visionTrial");
     this.modes = document.querySelectorAll("[data-vision-opt]");
-    this.enabled = this.personal = false;
-    try {
-      this.enabled = localStorage.getItem(storageKey) === "on";
-      this.personal = localStorage.getItem(personalKey) === "on";
-    } catch {}
+    // Always on, with the finer model. The buttons only remain for development.
+    this.enabled = this.personal = true;
+    this.older = false;
     for (const button of this.modes) {
       button.addEventListener("click", () => this.setMode(button.dataset.visionOpt));
     }
@@ -62,10 +62,6 @@ export class VehicleCamera {
     this.enabled = mode !== "off";
     // Turning off live analysis retains the model used for offline video tests.
     if (this.enabled) this.personal = mode === "fine";
-    try {
-      localStorage.setItem(storageKey, this.enabled ? "on" : "off");
-      if (this.enabled) localStorage.setItem(personalKey, this.personal ? "on" : "off");
-    } catch {}
     this.showMode();
     this.reset();
   }
@@ -82,6 +78,8 @@ export class VehicleCamera {
 
   reset() {
     this.fusion.clear();
+    this.users.clear();
+    this.horizon.clear();
     this.previewBoxes=[];
     this.personalStatus.hidden=!this.personal || !this.enabled;
     this.personalStatus.textContent="개인 모델 선택됨 · 영상 입력 대기";
@@ -117,11 +115,11 @@ export class VehicleCamera {
     else this.setStatus("차종 구분 꺼짐");
   }
 
-  fail(why) {
+  fail(why, wait=30000) {
     const file = this.file;
     this.reset();
     if (file) { this.result.textContent = why; return; }
-    this.retryAt = performance.now()+30000;
+    this.retryAt = performance.now()+wait;
     this.setStatus(why+" · 기본 차량 표시 중");
   }
 
@@ -161,15 +159,24 @@ export class VehicleCamera {
           const presented = (when, meta) => {
             if (this.video !== video) return;
             this.frameNumber++;
-            this.frameStamp = frameTime(when,meta);
+            this.frameStamp = this.road?.takenAt?.(meta.mediaTime) ?? frameTime(when,meta);
             this.frameCallback = video.requestVideoFrameCallback(presented);
           };
           this.frameCallback = video.requestVideoFrameCallback(presented);
         }
-        this.road = new RoadVideo();
-        const lost = () => { if (video===this.video) this.fail("전방 영상 연결 끊김"); };
+        // The program channel first. An older Carrot Web only has the other one.
+        const direct = RoadCamera.available && !this.older;
+        this.road = direct ? new RoadCamera() : new RoadVideo();
+        const lost = () => {
+          if (video!==this.video) return;
+          const seen = this.frameNumber>0;
+          this.older = direct && !seen;
+          this.fail("전방 영상 연결 끊김",direct ? seen ? 2000 : 0 : 30000);
+        };
         this.road.connect(host,video,lost).catch(err=>{
-          if (video===this.video) this.fail(err.message==="busy" ? "다른 화면에서 영상 사용 중" : "전방 영상 연결 실패");
+          if (video!==this.video) return;
+          this.older = false;
+          this.fail(err.message==="busy" ? "다른 화면에서 영상 사용 중" : "전방 영상 연결 실패");
         });
       }
       const worker = this.worker = new Worker(new URL("./vehicle-worker.mjs",import.meta.url),{type:"module"});
@@ -192,7 +199,8 @@ export class VehicleCamera {
   }
 
   // Invoked by the existing scene clock. Never block that clock on network or inference.
-  update(cars,host,thermal,moving) {
+  update(cars,host,thermal,moving,speed=0) {
+    this.speed = speed;
     this.hot = thermal === "low";
     this.moving = moving;
     if (this.file && (get("sheet").hidden || moving || !this.trial.open)) this.reset();
@@ -221,7 +229,9 @@ export class VehicleCamera {
     } else if (video.currentTime===this.lastTime) return;
     const at=this.frameStamp ?? now;
     const projected=this.file ? [] : this.fusion.targets(at,cars);
-    if (!this.file && !projected.length) {
+    // People need no radar echo. An empty road is checked a little less often.
+    const empty = !this.file && !projected.length;
+    if (empty && !this.users) {
       // A live camera cannot create a car. Still consume the decoded frame,
       // so a genuinely frozen feed times out and an empty road does not.
       this.lastFrame=now;
@@ -249,8 +259,8 @@ export class VehicleCamera {
       const warm=!!this.warmWindow;
       const sustained=warm && this.warmWindow.last-this.warmWindow.since>=5000;
       const plan=cameraSchedule(this.cropLimit,warm,this.workerMs,sustained);
-      this.nextFrame=now+plan.interval;
-      this.pending={at,cars:projected,width,height,warm,sustained};
+      this.nextFrame=now+Math.max(plan.interval,empty && !this.users.tracks.length ? 330 : 0);
+      this.pending={at,cars:projected,width,height,warm,sustained,speed:this.speed};
       const cropLimit=this.file ? 4 : plan.budget;
       // Forward only anonymous frame-local projections for scheduling. The
       // authoritative identities and timestamped observations stay here.
@@ -265,7 +275,7 @@ export class VehicleCamera {
     } catch { this.fail("영상 프레임을 읽을 수 없습니다"); }
   }
 
-  receive({boxes,elapsed}) {
+  receive({boxes,users,elapsed}) {
     const job=this.pending;
     this.pending=null;
     if (!job) return;
@@ -312,6 +322,11 @@ export class VehicleCamera {
       if (this.recovery>=3) this.baseOnly=false;
     }
     const matches=this.fusion.observe(cars,boxes,width,height,at,now);
+    if (this.users && users) {
+      const radar=new Map(cars.filter(c=>c.radar).map(c=>[c.id,c]));
+      this.horizon.observe(matches.filter(m=>radar.has(m.id)).map(m=>({xf:radar.get(m.id).xf,box:m.box})),width,height);
+      this.users.observe(users,width,height,at,now,job.speed,this.horizon.value);
+    }
     const types=[...new Set(cars.map(c=>names[this.history.value(c.id,now)]).filter(Boolean))];
     this.setStatus("영상 수신 중 · 레이더 대조 "+matches.length+"건 · "+(types.join(" / ")||"차종 확인 중")+" · "+elapsed+" ms"+(this.baseOnly?" · 기본 모델로 부하 조절 중":this.cropLimit<4?" · 부하 조절 중":""),
       this.fallback || this.baseOnly ? "기본 모델로 분석 중" : "전방 영상과 레이더 대조 중");

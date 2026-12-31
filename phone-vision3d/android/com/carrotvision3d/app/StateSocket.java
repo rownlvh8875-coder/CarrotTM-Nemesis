@@ -18,7 +18,7 @@ import java.util.Base64;
 import java.util.Locale;
 
 /**
- * Receive-only WebSocket for the comma's compact driving state.
+ * Receive-only WebSocket for the comma's compact driving state and its road camera.
  *
  * Carrot Web refuses sockets opened by a page of another origin, and a WebView
  * always names its page. A program that sends no Origin is accepted by both the
@@ -41,7 +41,7 @@ final class StateSocket implements Runnable {
   private static final int MAX_HEADER = 16 * 1024;
 
   private final String host;
-  private final String services;
+  private final String path;
   private final int port;
   private final Listener listener;
   private final Object writing = new Object();
@@ -52,9 +52,11 @@ final class StateSocket implements Runnable {
     this(host, services, PORT, listener);
   }
 
+  /** No services: the road camera, which Carrot Web documents for programs. */
   StateSocket(String host, String services, int port, Listener listener) {
     this.host = host;
-    this.services = services;
+    this.path = services == null ? "/ws/camera/road"
+        : "/ws/compact_state?services=" + services.replace(",", "%2C");
     this.port = port;
     this.listener = listener;
   }
@@ -120,7 +122,7 @@ final class StateSocket implements Runnable {
     new SecureRandom().nextBytes(nonce);
     String key = Base64.getEncoder().encodeToString(nonce);
     // Only these headers. The server checks Host against its own address.
-    String request = "GET /ws/compact_state?services=" + services.replace(",", "%2C") + " HTTP/1.1\r\n"
+    String request = "GET " + path + " HTTP/1.1\r\n"
         + "Host: " + host + ":" + port + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
         + "Sec-WebSocket-Key: " + key + "\r\nSec-WebSocket-Version: 13\r\n\r\n";
     out.write(request.getBytes(StandardCharsets.US_ASCII));

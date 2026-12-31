@@ -11,14 +11,14 @@ const bytes = text => {
 };
 
 class NativeStateSocket {
-  constructor(bridge, host, services) {
+  constructor(bridge, start) {
     this.bridge = bridge;
     this.readyState = 0;
     this.id = `state-${Date.now().toString(36)}-${(++count).toString(36)}`;
     this.onopen = this.onmessage = this.onclose = this.onerror = null;
     open.set(this.id,this);
     let started = false;
-    try { started = bridge.stateOpen(this.id,host,services) === true; } catch {}
+    try { started = start(this.id) === true; } catch {}
     if (!started) setTimeout(()=>this.finish("closed"));
   }
   take(kind, body) {
@@ -28,6 +28,7 @@ class NativeStateSocket {
       this.onopen?.({});
     } else if (kind === "text") this.onmessage?.({data:new TextDecoder().decode(bytes(body))});
     else if (kind === "frame") this.onmessage?.({data:bytes(body).buffer});
+    else if (kind === "gap") this.ongap?.();
     else if (kind === "close") this.finish(body);
   }
   finish(reason) {
@@ -42,17 +43,26 @@ class NativeStateSocket {
   }
 }
 
+function native(bridge, start) {
+  globalThis.__cvState = (id, events) => {
+    for (const [kind, body] of events) {
+      // One damaged message must not lose the ones behind it.
+      try { open.get(id)?.take(kind,body); } catch (error) { console.error("[state]",error); }
+    }
+  };
+  return new NativeStateSocket(bridge,start);
+}
+
+/** Road camera pictures. Only the installed app can open this. */
+export function openCamera(host) {
+  const bridge = globalThis.CarrotNative;
+  return native(bridge,id => bridge.cameraOpen(id,host));
+}
+
 export function openState(host, port, services) {
   const bridge = globalThis.CarrotNative;
-  if (typeof bridge?.stateOpen === "function") {
-    globalThis.__cvState = (id, events) => {
-      for (const [kind, body] of events) {
-        // One damaged message must not lose the ones behind it.
-        try { open.get(id)?.take(kind,body); } catch (error) { console.error("[state]",error); }
-      }
-    };
-    return new NativeStateSocket(bridge,host,services.join(","));
-  }
+  if (typeof bridge?.stateOpen === "function")
+    return native(bridge,id => bridge.stateOpen(id,host,services.join(",")));
   return new WebSocket(`ws://${host}:${port}/ws/compact_state?${new URLSearchParams({services:services.join(",")})}`);
 }
 

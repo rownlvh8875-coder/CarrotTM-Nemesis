@@ -89,6 +89,17 @@ public final class StateSocketTest {
     }
   }
 
+  private static void lostPictures() {
+    // A page that stalls learns that pictures are missing.
+    List<String> scripts = new ArrayList<>();
+    Runnable[] next = {null};
+    StateRelay relay = new StateRelay("cam-1", (script, done) -> { scripts.add(script); next[0] = done; }, () -> { }, true);
+    relay.opened();
+    for (int i = 0; i <= StateRelay.MAX_PICTURES; i++) relay.frame(new byte[] {(byte) i});
+    next[0].run();
+    expect("window.__cvState?.(\"cam-1\",[[\"gap\"],[\"frame\",\"KA==\"]])", scripts.get(1));
+  }
+
   public static void main(String[] args) throws Exception {
     if (args.length > 0) { serve(Integer.parseInt(args[0])); return; }
 
@@ -122,6 +133,18 @@ public final class StateSocketTest {
     // Carrot Web accepts a program only without these headers.
     expect(false, request.matches("(?is).*\r\n(origin|cookie|sec-fetch-[a-z]+|user-agent):.*"));
     expect(true, request.startsWith("GET /ws/compact_state?services=carState%2CmodelV2 HTTP/1.1\r\nHost: 127.0.0.1:"));
+
+    try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+      Seen seen = new Seen();
+      Thread camera = new Thread(new StateSocket("127.0.0.1", null, server.getLocalPort(), seen));
+      camera.start();
+      try (Socket socket = server.accept()) { upgrade(socket.getInputStream(), socket.getOutputStream()); }
+      camera.join(5000);
+      expect(true, request.startsWith("GET /ws/camera/road HTTP/1.1\r\n"));
+      expect(false, request.matches("(?is).*\r\n(origin|cookie|sec-fetch-[a-z]+|user-agent):.*"));
+      expect(Arrays.asList("open", "close closed"), seen.events);
+    }
+    lostPictures();
 
     for (int status : new int[] {403, 404, 503}) {
       events = play((in, out) -> {
