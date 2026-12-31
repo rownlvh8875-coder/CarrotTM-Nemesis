@@ -12,17 +12,32 @@ const layers = ["A2_LINK", "B2_SURFACELINEMARK"];
 const bufferM = 140, toleranceM = 0.04, chordM = 150;
 
 // ---- reading -------------------------------------------------------------
-function zipFiles(path) {
+export function zipFiles(path) {
   const file = openSync(path, "r"), size = statSync(path).size;
   const read = (at, length) => { const b = Buffer.alloc(length); readSync(file, b, 0, length, at); return b; };
   const tail = read(Math.max(0, size - 65557), Math.min(size, 65557)), end = tail.lastIndexOf(Buffer.from("PK\x05\x06", "latin1"));
   if (end < 0) throw Error(`${path}: not a ZIP file`);
-  const count = tail.readUInt16LE(end + 10), length = tail.readUInt32LE(end + 12), start = tail.readUInt32LE(end + 16);
-  if (count === 0xffff || start === 0xffffffff) throw Error(`${path}: extract this very large ZIP first and pass the folder`);
+  let count = tail.readUInt16LE(end + 10), length = tail.readUInt32LE(end + 12), start = tail.readUInt32LE(end + 16);
+  if (count === 0xffff || length === 0xffffffff || start === 0xffffffff) {
+    // ZIP64: files over 4 GB keep the real numbers in a second record.
+    const locator = end - 20;
+    if (locator < 0 || tail.readUInt32LE(locator) !== 0x07064b50) throw Error(`${path}: the ZIP file is damaged`);
+    const real = read(Number(tail.readBigUInt64LE(locator + 8)), 56);
+    if (real.readUInt32LE(0) !== 0x06064b50) throw Error(`${path}: the ZIP file is damaged`);
+    [count, length, start] = [32, 40, 48].map(at => Number(real.readBigUInt64LE(at)));
+  }
   const directory = read(start, length), files = new Map();
   for (let i = 0, at = 0; i < count; i++) {
-    const flags = directory.readUInt16LE(at + 8), method = directory.readUInt16LE(at + 10), packed = directory.readUInt32LE(at + 20);
-    const n = directory.readUInt16LE(at + 28), extra = directory.readUInt16LE(at + 30), comment = directory.readUInt16LE(at + 32), local = directory.readUInt32LE(at + 42);
+    const flags = directory.readUInt16LE(at + 8), method = directory.readUInt16LE(at + 10);
+    const n = directory.readUInt16LE(at + 28), extra = directory.readUInt16LE(at + 30), comment = directory.readUInt16LE(at + 32);
+    let packed = directory.readUInt32LE(at + 20), local = directory.readUInt32LE(at + 42);
+    for (let e = at + 46 + n; e + 4 <= at + 46 + n + extra; e += 4 + directory.readUInt16LE(e + 2)) {
+      if (directory.readUInt16LE(e) !== 1) continue;
+      let next = e + 4;
+      if (directory.readUInt32LE(at + 24) === 0xffffffff) next += 8;
+      if (packed === 0xffffffff) { packed = Number(directory.readBigUInt64LE(next)); next += 8; }
+      if (local === 0xffffffff) local = Number(directory.readBigUInt64LE(next));
+    }
     const name = new TextDecoder(flags & 0x800 ? "utf-8" : "euc-kr").decode(directory.subarray(at + 46, at + 46 + n)).replaceAll("\\", "/");
     files.set(name, () => {
       if (flags & 1) throw Error(`${name}: the ZIP is locked with a password`);

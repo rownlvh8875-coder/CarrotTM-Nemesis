@@ -49,18 +49,32 @@ function sheet(folder = "", wkt = prj, x = 1_000_000, y = 1_950_000) {
   return Object.entries(files).map(([name, data]) => [folder + name, data]);
 }
 const source = entries => ({ label: "test", files: new Map(entries.map(([name, data]) => [name, () => data])) });
-function zip(entries) {
+function zip(entries, large = false) {
   const parts = [], central = [];
   let at = 0;
   for (const [name, data] of entries) {
     const packed = deflateRawSync(data), n = Buffer.from(name), local = Buffer.alloc(30), c = Buffer.alloc(46);
     local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(8, 8); local.writeUInt16LE(n.length, 26);
     c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(0x800, 8); c.writeUInt16LE(8, 10); c.writeUInt32LE(packed.length, 20); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(at, 42);
-    parts.push(local, n, packed); central.push(c, n);
+    parts.push(local, n, packed);
+    if (large) {
+      // The way archives over 4 GB are written: real numbers in the extra field.
+      const extra = Buffer.alloc(20);
+      extra.writeUInt16LE(1, 0); extra.writeUInt16LE(16, 2); extra.writeBigUInt64LE(BigInt(packed.length), 4); extra.writeBigUInt64LE(BigInt(at), 12);
+      c.writeUInt32LE(0xffffffff, 20); c.writeUInt32LE(0xffffffff, 42); c.writeUInt16LE(extra.length, 30);
+      central.push(c, n, extra);
+    } else central.push(c, n);
     at += 30 + n.length + packed.length;
   }
   const dir = Buffer.concat(central), end = Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(at, 16);
+  if (large) {
+    const real = Buffer.alloc(56), locator = Buffer.alloc(20);
+    real.writeUInt32LE(0x06064b50, 0); real.writeBigUInt64LE(BigInt(entries.length), 32); real.writeBigUInt64LE(BigInt(dir.length), 40); real.writeBigUInt64LE(BigInt(at), 48);
+    locator.writeUInt32LE(0x07064b50, 0); locator.writeBigUInt64LE(BigInt(at + dir.length), 8);
+    end.writeUInt16LE(0xffff, 10); end.writeUInt32LE(0xffffffff, 12); end.writeUInt32LE(0xffffffff, 16);
+    return Buffer.concat([...parts, dir, real, locator, end]);
+  }
   return Buffer.concat([...parts, dir, end]);
 }
 
@@ -105,9 +119,11 @@ test("a converted map matches a camera in the right lane", () => {
 test("a ZIP becomes a lane file on the command line", async () => {
   const dir = await mkdtemp(join(tmpdir(), "pack-"));
   try {
-    await writeFile(join(dir, "map.zip"), zip(sheet("호원/")));
+   for (const large of [false, true]) {
+    await writeFile(join(dir, "map.zip"), zip(sheet("호원/"), large));
     execFileSync(process.execPath, [fileURLToPath(new URL("../tools/hd-pack.mjs", import.meta.url)), join(dir, "map.zip"), "--name", "호원IC–상일IC", "--out", join(dir, "a.cthd")]);
     assert.equal(readPack(await readFile(join(dir, "a.cthd"))).name, "호원IC–상일IC");
+   }
   } finally { await rm(dir, { recursive: true }); }
 });
 
