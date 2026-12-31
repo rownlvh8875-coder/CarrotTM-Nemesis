@@ -5,6 +5,7 @@ import { PhoneOrbitCamera } from './auto-camera.js';
 import { HdOverlay } from "./hd-lanes/overlay.mjs";
 import { HdPaint } from "./hd-lanes/paint.mjs";
 import { compactDecoder } from './compact-decoder.js';
+import { openState, connectionProblem } from './state-socket.mjs';
 import { selectRadarTargets } from './radar-targets.mjs';
 import { TrafficTracker, trafficDefaults } from './traffic-tracker.mjs';
 import { TrafficPlan, sceneVehicles } from './traffic-plan.mjs';
@@ -2123,6 +2124,7 @@ var Ke = class {
         answered: !1,
       }),
       (this.quiet = !1),
+      (this.problem = ``),
       (this.rescues = 0);
   }
   get label() {
@@ -2157,12 +2159,15 @@ var Ke = class {
         };
       }
       case `connecting`:
-        return { state: `connecting`, idle: this.quiet, text: `comma · ${e} · 연결 중` };
+        return { state: `connecting`, idle: this.quiet, problem: this.problem, text: `comma · ${e} · 연결 중` };
       case `waiting`:
         return {
           state: `waiting`,
           idle: this.quiet,
-          text: `comma · ${e} · 연결 대기 중 (${Math.ceil(this.nextIn / 1e3)}초 후 재시도)`,
+          problem: this.problem,
+          text: this.problem
+            ? `comma · ${e} · ${this.problem}`
+            : `comma · ${e} · 연결 대기 중 (${Math.ceil(this.nextIn / 1e3)}초 후 재시도)`,
         };
       default:
         return {
@@ -2191,9 +2196,8 @@ var Ke = class {
           this.connect())
         : (this.state = `idle`);
   }
-  url() {
-    let e = new URLSearchParams({ services: this.services().join(`,`) });
-    return `ws://${this.host}:${this.port}/ws/compact_state?${e.toString()}`;
+  socket(services = this.services()) {
+    return openState(this.host, this.port, services);
   }
   async connect() {
     if (this.stopped) return;
@@ -2217,7 +2221,7 @@ var Ke = class {
     this.dropCandidate(), (this.rescue.active = !1);
     let t;
     try {
-      t = new WebSocket(this.url());
+      t = this.socket();
     } catch (e) {
       console.warn(`[live] WebSocket failed`, e), this.scheduleReconnect();
       return;
@@ -2229,6 +2233,7 @@ var Ke = class {
       (this.gotData = !1),
       (t.onopen = () => {
         (this.state = `open`),
+          (this.problem = ``),
           (this.lastMsg = performance.now());
       }),
       this.wire(t);
@@ -2236,7 +2241,8 @@ var Ke = class {
   wire(e) {
     (e.onmessage = (e) => this.onMessage(e)),
       (e.onerror = () => {}),
-      (e.onclose = () => {
+      (e.onclose = (event) => {
+        this.problem = connectionProblem(event?.reason || ``);
         this.state !== `open` &&
           !this.gotData &&
           d.OPTIONAL_SERVICES.length &&
@@ -2318,7 +2324,7 @@ var Ke = class {
     (n.tries += 1), (n.started = e), (n.hello = null);
     let r;
     try {
-      r = new WebSocket(this.url());
+      r = this.socket();
     } catch {
       return;
     }
@@ -2370,9 +2376,7 @@ var Ke = class {
     this.optionalProbed = !0;
     let e;
     try {
-      e = new WebSocket(
-        `ws://${this.host}:${this.port}/ws/compact_state?services=${d.OPTIONAL_SERVICES.join(`,`)}`,
-      );
+      e = this.socket(d.OPTIONAL_SERVICES);
     } catch {
       return;
     }
@@ -6304,7 +6308,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.36.10";
+const appVersion = "2.36.11";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 var qv = `carrot-vision3d.sunpos`;
@@ -6988,7 +6992,7 @@ function yb(e, t) {
   return {
     ...r,
     kind: `connecting`,
-    detail: `${n} · ${i ? `응답이 없습니다. 다시 시도하는 중` : `연결 중`}`,
+    detail: `${n} · ${e.problem || (i ? `응답이 없습니다. 다시 시도하는 중` : `연결 중`)}`,
   };
 }
 var bb = 0;

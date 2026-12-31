@@ -179,6 +179,12 @@ public final class MainActivity extends Activity {
     });
   }
 
+  void deliverState(PhoneBridge sender, String script, Runnable done) {
+    runOnUiThread(() -> {
+      if (sender == bridge && web != null) web.evaluateJavascript(script, ignored -> done.run());
+    });
+  }
+
   void deliverDevices(PhoneBridge sender, String json) {
     runOnUiThread(() -> {
       if (sender == bridge && web != null) {

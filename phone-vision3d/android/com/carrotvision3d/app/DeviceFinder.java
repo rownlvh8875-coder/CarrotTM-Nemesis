@@ -22,12 +22,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-/** Recognizes the comma's advertised CarrotVisionCompact service on the phone's LAN. */
+/** Recognizes the present and the earlier Carrot Web on the phone's LAN. */
 final class DeviceFinder {
   private static final String[] SKIP = {"lo", "rmnet", "ccmni", "pdp", "clat", "v4-", "tun",
       "ppp", "ims", "epdg", "radio", "dummy", "sit", "ip6"};
   private static final String[] LAN = {"wlan", "wl", "ap", "swlan", "softap", "eth", "en", "rndis", "usb", "br"};
   private static final String MARKER = "CarrotVisionCompact";
+  private static final String MODERN_MARKER = "\"server_build_id\"";
   private static final int MAX_BYTES = 256 * 1024;
 
   private DeviceFinder() {}
@@ -84,9 +85,18 @@ final class DeviceFinder {
   }
 
   private static boolean isCarrotWeb(String host) {
+    try {
+      return answers(host, "/api/v1/health", MODERN_MARKER)
+          || answers(host, "/js/realtime/vision_compact.js", MARKER);
+    } catch (IOException | SecurityException unavailable) {
+      return false; // No matching service on this hotspot address.
+    }
+  }
+
+  private static boolean answers(String host, String path, String marker) throws IOException {
     HttpURLConnection connection = null;
     try {
-      URL url = new URL("http", host, 7000, "/js/realtime/vision_compact.js");
+      URL url = new URL("http", host, 7000, path);
       connection = (HttpURLConnection) url.openConnection();
       connection.setConnectTimeout(400);
       connection.setReadTimeout(1500);
@@ -101,12 +111,10 @@ final class DeviceFinder {
           if (n <= 0) break;
           remaining -= n;
           String part = tail + new String(buffer, 0, n, StandardCharsets.ISO_8859_1);
-          if (part.contains(MARKER)) return true;
-          tail = part.substring(Math.max(0, part.length() - MARKER.length() + 1));
+          if (part.contains(marker)) return true;
+          tail = part.substring(Math.max(0, part.length() - marker.length() + 1));
         }
       }
-    } catch (IOException | SecurityException unavailable) {
-      // No matching service on this hotspot address.
     } finally {
       if (connection != null) connection.disconnect();
     }

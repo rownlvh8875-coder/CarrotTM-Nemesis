@@ -1,5 +1,9 @@
 # 휴대폰판 변경 이력
 
+## 2.36.11 (APK 배포 전)
+
+- 새 당근웹을 쓰는 콤마에 연결되지 않던 문제를 고쳤습니다. 자동 찾기도 새 당근웹을 인식하고, 연결하지 못하면 이유를 표시합니다. [원인과 확인한 범위](phone-vision3d/docs/carrot-web-23611.md)
+
 ## 2.36.10 정식판
 
 - [정식 APK와 체크섬](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.36.10) · [설치 및 업데이트](docs/phone-vision3d.md). 기존 2.36.9 정식판 위에 설치할 수 있습니다.
