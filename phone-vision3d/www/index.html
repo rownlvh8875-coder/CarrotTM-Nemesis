@@ -171,7 +171,9 @@
         <div class="rec-bar num" id="recBar" hidden></div>
         <!-- Never mistake the simulation for the road: it always says so, with the way out. -->
         <div class="sim-bar" id="simBar" hidden>
-          <span>시뮬레이션</span>
+          <button type="button" id="playBack" class="play-only" aria-label="10초 뒤로">−10초</button>
+          <span id="playText" class="num">시뮬레이션</span>
+          <button type="button" id="playOn" class="play-only" aria-label="10초 앞으로">+10초</button>
           <button type="button" id="simExit">콤마 연결</button>
         </div>
 
@@ -546,7 +548,10 @@
     <div class="panel-row">
       <div class="record-row">
         <span class="row-label">주행 기록</span>
-        <button type="button" class="btn" id="panelRec">기록 시작</button>
+        <span class="record-buttons">
+          <label class="btn file-btn">다시 보기<input id="panelPlay" type="file"></label>
+          <button type="button" class="btn" id="panelRec">기록 시작</button>
+        </span>
       </div>
       <span class="hint">차선·레이더·차량 상태와 이동 위치를 최대 10분 저장합니다. 카메라 영상은 담지 않고, 이 휴대폰에만 남습니다.</span>
     </div>

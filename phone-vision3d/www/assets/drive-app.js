@@ -19,6 +19,8 @@ import { VehicleCamera } from './vehicle-camera.mjs';
 import { RoadUserFigures } from './road-user-figures.mjs';
 import { carFinish } from "./car-finish.mjs";
 import { LeadBrake, LeadBrakeGlow } from "./lead-brake.mjs";
+import { CutIn, CutInWay } from "./cut-in.mjs";
+import { duskLook } from "./dusk.mjs";
 import { LeadAway, Chime } from "./lead-away.mjs";
 import { DriveCheck, driveLines, driveNote } from "./drive-check.mjs";
 import { postedLimit, LimitSign } from "./speed-limit.mjs";
@@ -1661,6 +1663,15 @@ var Te = class {
         )
       : 0;
   }
+  /** Jumps by some seconds. A new loop number makes the scene start afresh. */
+  skip(seconds) {
+    if (!this.rec || this.stopped) return;
+    this.offset = Math.max(0, Math.min(this.rec.duration - 1, this.position + seconds));
+    this.base = this.lastTick = performance.now();
+    const at = this.rec.frames.findIndex(frame => frame.t >= this.offset);
+    this.index = Math.max(0, at);
+    this.loops += 1;
+  }
   setRate(e) {
     [0.5, 1, 2].includes(e) &&
       ((this.offset = this.position), (this.base = performance.now()), (this.rate = e));
@@ -2984,11 +2995,12 @@ var Lm = class {
       this.resizeObserver.observe(e),
       this.resize();
   }
-  setTheme(e) {
-    let t = new J(e.sky);
+  setTheme(e, look = e) {
+    let t = new J(look.sky);
+    this.sun.color.set(look.sun ?? "#FFFFFF");
     (this.scene.background = t), this.scene.fog.color.copy(t), this.groundMat.color.set(e.ground);
     let n = d.SKY,
-      r = new J(e.skyTop || e.sky),
+      r = new J(look.skyTop || look.sky),
       i = this.sky.geometry.attributes.position,
       a = this.sky.geometry.attributes.color,
       o = new J();
@@ -2997,7 +3009,7 @@ var Lm = class {
       o.copy(t).lerp(r, Math.max(0, Math.min(1, s / n.topDeg)) ** n.curve),
         a.setXYZ(e, o.r, o.g, o.b);
     }
-    (a.needsUpdate = !0), this.hemi.groundColor.set(e.ground), this.hills?.setTheme(e);
+    (a.needsUpdate = !0), this.hemi.groundColor.set(e.ground), this.hills?.setTheme(look);
     let s = e === d.THEMES.light;
     (this.hemi.intensity = s ? 0.45 : 0.35), (this.scene.environmentIntensity = s ? 0.36 : 0.3);
   }
@@ -6226,7 +6238,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.48.0";
+const appVersion = "2.49.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6308,6 +6320,7 @@ var fy = gv();
 var my = new Fg(ty, ey(), $.accent);
 my.prepare().catch(error => console.warn("[vehicle bodies]", error));
 var hy = new Wg(ty, ey());
+const cutIn = new CutIn(), cutInWay = new CutInWay(ty.scene, ey().zone);
 const leadAway = new LeadAway(), chime = new Chime(), driveCheck = new DriveCheck();
 const awayNote = { alertStatus: 0, alertText1: "앞차가 출발했습니다", alertText2: "주변을 확인하세요" };
 let awayShown = false;
@@ -6579,10 +6592,15 @@ function Iy(e, t = {}) {
     e !== `replay` && ($.src = e),
     Ry?.setSourceKind(e);
 }
+// The hour is followed only where the app also chooses day and night by itself.
+const skyLook = () => $.theme === `auto` ? duskLook(ey(), Zv === "light", Qv()) : ey();
+let skyStep = null;
 function Ly() {
+  const look = skyLook();
+  skyStep = look.step;
   let e = ey(),
     t = {
-      "--sky": e.sky,
+      "--sky": look.sky,
       "--text": e.text,
       "--muted": e.muted,
       "--ok": e.ok,
@@ -6599,7 +6617,8 @@ function Ly() {
     updateGlassEffects(),
     hy.setColor(F($.egoColor)),
     document.querySelector(`meta[name="theme-color"]`)?.setAttribute(`content`, e.sky),
-    ty.setTheme(e),
+    ty.setTheme(e, look),
+    cutInWay.setColour(e.zone),
     ny.setTheme(e),
     my.setTheme(e),
     hy.setTheme(e),
@@ -6757,7 +6776,7 @@ document.getElementById(`btnSnap`).addEventListener(`click`, Uy),
   Ly(),
   setInterval(() => {
     let e = $v();
-    e !== Zv && ((Zv = e), Ly());
+    (e !== Zv || skyLook().step !== skyStep) && ((Zv = e), Ly());
   }, d.AUTO_THEME.checkMs),
   (ty.onShedLoad = () =>
     by.enabled
@@ -6897,7 +6916,32 @@ function toggleSim() {
   if (Ny !== "sim") Iy("sim");
   else Iy("live"), Ry.refresh(), showMapNotice();
 }
-document.getElementById("simExit").addEventListener("click", toggleSim);
+// Both ways out of a picture that is not the road now lead to the comma.
+const leavePlay = () => { Iy("live"), Ry.refresh(), showMapNotice(); };
+document.getElementById("simExit").addEventListener("click", leavePlay);
+for (const [id, seconds] of [["playBack", -10], ["playOn", 10]])
+  document.getElementById(id).addEventListener("click", () => {
+    if (Ny !== "replay") return;
+    My.skip(seconds);
+    Bv.reset(), modelFrames.reset(), cutIn.reset();
+  });
+document.getElementById("panelPlay").addEventListener("change", event => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  phonePanel.close();
+  Iy("replay", { file });
+});
+const playText = document.getElementById("playText");
+function updatePlayBar() {
+  const shown = Ny === "sim" || Ny === "replay";
+  if (simBar.hidden === shown) simBar.hidden = !shown;
+  if (simBar.dataset.kind !== Ny) simBar.dataset.kind = Ny;
+  const clock = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+  const text = Ny !== "replay" ? "시뮬레이션" : My.error ? "열 수 없는 기록 파일" : !My.rec ? "기록 읽는 중"
+    : "지난 주행 " + clock(My.position) + " / " + clock(My.rec.duration);
+  if (playText.textContent !== text) playText.textContent = text;
+}
 const vb = new ConnectCard({ parse: Oe, onHost: _b, onSim: toggleSim });
 // A drive to look at later: at most ten minutes, kept on this phone only.
 const driveRecord = { seconds: 600, bytes: 15e7, bar: document.getElementById("recBar"), text: "" };
@@ -6972,7 +7016,7 @@ function yb(e, t, now) {
   const host = My?.host || "";
   const kind = connectKind({ now, since: pb.downSince || now, connected, hosts: pb.hosts, host, canFind: fb() });
   vb.set(kind, pb.hosts, host);
-  if (simBar.hidden === (Ny === "sim")) simBar.hidden = Ny !== "sim";
+  updatePlayBar();
 }
 var bb = 0;
 var xb = !1;
@@ -7088,6 +7132,9 @@ function kb(e) {
   // Only on the drawing of the very car that was measured.
   leadBrakeGlow.update(f?.lead === 1 && Math.abs(f.xf - leadBrake.distance) < 4 ? braking : 0, f, f && my.tailShape(f),
     Zv === "dark", at => Xe(f.xf, f.yl, 0, at));
+  const ownSignal = !!(n?.leftBlinker || n?.rightBlinker) || (Ny === "live" ? laneChangeActive(e) : ot(zv.get("lateralPlan")).state >= 2);
+  const joining = cutIn.update(u, tb.count > 1 ? ob : null, { speed: n?.vEgo ?? 0, steady: !Ty.reverse && !ownSignal }, e);
+  cutInWay.update(joining && u.find(car => car.id === joining.id), tb.count > 1 ? ob : null, n?.vEgo ?? 0, t, (xf, yl, at) => Xe(xf, yl, d.GROUND_LIFT_M + .012, at));
   ry.update(o?.path, f && f.leadBlend > 0.5 ? f.xf : null, t, Vv);
   let p = zv.age(`modelV2`, e),
     m = My?.connection ?? { state: `idle`, text: `` };
@@ -7377,7 +7424,7 @@ document.getElementById(`toastOk`).addEventListener(`click`, () => {
     bus: zv,
     tracker: Bv,
     scenery: mapScenery,
-    leadBrakeGlow, leadBrake, leadAway, driveCheck,
+    cutIn, cutInWay, leadBrakeGlow, leadBrake, leadAway, driveCheck,
     world: ty,
     geoBuf: Uv,
     get source() {
