@@ -59,6 +59,22 @@ function vacancy(entry,boxes,width,height,at,light) {
 }
 const isVacant=v=>v?.views>=4 && v.at-v.since>=(v.faint ? faintMs : clearMs);
 
+// The appearance head has a fourth output for bodies that are no passenger
+// car. A small lorry the detector called a car kept it above .30 in most views.
+// Dark sedans pass .30 now and then, so most recent views have to agree.
+// A tiny van passes it at range as well, but keeps some van appearance.
+const passenger=["car","suv","van"];
+function foreignBody(entry,box,at) {
+  const views=(entry.foreign||[]).filter(v=>at-v.at<=4500);
+  entry.foreign=views;
+  if (box?.appearance?.length===4 && box.score>=.45) {
+    if (box.appearance[3]<.20) entry.foreign=[];
+    else views.push({at,high:box.appearance[3]>=.30 && box.appearance[2]<.20});
+  }
+  const high=entry.foreign.filter(v=>v.high).length;
+  return high>=2 && high>=.60*entry.foreign.length;
+}
+
 // A narrow hatchback can look like a van, especially at night. Estimated
 // image extents are a consistency check, never size or distance readouts.
 function checkCarrier(entry,car,box,width,at) {
@@ -279,6 +295,10 @@ export class CameraFusion {
       const m=byId.get(c.id);
       if (m) this.optical.bind(linked,m.box,c,at);
       if (m && linked.get(m.box)?.partial) m.type=null;
+      // Tail lamps can outvote a clear van outline. Withhold, never promote.
+      const look=m?.box.appearance;
+      if (m?.type==="car" && look?.[2]>=.40 && look[2]-Math.max(look[0],look[1])>=.10)
+        m.type=null;
       if (m?.type!=="car" || !(m.box.generic || m.box.rear?.lowLight)) continue;
       const scale=(c.xf+1.5)/(.77*width);
       const w=(m.box.r-m.box.x)*scale, h=(m.box.b-m.box.y)*scale;
@@ -315,6 +335,7 @@ export class CameraFusion {
         entry.miss=0;
         entry.streak=0;
         entry.lastNamed=null;
+        entry.foreign=null;
       }
       entry.bridged=!!match?.bridge;
       const profile=bodyProfile(entry,c,track?.partial ? null : match,width,at);
@@ -431,6 +452,12 @@ export class CameraFusion {
               (label!=="suv" || !(match.box.shape || match.box.carrier || match.box.longBody)))
             ready.set(c.id,label);
         }
+      }
+      if (foreignBody(entry,match?.box,at)) {
+        ready.delete(c.id);
+        if (passenger.includes(this.history.value(c.id,at))) this.history.forget(c.id);
+        if (passenger.includes(entry.confirmed)) entry.confirmed=null;
+        if (passenger.includes(match?.type)) match.type=null;
       }
       const miss=!match && c.weak && reference && exposed(c,boxes,width,height);
       // A parked vision-only return can be a wall. Keep the range but
