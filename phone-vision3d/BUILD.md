@@ -1,6 +1,6 @@
 # Android 휴대폰판 빌드
 
-> 2.32부터 정식 패키지와 서명이 새로 정해졌습니다. Android 8.0 이상에서 이전 앱과 함께 설치할 수 있습니다. [설치와 검증](../docs/phone-vision3d.md) · [2.36.11 정식 릴리스](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.36.11)
+> 2.32부터 정식 패키지와 서명이 새로 정해졌습니다. Android 8.0 이상에서 이전 앱과 함께 설치할 수 있습니다. [설치와 검증](../docs/phone-vision3d.md) · [2.36.12 정식 릴리스](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.36.12)
 
 이 프로젝트는 `www/index.html`과 ES 모듈, `android/com/`의 Java 코드 전체, `android/res/`의 리소스로 APK를 만듭니다. 저장소의 기본 모델로는 로컬 SDK만으로 빌드할 수 있습니다. 2.36.10부터 정식 APK의 내 차 외장은 외부 빌드 입력으로 지정합니다.
 
@@ -53,7 +53,7 @@ Windows PowerShell에서는 `py tools/build_apk.py`를 실행합니다. 결과�
 
 ```sh
 python3 tools/build_apk.py --release-ego /local/santafe-tm-2021.glb --sign
-apk=build/CarrotTM-2.36.11.apk
+apk=build/CarrotTM-2.36.12.apk
 "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
 "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk"
 sha256sum "$apk"
