@@ -70,7 +70,7 @@
 .lead-value i { font-style: normal; font-size: 17px; color: var(--muted); }
 .lead-card.is-range .lead-value b { opacity: .72; }
 
-.view.is-stale .lead-card, .view.is-stale .lead-mark { opacity: .3 !important; filter: grayscale(); }
+.view.is-stale .lead-card { opacity: .3 !important; filter: grayscale(); }
 
 /* closing in on it: how hard this car would have to brake, by colour. Display only */
 .lead-card { transition: opacity .15s, background .25s, box-shadow .25s; }
@@ -80,14 +80,8 @@
 .lead-card[data-approach=now] :is(b, i, .lead-name) { color: #fff; }
 :root[data-theme=light] .lead-card[data-approach=soon] { background: #fff1d9f5; box-shadow: inset 0 0 0 2px #b25000; }
 :root[data-theme=light] .lead-card[data-approach=soon] :is(b, i, .lead-name) { color: #8f4000; }
-.lead-mark[data-approach=soon] { background: #ff9f0a; }
-.lead-mark[data-approach=now] { background: #ff453a; }
 
 /* where that car is in the scene, without covering the traffic beyond it */
-.lead-mark {
-  position: absolute; left: 0; top: 0; width: 22px; height: 13px; will-change: transform;
-  background: var(--accent); clip-path: polygon(0 0, 50% 45%, 100% 0, 50% 100%);
-}
 
 /* a message from the driving assist never lands on the distance or the own car */
 :root:not([data-narrow]) .alert { max-width: min(620px, calc(100% - 2 * 216px)); }
@@ -123,10 +117,64 @@
 :root[data-layout=mini] .road-lane-status { flex-direction: column; align-items: flex-start; gap: 0; font-size: 14px; }
 /* it is too short for a message above the distance: the message takes the bottom edge */
 :root[data-layout=mini][data-narrow][data-compact] .alert { bottom: calc(8px + var(--safe-b)); }
-:root[data-layout=mini] .hud.has-alert .lead-card,
 :root[data-layout=mini] .hud.has-alert .hud-tools { bottom: calc(16px + var(--alert-h, 60px) + var(--safe-b)); }
 
-.is-pip .lead-card, .is-pip .lead-mark { display: none !important; }
+.is-pip .lead-card { display: none !important; }
 
 .connect-note { margin: 6px 6px 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); word-break: keep-all; }
 #allSettings > summary { padding: 4px 0; }
+
+/* --- One calm screen: speed on the left, assist and set speed on the right,
+   the distance on the road behind the car it belongs to. No panels. --- */
+.speed { font-weight: 500; letter-spacing: -.055em; }
+.speed, .speed-side, .unit { text-shadow: none; }
+.unit, :root[data-compact] .unit { font-size: 15px; font-weight: 500; }
+.gears.is-forward { display: none; }
+
+.hud > .chips {
+  position: absolute; top: calc(20px + var(--safe-t)); right: calc(24px + var(--safe-r));
+  flex-wrap: nowrap; gap: 14px; transition: opacity .3s;
+}
+:root[data-compact] .hud > .chips { top: calc(14px + var(--safe-t)); right: calc(16px + var(--safe-r)); gap: 12px; }
+.view.is-stale .hud > .chips { opacity: .3; filter: grayscale(); }
+.view.is-parked .hud > .chips { visibility: hidden; }
+#chipEngaged, :root[data-compact] #chipEngaged {
+  width: 46px; height: 46px; padding: 0; justify-content: center; color: var(--muted);
+  background: var(--fill); transition: background .25s, color .25s;
+}
+#chipEngaged svg, :root[data-compact] #chipEngaged svg { width: 30px; height: 30px; stroke-width: 1.7px; }
+#chipEngaged.on, :root[data-compact] #chipEngaged.on { color: #fff; background: #2f6bff; }
+/* still read out, no longer drawn */
+#chipEngaged > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#chipCruise, :root[data-compact] #chipCruise { order: -1; height: 46px; padding: 0; font-size: 0; }
+#chipCruise b { margin: 0; font-size: 34px; font-weight: 500; letter-spacing: -.04em; }
+
+.road-lane-status, #btnSnap { display: none !important; }
+.hud-tools .icon-btn { background: none; box-shadow: none; opacity: .55; backdrop-filter: none; }
+
+.lead-card, :root[data-compact] .lead-card {
+  left: 0; top: 0; right: auto; bottom: auto; height: 23px; padding: 0 8px; gap: 4px; border-radius: 12px;
+  color: #fff; background: #12161cc4; box-shadow: none; will-change: transform;
+}
+:root[data-theme=light] .lead-card { color: #fff; background: #30363dd9; box-shadow: none; }
+.lead-name { display: none; }
+.lead-card.is-range .lead-name { display: block; font-size: 13px; color: #ffffffc4; }
+.lead-name span:first-child { display: none; }
+.lead-value { gap: 3px; font-weight: 600; }
+.lead-value b, :root[data-compact] .lead-value b { min-width: 0; font-size: 16px; letter-spacing: -.02em; }
+.lead-value i, :root[data-compact] .lead-value i { font-size: 11px; color: #ffffffb8; }
+.lead-card[data-approach=soon], :root[data-theme=light] .lead-card[data-approach=soon] { background: #ff9f0a; box-shadow: none; }
+.lead-card[data-approach=soon] :is(b, i, .lead-name) { color: #1c1200; }
+.lead-card[data-approach=now], :root[data-theme=light] .lead-card[data-approach=now] { background: #e5281f; box-shadow: none; }
+
+/* in a small window the light and the arrows go below the set speed */
+:root[data-layout=mini] .hud-tl .hud-tc.hud-tc.hud-tc { top: calc(68px + var(--safe-t)); }
+
+/* required credit of the map, as quiet as it may be */
+.map-shown, :root[data-compact] .map-shown, :root[data-narrow] .has-lanes .map-shown {
+  top: auto; right: auto; left: calc(14px + var(--safe-l)); bottom: calc(10px + var(--safe-b));
+  padding: 0; max-width: calc(100vw - 150px); text-align: left; white-space: nowrap;
+  font-size: 11px; font-weight: 500; color: var(--muted); background: none; box-shadow: none; backdrop-filter: none;
+}
+:root[data-layout=mini] .map-shown, :root[data-layout=mini] .hud.is-waiting .map-shown { top: auto; }
+:root[data-layout=mini] .hud.has-alert .map-shown { bottom: calc(18px + var(--alert-h, 60px) + var(--safe-b)); }

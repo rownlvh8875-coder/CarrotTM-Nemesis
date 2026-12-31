@@ -1,3 +1,4 @@
+import { themes } from './fsd-look.mjs';
 import {nearLane, conflictsWithLane, surfaceRoad, roadWidth, roadSections, roadGeometry, markedCrossing, crossingGeometry} from './surface-roads.mjs';
 import { passageTags } from './passage-tags.js';
 import { PassageLayer } from './passage-layer.js';
@@ -252,62 +253,13 @@ function footprint(engine, item) {
   return new engine.ShapeGeometry(shape, 1);
 }
 
-// Only footprint and (when supplied) height come from the map. Repeated
-// window bays are a distance-faded material, not individual detected windows.
-// Keep one draw per building and no third-party textures.
-function facadeMaterial(material) {
-  const night={value:0};
-  material.userData.night=night;
-  material.onBeforeCompile=shader=>{
-    shader.uniforms.streetNight=night;
-    shader.vertexShader=shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 elevation;\nvarying vec4 bay;')
-      .replace('#include <begin_vertex>','#include <begin_vertex>\nbay=elevation;');
-    shader.fragmentShader=shader.fragmentShader
-      .replace('#include <common>','#include <common>\nvarying vec4 bay;\nuniform float streetNight;')
-      .replace('#include <color_fragment>',`#include <color_fragment>
-        vec2 aa = clamp(fwidth(bay.xy)*0.62, 0.006, 0.32);
-        vec2 cell = abs(fract(bay.xy) - vec2(.50,.55));
-        bool office=abs(bay.z-1.)<.25;
-        bool home=abs(bay.z-2.)<.25;
-        bool plain=bay.z>2.5;
-        vec2 pane=office ? vec2(.453,.37) : (home ? vec2(.31,.27) : vec2(.36,.28));
-        vec2 gate=1.0-smoothstep(pane-aa,pane+aa,cell);
-        float detail=1.0-smoothstep(.11,.31,max(aa.x,aa.y));
-        float panels=plain ? 0. : gate.x*gate.y*detail;
-        float lip=(1.0-smoothstep(.03,.06+aa.y,abs(fract(bay.y)-.11)))*detail;
-        float trim=(1.0-smoothstep(.012,.022+aa.x,cell.x))*detail;
-        float wallMask=step(0.0,bay.y);
-        float sheen=.86+.20*fract(bay.y);
-        vec3 glazing=office ? vec3(.39,.56,.72) : vec3(.46,.54,.63);
-        vec3 tint=mix(vec3(1.), glazing*sheen,panels*(1.-.45*trim));
-        diffuseColor.rgb *= mix(vec3(1.), tint*(1.-(home ? .19 : .09)*lip),wallMask);
-        float glow=0.;
-        if (streetNight>0. && wallMask>0. && panels>0.) {
-          // Subdued decorative light. Stable per bay, tile and frame.
-          vec2 windowId=floor(bay.xy);
-          float key=fract(dot(windowId,vec2(.4173,.6917))+bay.w);
-          float lit=step(.75,fract(key*(key+4.13)));
-          glow=lit*panels*(1.-.66*trim)*(.54+.46*bay.w);
-        }
-      `)
-      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-        totalEmissiveRadiance += vec3(.074,.055,.037)*glow;
-      `);
-  };
-  material.customProgramCacheKey=()=>"surrounding-wall-3";
-  return material;
-}
-
 function buildingGeometry(engine, item, scale) {
   const positions = [];
-  const colors = [], elevation=[];
+  const colors = [];
   const y = item.height;
-  const levels=item.levels ?? Math.max(1,Math.round(y/3.3));
-  const kind=({office:1,home:2,plain:3})[item.facade] ?? 0;
+
   const shade=item.shade ?? .5;
   const red=.92+.16*shade, blue=1.05-.14*shade;
-  const bayWidth=kind===1 ? 2.3 : kind===2 ? 3.2 : 2.65;
   const cap = footprint(engine, item);
   const capPosition = cap.getAttribute('position');
   const capIndex = cap.getIndex();
@@ -315,7 +267,6 @@ function buildingGeometry(engine, item, scale) {
     const index = capIndex ? capIndex.getX(i) : i;
     positions.push(capPosition.getX(index), y, -capPosition.getY(index));
     colors.push(0.86, 0.91, 0.97);
-    elevation.push(-1,-1,0,0);
   }
   cap.dispose();
 
@@ -325,11 +276,9 @@ function buildingGeometry(engine, item, scale) {
       const [bx, by] = ring[(i + 1) % ring.length];
       const a = [ax - item.center[0], -(ay - item.center[1])];
       const b = [bx - item.center[0], -(by - item.center[1])];
-      const bays=Math.max(1,Math.round(Math.hypot(ax-bx,ay-by)*scale/bayWidth));
       const orientation = 0.82 + 0.18 * Math.abs(ax - bx) / (Math.hypot(ax - bx, ay - by) || 1);
       for (const [point, top] of [[a, false], [b, false], [a, true], [b, false], [b, true], [a, true]]) {
         positions.push(point[0], top ? y : 0.02, point[1]);
-        elevation.push(point===a ? 0 : bays,top ? levels : 0,kind,shade);
         const light = orientation * (top ? 1 : 0.73);
         colors.push(light*red, light, light*blue);
       }
@@ -337,7 +286,6 @@ function buildingGeometry(engine, item, scale) {
   }
   const geometry = new engine.Geometry();
   geometry.setAttribute('position', new engine.Attribute(new Float32Array(positions), 3));
-  geometry.setAttribute('elevation',new engine.Attribute(new Float32Array(elevation),4));
   geometry.setAttribute('color', new engine.Attribute(new Float32Array(colors), 3));
   geometry.computeVertexNormals();
   return geometry;
@@ -413,8 +361,8 @@ export class SceneryMapLayer {
     this.placed.add(this.origin);
     this.placed.visible = false;
     scene.add(this.placed);
-    this.wall = facadeMaterial(new engine.StandardMaterial({ color: '#7a8796', roughness: 0.88,
-      vertexColors: true, side: 2 }));
+    // Quiet masses: only footprint and height come from the map.
+    this.wall = new engine.StandardMaterial({ roughness: 1, vertexColors: true, side: 2 });
     this.crossing = new engine.BasicMaterial({color:'#ced5dc', side:2, transparent:true, opacity:.76, depthWrite:false});
     this.road = new engine.BasicMaterial({color: '#303943', vertexColors:true, side:2});
     this.sidewalk = new engine.BasicMaterial({color: '#626b75', side: 2});
@@ -556,10 +504,13 @@ export class SceneryMapLayer {
     }
     if (theme !== this.theme) {
       this.theme = theme;
-      this.road.color.set(theme === 'light' ? '#77818d' : '#333b46');
-      this.wall.userData.night.value=theme==='light' ? 0 : 1;
-      this.wall.color.set(theme === 'light' ? '#b7bfcb' : '#647587');
-      this.sidewalk.color.set(theme === 'light' ? '#d5d9dd' : '#465260');
+      const palette = themes[theme] ?? themes.dark;
+      this.road.color.set(palette.mapRoad);
+      this.wall.color.set(palette.building);
+      // Part of the light is even, so no side turns into a dark block.
+      this.wall.emissive.set(palette.building).multiplyScalar(theme === 'light' ? 0.24 : 0.12);
+      this.sidewalk.color.set(palette.sidewalk);
+      this.crossing.color.set(palette.crossing);
     }
     this.placed.rotation.y = local.course;
     this.placed.scale.set(local.scale, 1, local.scale);
@@ -573,7 +524,7 @@ export class SceneryMapLayer {
       }
       material.opacity = alpha;
     }
-    this.crossing.opacity=alpha*(theme==='light' ? .78:.49);
+    this.crossing.opacity=alpha*.6;
     const badgeState = state || this.placed.visible ? this.source : 'empty';
     if (this.badge.dataset.state !== badgeState || this.attribution !== this.map.attribution) {
       this.badge.dataset.state = badgeState;

@@ -39,14 +39,6 @@
               <div class="gears num" id="gears" aria-label="기어" hidden><span>P</span><span>R</span><span>N</span><span>D</span></div>
             </div>
           </div>
-          <div class="chips">
-            <!-- steering assist and whether it is working, in one chip -->
-            <div class="chip glass" id="chipEngaged" aria-label="조향 보조">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M3.5 10.5h6M14.5 10.5h6M12 14.5V21"/></svg>
-              <span class="chip-name">조향 보조</span><span class="chip-state" id="chipEngagedText">대기</span>
-            </div>
-            <div class="chip glass" id="chipCruise">설정 <b class="num" id="cruise">–</b></div>
-          </div>
           <div class="road-lane-status glass" id="passageStatus" hidden></div>
           <div class="road-lane-status glass" id="roadLaneStatus" hidden>
             <span data-lane-total></span>
@@ -78,6 +70,15 @@
           <div class="lc-chip glass" id="lcChip" hidden></div>
         </div>
 
+        <div class="chips">
+          <!-- steering assist and whether it is working, in one chip -->
+          <div class="chip" id="chipEngaged" aria-label="조향 보조">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M3.5 10.5h6M14.5 10.5h6M12 14.5V21"/></svg>
+            <span class="chip-name">조향 보조</span><span class="chip-state" id="chipEngagedText">대기</span>
+          </div>
+          <div class="chip" id="chipCruise">설정 <b class="num" id="cruise">–</b></div>
+        </div>
+
 
         <!-- Before the drive (the parked view), under the car: the time, the weather, and what the
              comma knows about the car and itself. The car is framed in what is free above it. -->
@@ -107,8 +108,7 @@
           </div>
         </div>
 
-        <!-- The car ahead: its distance in a fixed corner, and a small mark over the car itself. -->
-        <div class="lead-mark" id="leadMark" aria-hidden="true" hidden></div>
+        <!-- The car ahead: its distance on the road behind it. -->
         <div class="lead-card" id="leadTag" role="img" hidden>
           <div class="lead-name"><span>앞차</span><span id="leadType"></span></div>
           <div class="lead-value num"><b id="leadValue">–</b><i>m</i></div>

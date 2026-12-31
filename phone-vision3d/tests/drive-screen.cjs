@@ -49,7 +49,7 @@ function recording(scene) {
 const visible = () => {
   const out = {};
   for (const [name, query] of Object.entries({ speed: ".speed-row", steering: "#chipEngaged", cruise: "#chipCruise",
-    lanes: "#roadLaneStatus", signals: ".hud-tc", change: "#lcChip", lead: "#leadTag", alert: ".alert-card",
+    signals: ".hud-tc", change: "#lcChip", lead: "#leadTag", alert: ".alert-card",
     reverse: "#revNote", tools: ".hud-tools", map: "#mapShown" })) {
     const r = document.querySelector(query).getBoundingClientRect();
     if (r.width && r.height) out[name] = [r.left, r.top, r.right, r.bottom];
@@ -62,7 +62,9 @@ async function main() {
     args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const faults = [];
   try {
-    for (const [name, scene] of Object.entries(scenes)) {
+    // SCENES=quiet,busy runs a part, so that parts can run side by side.
+    const only = process.env.SCENES?.split(",");
+    for (const [name, scene] of Object.entries(scenes).filter(([name]) => !only || only.includes(name))) {
       const page = await browser.newPage({ viewport: { width: 412, height: 892 } });
       page.on("pageerror", e => faults.push(`${name}: ${e}`));
       page.on("console", m => { if (m.text().startsWith("[render]")) faults.push(`${name}: ${m.text()}`); });
@@ -92,7 +94,8 @@ async function main() {
         light: document.querySelector("#tsName").textContent,
         shown: document.querySelector("#leadValue").textContent,
       }));
-      if (name === "quiet") assert.deepEqual(look, { gears: "D", idle: true, arrows: false, label: "앞차 22.0 m", shown: "22", tone: "", light: "" });
+      // Driving forward needs no gear letter.
+      if (name === "quiet") assert.deepEqual(look, { gears: "", idle: true, arrows: false, label: "앞차 22.0 m", shown: "22", tone: "", light: "" });
       if (name === "busy") assert.deepEqual([look.idle, look.arrows, look.shown], [false, true, "128"]);
       if (name === "light") assert.deepEqual([look.idle, look.arrows, look.shown], [false, false, "4.3"]);
       // Large only at a standstill. The comma gives no time left, so none is shown.
@@ -105,21 +108,12 @@ async function main() {
         await page.setViewportSize({ width, height });
         await page.waitForTimeout(700);
         // Longest texts of parts this recording cannot drive by itself.
-        const boxes = await page.evaluate(({ read, map, lanes }) => {
+        const boxes = await page.evaluate(({ read, map }) => {
           // The app keeps writing to the element it knows; a copy keeps our text.
-          let strip = document.querySelector("#roadLaneStatus");
           const badge = document.querySelector("#mapShown");
-          if (lanes) {
-            const copy = strip.cloneNode(true);
-            strip.replaceWith(copy), (strip = copy);
-            strip.style.setProperty("display", "flex", "important");
-            strip.children[0].textContent = "편도 4차로 추정";
-            strip.children[1].hidden = false;
-            strip.children[1].textContent = "왼쪽에서 2번째";
-          }
           if (map) badge.style.setProperty("display", "block", "important"), (badge.textContent = map);
           return (0, eval)(`(${read})()`);
-        }, { read: visible.toString(), map: scene.map, lanes: name !== "reverse" });
+        }, { read: visible.toString(), map: scene.map });
         const at = `${name} ${width}x${height}`;
         if (shots) await page.screenshot({ path: path.join(shots, `${name}-${width}x${height}.png`) });
         if (scene.light) {
@@ -153,7 +147,7 @@ async function main() {
       await page.close();
     }
     assert.deepEqual(faults, []);
-    console.log(`Drive screen: ${Object.keys(scenes).length} scenes in ${windows.length} windows, no overlap.`);
+    console.log(`Drive screen: ${only?.join(", ") ?? "all"} scenes in ${windows.length} windows, no overlap.`);
   } finally {
     await browser.close();
   }

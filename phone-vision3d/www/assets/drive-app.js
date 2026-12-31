@@ -1,4 +1,5 @@
 import { SteadyPose } from "./steady-pose.mjs";
+import { themes, pathBand, leadSpot } from "./fsd-look.mjs";
 import { ApproachCue, LeadPresence, LeadReadout, driveFrame, leadLabel } from "./drive-view.mjs";
 import { bindUpdates, updateAllowed } from './phone-updates.mjs';
 import { SurroundingsPosition } from "./surroundings-position.mjs";
@@ -359,14 +360,7 @@ var d = {
     idleAlpha: 0.6,
     easeS: 0.35,
     rainbow: { waveM: 36, saturation: 0.9, lightness: 0.58 },
-    band: [
-      [1.1, 0],
-      [0.96, 1],
-      [0.8, 0.4],
-      [-0.8, 0.4],
-      [-0.96, 1],
-      [-1.1, 0],
-    ],
+    band: pathBand,
   },
   PATH_END_BEFORE_LEAD_M: 3,
   LANE_FADE_START_M: 55,
@@ -442,90 +436,7 @@ var d = {
     { id: `black`, name: `검정`, hex: `#1C1E22` },
     { id: `blue`, name: `파랑`, hex: `#2E4C7A` },
   ],
-  THEMES: {
-    dark: {
-      roadFlow: 0.45,
-      roadSeam: 1.6,
-      roadGrain: 0.4,
-      kerb: `#0D1014`,
-      verge: `#171B21`,
-      sky: `#17202C`,
-      ground: `#10151B`,
-      road: `#262D37`,
-      lane: `#E4E8EC`,
-      edge: `#ADB8C5`,
-      skyTop: `#080D16`,
-      scenery: {
-        Trunk: `#22262B`,
-        Leaf: `#1F2C27`,
-        LeafDark: `#19241F`,
-        Wall: `#1E232B`,
-        WallB: `#181C22`,
-        Window: `#33404F`,
-        Roof: `#15191E`,
-      },
-      pathIdle: `#8D96A3`,
-      text: `#F5F5F7`,
-      muted: `rgba(235,235,245,0.66)`,
-      ok: `#30D158`,
-      okBg: `rgba(48,209,88,0.22)`,
-      track: `rgba(255,255,255,0.14)`,
-      bar: `rgba(255,255,255,0.88)`,
-      warn: `#FF9F0A`,
-      danger: `#FF453A`,
-      centre: `#F2C230`,
-      zone: `#FFB340`,
-      carBody: `#D3D7DC`,
-      carGlass: `#10151A`,
-      carTail: `#E5484D`,
-      carTire: `#0A0B0D`,
-      carTrim: `#16191D`,
-      carRim: `#AEB5BD`,
-      post: `#6F767F`,
-      shadow: 0.55,
-    },
-    light: {
-      roadFlow: 0.05,
-      roadSeam: -0.13,
-      roadGrain: 0.08,
-      kerb: `#B4BBC3`,
-      verge: `#DEE3E8`,
-      sky: `#EDF1F5`,
-      ground: `#BFC6CC`,
-      road: `#656D79`,
-      lane: `#FFFFFF`,
-      edge: `#CBD2DF`,
-      skyTop: `#B5C8DE`,
-      scenery: {
-        Trunk: `#7C7168`,
-        Leaf: `#8FAE8B`,
-        LeafDark: `#779A7B`,
-        Wall: `#F2F4F6`,
-        WallB: `#DDE1E6`,
-        Window: `#A9B7C7`,
-        Roof: `#CED3D9`,
-      },
-      pathIdle: `#7C8794`,
-      text: `#1D1D1F`,
-      muted: `rgba(60,60,67,0.80)`,
-      ok: `#1B7F3B`,
-      okBg: `rgba(52,199,89,0.22)`,
-      track: `rgba(60,60,67,0.16)`,
-      bar: `rgba(60,60,67,0.78)`,
-      warn: `#B25000`,
-      danger: `#D70015`,
-      centre: `#E6A700`,
-      zone: `#FF8A00`,
-      carBody: `#C7CFD8`,
-      carGlass: `#2B323A`,
-      carTail: `#D93A3F`,
-      carTire: `#1D2126`,
-      carTrim: `#2A2F35`,
-      carRim: `#C4CAD1`,
-      post: `#8D949C`,
-      shadow: 0.28,
-    },
-  },
+  THEMES: themes,
 };
 var f = Array.from({ length: 33 }, (e, t) => 192 * (t / 32) ** 2);
 var p = Array.from({ length: 33 }, (e, t) => 10 * (t / 32) ** 2);
@@ -2988,6 +2899,8 @@ var Lm = class {
       (this.lookX = 0),
       (this.lookTarget = new W(0, 0, -n.lookAhead)),
       (this.tmp = new W()),
+      (this.egoPoint = new W()),
+      (this.egoPixel = { x: 0, y: 0 }),
       (this.lift = 0),
       (this.liftGoal = 0),
       (this.rise = 0),
@@ -3220,6 +3133,15 @@ var Lm = class {
     return n.z > 1 || n.z < -1
       ? null
       : ((t.x = (n.x * 0.5 + 0.5) * this.width), (t.y = (-n.y * 0.5 + 0.5) * this.height), t);
+  }
+  // The highest pixel of the own car: its bonnet or its roof.
+  egoTop({ length, height }) {
+    let top = this.height;
+    for (const [y, z] of [[height * 0.62, 0.2], [height, length * 0.42]]) {
+      const at = this.project(this.egoPoint.set(0, y, z), this.egoPixel);
+      if (at) top = Math.min(top, at.y);
+    }
+    return top;
   }
   get info() {
     return this.renderer.info.render;
@@ -3966,9 +3888,9 @@ function _g(e, { instanced: t = !1 } = {}) {
     Body: r(
       new Pl({
         color: 16777215,
-        roughness: 0.37,
-        metalness: 0.32,
-        envMapIntensity: 0.94,
+        roughness: 0.58,
+        metalness: 0.06,
+        envMapIntensity: 0.9,
         transparent: n,
       }),
     ),
@@ -4097,43 +4019,6 @@ function bg() {
       (n.data[s] = o), (n.data[s + 1] = o), (n.data[s + 2] = o), (n.data[s + 3] = 255);
     }
   return t.putImageData(n, 0, 0), (yg = new ec(e)), yg;
-}
-var xg = { widthM: 2.2, lengthM: 3.4, gapM: 0.3, fullM: 15, maxLong: 3, maxWide: 1.3 };
-function Sg(e, t = xg) {
-  let n = Math.max(1, Math.min(t.maxLong, e / t.fullM));
-  return { long: n, wide: 1 + ((n - 1) / (t.maxLong - 1)) * (t.maxWide - 1) };
-}
-var Cg = null;
-function wg() {
-  if (Cg) return Cg;
-  let e = document.createElement(`canvas`);
-  (e.width = 128), (e.height = 192);
-  let t = e.getContext(`2d`),
-    n = t.createImageData(128, 192),
-    r = (e, t, n) => {
-      let r = Math.max(0, Math.min(1, (n - e) / (t - e)));
-      return r * r * (3 - 2 * r);
-    },
-    i = 0.55,
-    a = Math.hypot(1, i),
-    o = [1, 0.72, 0.46];
-  for (let e = 0; e < 192; e += 1)
-    for (let t = 0; t < 128; t += 1) {
-      let s = Math.abs(((t + 0.5) / 128 - 0.5) * xg.widthM),
-        c = ((e + 0.5) / 192) * xg.lengthM,
-        l = 1 - r(0.78, 0.94, s),
-        u = 0;
-      for (let e = 0; e < 3; e += 1) {
-        let t = Math.abs(c - (0.34 + e * 0.98 + i * s)) / a,
-          n = 1 - r(0.1, 0.16, t),
-          d = 0.34 * Math.exp(-((t / 0.26) ** 2));
-        u = Math.max(u, o[e] * l * (n + d * (1 - n)));
-      }
-      let d = Math.round(255 * Math.min(1, u)),
-        f = (e * 128 + t) * 4;
-      (n.data[f] = d), (n.data[f + 1] = d), (n.data[f + 2] = d), (n.data[f + 3] = 255);
-    }
-  return t.putImageData(n, 0, 0), (Cg = new ec(e)), Cg;
 }
 async function Tg(e, t) {
   let n = await new fh().loadAsync(e);
@@ -4387,6 +4272,7 @@ var Fg = class {
       (this.limit = this.max),
       (this.lod = { near: d.LOD.near, far: d.LOD.far }),
       (this.bodyColor = new J(t.carBody)),
+      (this.leadColor = new J(t.leadBody)),
       (this.accent = new J(n)),
       (this.tmpColor = new J()),
       (this.m4 = new q()),
@@ -4403,22 +4289,7 @@ var Fg = class {
       (this.typed = new Map()),
       (this.far = new Pg(e.scene, this.materials, this.shadowMat, this.max)),
       (this.isFar = new Map());
-    let r = new bl(xg.widthM, xg.lengthM);
-    r.rotateX(-Math.PI / 2),
-      r.translate(0, 0, xg.lengthM / 2),
-      (this.markerMat = new Vo({
-        color: n,
-        alphaMap: wg(),
-        transparent: !0,
-        depthWrite: !1,
-        side: 2,
-      })),
-      (this.marker = new $o(r, this.markerMat)),
-      (this.marker.renderOrder = 3),
-      (this.marker.visible = !1),
-      e.scene.add(this.marker),
-      (this.lead = null),
-      (this.maxPosts = 24);
+    (this.lead = null), (this.maxPosts = 24);
     let i = new ac(0.15, 0.19, 0.62, 14);
     i.translate(0, 0.31, -0.19),
       i.setAttribute(`instanceOpacity`, new _s(new Float32Array(this.maxPosts), 1).setUsage(wr)),
@@ -4438,12 +4309,13 @@ var Fg = class {
   }
   setTheme(e) {
     this.bodyColor.set(e.carBody),
+      this.leadColor.set(e.leadBody),
       vg(this.materials, e),
       (this.shadowMat.opacity = e.shadow),
       this.postMat.color.set(e.post);
   }
   setAccent(e) {
-    this.accent.set(e), this.markerMat.color.set(e);
+    this.accent.set(e);
   }
   setTemplate(e) {
     this.near.setTemplate(e, this.bodyColor);
@@ -4501,7 +4373,7 @@ var Fg = class {
       Xe(i ? e.xf + length : e.xf, e.yl, 0, this.pos),
         this.q.setFromAxisAngle(this.yAxis, u),
         this.m4.compose(this.pos, this.q, this.scl),
-        this.tmpColor.copy(this.bodyColor).lerp(this.accent, e.handoff ? 0 : 0.24 * (e.bodyBlend ?? e.leadBlend)),
+        this.tmpColor.copy(this.bodyColor).lerp(this.leadColor, e.handoff ? 0 : e.bodyBlend ?? e.leadBlend),
         !typed && r && this.far.write(c++, this.m4, e.opacity, this.tmpColor);
       let f =
         ((this.wheelAngle.get(e.id) ?? 0) + fg(i ? -e.vAbs : e.vAbs, n, typed?.batch.radius ?? this.near.radius)) %
@@ -4512,22 +4384,11 @@ var Fg = class {
         e.leadBlend > 0.01 && (!l || e.leadBlend > l.leadBlend) && (l = { ...e, yaw: u });
     }
     for (const item of this.typed.values()) item.batch.commit(item.count);
-    if (
-      ((this.isFar = a),
+    (this.isFar = a),
       (this.wheelAngle = o),
       this.near.commit(s),
       this.far.commit(c),
-      (this.lead = l),
-      l)
-    ) {
-      let e = l.xf - xg.gapM,
-        t = Sg(l.xf);
-      this.marker.scale.set(t.wide, 1, t.long),
-        Xe(e, l.yl, d.GROUND_LIFT_M * 2, this.marker.position),
-        (this.marker.rotation.y = l.yaw),
-        (this.markerMat.opacity = 0.95 * (l.rangeOnly ? l.leadBlend : l.bodyBlend ?? l.leadBlend) * l.opacity),
-        (this.marker.visible = !l.handoff);
-    } else this.marker.visible = !1;
+      (this.lead = l);
     return l;
   }
 };
@@ -5158,7 +5019,6 @@ var y_ = class {
       sigR: l_(`sigRight`),
       lc: l_(`lcChip`),
       leadTag: l_(`leadTag`),
-      leadMark: l_(`leadMark`),
       leadType: l_(`leadType`),
       leadValue: l_(`leadValue`),
       signals: l_(`sigLeft`).parentElement,
@@ -5186,6 +5046,13 @@ var y_ = class {
         const height = this.el.alert.offsetHeight;
         height && this.el.hud.style.setProperty(`--alert-h`, `${height}px`);
       }).observe(this.el.alert);
+    // Read its size only when it changes, never while placing it.
+    this.leadSize = { width: 64, height: 30 };
+    typeof ResizeObserver < `u` &&
+      new ResizeObserver(() => {
+        const { offsetWidth: width, offsetHeight: height } = this.el.leadTag;
+        width && height && (this.leadSize = { width, height });
+      }).observe(this.el.leadTag);
   }
   update({
     ego: e,
@@ -5263,15 +5130,15 @@ var y_ = class {
   setBlink(e, t) {
     __(this.el.sigL, `lit`, !!e), __(this.el.sigR, `lit`, !!t);
   }
-  // The distance stands still in the corner; only a small mark follows the car.
-  placeLeadTag(e, t, n, rangeOnly = false, type = null, level = 0) {
-    const { leadTag: card, leadMark: mark, leadType, leadValue } = this.el;
+  // The distance rests on the road right behind the car it belongs to.
+  placeLeadTag(e, t, n, rangeOnly = false, type = null, level = 0, frame = null) {
+    const { leadTag: card, leadType, leadValue } = this.el;
     const now = performance.now();
     const lead = this.presence.update(t == null || n < 0.05 ? null : { t, n, rangeOnly, type }, now);
     if (lead) ({ t, rangeOnly, type } = lead), (n = lead.held ? 1 : n), (e = lead.held ? null : e);
     else t = null;
     if (t == null || n < 0.05) {
-      g_(card, !0), g_(mark, !0), this.lead.reset(), (this.leadText = ``);
+      g_(card, !0), this.lead.reset(), (this.leadText = ``);
       return;
     }
     const name = vehicleNames[type] ?? ``, label = leadLabel(t, rangeOnly, name);
@@ -5281,11 +5148,12 @@ var y_ = class {
       __(card, `is-range`, rangeOnly);
     }
     const tone = level === 2 ? `now` : level === 1 ? `soon` : ``;
-    card.dataset.approach !== tone && ((card.dataset.approach = tone), (mark.dataset.approach = tone));
-    g_(card, !1), (card.style.opacity = n.toFixed(2)), g_(mark, !e);
-    if (e)
-      (mark.style.transform = `translate3d(${e.x.toFixed(1)}px, ${e.y.toFixed(1)}px, 0) translate(-50%, calc(-100% - 5px)) scale(${v_(t).toFixed(3)})`),
-        (mark.style.opacity = n.toFixed(2));
+    card.dataset.approach !== tone && (card.dataset.approach = tone);
+    g_(card, !1), (card.style.opacity = n.toFixed(2));
+    if (e && frame) {
+      const at = leadSpot({ x: e.x, y: e.y, ...this.leadSize, ...frame });
+      card.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0)`;
+    }
   }
 };
 var b_ = class {
@@ -7162,8 +7030,8 @@ function kb(e) {
       bounds: ny.bounds,
       assumed: ny.assumed,
       objects: u,
-      // Only the simulated drive has decorative scenery.
-      mode: simulatedScenery && thermalEffects.scenery !== "off" && $.scenery !== "off" ? "trees" : "off",
+      // Trees and posts were decoration. Nothing the car has not observed is drawn.
+      mode: "off",
       limitKph: null,
       closed: _v(fy, h ? null : s, t),
     }),
@@ -7265,7 +7133,7 @@ function kb(e) {
     ty.adaptResolution(t, e),
     ty.render() && phoneDiagnostics.frame(),
     f
-      ? (Xe(f.xf + my.length * 0.5, f.yl, Math.max(2.25, (my.typed.get(f.vehicleType)?.height || 0) + .45), nb),
+      ? (Xe(f.xf, f.yl, 0, nb),
         xy.placeLeadTag(ty.project(nb, rb), f.xf,
           f.rangeOpacity == null ? f.leadBlend * f.opacity : f.rangeOpacity * l,
           f.rangeOnly || f.handoff, f.vehicleType, xy.approach.update({
@@ -7273,7 +7141,7 @@ function kb(e) {
             // Colour only a distance the radar has just measured, never an estimate.
             measured: !h && !f.rangeOnly && !f.handoff && !!f.observation?.radar && !f.observation.lost &&
               e - f.observation.last < 300,
-          }, e)))
+          }, e), { viewWidth: ty.width, egoTop: ty.egoTop(hy.dims) }))
       : (xy.approach.reset(), h || T || Ty.reverse ? xy.presence.reset() : 0, xy.placeLeadTag(null)),
     e - Cb > 50 &&
       ((Cb = e),
