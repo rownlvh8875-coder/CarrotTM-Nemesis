@@ -16,12 +16,15 @@ function fuseMap(camera, map) {
 }
 
 const showAfterMs = 1500, keepMs = 3000;
+// Below this one road edge was only estimated: the count is shown, the own lane is not.
+const positionConfidence = 0.7;
 
 export class RoadLaneStatus {
   constructor(element) {
     this.element = element;
     this.total = element.querySelector('[data-lane-total]');
     this.position = element.querySelector('[data-lane-position]');
+    this.bars = element.querySelector('[data-lane-bars]');
     this.estimator = new LaneEstimator();
     this.reset();
   }
@@ -49,8 +52,10 @@ export class RoadLaneStatus {
       + (value !== camera && confidence >= 0.55 ? ' · 정밀지도' : '');
     const seen = total !== null && confidence >= 0.55 ? { count: total, position: index } : null;
     this.estimate = seen;
-    const shown = this.steady(seen, now, changing);
-    if (shown) this.paint('편도 ' + shown.count + '차로 추정', shown.position ? '왼쪽에서 ' + shown.position + '번째' : '');
+    const sure = seen && confidence >= positionConfidence ? seen : seen && { ...seen, position: null };
+    const shown = this.steady(sure, now, changing);
+    if (shown?.position) this.paint(shown.position + '차로', '편도 ' + shown.count + '차로', shown);
+    else if (shown) this.paint('편도 ' + shown.count + '차로', '', shown);
     else this.paint(guideCount === null ? '' : '내비 안내 ' + guideCount + '차로', '');
   }
 
@@ -79,7 +84,16 @@ export class RoadLaneStatus {
     this.candidateAt = this.candidateSince = this.heldAt = this.steadyAt = -Infinity;
   }
 
-  paint(total, position) {
+  paint(total, position, lanes = null) {
+    const key = lanes ? lanes.count + '/' + (lanes.position ?? 0) : '';
+    if (this.bars?.replaceChildren && this.key !== key) {
+      this.key = key;
+      this.bars.replaceChildren(...Array.from({ length: lanes?.count ?? 0 }, (_, i) => {
+        const bar = document.createElement('i');
+        bar.classList.toggle('on', i + 1 === lanes.position);
+        return bar;
+      }));
+    }
     if (this.total.textContent !== total) this.total.textContent = total;
     if (this.position.textContent !== position) this.position.textContent = position;
     this.position.hidden = !position;

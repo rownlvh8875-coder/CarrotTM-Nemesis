@@ -41,6 +41,7 @@
           </div>
           <div class="road-lane-status glass" id="passageStatus" hidden></div>
           <div class="road-lane-status glass" id="roadLaneStatus" hidden>
+            <span class="lane-bars" data-lane-bars aria-hidden="true"></span>
             <span data-lane-total></span>
             <span data-lane-position hidden></span>
           </div>
@@ -165,6 +166,7 @@
           </div>
         </div>
 
+        <div class="rec-bar num" id="recBar" hidden></div>
         <!-- Never mistake the simulation for the road: it always says so, with the way out. -->
         <div class="sim-bar" id="simBar" hidden>
           <span>시뮬레이션</span>
@@ -520,6 +522,13 @@
         <span class="hint" id="offlinePrefetchHelp">도로·건물·보도를 표시합니다. 켜져 있으면 주변 구역 좌표를 100 m 단위로 지도 서버에 보냅니다.</span>
         <span id="offlinePrefetchStatus" class="roadside-state" role="status"></span>
       </div>
+    </div>
+    <div class="panel-row">
+      <div class="record-row">
+        <span class="row-label">주행 기록</span>
+        <button type="button" class="btn" id="panelRec">기록 시작</button>
+      </div>
+      <span class="hint">차선·레이더·차량 상태와 이동 위치를 최대 10분 저장합니다. 카메라 영상은 담지 않고, 이 휴대폰에만 남습니다.</span>
     </div>
     <div class="panel-row">
     <div class="update-row num">

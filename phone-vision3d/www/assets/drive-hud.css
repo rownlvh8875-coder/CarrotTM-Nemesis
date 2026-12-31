@@ -149,7 +149,19 @@
 #chipCruise, :root[data-compact] #chipCruise { order: -1; height: 46px; padding: 0; font-size: 0; }
 #chipCruise b { margin: 0; font-size: 34px; font-weight: 500; letter-spacing: -.04em; }
 
-.road-lane-status, #btnSnap { display: none !important; }
+#btnSnap { display: none !important; }
+.road-lane-status[hidden] { display: none; }
+.lane-bars { display: inline-flex; gap: 3px; align-items: center; }
+.lane-bars:empty { display: none; }
+.lane-bars i { width: 5px; height: 15px; border-radius: 2px; background: currentColor; opacity: .28; }
+.lane-bars i.on { width: 8px; background: #2f6bff; opacity: 1; }
+.rec-bar {
+  position: absolute; z-index: 6; right: calc(12px + var(--safe-r)); bottom: calc(10px + var(--safe-b));
+  padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; color: #fff; background: rgba(176,24,34,.9);
+}
+.rec-bar[hidden] { display: none; }
+.rec-bar:has(+ .sim-bar:not([hidden])) { bottom: calc(66px + var(--safe-b)); }
+.record-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .hud-tools .icon-btn { background: none; box-shadow: none; opacity: .55; backdrop-filter: none; }
 
 .lead-card, :root[data-compact] .lead-card {

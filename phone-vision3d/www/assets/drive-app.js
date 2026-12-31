@@ -1685,7 +1685,7 @@ var De = {
   egoColor: d.EGO_COLORS[0].id,
   glass: !0,
   refract: !0,
-  tracks: !1,
+  tracks: !0,
   showStationary: !1,
   hdLanePaint: false,
   debug: !1,
@@ -2016,6 +2016,9 @@ var Ke = class {
       (this.host = Oe(t)),
       (this.port = n),
       (this.tracks = r),
+      // What an older comma may refuse: 0 asks for everything, 1 leaves out the raw radar
+      // points, 2 all optional services.
+      (this.drop = 0),
       (this.ws = null),
       (this.decoder = null),
       (this.state = `idle`),
@@ -2098,8 +2101,10 @@ var Ke = class {
     return Math.max(0, (this.nextAt || 0) - performance.now());
   }
   services() {
-    let e = this.tracks ? [...d.SERVICES, d.TRACK_SERVICE] : [...d.SERVICES];
-    return this.skipOptional ? e : [...e, ...d.OPTIONAL_SERVICES];
+    return [...d.SERVICES, ...this.optional(this.drop)];
+  }
+  optional(drop) {
+    return [...(drop < 2 ? d.OPTIONAL_SERVICES : []), ...(drop < 1 && this.tracks ? [d.TRACK_SERVICE] : [])];
   }
   async start() {
     (this.stopped = !1),
@@ -2163,8 +2168,7 @@ var Ke = class {
         this.problem = connectionProblem(event?.reason || ``);
         this.state !== `open` &&
           !this.gotData &&
-          d.OPTIONAL_SERVICES.length &&
-          (this.skipOptional = !this.skipOptional);
+          (this.drop = (this.drop + 1) % 3);
         let t = this.gotData;
         this.state === `connecting` && (this.quiet = !1),
           this.detach(e),
@@ -2195,7 +2199,7 @@ var Ke = class {
     this.state !== `live` &&
       ((this.state = `live`),
       (this.attempt = 0),
-      this.skipOptional && !this.optionalProbed && this.probeOptional());
+      this.drop && !this.optionalProbed && this.probeOptional());
     let r = (t - this.t0) / 1e3;
     for (let e of n) this.bus.push({ t: r, service: e.service, decoded: e.decoded }, t);
   }
@@ -2290,11 +2294,12 @@ var Ke = class {
     let e = this.rescue;
     (e.active = !1), (e.failed = !1), (e.tries = 0), (e.started = 0), (e.answered = !1);
   }
-  probeOptional() {
+  // Once live, find out what this comma does offer without touching the running connection.
+  probeOptional(level = 0) {
     this.optionalProbed = !0;
     let e;
     try {
-      e = this.socket(d.OPTIONAL_SERVICES);
+      e = this.socket(this.optional(level));
     } catch {
       return;
     }
@@ -2303,10 +2308,13 @@ var Ke = class {
       try {
         e.close();
       } catch {}
-      t &&
-        !this.stopped &&
-        this.skipOptional &&
-        ((this.skipOptional = !1), this.ws && ((this.attempt = 0), this.dropAndReconnect(this.ws)));
+      if (!t) {
+        if (!this.stopped && this.drop > level + 1) this.probeOptional(level + 1);
+        return;
+      }
+      !this.stopped &&
+        this.drop > level &&
+        ((this.drop = level), this.ws && ((this.attempt = 0), this.dropAndReconnect(this.ws)));
     };
     (e.onopen = () => t(!0)), (e.onclose = () => t(!1)), (e.onerror = () => {});
   }
@@ -6174,7 +6182,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.38.0";
+const appVersion = "2.39.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6835,7 +6843,36 @@ function toggleSim() {
 }
 document.getElementById("simExit").addEventListener("click", toggleSim);
 const vb = new ConnectCard({ parse: Oe, onHost: _b, onSim: toggleSim });
+// A drive to look at later: at most ten minutes, kept on this phone only.
+const driveRecord = { seconds: 600, bytes: 15e7, bar: document.getElementById("recBar"), text: "" };
+function toggleRecord() {
+  if (Wv.active) return finishRecord();
+  Wv.start({ source: Ny, services: My?.services?.() ?? d.SERVICES, app: appVersion });
+}
+async function finishRecord() {
+  const taken = Wv.stop();
+  updateRecord();
+  if (!taken) return;
+  const packed = await xe(taken);
+  try {
+    const place = Lv ? await we.saveNative(packed) : (we.download(packed), packed.filename);
+    Vy("주행 기록을 저장했습니다: " + place, 12e3);
+  } catch {
+    Vy("주행 기록을 저장하지 못했습니다. 저장 공간을 확인하세요.", 12e3);
+  }
+}
+function updateRecord() {
+  if (Wv.active && (Wv.elapsed >= driveRecord.seconds || Wv.bytes >= driveRecord.bytes)) finishRecord();
+  if (driveRecord.bar.hidden === Wv.active) driveRecord.bar.hidden = !Wv.active;
+  if (!Wv.active) return;
+  const s = Math.floor(Wv.elapsed), text = "기록 중 " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  if (text !== driveRecord.text) driveRecord.bar.textContent = driveRecord.text = text;
+}
+// The system may end an app that is out of sight, and the record with it.
+document.addEventListener("visibilitychange", () => { if (document.hidden && Wv.active) finishRecord(); });
 const phonePanel = new PhonePanel({
+  onRecord: toggleRecord,
+  recording: () => Wv.active,
   parse: Oe,
   onHost: _b,
   host: () => My?.host || $.host,
@@ -7118,7 +7155,7 @@ function kb(e) {
       })),
     e - wb > 200)
   ) {
-    (wb = e), yb(m, Number.isFinite(p), e);
+    (wb = e), yb(m, Number.isFinite(p), e), updateRecord();
     if (updateNotice && phonePanel.allowed()) Vy(updateNotice, 8e3), (updateNotice = "");
     if (phonePanel.visible && !phonePanel.allowed()) phonePanel.close();
     let t = vb.visible && !M_(Jy) ? Gy.getBoundingClientRect().top : 0,

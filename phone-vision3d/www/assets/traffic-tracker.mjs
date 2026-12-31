@@ -202,7 +202,10 @@ function updateTrack(track, point, now, egoSpeed, cfg, firstPacket) {
     track.lastConfirmed = point.at;
   }
   track.uncertain = track.lead === 1 && point.at - track.lastConfirmed > cfg.COAST_MS;
-  track.stationary = Math.abs(track.vAbs) < cfg.STATIONARY_ABS_SPEED;
+  // A car already shown keeps its body in slow traffic. A new raw return has to move
+  // faster than a post at this angle can seem to.
+  track.stationary = Math.abs(track.vAbs) < Math.max(cfg.STATIONARY_ABS_SPEED,
+    track.raw && !track.everShown ? point.stillBelow ?? 0 : 0);
   // A close, stationary optical lead can repeatedly cross the probability
   // threshold. Only retain a reference from a strong real observation.
   const stopped = track.lead === 1 && !point.radar && !track.raw && point.vision &&

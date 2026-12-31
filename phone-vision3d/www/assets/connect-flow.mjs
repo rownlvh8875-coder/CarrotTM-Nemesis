@@ -99,7 +99,7 @@ export class ConnectCard {
 }
 
 export class PhonePanel {
-  constructor({ parse, onHost, allowed, host, onSim, simulating }) {
+  constructor({ parse, onHost, allowed, host, onSim, simulating, onRecord, recording }) {
     this.root = get("phonePanel");
     this.backdrop = get("panelBackdrop");
     this.host = host;
@@ -107,6 +107,8 @@ export class PhonePanel {
     hostField(get("panelHost"), get("panelConnect"), get("panelHostError"), parse,
       address => { this.close(); onHost(address); });
     this.simulating = simulating;
+    this.recording = recording;
+    get("panelRec").addEventListener("click", () => { this.close(); onRecord(); });
     get("panelSim").addEventListener("click", () => { this.close(); onSim(); });
     get("panelClose").addEventListener("click", () => this.close());
     this.backdrop.addEventListener("click", () => {
@@ -124,6 +126,7 @@ export class PhonePanel {
     get("panelHost").value = this.host();
     get("panelHostError").hidden = true;
     get("panelSim").textContent = this.simulating() ? "시뮬레이션 끝내고 콤마 연결" : "시뮬레이션 보기";
+    get("panelRec").textContent = this.recording() ? "기록 끝내고 저장" : "기록 시작";
     this.root.hidden = this.backdrop.hidden = false;
     get("panelClose").focus({ preventScroll: true });
   }

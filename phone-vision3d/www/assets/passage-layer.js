@@ -116,7 +116,8 @@ export class PassageLayer {
     const tracking = recovering ? ' · 위치 복귀 중' : held ? ' · 위치 고정' : estimated ? ' · 위치 추정' : '';
     const text = label + ' · ' + distance + tracking + (lossMs > 0 ? ' · 신호 끊김 ' + Math.floor(lossMs / 1000) + '초' : '');
     if (this.badge.textContent !== text) this.badge.textContent = text;
-    this.badge.hidden = false;
+    // A cutting is only drawn. A tunnel is named once it is near enough to matter.
+    this.badge.hidden = kind === passageKinds.cutting || entry > 600;
     return state;
   }
 

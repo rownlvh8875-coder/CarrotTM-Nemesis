@@ -50,7 +50,7 @@ const visible = () => {
   const out = {};
   for (const [name, query] of Object.entries({ speed: ".speed-row", steering: "#chipEngaged", cruise: "#chipCruise",
     signals: ".hud-tc", change: "#lcChip", lead: "#leadTag", alert: ".alert-card",
-    reverse: "#revNote", tools: ".hud-tools", map: "#mapShown" })) {
+    lanes: "#roadLaneStatus", tunnel: "#passageStatus", reverse: "#revNote", tools: ".hud-tools", map: "#mapShown" })) {
     const r = document.querySelector(query).getBoundingClientRect();
     if (r.width && r.height) out[name] = [r.left, r.top, r.right, r.bottom];
   }

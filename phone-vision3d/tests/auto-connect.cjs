@@ -89,11 +89,11 @@ const cases = {
     await page.evaluate(() => window.drive(0));
     await page.locator("#connect").waitFor({ state: "hidden" });
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("carrot-vision3d.settings.v1")).host), "192.168.43.7");
-    // A long press while standing opens the three things that are left.
+    // A long press while standing opens the few things that are left.
     await hold(page);
     assert.equal(await page.locator("#phonePanel").isVisible(), true);
     assert.equal(await page.locator("#panelHost").inputValue(), "192.168.43.7");
-    assert.equal(await page.locator("#phonePanel .panel-row").count(), 3);
+    assert.equal(await page.locator("#phonePanel .panel-row").count(), 4);
     await shot(page, "panel");
     assert.equal(await page.evaluate(() => window.__cvBack()), true);
     assert.equal(await page.locator("#phonePanel").isVisible(), false);
@@ -119,6 +119,63 @@ const cases = {
     await page.locator("#connectList button:last-child").click();
     await page.locator("#toast").waitFor(); // the notice comes back
     assert.equal(await host(page), "192.168.43.8");
+    return page;
+  },
+  async "an older comma refuses optional data"(browser) {
+    const page = await open(browser, { host: "192.168.43.7" });
+    const asked = i => page.evaluate(i => decodeURIComponent(window.sockets.at(i).url), i);
+    assert.match(await asked(-1), /liveTracks/);
+    const refuse = () => page.evaluate(async () => {
+      const n = window.sockets.length;
+      window.sockets.at(-1).onclose({ code: 1008 });
+      while (window.sockets.length === n) await new Promise(r => setTimeout(r, 50));
+    });
+    await refuse();
+    assert.doesNotMatch(await asked(-1), /liveTracks/);
+    assert.match(await asked(-1), /gpsLocationExternal/, "the position survives without the radar points");
+    await refuse();
+    assert.doesNotMatch(await asked(-1), /liveTracks|gpsLocationExternal/);
+    // Live with the least: ask on the side for everything, then for all but the radar points.
+    const before = await page.evaluate(() => {
+      const s = window.__cv.source, n = window.sockets.length;
+      s.ws.readyState = 1, s.ws.onopen(), s.state = "live", s.probeOptional();
+      return n;
+    });
+    assert.match(await asked(before), /liveTracks/);
+    await page.evaluate(i => window.sockets[i].onclose({ code: 1008 }), before);
+    assert.match(await asked(before + 1), /gpsLocationExternal/);
+    assert.doesNotMatch(await asked(before + 1), /liveTracks/);
+    await page.evaluate(i => window.sockets[i].onopen(), before + 1);
+    assert.equal(await page.evaluate(() => window.__cv.source.drop), 1);
+    return page;
+  },
+  async "a drive is recorded and saved"(browser) {
+    const page = await open(browser, { host: "192.168.43.7" });
+    await page.locator("#toastOk").click();
+    await page.evaluate(() => {
+      window.saved = [];
+      Object.assign(window.CarrotNative, { saveBegin: name => (window.saved.push(name), true),
+        saveChunk: part => (window.saved.push(part), true), saveEnd: () => "Download/CarrotVision3D/" + window.saved[0] });
+      window.drive(0);
+    });
+    await page.waitForTimeout(500);
+    await hold(page);
+    await page.locator("#panelRec").click();
+    await page.locator("#recBar").waitFor();
+    await page.waitForTimeout(1500);
+    await shot(page, "recording");
+    await hold(page);
+    assert.equal(await page.locator("#panelRec").textContent(), "기록 끝내고 저장");
+    await page.locator("#panelRec").click();
+    await page.waitForFunction(() => document.querySelector("#toastText").textContent.includes("carrot-rec-"));
+    assert.equal(await page.locator("#recBar").isVisible(), false);
+    const rows = await page.evaluate(async () => {
+      const bytes = Uint8Array.from(window.saved.slice(1).map(atob).join(""), c => c.charCodeAt(0));
+      const text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+      return text.trim().split("\n").map(JSON.parse);
+    });
+    assert.equal(rows[0].meta.format, "carrot-vision3d-recording");
+    for (const name of ["carState", "modelV2", "radarState"]) assert.ok(rows.filter(r => r.service === name).length > 10, name);
     return page;
   },
   async "signal lost while driving"(browser) {

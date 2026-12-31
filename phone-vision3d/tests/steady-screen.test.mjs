@@ -99,7 +99,8 @@ test("the lane count appears once steady and does not blink", () => {
   assert.equal(element.hidden, true);
   value = three;
   assert.equal(show(2000), 1);
-  assert.equal(total.textContent, "편도 3차로 추정");
+  assert.equal(total.textContent, "2차로");
+  assert.equal(position.textContent, "편도 3차로");
   let blinks = 0;
   for (let i = 0; i < 20; i++) {
     value = i % 2 ? three : null;

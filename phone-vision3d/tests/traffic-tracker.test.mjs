@@ -263,3 +263,19 @@ test("a one-sample highlight cannot erase an established neighbour near the foot
   assert.ok(car.bodyLimit > .25 && car.bodyLimit < .5);
   assert.equal(lead.bodyLimit, 1);
 });
+
+test("posts and rails beside a fast car never become cars, a passing car does", () => {
+  const tracker = new TrafficTracker(), vEgo = 30, seen = new Set();
+  for (let t = 0; t < 12000; t += 50) {
+    const points = [];
+    for (let i = 0; i < 24; i++) for (const side of [-1, 1]) {
+      const dRel = 90 - ((vEgo * t / 1000 + i * 4) % 96), yRel = side * (5.6 + i % 3 * .8);
+      if (dRel < 3) continue;
+      points.push({ trackId: 100 + i * 2 + (side > 0), dRel, yRel, vRel: -vEgo * dRel / Math.hypot(dRel, yRel), measured: true });
+    }
+    points.push({ trackId: 7, dRel: 40, yRel: 3.5, vRel: -2, measured: true });
+    const { objects } = selectRadarTargets({ radarState: {}, liveTracks: { points }, tracksAgeS: .02, vEgo }, trafficDefaults);
+    for (const o of frame(tracker, t, objects, vEgo, () => 0)) seen.add(Math.abs(o.yl - 3.5) < .4 && Math.abs(o.xf - 40) < 2 ? "car" : "ghost");
+  }
+  assert.deepEqual([...seen], ["car"]);
+});

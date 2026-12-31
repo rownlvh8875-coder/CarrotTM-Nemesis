@@ -70,6 +70,14 @@ function readRadarLeads(state, vEgo, config) {
   return candidates;
 }
 
+// A radar measures speed along the line to the object. A post beside a fast car is
+// seen at an angle, so it seems to move with the car: at 30 m/s and 27 degrees by
+// 3 m/s. Up to this speed over ground a return may just as well be standing.
+export function stillBelow(xf, yl, vEgo) {
+  const range = Math.hypot(xf, yl);
+  return range > 0 ? 1.5 + Math.max(0, vEgo) * (1 - Math.abs(xf) / range) : Infinity;
+}
+
 function projectLiveTracks(points, age) {
   if (!Array.isArray(points)) return [];
   return points.filter(point => Number.isFinite(point?.dRel) && Number.isFinite(point.yRel)
@@ -178,6 +186,7 @@ export function selectRadarTargets({ radarState, liveTracks = null, tracksAgeS =
         id: track.trackId === null ? null : `r${track.trackId}`, xf: track.xf, yl: track.yl,
         vRel: track.vRel, lead: 0, radar: true, vision: false, source: track.source,
         measured: track.measured, onPath: track.scc, rawAgeMs: tracksAgeS * 1000,
+        stillBelow: stillBelow(track.xf, track.yl, vEgo),
       });
     }
   }
