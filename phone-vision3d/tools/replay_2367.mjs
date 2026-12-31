@@ -39,8 +39,8 @@ export function replay({label,start,end,radar,frames},lag,result=metrics()) {
       tracker.ingest(objects,at,vEgo);
     }
     if (pending && pending.at+lag<=now) {
-      const {targets,boxes,at,primary}=pending;
-      const matches=fusion.observe(targets,boxes,526,330,at,at+lag);
+      const {targets,boxes,at,primary,light}=pending;
+      const matches=fusion.observe(targets,boxes,526,330,at,at+lag,light);
       // 지연된 결과를 받을 때 앞차가 바뀔 수 있어 촬영 당시의 번호를 사용한다.
       if (at>=start*1000 && label!=="sensor") {
         const matched=primary!=null && matches.some(m=>m.id===primary);
@@ -59,12 +59,12 @@ export function replay({label,start,end,radar,frames},lag,result=metrics()) {
     fusion.apply(cars,now);
     // 20 Hz 원본의 프레임 번호로 4 Hz 또는 2 Hz를 선택한다.
     while (j<frames.length && frames[j].at<(tick+1)*1000/30) {
-      const {at,boxes,index}=frames[j++];
+      const {at,boxes,index,light}=frames[j++];
       if (!Number.isInteger(index) || index<0 || !Array.isArray(boxes))
         throw Error("영상 번호와 검출 상자를 확인하세요.");
       if (index%(lag===120?5:10) || pending) continue;
       const targets=fusion.targets(at,cars);
-      if (targets.length) pending={targets,boxes,at,primary:cars.find(c=>c.lead===1)?.id};
+      if (targets.length) pending={targets,boxes,at,light,primary:cars.find(c=>c.lead===1)?.id};
     }
     const current=cars.find(c=>c.lead===1);
     if (tick>=start*30) {

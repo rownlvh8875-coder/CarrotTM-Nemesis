@@ -22,7 +22,7 @@ let input=backing;
 const crop = new Float32Array(3*192*256);
 const lift = Uint8Array.from({length:256},(_,i)=>Math.round(Math.pow(i/255,.64)*255));
 const reviewCrop = new Float32Array(3*224*224);
-let detector, attributes, personal, requested=false;
+let detector, attributes, personal, requested=false, light;
 
 async function open(name) {
   const response = await fetch(new URL("./vision/" + name + ".onnx", import.meta.url));
@@ -84,8 +84,9 @@ function decode(raw,w,h,presence,geometry,previous,oldGeometry,rows) {
 }
 
 async function run({pixels,width,height,cropLimit=4,targets,singleModel=false}) {
+  light=undefined;
   if (width<128 || width>960 || height<72 || height>width || pixels.length!==width*height*4) return [];
-  const light=brightenDarkFrames(pixels,width,height);
+  light=brightenDarkFrames(pixels,width,height);
   const rows=detectorHeight(width,height,light,targets);
   input=rows===320 ? shortInput : backing;
   resize(pixels,width,0,0,width,height,dim,Math.floor(height*dim/width),false);
@@ -173,7 +174,7 @@ self.onmessage = async ({data}) => {
     }
     const start=performance.now();
     const boxes=await run(data);
-    self.postMessage({boxes,elapsed:Math.round(performance.now()-start),personal:!!personal});
+    self.postMessage({boxes,light,elapsed:Math.round(performance.now()-start),personal:!!personal});
   } catch {
     self.postMessage({failed:true});
   }

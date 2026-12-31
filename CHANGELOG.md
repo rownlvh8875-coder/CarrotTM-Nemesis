@@ -1,5 +1,9 @@
 # 휴대폰판 변경 이력
 
+## 2.36.11 · 개인 시험판 개발 중
+
+- 정차 중 레이더와 카메라 상자가 한 번도 확인하지 못한 앞차는, 밝은 화면에서 자리가 2초 이상 비면 거리만 남깁니다. 어두운 화면에서는 다른 차량이 함께 보일 때만 판단합니다. 버전 코드는 55입니다. [근거와 한계](phone-vision3d/docs/traffic-23611.md)
+
 ## 2.36.10 정식판
 
 - [정식 APK와 체크섬](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.36.10) · [설치 및 업데이트](docs/phone-vision3d.md). 기존 2.36.9 정식판 위에 설치할 수 있습니다.
