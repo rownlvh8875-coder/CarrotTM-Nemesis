@@ -62,13 +62,14 @@ const isVacant=v=>v?.views>=4 && v.at-v.since>=(v.faint ? faintMs : clearMs);
 // The appearance head has a fourth output for bodies that are no passenger
 // car. A small lorry the detector called a car kept it above .30 in most views.
 // Dark sedans pass .30 now and then, so most recent views have to agree.
+// A tiny van passes it at range as well, but keeps some van appearance.
 const passenger=["car","suv","van"];
 function foreignBody(entry,box,at) {
   const views=(entry.foreign||[]).filter(v=>at-v.at<=4500);
   entry.foreign=views;
   if (box?.appearance?.length===4 && box.score>=.45) {
     if (box.appearance[3]<.20) entry.foreign=[];
-    else views.push({at,high:box.appearance[3]>=.30});
+    else views.push({at,high:box.appearance[3]>=.30 && box.appearance[2]<.20});
   }
   const high=entry.foreign.filter(v=>v.high).length;
   return high>=2 && high>=.60*entry.foreign.length;
