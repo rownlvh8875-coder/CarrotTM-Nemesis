@@ -4,6 +4,7 @@ import {bodyProfile,tallSuv,recedingRear,steadyRear,measuredVan,continueSuv} fro
 import {departingVan} from "./carrier-continuity.mjs";
 import {CargoMemory,voteKind,tooLowForBus} from "./cargo-memory.mjs";
 import {passengerSequence} from "./passenger-support.mjs";
+import {SettledBody} from "./settled-body.mjs";
 import {rearDecision} from "./rear-pair.mjs";
 import {CameraTracks,consensus} from "./camera-tracks.mjs";
 import {associate,targetsAtFrame,TypeHistory} from "./vehicle-types.mjs";
@@ -171,6 +172,7 @@ export class CameraFusion {
     this.history=new TypeHistory();
     this.optical=new CameraTracks();
     this.cargo=new CargoMemory();
+    this.settled=new SettledBody();
     this.samples=new Map();
     this.evidence=new Map();
     this.clear();
@@ -179,6 +181,7 @@ export class CameraFusion {
     this.history.clear();
     this.optical.clear();
     this.cargo.clear();
+    this.settled.clear();
     this.samples.clear();
     this.evidence.clear();
     this.last=this.tick=-Infinity;
@@ -213,6 +216,7 @@ export class CameraFusion {
           this.evidence.delete(car.id);
           this.history.forget(car.id);
           this.cargo.forget(car.id);
+          this.settled.forget(car.id);
         }
       }
       // Keep a gap in camera association even if the worker returns after
@@ -229,6 +233,7 @@ export class CameraFusion {
       this.evidence.delete(id);
       this.history.forget(id);
       this.cargo.forget(id);
+      this.settled.forget(id);
     }
     for (const [id,e] of this.evidence) if (now-e.at>1500) this.evidence.delete(id);
   }
@@ -469,6 +474,16 @@ export class CameraFusion {
       } else if (cargo) {
         large.set(c.id,cargo);
         ready.delete(c.id);
+      }
+      const settled=this.settled.observe(c.id,foreign ? null : match?.box,at);
+      const other=settled==="car" ? "suv" : settled==="suv" ? "car" : null;
+      if (other && !cargo) {
+        if (ready.get(c.id)===other) ready.delete(c.id);
+        if (match?.type===other) match.type=null;
+        // Votes on the settled side also support the label, but only in a
+        // readable picture. In the dark a van collects sedan votes for long.
+        else if (light>=45 && match?.type===settled && !ready.has(c.id) &&
+            !["van","truck","heavy","bus"].includes(live)) ready.set(c.id,settled);
       }
       if (foreign) {
         ready.delete(c.id);
