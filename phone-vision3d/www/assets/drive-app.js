@@ -3542,7 +3542,7 @@ vFlow = vec2(-position.z, -position.x);`,
       (this.surface = new Zm(7, this.surfaceMat)),
       (this.surface.mesh.renderOrder = -5),
       e.scene.add(this.surface.mesh),
-      (this.lineMat = new Vo({ vertexColors: !0, transparent: !0, depthWrite: !1, side: 2 })),
+      (this.lineMat = new Vo({ vertexColors: !0, transparent: !0, depthWrite: !1, side: 2, forceSinglePass: !0 })),
       (this.lines = new Zm(6, this.lineMat)),
       (this.lines.mesh.renderOrder = 1),
       e.scene.add(this.lines.mesh),
@@ -3742,7 +3742,7 @@ vFlow = vec2(-position.z, -position.x);`,
 };
 var $m = class {
   constructor(e, t, n) {
-    (this.mat = new Vo({ vertexColors: !0, transparent: !0, depthWrite: !1, side: 2 })),
+    (this.mat = new Vo({ vertexColors: !0, transparent: !0, depthWrite: !1, side: 2, forceSinglePass: !0 })),
       (this.ribbon = new Zm(d.PATH.band.length - 1, this.mat)),
       (this.ribbon.mesh.renderOrder = 2),
       e.scene.add(this.ribbon.mesh),
@@ -5484,7 +5484,7 @@ var B_ = class {
       s.setIndex(o),
       (this.mesh = new $o(
         s,
-        new Vo({ vertexColors: !0, transparent: !0, depthWrite: !1, side: 2 }),
+        new Vo({ vertexColors: !0, transparent: !0, depthWrite: !1, side: 2, forceSinglePass: !0 }),
       )),
       (this.mesh.frustumCulled = !1),
       (this.mesh.renderOrder = 3),
@@ -5619,7 +5619,7 @@ var sv = class {
       this.geometry.setIndex(a),
       (this.mesh = new $o(
         this.geometry,
-        new Vo({ vertexColors: !0, transparent: !0, depthWrite: !1, side: 2 }),
+        new Vo({ vertexColors: !0, transparent: !0, depthWrite: !1, side: 2, forceSinglePass: !0 }),
       )),
       (this.mesh.frustumCulled = !1),
       (this.mesh.renderOrder = 1.5),
@@ -6959,6 +6959,14 @@ const emptyRoad = (() => {
   };
 })();
 // The simulation shows what recognition adds: someone on the pavement, a rider at the edge.
+// Anything that can appear on the road is prepared in the background, right after the start.
+// Otherwise the picture stops for a moment when the first pedestrian or bridge comes up.
+function prepareScene() {
+  roadUserFigures ??= new RoadUserFigures(ty.scene, ey().roadUser);
+  while (roadUserFigures.pool.length < 2) roadUserFigures.add();
+  ty.renderer.compileAsync(ty.scene, ty.camera).catch(() => {});
+}
+setTimeout(prepareScene, 400);
 function demoUsers(now, road) {
   const edge = road?.edges?.[1];
   if (!edge) return Ay;

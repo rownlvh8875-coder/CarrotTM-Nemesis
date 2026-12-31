@@ -61,6 +61,7 @@ async function main() {
 async function simulate(serverMs) {
   const { connectNetworkMaps } = await import('/assets/map-network.js');
   const { SceneryMapLayer, mapPose } = await import('/assets/map-scenery.js');
+  const roadGuide = new (await import('/assets/road-levels.mjs')).RoadGuide();
   const lat = 37.5655, lon = 126.9774;
   const scale = 111320 * Math.cos(lat * Math.PI / 180);
   const speed = 100 / 3.6, step = 200, duration = 240000;
@@ -120,6 +121,8 @@ async function simulate(serverMs) {
         }}, 0, null, 0, speed);
         // Run the actual low-quality visibility/candidate scan, skipping GPU mesh allocation.
         SceneryMapLayer.prototype.scan.call({
+          locate: SceneryMapLayer.prototype.locate, levelOf: SceneryMapLayer.prototype.levelOf,
+          guide: roadGuide, passage: {state: null, badge: {hidden: true}}, notice: {dataset: {}},
           map, removeMeshes(keep) { visible = keep.size > 0; }, meshes: { has: () => true },
         }, pose, true);
         lastScan = now;

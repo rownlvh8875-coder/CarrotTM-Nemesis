@@ -55,7 +55,7 @@ export class PathArrows {
     shape.setAttribute("position", this.at);
     shape.setAttribute("color", this.colour);
     shape.setIndex(index);
-    this.material = new Basic({ vertexColors: true, transparent: true, depthWrite: false, side: 2 });
+    this.material = new Basic({ vertexColors: true, transparent: true, depthWrite: false, side: 2, forceSinglePass: true });
     this.mesh = new Mesh(shape, this.material);
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;

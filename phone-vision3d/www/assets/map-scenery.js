@@ -435,12 +435,23 @@ export class SceneryMapLayer {
     this.sidewalk = new engine.BasicMaterial({color: '#626b75', side: 2});
     // A road overhead clears away before it comes between the camera and the car.
     this.deck = new engine.BasicMaterial({color: '#3a434e', vertexColors:true, side:2, transparent:true});
+    // Two passes would rebuild both materials in every frame.
+    this.deck.forceSinglePass = this.crossing.forceSinglePass = true;
     this.deck.onBeforeCompile = shader => {
       shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying float vAway;\nvoid main() {')
         .replace('#include <project_vertex>', '#include <project_vertex>\n\tvAway = -mvPosition.z;');
       shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying float vAway;\nvoid main() {')
         .replace('#include <color_fragment>', '#include <color_fragment>\n\tdiffuseColor.a *= smoothstep(30.0, 58.0, vAway);\n\tif (diffuseColor.a < 0.01) discard;');
     };
+    // Empty and unseen: lets the app prepare every material before the first house, crossing or bridge.
+    // The same attributes as the real shapes: the shader depends on them.
+    for (const [material, ...names] of [[this.wall, 'color', 'normal'], [this.road, 'color'], [this.sidewalk], [this.crossing], [this.deck, 'color']]) {
+      const empty = new engine.Geometry();
+      for (const name of ['position', ...names]) empty.setAttribute(name, new engine.Attribute(new Float32Array(9), 3));
+      const ready = new engine.Mesh(empty, material);
+      ready.visible = false;
+      scene.add(ready);
+    }
     this.guide = new RoadGuide();
     this.notice = document.getElementById('roadAhead');
     this.meshes = new Map();
