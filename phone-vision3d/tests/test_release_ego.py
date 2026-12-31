@@ -28,10 +28,10 @@ class ReleaseEgoTest(unittest.TestCase):
         self.mobile.write_bytes(b"mobile")
         (self.root / "other.glb").write_bytes(b"not for distribution")
 
-    def packed(self, model=None):
+    def packed(self, model=None, lanes=None):
         data = io.BytesIO()
         with ZipFile(data, "w") as out:
-            build_apk.pack_assets(out, self.www, model)
+            build_apk.pack_assets(out, self.www, model, lanes)
         with ZipFile(data) as archive:
             return {n: archive.read(n) for n in archive.namelist()}
 
@@ -48,6 +48,21 @@ class ReleaseEgoTest(unittest.TestCase):
         self.assertEqual(result, original)
         self.assertEqual(self.ego.read_bytes(), b"original")
         self.assertEqual(len(result), 2)
+
+    def test_lane_file_only_when_asked(self):
+        lanes = self.root / "own.cthd"
+        lanes.write_bytes(b"HLP1 surveyed lanes")
+        self.assertFalse([n for n in self.packed() if "hdpack" in n])
+        result = self.packed(None, lanes)
+        self.assertEqual(result["assets/www/hdpack/lanes.cthd"], lanes.read_bytes())
+        self.assertIn(hashlib.sha256(lanes.read_bytes()).hexdigest().encode(), result["assets/www/hdpack/index.json"])
+        lanes.write_bytes(b"PK other")
+        with self.assertRaises(ValueError):
+            self.packed(None, lanes)
+        # Left inside the web root it would end up in the public APK.
+        (self.www / "own.cthd").write_bytes(b"HLP1")
+        with self.assertRaises(ValueError):
+            self.packed()
 
     def test_wrong_input_must_not_fall_back(self):
         with self.assertRaises(ValueError):

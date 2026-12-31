@@ -3,6 +3,7 @@
 
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -46,7 +47,19 @@ def native_tool(directory, name):
     return directory / (name + (".exe" if os.name == "nt" else ""))
 
 
-def pack_assets(archive, assets, release_ego=None):
+def pack_lane_file(archive, lane_file):
+    # For the owner's own phone only: the map terms do not allow passing this APK on.
+    data = lane_file.read_bytes()
+    if data[:4] != bytes.fromhex("484c5031") or len(data) > 24 * 1024 * 1024:
+        raise ValueError("정밀 차선 구간 파일(.cthd)을 지정하세요.")
+    index = json.dumps({"id": hashlib.sha256(data).hexdigest(), "file": "lanes.cthd"}).encode()
+    put(archive, "assets/www/hdpack/index.json", index, ZIP_DEFLATED)
+    put(archive, "assets/www/hdpack/lanes.cthd", data, ZIP_DEFLATED)
+
+
+def pack_assets(archive, assets, release_ego=None, lane_file=None):
+    if (assets / "hdpack").exists() or any(assets.rglob("*.cthd")):
+        raise ValueError("구간 파일을 www에 두지 마세요. 공개 APK에 들어갈 수 있습니다.")
     # Only replace the ego path inside this APK. Never copy the input directory.
     ego = assets / "models" / "santafe-tm-2021.glb"
     notice = ego.with_suffix(".txt")
@@ -65,12 +78,14 @@ def pack_assets(archive, assets, release_ego=None):
         if path.is_file():
             data = mobile if path == ego and mobile is not None else path.read_bytes()
             put(archive, "assets/www/" + path.relative_to(assets).as_posix(), data, ZIP_DEFLATED)
+    if lane_file is not None:
+        pack_lane_file(archive, lane_file)
     if mobile is not None:
         credit = Path(__file__).with_name("santafe-tm-NOTICE.txt").read_bytes()
         put(archive, "assets/www/" + notice.relative_to(assets).as_posix(), credit, ZIP_DEFLATED)
 
 
-def build(sdk, assets, work, release_ego=None):
+def build(sdk, assets, work, release_ego=None, lane_file=None):
     tools = sdk / "build-tools" / "35.0.0"
     platform = sdk / "platforms" / "android-35" / "android.jar"
     aapt2 = native_tool(tools, "aapt2")
@@ -108,7 +123,7 @@ def build(sdk, assets, work, release_ego=None):
             put(output, name, res.read(name), ZIP_STORED if name == "resources.arsc" else ZIP_DEFLATED)
         for d in sorted(dex.glob("*.dex")):
             put(output, d.name, d.read_bytes(), ZIP_DEFLATED)
-        pack_assets(output, assets, release_ego)
+        pack_assets(output, assets, release_ego, lane_file)
     aligned = work / "aligned.apk"
     run(zipalign, "-f", "4", raw, aligned)
     run(zipalign, "-c", "4", aligned)
@@ -156,6 +171,7 @@ def main():
     parser.add_argument("--sdk", type=Path, default=os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT"))
     parser.add_argument("--assets", type=Path, default=ROOT / "www", help="Root of ready-to-serve web files")
     parser.add_argument("--release-ego", type=Path, help="정식판용 싼타페 TM 경량 GLB 파일")
+    parser.add_argument("--lane-file", type=Path, help="본인 휴대폰 전용 APK에 넣을 .cthd 파일. 결과물을 공개하지 마세요.")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "build")
     parser.add_argument("--sign", action="store_true", help="Sign using the published phone certificate")
     args = parser.parse_args()
@@ -175,7 +191,7 @@ def main():
     name = destination / f"CarrotTM-{version}{suffix}.apk"
     with tempfile.TemporaryDirectory(prefix=".phone-build-", dir=destination) as temporary:
         work = Path(temporary)
-        apk = build(args.sdk.resolve(), assets, work, args.release_ego)
+        apk = build(args.sdk.resolve(), assets, work, args.release_ego, args.lane_file)
         if args.sign:
             apk = sign(apk, args.sdk.resolve() / "build-tools" / "35.0.0", work)
         digest = hashlib.sha256(apk.read_bytes()).hexdigest()

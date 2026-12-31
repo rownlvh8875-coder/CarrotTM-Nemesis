@@ -17,7 +17,21 @@ async function stored(mode, work) {
   } finally { db.close(); }
 }
 
-export function connectPacks({ file, list, status, remove }, { onChange, onAdded }) {
+const carriedKey = "carrot-tm-hd-carried";
+// A privately built app can carry one lane file. It is copied into the phone's own storage
+// once, so it stays after an update to a public version, which never carries one.
+async function carried(load, id) {
+  const info = await load("hdpack/index.json");
+  if (!info.ok) return null;
+  const { id: found, file } = await info.json();
+  if (typeof found !== "string" || !/^[\w-]+\.cthd$/.test(file) || found === id) return null;
+  const response = await load(`hdpack/${file}`);
+  if (!response.ok) return null;
+  const bytes = await response.arrayBuffer();
+  return { id: found, bytes, pack: readPack(bytes) };
+}
+
+export function connectPacks({ file, list, status, remove }, { onChange, onAdded, load = path => fetch(new URL(`../../${path}`, import.meta.url)) }) {
   let packs = [], busy = false;
   const render = message => {
     const chosen = list.value;
@@ -45,17 +59,21 @@ export function connectPacks({ file, list, status, remove }, { onChange, onAdded
     busy = false;
     render(message);
   };
+  const add = async (bytes, pack) => {
+    let kept = true;
+    try { await stored("readwrite", store => store.put({ name: pack.name, bytes })); } catch { kept = false; }
+    packs = [...packs.filter(other => other.name !== pack.name), pack];
+    onChange(packs);
+    onAdded();
+    return kept;
+  };
   file.addEventListener("change", () => {
     const chosen = file.files?.[0];
     file.value = "";
     if (chosen) run(async () => {
       if (chosen.size > maxPackBytes) throw Error("24 MB 이하 정밀 차선 파일을 선택하세요.");
       const bytes = await chosen.arrayBuffer(), pack = readPack(bytes);
-      let kept = true;
-      try { await stored("readwrite", store => store.put({ name: pack.name, bytes })); } catch { kept = false; }
-      packs = [...packs.filter(other => other.name !== pack.name), pack];
-      onChange(packs);
-      onAdded();
+      const kept = await add(bytes, pack);
       return `${pack.name} 추가됨${kept ? "" : " · 저장 공간이 부족해 앱을 닫으면 사라집니다"}`;
     });
   });
@@ -69,5 +87,14 @@ export function connectPacks({ file, list, status, remove }, { onChange, onAdded
     });
   });
   render();
-  return ready;
+  return ready.then(async () => {
+    let id = null;
+    try { id = localStorage.getItem(carriedKey); } catch {}
+    const own = await carried(load, id).catch(() => null);
+    if (own) await run(async () => {
+      // Not marked as copied while the storage is full: the next start tries again.
+      if (await add(own.bytes, own.pack)) try { localStorage.setItem(carriedKey, own.id); } catch {}
+      return `${own.pack.name} 자동 적용됨`;
+    });
+  });
 }

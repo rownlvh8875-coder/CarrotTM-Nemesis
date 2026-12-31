@@ -26,9 +26,12 @@ const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascrip
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hd-pack-')), good = path.join(dir, 'a.cthd'), bad = path.join(dir, 'b.cthd');
   await fs.writeFile(good, writePack({ ...manifest, name: '시험 구간' }, tiles));
   await fs.writeFile(bad, 'not a lane file');
+  let carrying = false;
   const server = http.createServer(async (req, res) => {
     const name = new URL(req.url, 'http://localhost').pathname;
     if (name === '/hd-drive.ndjson') return res.end(drive);
+    if (carrying && name === '/hdpack/index.json') return res.end(JSON.stringify({ id: 'own-1', file: 'lanes.cthd' }));
+    if (carrying && name === '/hdpack/lanes.cthd') return res.end(await fs.readFile(good));
     const file = path.resolve(root, '.' + (name === '/' ? '/index.html' : name));
     if (!file.startsWith(root + path.sep) || name.startsWith('/hdlanes/')) return res.writeHead(404).end();
     try {
@@ -71,8 +74,29 @@ const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascrip
     await status('추가한 구간 없음');
     await page.waitForTimeout(3000);
     assert.notEqual(await page.locator('#hdLaneStatus').getAttribute('data-status'), 'matched');
+    // An app built with a lane file: nothing to open or switch on, even where the switch was off before.
+    await page.evaluate(() => { localStorage.clear(); localStorage.setItem('carrot-vision3d.settings.v1', JSON.stringify({ hdLanePaint: false })); });
+    carrying = true;
+    await open();
+    await status('시험 구간 자동 적용됨');
+    assert.equal(await page.locator('#optHdLanePaint').isChecked(), true);
+    await matched();
+    // The next, public version carries none: the phone's copy stays.
+    carrying = false;
+    await open();
+    await status('추가한 구간 1개');
+    await matched();
+    // What the driver removes or switches off stays that way.
+    await page.locator('#hdPackRemove').evaluate(button => button.click());
+    await status('시험 구간 지움');
+    await page.locator('#optHdLanePaint').evaluate(button => button.click());
+    carrying = true;
+    await open();
+    await page.waitForTimeout(1500);
+    assert.match(await page.locator('#hdPackStatus').textContent(), /추가한 구간 없음/);
+    assert.equal(await page.locator('#optHdLanePaint').isChecked(), false);
     assert.deepEqual(errors, []);
-    console.log('Lane file: opened, driven on, kept after a restart, bad file refused, removed.');
+    console.log('Lane file: opened, driven on, kept after a restart, bad file refused, removed; a carried file applies itself once.');
   } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));

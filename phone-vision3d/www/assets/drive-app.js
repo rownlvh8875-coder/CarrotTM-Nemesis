@@ -1688,7 +1688,7 @@ var De = {
   refract: !0,
   tracks: !0,
   showStationary: !1,
-  hdLanePaint: false,
+  hdLanePaint: true,
   debug: !1,
   host: ``,
   src: `live`,
@@ -1732,6 +1732,16 @@ function I(e) {
         (n === 100 && r >= 64 && r <= 127);
 }
 var L = {};
+// Surveyed lanes are on from the first start of 2.43. Switching them off afterwards is kept.
+function hdLanesOn(saved) {
+  const key = "carrot-tm-hd-on";
+  try {
+    if (localStorage.getItem(key)) return saved !== false;
+    localStorage.setItem(key, "1");
+  } catch {}
+  Ae("hdLanePaint", true);
+  return true;
+}
 function ke(e, { lockHost: t = null } = {}) {
   let n = {};
   try {
@@ -1780,7 +1790,7 @@ function ke(e, { lockHost: t = null } = {}) {
     [`auto`, `tablet`, `phone`].includes(r.layout) || (r.layout = `auto`),
     i.has(`noise`) && (r.noise = i.get(`noise`)),
     d.NOISE.levels[r.noise] || (r.noise = d.NOISE.default),
-    (r.hdLanePaint = r.hdLanePaint === true),
+    (r.hdLanePaint = hdLanesOn(r.hdLanePaint)),
     (r.pathStyle = "accent"),
     (r.weather = false),
     (r.scenery = i.get("scenery") === "off" || (!i.has("scenery") && r.scenery === "off") ? "off" : "map"),
@@ -6190,7 +6200,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.42.0";
+const appVersion = "2.43.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
