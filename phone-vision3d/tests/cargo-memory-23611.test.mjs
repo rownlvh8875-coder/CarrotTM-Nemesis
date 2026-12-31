@@ -85,3 +85,9 @@ test("가까이에서 SUV로 뚜렷했던 차량은 멀어져 화물처럼 보�
   const lorry=play("-S-T7..T7.TT-T.T",{h:2.05});
   assert.equal(lorry.at(-1),"truck");
 });
+
+test("화물 표가 함께 나오는 대형 화물차를 버스로 정하지 않는다",()=>{
+  const shown=play("BTTBB--TB-.-..T.",{step:500,lag:390,w:2.7,h:3.85,xf:i=>10+i*.6});
+  assert.ok(!shown.slice(3).includes("bus"),shown.join());
+  assert.ok(shown.includes("truck"),shown.join());
+});

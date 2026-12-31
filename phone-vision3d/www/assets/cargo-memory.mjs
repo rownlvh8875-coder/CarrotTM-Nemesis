@@ -56,7 +56,8 @@ export class CargoMemory {
     if (large && n.passenger>=2 && n.passenger>=.5*large) return "mixed";
     // Scattered votes stop here. A steady, direct lorry decision still wins.
     if (known || large<3 || n.passenger>.25*large) return null;
-    if (n.bus>=2 && n.bus>n.truck) return "bus";
+    // The rear of a tank or box lorry collects bus votes too.
+    if (n.bus>=2 && n.bus>=2*n.truck) return "bus";
     return n.truck>=2 && n.truck>=n.bus ? "truck" : null;
   }
 }
