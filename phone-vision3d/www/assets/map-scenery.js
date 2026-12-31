@@ -1,5 +1,6 @@
 import { themes } from './fsd-look.mjs';
-import {nearLane, conflictsWithLane, surfaceRoad, roadWidth, roadSections, roadGeometry, markedCrossing, crossingGeometry} from './surface-roads.mjs';
+import { RoadNet, RoadGuide, roadWay, deckPath, deckSections, deckGeometry, junctionPatches, crossingAcross } from './road-levels.mjs';
+import {nearLane, conflictsWithLane, surfaceRoad, roadWidth, roadSections, roadGeometry, markedCrossing, crossingPoint, crossingGeometry} from './surface-roads.mjs';
 import { passageTags } from './passage-tags.js';
 import { PassageLayer } from './passage-layer.js';
 
@@ -105,6 +106,51 @@ export function sceneryObject(kind, closed, rings, height, width) {
   };
 }
 
+// Bridges, the inside of junctions and crossings marked as points. They need the finished road net.
+export function addRoadLevels(net, objects, count, crossingPoints = []) {
+  for (const way of net.ways) {
+    if (!way.deck) continue;
+    count.bridge++;
+    const width = way.width / way.scale;
+    for (const section of deckSections(deckPath(net, way, way.scale), way.scale)) {
+      const deck = objects.length < maxObjects && sceneryObject('deck', false, [section], 0, width);
+      if (deck) objects.push({...deck, way});
+    }
+  }
+  for (const { point, radius, way } of junctionPatches(net)) {
+    if (objects.length >= maxObjects) break;
+    objects.push({ kind: 'patch', closed: false, rings: [[point]], height: 0, width: 0, way,
+      center: point, radius: radius / way.scale });
+  }
+  const lines = objects.filter(item => item.kind === 'crossing');
+  for (const point of crossingPoints) {
+    const at = net.nodes.get(point.join())?.[0];
+    const across = at && crossingAcross(net, point.join(), at.way.scale);
+    if (!across || objects.length >= maxObjects) continue;
+    const [x, y] = at.way.points[at.index], scale = at.way.scale;
+    // The same crossing is often mapped both as a line and as a point.
+    if (lines.some(item => Math.hypot(item.center[0] - x, item.center[1] - y) * scale < item.radius * scale + 4)) continue;
+    const cross = sceneryObject('crossing', false, [across], 0, 3.4 / scale);
+    if (!cross) continue;
+    objects.push({...cross, step: .86 / scale, way: at.way});
+    count.crossing++;
+  }
+}
+
+function patchGeometry(engine, item) {
+  const vertices = [0, -.008, 0], colors = [1, 1, 1], indices = [];
+  for (let i = 0; i <= 20; i++) {
+    vertices.push(Math.cos(i * Math.PI / 10) * item.radius, -.008, -Math.sin(i * Math.PI / 10) * item.radius);
+    colors.push(1, 1, 1);
+    if (i) indices.push(0, i, i + 1);
+  }
+  const geometry = new engine.Geometry();
+  geometry.setAttribute('position', new engine.Attribute(new Float32Array(vertices), 3));
+  geometry.setAttribute('color', new engine.Attribute(new Float32Array(colors), 3));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
 export function parseSceneryMap(input) {
   const data = typeof input === 'string' ? JSON.parse(input) : input;
   if (data?.type !== 'FeatureCollection' || !Array.isArray(data.features)) {
@@ -112,13 +158,33 @@ export function parseSceneryMap(input) {
   }
   const objects = [];
   const passages = [];
-  const count = { building: 0, sidewalk: 0, passage: 0, road: 0, crossing: 0 };
+  const count = { building: 0, sidewalk: 0, passage: 0, road: 0, crossing: 0, bridge: 0 };
+  const net = new RoadNet(), crossingPoints = [];
   let roadPoints=0;
   let origin = null;
   let passagePoints = 0;
   for (const feature of data.features) {
     if (feature?.type !== 'Feature') continue;
     const p = feature.properties || {};
+    if (feature.geometry?.type === 'Point') {
+      if (crossingPoint(p) && validPosition(...feature.geometry.coordinates)) crossingPoints.push(feature.geometry.coordinates);
+      continue;
+    }
+    let mappedWay = null;
+    const drivable = roadWay(p);
+    if (drivable && ['LineString', 'MultiLineString'].includes(feature.geometry?.type)) {
+      const lines = feature.geometry.type === 'LineString' ? [feature.geometry.coordinates] : feature.geometry.coordinates;
+      for (const line of Array.isArray(lines) ? lines : []) {
+        const points = pathCoordinates(line, false);
+        if (!points) continue;
+        origin ??= mercator(...points[0]);
+        const added = net.add({...drivable, scale: Math.cos(points[0][1] * radians)}, points.map(([lon, lat]) => {
+          const [x, y] = mercator(lon, lat);
+          return [x - origin[0], y - origin[1]];
+        }), points.map(point => point.join()));
+        mappedWay ??= added;
+      }
+    }
     const passage = passageTags(p);
     if (passage) {
       const geometry = feature.geometry;
@@ -177,7 +243,7 @@ export function parseSceneryMap(input) {
           roadPoints+=section.length;
           if (roadPoints>85000 || objects.length>=maxObjects) throw new Error('도로가 너무 많습니다. 더 작은 구역을 사용하세요.');
           const road=sceneryObject('road',false,[section],0,width);
-          if (road) objects.push(road);
+          if (road) objects.push({...road, way: mappedWay});
         }
         continue;
       }
@@ -189,9 +255,10 @@ export function parseSceneryMap(input) {
       if (objects.length > maxObjects) throw new Error('건물·보도가 너무 많습니다. 주행할 구역을 나눠 가져오세요.');
     }
   }
+  addRoadLevels(net, objects, count, crossingPoints);
   if (!objects.length && !passages.length) throw new Error('도로·건물·보도 또는 차량용 터널·절개지 좌표를 찾지 못했습니다.');
   return {
-    origin, objects, passages, count,
+    origin, objects, passages, count, net,
     attribution: typeof data.attribution === 'string' ? data.attribution.trim().slice(0, 110) : '',
   };
 }
@@ -366,6 +433,16 @@ export class SceneryMapLayer {
     this.crossing = new engine.BasicMaterial({color:'#ced5dc', side:2, transparent:true, opacity:.76, depthWrite:false});
     this.road = new engine.BasicMaterial({color: '#303943', vertexColors:true, side:2});
     this.sidewalk = new engine.BasicMaterial({color: '#626b75', side: 2});
+    // A road overhead clears away before it comes between the camera and the car.
+    this.deck = new engine.BasicMaterial({color: '#3a434e', vertexColors:true, side:2, transparent:true});
+    this.deck.onBeforeCompile = shader => {
+      shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying float vAway;\nvoid main() {')
+        .replace('#include <project_vertex>', '#include <project_vertex>\n\tvAway = -mvPosition.z;');
+      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying float vAway;\nvoid main() {')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n\tdiffuseColor.a *= smoothstep(30.0, 58.0, vAway);\n\tif (diffuseColor.a < 0.01) discard;');
+    };
+    this.guide = new RoadGuide();
+    this.notice = document.getElementById('roadAhead');
     this.meshes = new Map();
     this.lastScan = -Infinity;
     this.badge = document.getElementById('mapShown');
@@ -403,6 +480,8 @@ export class SceneryMapLayer {
     this.pose = null;
     this.placed.visible = false;
     this.badge.hidden = true;
+    this.guide.reset();
+    this.notice.hidden = true;
   }
 
   removeMeshes(keep = new Set()) {
@@ -414,13 +493,35 @@ export class SceneryMapLayer {
     }
   }
 
-  scan(pose, low, observedLeft) {
+  // The place on the net, the line about the road ahead, and what belongs to which height.
+  locate(pose, x, y, speed) {
+    const state = this.passage.state;
+    const covered = state?.confirmedInside || state?.estimated || state?.held;
+    this.guide.update(covered ? null : this.map.net ?? null, x, y, pose.course, pose.scale);
+    const notice = this.passage.badge.hidden ? this.guide.notice(speed) : null;
+    if (notice && this.notice.textContent !== notice.text) this.notice.textContent = notice.text;
+    this.notice.dataset.kind = notice?.type ?? '';
+    this.notice.hidden = !notice;
+    const place = this.guide.state;
+    this.aloft = !!place && !place.unsure && place.level > 0;
+    this.underground = !!covered;
+  }
+
+  levelOf(item) {
+    if (item.kind === 'deck') return this.underground ? null : this.guide.mode(item.way);
+    if (!this.aloft) return 'flat';
+    if (item.kind === 'road') return this.guide.mode(item.way);
+    return item.kind === 'building' ? 'flat' : null;
+  }
+
+  scan(pose, low, observedLeft, speed) {
     const candidates = [];
     const x0 = pose.x - this.map.origin[0];
     const y0 = pose.y - this.map.origin[1];
     const sin = Math.sin(pose.course);
     const cos = Math.cos(pose.course);
     const range = low ? 115 : mapRange;
+    this.locate(pose, x0, y0, speed);
     const lane=nearLane(x0,y0,pose.course,pose.scale,observedLeft);
     const objects=this.map.objects;
     const nearby=nearbyIndices(objects,x0,y0,range/pose.scale);
@@ -436,15 +537,29 @@ export class SceneryMapLayer {
       if (forward + radius >= -18 && distance <= range) candidates.push({ item, distance, order });
     }
     candidates.sort((a, b) => a.distance - b.distance || a.order - b.order);
-    const budget = { crossing:low?6:12, road: low ? 24 : 48, building: low ? 24 : 45, sidewalk: low ? 18 : 32 };
+    const budget = { deck:low?8:16, patch:low?8:16, crossing:low?6:12, road: low ? 24 : 48, building: low ? 24 : 45, sidewalk: low ? 18 : 32 };
     const keep = new Set();
     for (const { item, distance } of candidates) {
       if (budget[item.kind] <= 0) continue;
+      const level = this.levelOf(item);
+      if (!level) continue;
+      if (item.kind === 'deck') {
+        const raise = level === 'over' ? item.way.level - this.guide.state.level : 0;
+        if (this.meshes.has(item) && item.raise !== raise) this.removeMeshes(new Set([...this.meshes.keys()].filter(k => k !== item)));
+        item.raise = raise;
+      }
       if (item.kind==="building" && distance<42 && conflictsWithLane(item,lane,2.15/pose.scale)) continue;
       budget[item.kind]--;
       keep.add(item);
     }
     this.removeMeshes(keep);
+    // Other mapped roads near the car: no tree may stand on them.
+    this.streets = [];
+    for (const item of keep) {
+      if (item.kind !== 'road' && item.kind !== 'deck' || item.way && this.guide?.own(item.way)) continue;
+      const path = item.rings?.[0] ?? [];
+      for (let i = 1; i < path.length; i++) this.streets.push([...path[i - 1].slice(0, 2), ...path[i].slice(0, 2), item.width / 2]);
+    }
     // Houses beside the road: the backdrop leaves this place to the map.
     this.built = candidates.some(({ item, distance }) => item.kind === "building" && distance < 70);
     for (const item of keep) {
@@ -453,6 +568,14 @@ export class SceneryMapLayer {
       const road = item.kind === 'road';
       const crossing=item.kind==='crossing';
       const shape = building ? buildingGeometry : crossing ? crossingGeometry : road ? roadGeometry : sidewalkGeometry;
+      if (item.kind === 'deck' || item.kind === 'patch') {
+        const mesh = this.levelMesh(item);
+        if (!mesh) continue;
+        mesh.position.set(item.center[0], 0, -item.center[1]);
+        this.origin.add(mesh);
+        this.meshes.set(item, mesh);
+        continue;
+      }
       const mesh = new this.engine.Mesh(shape(this.engine,item,pose.scale), building ? this.wall : crossing ? this.crossing : road ? this.road : this.sidewalk);
       mesh.name='surroundings-'+item.kind;
       if(road || item.kind==='sidewalk') mesh.renderOrder=-6;
@@ -463,7 +586,36 @@ export class SceneryMapLayer {
     }
   }
 
-  update({ enabled, pose, now, dt, low, theme, trackPassage, motion, yawRate, observedLeft }) {
+  levelMesh(item) {
+    const over = item.kind === 'deck' && item.raise > 0;
+    let mesh;
+    if (over) mesh = new this.engine.Mesh(deckGeometry(this.engine, item), this.deck);
+    else if (item.kind === 'patch') mesh = new this.engine.Mesh(patchGeometry(this.engine, item), this.road);
+    else {
+      const path = item.rings[0].filter(p => p[2] >= .999);
+      if (path.length < 2) return null;
+      mesh = new this.engine.Mesh(roadGeometry(this.engine, {...item, rings: [path]}), this.road);
+    }
+    mesh.name = 'surroundings-' + (over ? 'overpass' : item.kind);
+    if (!over) mesh.renderOrder = item.kind === 'patch' ? -5.5 : -6;
+    return mesh;
+  }
+
+  // Is this place, in metres forward and left of the car, on another mapped road?
+  onStreet(forward, left, margin = 2.4) {
+    const pose = this.pose;
+    if (!this.placed.visible || !pose || !this.streets?.length) return false;
+    const sin = Math.sin(pose.course) / pose.scale, cos = Math.cos(pose.course) / pose.scale;
+    const x = pose.x - this.map.origin[0] + sin * forward - cos * left, y = pose.y - this.map.origin[1] + cos * forward + sin * left;
+    for (const [ax, ay, bx, by, half] of this.streets) {
+      const dx = bx - ax, dy = by - ay, reach = half + margin / pose.scale;
+      const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+      if ((x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2 < reach * reach) return true;
+    }
+    return false;
+  }
+
+  update({ enabled, speed = 0, pose, now, dt, low, theme, trackPassage, motion, yawRate, observedLeft }) {
     if (!enabled || !this.map) {
       if (this.passage.active) this.passage.reset();
       this.hidePose();
@@ -501,13 +653,14 @@ export class SceneryMapLayer {
     }
     const local = this.pose;
     if (now - this.lastScan > 320) {
-      this.scan(local, low, observedLeft);
+      this.scan(local, low, observedLeft, speed);
       this.lastScan = now;
     }
     if (theme !== this.theme) {
       this.theme = theme;
       const palette = themes[theme] ?? themes.dark;
       this.road.color.set(palette.mapRoad);
+      this.deck.color.set(palette.deck);
       this.wall.color.set(palette.building);
       // Part of the light is even, so no side turns into a dark block.
       this.wall.emissive.set(palette.building).multiplyScalar(theme === 'light' ? 0.24 : 0.12);
@@ -527,6 +680,7 @@ export class SceneryMapLayer {
       material.opacity = alpha;
     }
     this.crossing.opacity=alpha*.6;
+    this.deck.opacity=alpha;
     const badgeState = state || this.placed.visible ? this.source : 'empty';
     if (this.badge.dataset.state !== badgeState || this.attribution !== this.map.attribution) {
       this.badge.dataset.state = badgeState;

@@ -90,7 +90,7 @@ test("OSM to scenery retains motor roads, buildings and marked crossings without
   assert.ok(data.surfaceRoads);
   assert.ok(!JSON.stringify(data).includes("do not retain"));
   const map=parseSceneryMap(data);
-  assert.deepEqual(map.count,{building:1,road:1,sidewalk:1,passage:0,crossing:1});
+  assert.deepEqual(map.count,{building:1,road:1,sidewalk:1,passage:0,crossing:1,bridge:1});
   const get=kind=>map.objects.find(item=>item.kind===kind);
   assert.equal(get("building").height,15);
   assert.ok(Math.abs(get("road").width*Math.cos(37*Math.PI/180)-9.6)<.001);
@@ -177,7 +177,7 @@ test("visibility scan keeps a lateral building while filtering a conflicting foo
   const pose={x:11,y:9,scale:1,course:0};
   for(const low of [true,false]){
     let selected;
-    SceneryMapLayer.prototype.scan.call({map,meshes:{has:()=>true},removeMeshes(keep){selected=[...keep];}},
+    SceneryMapLayer.prototype.scan.call({map,locate(){},levelOf:()=>"flat",meshes:{has:()=>true},removeMeshes(keep){selected=[...keep];}},
       pose,low,()=>0);
     assert.deepEqual(selected,[map.objects[1]]);
   }

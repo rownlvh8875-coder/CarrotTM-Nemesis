@@ -1,8 +1,12 @@
-import { sceneryObject } from './map-scenery.js';
+import { sceneryObject, addRoadLevels } from './map-scenery.js';
+import { RoadNet, roadWay } from './road-levels.mjs';
 
 const sampleStep = 2;
 const blockLength = 44;
 const chunkLength = blockLength * 4;
+// A loop of road features to look at: a junction, an overpass, a way out and a way in.
+const circuit = chunkLength * 6;
+const places = { junction: 220, overpass: 400, exit: 590, merge: 960 };
 
 function variation(block, side, salt) {
   let value = Math.imul(block * 2 + (side > 0 ? 1 : 0) + salt * 923, 0x45d9f3b);
@@ -24,6 +28,7 @@ export class SimulationMap {
     this.chunks = new Map();
     this.nearbyChunk = null;
     this.map.objects = [];
+    this.map.net = null;
   }
 
   fillRoad(until) {
@@ -59,7 +64,8 @@ export class SimulationMap {
         for (let offset = 2; offset <= blockLength - 2; offset += 4) {
           pavement.push(this.point(station + offset, sidewalkCenter));
         }
-        const sidewalk = sceneryObject('sidewalk', false, [pavement], 0, 2);
+        const taken = this.taken(station, sign);
+        const sidewalk = !taken && sceneryObject('sidewalk', false, [pavement], 0, 2);
         if (sidewalk) features.push(sidewalk);
 
         const setback = edge + sign * (10.5 + 2.7 * variation(block, sign, 1));
@@ -71,11 +77,60 @@ export class SimulationMap {
           this.point(front, setback), this.point(back, setback),
           this.point(back, farEdge), this.point(front, farEdge),
         ];
-        const building = sceneryObject('building', true, [ring], height, 0);
+        const building = !taken && sceneryObject('building', true, [ring], height, 0);
         if (building) features.push(building);
       }
     }
     return features;
+  }
+
+  // Blocks that a side road or a ramp runs through stay free of houses.
+  taken(station, sign) {
+    const at = ((station % circuit) + circuit) % circuit, near = (from, to) => at + blockLength > from && at < to;
+    return near(places.junction - 12, places.junction + 12) || near(places.overpass - 16, places.overpass + 16) ||
+      sign < 0 && (near(places.exit - 10, places.exit + 150) || near(places.merge - 150, places.merge + 10));
+  }
+
+  // The same road net a downloaded map gives, for the stretch in memory.
+  roads(first, last) {
+    const net = new RoadNet(), objects = [], from = first * chunkLength, to = (last + 3) * chunkLength;
+    const lane = -this.roadEdges[0] > 0 ? this.roadEdges[0] : this.roadEdges[1];
+    const middle = (this.roadEdges[0] + this.roadEdges[1]) / 2, crossings = [];
+    const add = (tags, points, keys) => {
+      const way = net.add({...roadWay(tags), scale: 1}, points, keys.map((k, i) => k ?? `${tags.id}/${i}`));
+      if (way.deck) return;
+      if (tags.id !== 'main') objects.push({...sceneryObject('road', false, [points], 0, way.width), way});
+    };
+    const main = [], mainKeys = [], joints = new Map();
+    for (let loop = Math.floor(from / circuit) - 1; loop <= Math.ceil(to / circuit); loop++) {
+      for (const [name, at] of Object.entries(places)) {
+        const s = loop * circuit + at;
+        if (s < from + 170 && name === 'merge' || s < from + 30 || s > to - 190) continue;
+        if (name !== 'overpass') joints.set(s, name + s);
+        const line = (list) => list.map(([ds, d]) => this.point(s + ds, d));
+        if (name === 'junction') {
+          add({id: name + s, highway: 'secondary', lanes: '4'}, line([[0, 120], [0, 60], [0, middle], [0, -60], [0, -120]]), [null, null, name + s, null, null]);
+          for (const ds of [-11, 11]) crossings.push([this.point(s + ds, this.roadEdges[0]), this.point(s + ds, this.roadEdges[1])]);
+        } else if (name === 'overpass') {
+          add({id: 'west' + s, highway: 'primary', lanes: '4'}, line([[24, 150], [18, 90]]), [null, 'west' + s]);
+          add({id: name + s, highway: 'primary', lanes: '4', bridge: 'yes', layer: '1'}, line([[18, 90], [6, 30], [-6, -30], [-18, -90]]), ['west' + s, null, null, 'east' + s]);
+          add({id: 'east' + s, highway: 'primary', lanes: '4'}, line([[-18, -90], [-24, -150]]), ['east' + s, null]);
+        } else {
+          const out = [[0, middle], ...Array.from({length: 16}, (_, i) => [18 + i * 10, lane + 1.4 - 54 * (i / 15) ** 2.4])];
+          const path = name === 'exit' ? out : out.map(([ds, d]) => [-ds, d]).reverse();
+          add({id: name + s, highway: 'trunk_link', oneway: 'yes', destination: name === 'exit' ? '시뮬레이션' : undefined}, line(path),
+            path.map((_, i) => i === (name === 'exit' ? 0 : path.length - 1) ? name + s : null));
+        }
+      }
+    }
+    const stops = new Set(joints.keys());
+    for (let s = from; s <= to - sampleStep; s += 22) stops.add(s);
+    for (const s of [...stops].sort((a, b) => a - b)) { main.push(this.point(s, middle)); mainKeys.push(joints.get(s) ?? 'm' + s); }
+    add({id: 'main', highway: 'trunk', oneway: 'yes', lanes: '3'}, main, mainKeys);
+    addRoadLevels(net, objects, { bridge: 0, crossing: 0 });
+    for (const line of crossings) objects.push({...sceneryObject('crossing', false, [line], 0, 3.4), step: .86});
+    this.map.net = net;
+    return objects.filter(item => item.kind !== 'patch');
   }
 
   prepare(station) {
@@ -85,14 +140,14 @@ export class SimulationMap {
 
     const first = Math.max(-1, chunk - 1);
     const last = chunk + 1;
-    this.fillRoad((last + 1) * chunkLength + sampleStep);
+    this.fillRoad((last + 3) * chunkLength + sampleStep);
     for (const key of this.chunks.keys()) {
       if (key < first || key > last) this.chunks.delete(key);
     }
     for (let index = first; index <= last; index++) {
       if (!this.chunks.has(index)) this.chunks.set(index, this.buildChunk(index));
     }
-    this.map.objects = [...this.chunks.values()].flat();
+    this.map.objects = [...this.chunks.values()].flat().concat(this.roads(first, last));
     this.nearbyChunk = chunk;
 
     const cutoff = first * chunkLength / sampleStep;

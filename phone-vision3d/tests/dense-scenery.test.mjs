@@ -3,7 +3,7 @@ import test from 'node:test';
 import { SceneryMapLayer } from '../www/assets/map-scenery.js';
 
 function scan(objects, x, scale, low=false) {
-  const layer={map:{origin:[0,0],objects},meshes:new Set(objects),
+  const layer={locate(){}, levelOf:()=>"flat", map:{origin:[0,0],objects},meshes:new Set(objects),
     removeMeshes(keep){this.drawn=[...keep];}};
   SceneryMapLayer.prototype.scan.call(layer,{x,y:0,course:0,scale},low,()=>0);
   return layer.drawn;

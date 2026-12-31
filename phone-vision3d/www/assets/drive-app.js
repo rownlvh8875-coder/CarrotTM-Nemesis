@@ -5935,9 +5935,12 @@ transformed *= step(abs(shape - iShape), 0.5);`,
       mode: o,
       limitKph: s,
       closed: c = null,
+      blocked = null,
     },
   ) {
     if (!this.mesh) return;
+    this.turnOf = ((this.turnOf ?? 0) + 1) % 8;
+    this.onRoad ??= new Uint8Array(this.pattern.length);
     let l = d.SCENERY,
       u = !!(r?.left && r?.right) && o !== `off`;
     if (u) {
@@ -5959,6 +5962,7 @@ transformed *= step(abs(shape - iShape), 0.5);`,
       p = 0,
       m = 0;
     for (let e = 0; e < this.pattern.length; e += 1) {
+      const slot = e;
       let r = this.pattern[e],
         h = u ? fv(r, n) : null,
         g = 0,
@@ -5966,7 +5970,9 @@ transformed *= step(abs(shape - iShape), 0.5);`,
       if (h !== null && mv(r.kind, o, s)) {
         let e = r.side > 0 ? 0 : 1;
         (_ = pv(r, this.sideAt(e, h), r.side > 0 ? !!i?.left : !!i?.right)),
-          (g = (r.side > 0 ? c?.left : c?.right) || vv(h, _, a) ? 0 : t);
+          // Looked up in turns; at once for one that is about to appear.
+          blocked && (this.grow[slot] === 0 || slot % 8 === this.turnOf) && (this.onRoad[slot] = +blocked(h, _)),
+          (g = (r.side > 0 ? c?.left : c?.right) || (blocked && this.onRoad[slot]) || vv(h, _, a) ? 0 : t);
       }
       if (
         (h !== null && h > l.aheadM - 12 && this.grow[e] < g && (this.grow[e] = g),
@@ -5986,7 +5992,7 @@ transformed *= step(abs(shape - iShape), 0.5);`,
       }
       if (
         (this.q.setFromAxisAngle(this.yAxis, y),
-        this.scl.set(r.scale, r.scale * r.tall * v, r.scale),
+        this.scl.set(r.scale * v, r.scale * r.tall * v, r.scale * v),
         this.m4.compose(this.pos, this.q, this.scl),
         this.mesh.setMatrixAt(p, this.m4),
         this.mesh.setColorAt(p, this.tint.setScalar(r.shade)),
@@ -6182,7 +6188,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.39.0";
+const appVersion = "2.40.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7030,6 +7036,7 @@ function kb(e) {
       // Cars and people are only ever drawn when they were observed.
       mode: thermalEffects.scenery === "off" || (Ny !== "sim" && mapScenery.placed.visible && mapScenery.built) ? "off" : "trees",
       limitKph: null,
+      blocked: mapScenery.placed.visible ? (forward, left) => mapScenery.onStreet(forward, left) : null,
       closed: Ny === "sim" ? _v(fy, null, t) : { ..._v(fy, h ? null : s, t), left: !0 },
     }),
     !h && n && ((Vv = (Vv + n.vEgo * t) % Hv), ny.setTravel(Vv, n.vEgo, t),
@@ -7109,6 +7116,7 @@ function kb(e) {
     dt: t,
     theme: Zv,
     low: phoneDiagnostics.effectiveQuality === "low",
+    speed: mapSpeed,
     pose: sceneryPose,
     observedLeft: observedLaneCenter,
   });

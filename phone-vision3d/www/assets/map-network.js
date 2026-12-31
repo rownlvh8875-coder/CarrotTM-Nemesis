@@ -1,4 +1,5 @@
-import { surfaceRoad, markedCrossing } from './surface-roads.mjs';
+import { surfaceRoad, markedCrossing, crossingPoint } from './surface-roads.mjs';
+import { elevatedRoad } from './road-levels.mjs';
 import { passageTags } from './passage-tags.js';
 import { parseSceneryMap, buildingFacade } from './map-scenery.js';
 import { areaMetadata, listAreas, readArea, saveArea, visitArea, deleteArea } from './map-store.js';
@@ -75,12 +76,12 @@ function areaAt(downloads, current, fix) {
   const longitudeScale = 111320 * Math.cos(fix.lat * Math.PI / 180);
   const currentDepth = areaDepth(current, fix, longitudeScale);
   // A cached pre-road area stays usable until a new one covers this fix.
-  if (currentDepth >= savedAreaEdge && (current?.surfaceRoads || !current?.autoFetched)) return current;
+  if (currentDepth >= savedAreaEdge && (current?.roadLevels || !current?.autoFetched)) return current;
   let next = null;
   let bestDepth = -Infinity;
   for (const area of downloads) {
     const depth = areaDepth(area, fix, longitudeScale);
-    if (area.surfaceRoads && depth>=savedAreaEdge && current?.autoFetched && !current.surfaceRoads) return area;
+    if (area.roadLevels && depth>=savedAreaEdge && current?.autoFetched && !current.roadLevels) return area;
     if (depth >= 0 && depth > bestDepth) {
       bestDepth = depth;
       next = area;
@@ -261,6 +262,8 @@ function osmFeature(kind, tags, type, coordinates) {
   }};
 }
 
+const validPoint = p => Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) < 85 && Math.abs(p.lon) <= 180;
+
 export function overpassFeatures(data) {
   if (!Array.isArray(data?.elements) || data.remark) throw new Error(reason('UPSTREAM_ERROR'));
   const features = [];
@@ -276,17 +279,26 @@ export function overpassFeatures(data) {
     for (const member of element.members) if (member.type === 'way') used.add(kind + '/' + member.ref);
   }
   for (const element of data.elements) {
+    if (element.type === 'node' && crossingPoint(element.tags) && validPoint(element)) {
+      const properties = { highway: 'crossing' };
+      for (const key of ['crossing', 'crossing:markings']) if (element.tags[key] != null) properties[key] = element.tags[key];
+      features.push({type: 'Feature', geometry: {type: 'Point', coordinates: [element.lon, element.lat]}, properties});
+      continue;
+    }
     if (element.type !== 'way') continue;
     const passage = passageTags(element.tags);
-    if (passage || surfaceRoad(element.tags) || markedCrossing(element.tags)) {
+    const deck = !passage && elevatedRoad(element.tags);
+    if (passage || deck || surfaceRoad(element.tags) || markedCrossing(element.tags)) {
       const points = osmPoints(element.geometry);
       // Dropping an invalid vertex would manufacture a road linking both sides.
       if (points.length >= 2 && points.length === element.geometry.length) {
         const properties = {};
         const allowed = passage
-          ? ['highway', 'tunnel', 'cutting', 'tunnel:name:ko', 'tunnel:name', 'name:ko', 'name', 'width', 'lanes']
+          ? ['highway', 'tunnel', 'cutting', 'tunnel:name:ko', 'tunnel:name', 'name:ko', 'name', 'width', 'lanes', 'layer', 'oneway']
           : markedCrossing(element.tags) ? ['footway','crossing','crossing:markings','width']
-          : ['highway','width','lanes','oneway','lanes:forward','lanes:backward','lanes:both_ways'];
+          : ['highway','width','lanes','oneway','lanes:forward','lanes:backward','lanes:both_ways',
+            ...(deck ? ['bridge','layer','bridge:name:ko','bridge:name','name:ko','name'] : []),
+            ...(element.tags.highway.endsWith('_link') ? ['destination:ko','destination'] : [])];
         for(const key of allowed) {
           if (element.tags[key] != null) properties[key] = element.tags[key];
         }
@@ -305,6 +317,7 @@ export function overpassFeatures(data) {
   }
   const result = pack(features, '© OpenStreetMap contributors');
   result.surfaceRoads=true;
+  result.roadLevels=true;
   const base = data.osm3s?.timestamp_osm_base;
   if (typeof base === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(base) && Number.isFinite(Date.parse(base))) {
     result.osmBase = new Date(base).toISOString();
@@ -665,7 +678,7 @@ class NetworkMaps {
   }
 
   prefetchCenter(fix, speedMps) {
-    const available=this.downloads.filter(a=>a.surfaceRoads || !a.autoFetched);
+    const available=this.downloads.filter(a=>a.roadLevels || !a.autoFetched);
     const current = areaAt(available, null, fix);
     if (!this.direction) return current ? null : snapPosition(fix);
     const ahead = distance => offsetPosition(fix, this.direction.east * distance, this.direction.north * distance);

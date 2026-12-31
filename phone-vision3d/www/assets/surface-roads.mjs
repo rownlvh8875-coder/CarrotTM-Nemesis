@@ -102,8 +102,15 @@ export function markedCrossing(p) {
   if (Number(get("layer")??0)!==0 || ["bridge","tunnel"].some(k=>get(k) && get(k)!=="no")) return false;
   if (["unmarked","no"].includes(get("crossing")) ||
       ["no","none"].includes(get("crossing:markings"))) return false;
-  return get("kind")==="crossing" || ["zebra","marked"].includes(get("crossing")) ||
+  return get("kind")==="crossing" || ["zebra","marked","traffic_signals","uncontrolled"].includes(get("crossing")) ||
     ["yes","zebra","ladder","lines","zebra:paired","zebra:double"].includes(get("crossing:markings"));
+}
+
+// The same for a crossing registered as a point on the street.
+export function crossingPoint(p) {
+  const get=key=>p?.[key] ?? p?.tags?.[key];
+  return get("highway")==="crossing" && markedCrossing({crossing:get("crossing"),
+    "crossing:markings":get("crossing:markings"),layer:get("layer"),bridge:get("bridge"),tunnel:get("tunnel"),footway:"crossing"});
 }
 
 export function crossingGeometry(engine,item) {

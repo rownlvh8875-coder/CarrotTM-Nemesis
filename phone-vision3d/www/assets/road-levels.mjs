@@ -1,0 +1,358 @@
+// Which mapped road is under the car, and which ones pass above or below it.
+// Map heights are only an order (OSM layer), so a road is drawn overhead only
+// when the car's own road is known. In doubt nothing is raised.
+import { isMotorRoad, passageTags } from "./passage-tags.js";
+import { roadWidth } from "./surface-roads.mjs";
+
+export const deckHeight = 5.6;
+const reachAhead = 600;
+const catchRadius = 14;
+const doubt = 8;
+const minor = new Set(["service", "living_street", "residential", "unclassified"]);
+const tagOf = p => key => p?.[key] ?? p?.tags?.[key];
+
+export function roadLabel(values) {
+  for (const value of values) {
+    if (typeof value !== "string") continue;
+    const text = value.split(";").map(part => part.trim()).filter(Boolean).slice(0, 2).join(" · ");
+    if (text && text.length <= 40 && !/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(text)) return text;
+  }
+  return "";
+}
+
+// A bridge without a layer is over water or a road, but by how much is unknown.
+export function elevatedRoad(p) {
+  const get = tagOf(p), bridge = get("bridge");
+  if (!isMotorRoad(get("highway")) || !bridge || bridge === "no" || passageTags(p) || get("area") === "yes") return null;
+  if (["proposed", "construction", "abandoned"].includes(bridge)) return null;
+  const layer = get("layer") == null ? 0 : Number(get("layer"));
+  if (!Number.isInteger(layer) || layer < 0 || layer > 5) return null;
+  return { layer, name: roadLabel([get("bridge:name:ko"), get("bridge:name"), get("name:ko"), get("name")]) };
+}
+
+// Everything the guide needs from one mapped way. Null: not a road for cars.
+export function roadWay(p) {
+  const get = tagOf(p), kind = get("highway");
+  if (!isMotorRoad(kind) || get("area") === "yes") return null;
+  if (["parking_aisle", "driveway", "drive-through"].includes(get("service"))) return null;
+  const deck = elevatedRoad(p), covered = passageTags(p);
+  const under = !!covered && covered.kind !== "cutting";
+  const layer = Number(get("layer") ?? 0) || 0;
+  const oneway = String(get("oneway") ?? "");
+  return {
+    kind, link: kind.endsWith("_link"), minor: minor.has(kind), deck: !!deck,
+    level: under ? Math.min(-1, layer) : deck ? deck.layer : layer,
+    // A bridge without a layer: the car can be on it, nothing can be said about its height.
+    vague: !!deck && deck.layer === 0,
+    name: deck?.name ?? "", width: roadWidth(p), measured: get("lanes") != null || get("width") != null,
+    direction: oneway === "-1" ? -1 : ["yes", "1", "true"].includes(oneway) || kind === "motorway" ? 1 : 0,
+    destination: roadLabel([get("destination:ko"), get("destination")]),
+  };
+}
+
+export class RoadNet {
+  constructor() { this.ways = []; this.nodes = new Map(); }
+  add(way, points, keys) {
+    if (this.ways.length >= 6000 || points.length < 2) return null;
+    const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+    Object.assign(way, { points, keys, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
+    this.ways.push(way);
+    keys.forEach((key, index) => {
+      const list = this.nodes.get(key);
+      if (list) list.push({ way, index }); else this.nodes.set(key, [{ way, index }]);
+    });
+    return way;
+  }
+  // Travel directions leaving a node along a way: +1, -1.
+  exits(way, index, legal = true) {
+    const out = [];
+    if (index < way.points.length - 1 && (!legal || way.direction >= 0)) out.push(1);
+    if (index > 0 && (!legal || way.direction <= 0)) out.push(-1);
+    return out;
+  }
+  heading(way, index, step) {
+    const a = way.points[index], b = way.points[index + step];
+    return Math.atan2(b[0] - a[0], b[1] - a[1]);
+  }
+  arms(key) {
+    let count = 0;
+    for (const { way, index } of this.nodes.get(key) ?? []) count += this.exits(way, index, false).length;
+    return count;
+  }
+}
+
+const turn = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+function nearest(way, x, y) {
+  let best = null;
+  for (let i = 1; i < way.points.length; i++) {
+    const [ax, ay] = way.points[i - 1], [bx, by] = way.points[i], dx = bx - ax, dy = by - ay;
+    const length2 = dx * dx + dy * dy;
+    if (!length2) continue;
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / length2));
+    const away = Math.hypot(x - ax - t * dx, y - ay - t * dy);
+    if (!best || away < best.away) best = { away, index: i - 1, t, heading: Math.atan2(dx, dy) };
+  }
+  return best;
+}
+
+export class RoadGuide {
+  constructor() { this.reset(); }
+  reset() { this.net = null; this.way = null; this.state = null; this.trail = []; this.modes = new Map(); }
+
+  match(net, x, y, course, scale) {
+    const reach = (catchRadius + 6) / scale, found = [];
+    for (const way of net.ways) {
+      const b = way.box;
+      if (x < b[0] - reach || x > b[2] + reach || y < b[1] - reach || y > b[3] + reach) continue;
+      const hit = nearest(way, x, y);
+      if (!hit) continue;
+      const away = Math.max(0, hit.away * scale - way.width / 2);
+      if (away > catchRadius) continue;
+      let step = 0, bend = Infinity;
+      for (const s of way.direction ? [way.direction] : [1, -1]) {
+        const angle = Math.abs(turn(course, hit.heading + (s < 0 ? Math.PI : 0)));
+        if (angle < bend) { bend = angle; step = s; }
+      }
+      if (bend > .45) continue;
+      const known = way === this.way || this.state?.route.has(way);
+      found.push({ way, step, hit, score: away + bend * 12 + (way.minor ? 3 : 0) - (known ? 3 : 0), raw: away + bend * 12 });
+    }
+    return found.sort((a, b) => a.score - b.score);
+  }
+
+  // Follow the road straight on. Stop where the map leaves the choice open.
+  follow(net, start, x, y, scale) {
+    const line = [[x, y]], route = new Map([[start.way, 0]]), events = [];
+    let { way, step } = start, index = start.hit.index + (step > 0 ? 1 : 0), distance = 0, at = [x, y];
+    let bridge = way.deck ? { name: way.name, entry: 0, end: null } : null;
+    if (bridge) events.push({ type: "bridge", ...bridge, distance: 0, ref: bridge });
+    for (let hop = 0; hop < 400 && distance < reachAhead; hop++) {
+      const point = way.points[index];
+      distance += Math.hypot(point[0] - at[0], point[1] - at[1]) * scale;
+      line.push(point);
+      const back = way.points[index - step];
+      const heading = Math.atan2(point[0] - back[0], point[1] - back[1]);
+      at = point;
+      const here = net.nodes.get(way.keys[index]) ?? [];
+      const last = step > 0 ? index === way.points.length - 1 : index === 0;
+      const next = [];
+      for (const { way: other, index: i } of here) {
+        if (other === way) continue;
+        for (const s of net.exits(other, i)) {
+          const angle = turn(heading, net.heading(other, i, s));
+          if (Math.abs(angle) < 1.05) next.push({ way: other, index: i, step: s, angle });
+        }
+        // The far end of a one-way link that joins this road.
+        if (other.link && !way.link && other.direction && !net.exits(other, i).length) {
+          const from = other.points[i - other.direction];
+          const side = (from[0] - point[0]) * Math.cos(heading) - (from[1] - point[1]) * Math.sin(heading);
+          if (/^(motorway|trunk)_link$/.test(other.kind)) events.push({ type: "merge", distance, side: side > 0 ? "오른쪽" : "왼쪽" });
+        }
+      }
+      let chosen = null;
+      if (last) {
+        const cost = n => Math.abs(n.angle) + (n.way.link !== way.link ? .3 : 0) + (n.way.minor && !way.minor ? .4 : 0);
+        next.sort((a, b) => cost(a) - cost(b));
+        chosen = next[0];
+        if (chosen && (Math.abs(chosen.angle) > .7 || next[1] && cost(next[1]) - cost(chosen) < .12)) chosen = null;
+      }
+      for (const n of next) if (n !== chosen && n.way.link && !way.link && (last || n.way.direction))
+        events.push({ type: "exit", distance, side: n.angle > 0 ? "오른쪽" : "왼쪽", destination: n.way.destination,
+          major: /^(motorway|trunk)_link$/.test(n.way.kind) || !!n.way.destination });
+      const crossing = here.some(({ way: o }) => o !== way && o !== chosen?.way && !o.link && !o.minor);
+      if (crossing && !way.link && way.level === 0 && net.arms(way.keys[index]) >= 3 &&
+          !events.some(e => e.type === "junction" && distance - e.distance < 45)) events.push({ type: "junction", distance });
+      if (!last) { index += step; continue; }
+      if (!chosen) break;
+      if (bridge && !chosen.way.deck) { bridge.end = distance; bridge = null; }
+      else if (!bridge && chosen.way.deck) {
+        bridge = { name: chosen.way.name, entry: distance, end: null };
+        events.push({ type: "bridge", name: bridge.name, distance, ref: bridge });
+      }
+      ({ way, step } = chosen);
+      index = chosen.index + step;
+      if (route.has(way)) break;
+      route.set(way, distance);
+    }
+    return { line, route, events, length: distance };
+  }
+
+  update(net, x, y, course, scale) {
+    if (net !== this.net) { this.net = net; this.way = null; this.trail = []; this.state = null; }
+    this.modes.clear();
+    const found = net ? this.match(net, x, y, course, scale) : [];
+    const best = found[0];
+    if (!best) { this.way = null; this.state = null; return null; }
+    const ahead = this.follow(net, best, x, y, scale);
+    // Another road at another height, just as near and in the same direction.
+    const unsure = best.way.vague || found.some(other => other !== best && other.way.level !== best.way.level &&
+      !ahead.route.has(other.way) && other.raw < best.raw + doubt);
+    if (this.way !== best.way) {
+      if (this.way) this.trail = [this.way, ...this.trail.filter(w => w !== best.way)].slice(0, 4);
+      this.way = best.way;
+    }
+    this.state = { way: best.way, level: best.way.level, unsure, ...ahead, x, y, scale };
+    return this.state;
+  }
+
+  own(way) { return !!this.state && (this.state.route.has(way) || this.trail.includes(way)); }
+
+  // "flat": at the car's own height, "over": above it, null: not shown.
+  mode(way) {
+    if (!way) return "flat";
+    if (this.modes.has(way)) return this.modes.get(way);
+    const result = this.decide(way);
+    this.modes.set(way, result);
+    return result;
+  }
+
+  decide(way) {
+    const s = this.state;
+    // Which of two stacked roads is mine is open: draw neither from the map.
+    if (s?.unsure && way.deck && !way.vague) return null;
+    if (this.own(way)) return "flat";
+    if (!s) return way.level === 0 && !way.deck ? "flat" : null;
+    if (s.unsure || s.level < 0) return way.level === 0 && !way.deck ? "flat" : null;
+    if (way.vague) return null;
+    if (way.level === s.level) return "flat";
+    if (way.level < s.level) return null;
+    // A ramp that leaves this road rises by an unknown amount.
+    for (const key of [way.keys[0], way.keys.at(-1)])
+      if (this.net.nodes.get(key).some(({ way: other }) => other !== way && this.own(other))) return null;
+    // Above and along this road: the same picture as the road itself.
+    const line = s.line;
+    for (let i = 1; i < way.points.length; i++) {
+      const a = way.points[i - 1], b = way.points[i], h = Math.atan2(b[0] - a[0], b[1] - a[1]);
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]) * s.scale;
+      for (let j = 1, far = 0; j < line.length && far < 260; j++) {
+        const c = line[j - 1], d = line[j];
+        far += Math.hypot(d[0] - c[0], d[1] - c[1]) * s.scale;
+        if (Math.abs(Math.sin(turn(h, Math.atan2(d[0] - c[0], d[1] - c[1])))) > .42) continue;
+        for (let k = 0, n = Math.max(1, Math.ceil(length / 12)); k <= n; k++) {
+          const hit = nearest({ points: [c, d] }, a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n);
+          if (hit && hit.away * s.scale < (way.width + s.way.width) / 2 + 6) return null;
+        }
+      }
+    }
+    return "over";
+  }
+
+  // One short line about the road ahead. Null when the road is not certain.
+  notice(speed = 0) {
+    const s = this.state;
+    if (!s || s.unsure || s.level < 0) return null;
+    const metres = d => (d >= 1000 ? (d / 1000).toFixed(1) + " km" : Math.max(10, Math.round(d / 10) * 10) + " m");
+    const reach = Math.min(reachAhead, Math.max(150, speed * 18));
+    // The nearest one comes first.
+    const limit = { exit: reach, merge: Math.min(300, reach), junction: Math.min(200, reach) };
+    const next = s.events.filter(e => e.distance > 12 && e.distance <= (limit[e.type] ?? 0) && (e.type !== "exit" || e.major))
+      .sort((a, b) => a.distance - b.distance)[0];
+    const [exit, merge, junction] = ["exit", "merge", "junction"].map(type => next?.type === type && next);
+    if (exit) return { type: "exit", text: `${exit.side} 진출로 ${metres(exit.distance)}` + (exit.destination ? ` · ${exit.destination} 방면` : "") };
+    if (merge) return { type: "merge", text: `${merge.side} 합류 ${metres(merge.distance)}` };
+    if (junction) return { type: "junction", text: `교차로 ${metres(junction.distance)}` };
+    const on = s.events.find(e => e.type === "bridge" && e.distance <= 12);
+    if (on?.name) return { type: "bridge", text: on.name + (on.ref.end > 20 ? ` · 끝까지 ${metres(on.ref.end)}` : "") };
+    return null;
+  }
+}
+
+// The mapped bridge, and up to 45 m of the road joined to each end, coming down.
+export function deckPath(net, way, scale) {
+  let points = way.points.map(p => [p[0], p[1], 1]);
+  for (const end of [0, way.points.length - 1]) {
+    const inward = end ? -1 : 1, heading = net.heading(way, end, inward) + Math.PI;
+    const joined = net.nodes.get(way.keys[end]).filter(({ way: w }) => w !== way);
+    if (joined.some(({ way: w }) => w.level !== 0 || w.deck)) continue;
+    const next = joined.flatMap(({ way: w, index }) => net.exits(w, index, false).map(step => ({ w, index, step })))
+      .filter(n => Math.abs(turn(heading, net.heading(n.w, n.index, n.step))) < .6);
+    if (next.length !== 1) continue;
+    const { w, step } = next[0], tail = [];
+    let { index } = next[0], run = 0, at = way.points[end];
+    while (run < 45 && w.points[index + step]) {
+      const to = w.points[index += step], length = Math.hypot(to[0] - at[0], to[1] - at[1]) * scale;
+      if (!length) continue;
+      const parts = Math.max(1, Math.ceil(length / 9));
+      for (let k = 1; k <= parts && run < 45; k++) {
+        run += length / parts;
+        const f = Math.max(0, 1 - run / 45);
+        tail.push([at[0] + (to[0] - at[0]) * k / parts, at[1] + (to[1] - at[1]) * k / parts, f * f * (3 - 2 * f)]);
+      }
+      at = to;
+    }
+    points = end ? points.concat(tail) : tail.reverse().concat(points);
+  }
+  return points;
+}
+
+export function deckSections(points, scale) {
+  const sections = [];
+  let section = [points[0]], length = 0;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i], span = Math.hypot(b[0] - a[0], b[1] - a[1]) * scale;
+    const parts = Math.max(1, Math.ceil(span / 60));
+    for (let k = 1; k <= parts; k++) {
+      const end = a.map((v, j) => v + (b[j] - v) * k / parts);
+      section.push(end);
+      length += span / parts;
+      if (length >= 110) { sections.push(section); section = [end]; length = 0; }
+    }
+  }
+  if (section.length > 1) sections.push(section);
+  return sections;
+}
+
+// Slab, underside and low walls. No pillars: the map does not say where they stand.
+export function deckGeometry(engine, item) {
+  const path = item.rings[0], half = item.width / 2, rise = deckHeight * Math.min(3, item.raise);
+  const vertices = [], colors = [], indices = [];
+  for (let i = 0; i < path.length; i++) {
+    const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)];
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / length, ny = (b[0] - a[0]) / length;
+    const p = path[i], low = p[2] >= .999 ? rise : 0, top = p[2] * (rise + .9);
+    // Around the section: bottom, outer wall, wall top, inner wall, road.
+    for (const [side, y, tint] of [[-1, low, .5], [-1, top + .8, .92], [-.955, top + .8, 1.5], [-.955, top, .8],
+      [.955, top, .8], [.955, top + .8, 1.5], [1, top + .8, .92], [1, low, .5]]) {
+      vertices.push(p[0] + nx * half * side - item.center[0], y, -(p[1] + ny * half * side - item.center[1]));
+      colors.push(tint, tint, tint);
+    }
+    if (i) for (let k = 0; k < 8; k++) {
+      const q = (i - 1) * 8 + k, r = (i - 1) * 8 + (k + 1) % 8;
+      indices.push(q, r, q + 8, r, r + 8, q + 8);
+    }
+  }
+  const geometry = new engine.Geometry();
+  geometry.setAttribute("position", new engine.Attribute(new Float32Array(vertices), 3));
+  geometry.setAttribute("color", new engine.Attribute(new Float32Array(colors), 3));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
+// Places where at least three streets meet on the ground, to cover the kerb lines inside.
+export function junctionPatches(net) {
+  const patches = [];
+  for (const [key, list] of net.nodes) {
+    if (list.length < 2 && net.arms(key) < 3) continue;
+    const street = list.filter(({ way }) => way.level === 0 && !way.deck);
+    if (street.length !== list.length || net.arms(key) < 3) continue;
+    const width = Math.max(...street.map(({ way }) => way.width));
+    const { way, index } = street[0];
+    patches.push({ way, point: way.points[index], radius: Math.min(16, width * .455) });
+  }
+  return patches;
+}
+
+// A crossing marked as one point on a street: the street gives direction and extent.
+export function crossingAcross(net, key, scale) {
+  const list = net.nodes.get(key) ?? [];
+  if (list.length !== 1) return null;
+  const { way, index } = list[0];
+  if (way.level !== 0 || way.deck || !way.measured && !way.minor) return null;
+  const a = way.points[Math.max(0, index - 1)], b = way.points[Math.min(way.points.length - 1, index + 1)];
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (!length) return null;
+  const x = -(b[1] - a[1]) / length * way.width / 2 / scale, y = (b[0] - a[0]) / length * way.width / 2 / scale;
+  const [px, py] = way.points[index];
+  return [[px - x, py - y], [px + x, py + y]];
+}

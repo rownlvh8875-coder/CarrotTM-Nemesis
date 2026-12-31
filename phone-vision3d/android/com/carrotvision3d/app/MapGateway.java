@@ -96,6 +96,7 @@ public final class MapGateway {
     String road = "way[\"highway\"~\"^((motorway|trunk|primary|secondary|tertiary)(_link)?|unclassified|residential|living_street|service)$\"]";
     // Return ordinary roads as well as passages in the same bounded request.
     return "[out:json][timeout:15];(" + road + bounds + ";" +
+        "node[\"highway\"=\"crossing\"]" + bounds + ";" +
         "way[\"building\"]" + bounds + ";" +
         "relation[\"building\"][\"type\"=\"multipolygon\"]" + bounds + ";" +
         "way[\"footway\"~\"^(sidewalk|crossing)$\"]" + bounds + ";" +

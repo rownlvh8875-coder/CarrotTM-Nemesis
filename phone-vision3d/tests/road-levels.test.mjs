@@ -1,0 +1,125 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { RoadNet, RoadGuide, roadWay, elevatedRoad, deckPath, deckGeometry, crossingAcross, roadLabel } from "../www/assets/road-levels.mjs";
+import { overpassFeatures } from "../www/assets/map-network.js";
+import { parseSceneryMap } from "../www/assets/map-scenery.js";
+import { co as Geometry, Xa as Attribute } from "../www/assets/three-runtime.js";
+
+const net = roads => {
+  const n = new RoadNet();
+  for (const [tags, points] of roads) n.add({ ...roadWay(tags), scale: 1, id: tags.id }, points, points.map(p => p.join()));
+  return n;
+};
+const by = (n, id) => n.ways.find(w => w.id === id);
+const main = { id: "main", highway: "motorway", lanes: "2" };
+const go = (n, x = 0, y = 0, course = 0) => { const g = new RoadGuide(); g.update(n, x, y, course, 1); return g; };
+
+test("a bridge across the road is overhead from below and the road is hidden from above", () => {
+  const n = net([[main, [[0, -200], [0, 800]]], [{ id: "over", highway: "primary", bridge: "yes", layer: "1" }, [[-80, 200], [80, 210]]]]);
+  assert.equal(go(n).mode(by(n, "over")), "over");
+  assert.equal(go(n, -40, 202, 1.5).mode(by(n, "main")), null);
+  assert.equal(go(n, -40, 202, 1.5).mode(by(n, "over")), "flat");
+});
+
+test("my own bridge ahead stays at my height, with its name and length", () => {
+  const n = net([[{ ...main, id: "a" }, [[0, -200], [0, 100]]], [{ ...main, id: "b", bridge: "yes", layer: "1", "bridge:name": "가람대교" }, [[0, 100], [0, 400]]],
+    [{ ...main, id: "c" }, [[0, 400], [0, 900]]]]);
+  assert.equal(go(n).mode(by(n, "b")), "flat");
+  assert.equal(go(n).notice(25), null);
+  assert.equal(go(n, 0, 200).notice(25).text, "가람대교 · 끝까지 200 m");
+});
+
+test("two roads one above the other are never told apart by guessing", () => {
+  const n = net([[main, [[0, -200], [0, 800]]], [{ id: "deck", highway: "trunk", oneway: "yes", bridge: "yes", layer: "1" }, [[6, -200], [6, 800]]],
+    [{ id: "cross", highway: "primary", bridge: "yes", layer: "2" }, [[-80, 200], [80, 200]]]]);
+  for (const x of [0, 3, 6]) {
+    const g = go(n, x);
+    assert.equal(g.state.unsure, true);
+    assert.equal(g.mode(by(n, "deck")), null);
+    assert.equal(g.mode(by(n, "cross")), null);
+    assert.equal(g.notice(25), null);
+  }
+});
+
+test("a deck along the road further on, a joined ramp and an unknown height are not raised", () => {
+  const n = net([[main, [[0, -200], [0, 300], [0, 800]]],
+    [{ id: "along", highway: "trunk", bridge: "yes", layer: "1" }, [[-120, 60], [4, 200], [4, 260]]],
+    [{ id: "ramp", highway: "motorway_link", oneway: "yes", bridge: "yes", layer: "1", destination: "수원;용인;서울" }, [[0, 300], [30, 380], [90, 400]]],
+    [{ id: "vague", highway: "primary", bridge: "yes" }, [[-80, 200], [80, 200]]]]);
+  const g = go(n);
+  for (const id of ["along", "ramp", "vague"]) assert.equal(g.mode(by(n, id)), null, id);
+  assert.equal(g.notice(28).text, "오른쪽 진출로 300 m · 수원 · 용인 방면");
+});
+
+test("merges and junctions are announced on the right side, wrong-way and side streets are not", () => {
+  const n = net([[main, [[0, -200], [0, 200], [0, 800]]], [{ id: "in", highway: "motorway_link", oneway: "yes" }, [[-60, 60], [0, 200]]]]);
+  assert.equal(go(n).notice(28).text, "왼쪽 합류 200 m");
+  assert.equal(go(n, 0, 0, Math.PI).state, null);
+  const s = { id: "main", highway: "primary", lanes: "4" };
+  const cross = kind => net([[s, [[0, -200], [0, 150], [0, 800]]], [{ id: "x", highway: kind }, [[-90, 150], [0, 150], [90, 150]]]]);
+  assert.equal(go(cross("secondary")).notice(14).text, "교차로 150 m");
+  assert.equal(go(cross("service")).notice(14), null);
+});
+
+test("a tunnel hides everything above, and the road is not followed past an open choice", () => {
+  const n = net([[{ ...main, tunnel: "yes", layer: "-1" }, [[0, -200], [0, 800]]], [{ id: "over", highway: "primary", bridge: "yes", layer: "1" }, [[-80, 200], [80, 200]]]]);
+  assert.equal(go(n).mode(by(n, "over")), null);
+  const fork = net([[main, [[0, -200], [0, 100]]], [{ ...main, id: "l" }, [[0, 100], [-60, 400]]], [{ ...main, id: "r" }, [[0, 100], [60, 400]]]]);
+  assert.equal(go(fork).state.route.size, 1);
+});
+
+test("the slab comes down along the one road joined to it", () => {
+  const n = net([[{ id: "in", highway: "primary" }, [[-300, 0], [-50, 0]]], [{ id: "deck", highway: "primary", bridge: "yes", layer: "1" }, [[-50, 0], [50, 0]]]]);
+  const path = deckPath(n, by(n, "deck"), 1);
+  assert.ok(path[0][2] < .01 && Math.abs(path[0][0] + 95) < 9.1);
+  assert.equal(path.at(-1)[2], 1);
+  const item = { rings: [path], center: [0, 0], width: 9, raise: 1 }, geo = deckGeometry({ Geometry, Attribute }, item), p = geo.getAttribute("position");
+  assert.ok(p.array.every(Number.isFinite));
+  // Free height under the bridge itself.
+  for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 50) assert.ok(p.getY(i) > 5.5);
+});
+
+test("a crossing marked as a point spans a street of known width only", () => {
+  const n = net([[{ id: "a", highway: "secondary", lanes: "4" }, [[0, 0], [0, 50], [0, 90]]], [{ id: "b", highway: "secondary" }, [[90, 0], [90, 50], [90, 90]]]]);
+  const line = crossingAcross(n, "0,50", 1);
+  assert.ok(Math.abs(Math.hypot(line[0][0] - line[1][0], line[0][1] - line[1][1]) - 12.8) < 1e-6);
+  assert.equal(crossingAcross(n, "90,50", 1), null);
+});
+
+test("map answers keep bridge names and destinations, not street names", () => {
+  const at = (lat, lon) => ({ lat, lon }), way = (tags, geometry) => ({ type: "way", tags, geometry });
+  const data = overpassFeatures({ elements: [way({ highway: "primary", name: "어느길", lanes: "2" }, [at(37, 127), at(37.001, 127), at(37.002, 127)]),
+    way({ highway: "primary", bridge: "yes", layer: "1", name: "한들교" }, [at(37.002, 127), at(37.003, 127)]),
+    way({ highway: "motorway_link", oneway: "yes", destination: "대전", name: "램프" }, [at(37, 127), at(37, 127.001)]),
+    { type: "node", lat: 37.001, lon: 127, tags: { highway: "crossing", crossing: "traffic_signals", name: "앞" } },
+    { type: "node", lat: 37.0015, lon: 127, tags: { highway: "crossing", crossing: "unmarked" } }] });
+  const text = JSON.stringify(data);
+  assert.ok(data.roadLevels && text.includes("한들교") && text.includes("대전"));
+  assert.ok(!text.includes("어느길") && !text.includes("램프") && !text.includes("앞"));
+  const map = parseSceneryMap(data);
+  assert.equal(map.count.bridge, 1);
+  assert.equal(map.count.crossing, 1);
+  assert.equal(roadLabel(["\u202e나쁜", " 좋은 ;  이름;셋 "]), "좋은 · 이름");
+});
+
+test("the nearest place on the road is the one announced", () => {
+  const n = net([[{ id: "main", highway: "trunk", oneway: "yes" }, [[0, -200], [0, 100], [0, 300], [0, 800]]], [{ id: "x", highway: "primary" }, [[-90, 100], [0, 100], [90, 100]]],
+    [{ id: "off", highway: "trunk_link", oneway: "yes" }, [[0, 300], [30, 400]]]]);
+  assert.equal(go(n).notice(28).text, "교차로 100 m");
+  assert.equal(go(n, 0, 120).notice(28).text, "오른쪽 진출로 180 m");
+});
+
+test("the simulated road has every kind of place, and its own road is never overhead", async () => {
+  const { SimulationMap } = await import("../www/assets/simulation-map.js");
+  const sim = new SimulationMap(() => 0, [5.85, -5.85]), guide = new RoadGuide(), seen = new Set();
+  let over = false;
+  for (let s = 0; s < 2200; s += 5) {
+    const pose = sim.pose({ s, d: 0, vd: 0, v: 25 });
+    guide.update(sim.map.net, pose.x, pose.y, pose.course, 1);
+    assert.equal(guide.state?.unsure, false, String(s));
+    seen.add(guide.notice(28)?.type);
+    for (const way of sim.map.net.ways) if (way.deck && guide.mode(way) === "over") over = true;
+  }
+  assert.ok(over);
+  for (const type of ["junction", "exit", "merge"]) assert.ok(seen.has(type), type);
+});

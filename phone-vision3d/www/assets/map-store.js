@@ -8,7 +8,7 @@ export function areaMetadata(entry) {
   return {
     id: entry.id, name: entry.name, saved: entry.saved, autoFetched: !!entry.autoFetched,
     bytes: new Blob([JSON.stringify(entry.data)]).size,
-    surfaceRoads: entry.data?.surfaceRoads===true,
+    roadLevels: entry.data?.roadLevels===true,
     osmBase: entry.data?.osmBase, visits: 0, lastVisit: 0,
   };
 }
@@ -144,7 +144,7 @@ export function saveArea(entry, metadata, signal, protectedIds = () => []) {
       const prior=request.result.find(row=>row.id===entry.id);
       // Replace only an older automatic area, atomically, after all data
       // arrived. Keep an offline copy and never overwrite a manual download.
-      if(prior && (!prior.autoFetched || prior.surfaceRoads || !metadata.surfaceRoads)) return;
+      if(prior && (!prior.autoFetched || prior.roadLevels || !metadata.roadLevels)) return;
       if(prior) {
         metadata.visits=prior.visits;
         metadata.lastVisit=prior.lastVisit;
