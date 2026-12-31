@@ -1,8 +1,8 @@
 # Android 휴대폰판 빌드
 
-> 2.32부터 정식 패키지와 서명이 새로 정해졌습니다. Android 8.0 이상에서 이전 앱과 함께 설치할 수 있습니다. [설치와 검증](../docs/phone-vision3d.md) · [2.36.10 정식 릴리스](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.36.10)
+> 2.32부터 정식 패키지와 서명이 새로 정해졌습니다. Android 8.0 이상에서 이전 앱과 함께 설치할 수 있습니다. [설치와 검증](../docs/phone-vision3d.md) · [2.36.11 정식 릴리스](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.36.11)
 
-이 프로젝트는 `www/index.html`과 ES 모듈, `android/com/`의 Java 코드 전체, `android/res/`의 리소스로 APK를 만듭니다. 저장소의 기본 모델로는 로컬 SDK만으로 빌드할 수 있습니다. 2.36.10 정식 APK의 내 차 외장은 외부 빌드 입력으로 지정합니다.
+이 프로젝트는 `www/index.html`과 ES 모듈, `android/com/`의 Java 코드 전체, `android/res/`의 리소스로 APK를 만듭니다. 저장소의 기본 모델로는 로컬 SDK만으로 빌드할 수 있습니다. 2.36.10부터 정식 APK의 내 차 외장은 외부 빌드 입력으로 지정합니다.
 
 ## 도구 준비
 
@@ -19,7 +19,7 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 
 `phone-vision3d/`에서 실행합니다.
 
-개인 시험판은 `python tools/build_personal.py`로 빌드합니다. 시험판 매니페스트를 읽어 `build/CarrotTM-Trial-2.36.10-unsigned.apk`를 만듭니다. 이 파일은 미서명으로 바로 설치할 수 없습니다. 기존 시험판과 같은 키로만 서명하며 공개 릴리스에는 첨부하지 않습니다. Windows 한글 경로에서는 기본 출력 폴더를 사용하면 AAPT2와 zipalign이 프로젝트 상대 경로로 실행됩니다.
+개인 시험판은 `python tools/build_personal.py`로 빌드합니다. 시험판 매니페스트를 읽어 `build/CarrotTM-Trial-<버전>-unsigned.apk`를 만듭니다. 이 파일은 미서명으로 바로 설치할 수 없습니다. 기존 시험판과 같은 키로만 서명하며 공개 릴리스에는 첨부하지 않습니다. Windows 한글 경로에서는 기본 출력 폴더를 사용하면 AAPT2와 zipalign이 프로젝트 상대 경로로 실행됩니다.
 
 개인 모델이 있으면 시험판 빌드가 `private/santafe-tm-2021.glb`와 `private/NOTICE.txt`를 빌드 임시 폴더에만 적용합니다. 2021년형 외장의 전장과 축 위치를 유지하며 차량의 실제 제어에는 관여하지 않습니다. 차종 모델과 원작자 표시는 APK의 `assets/www/models/`에서 확인할 수 있습니다. 개인 모델이 없으면 저장소의 기본 모델로 빌드합니다. `private/`와 이 파일을 포함한 백업은 GitHub에 게시하지 않습니다.
 
@@ -29,7 +29,7 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 
 정식 배포 시 `--release-ego`로 지정한 모바일 GLB의 SHA-256을 확인하고 APK 안에서만 내 차 모델을 교체합니다. 자세한 출처는 [2.36.10 모델 기록](docs/traffic-23610.md)과 [원작 기록](docs/traffic-2369.md)에 있습니다. 원본 ZIP과 GLB는 Git에 추가하지 않습니다.
 
-2.36.10 외장은 저장소에 없는 별도 파일입니다. 전달받은 `santafe-tm-2021.glb`를 소스 폴더 밖에 두고 SHA-256이 `614ee6e882f030b72b76161dc14884f3fde022750594cf578e5b0d6e9b23c122`인지 확인합니다. 2.36.9 APK에서 꺼낸 이전 외장, 다른 파일이나 원본 Draco 모델을 지정하면 빌드가 중단됩니다.
+2.36.10부터 쓰는 외장은 저장소에 없는 별도 파일입니다. 전달받은 `santafe-tm-2021.glb`를 소스 폴더 밖에 두고 SHA-256이 `614ee6e882f030b72b76161dc14884f3fde022750594cf578e5b0d6e9b23c122`인지 확인합니다. 2.36.9 APK에서 꺼낸 이전 외장, 다른 파일이나 원본 Draco 모델을 지정하면 빌드가 중단됩니다.
 
 ```sh
 python3 tools/build_apk.py --release-ego /local/santafe-tm-2021.glb
@@ -45,7 +45,7 @@ python3 tools/build_apk.py --release-ego /local/santafe-tm-2021.glb
 python3 tools/build_apk.py
 ```
 
-Windows PowerShell에서는 `py tools/build_apk.py`를 실행합니다. 결과는 `build/CarrotTM-2.36.10-unsigned.apk`입니다. 스크립트가 `aapt2`로 매니페스트와 리소스를 컴파일하고, Java 소스를 컴파일한 뒤 D8으로 DEX를 만듭니다. `www/` 전체를 `assets/www/`에 넣고 `zipalign`을 실행합니다. 다른 경로에서 생성한 웹 파일을 사용할 때는 `--assets /경로/웹루트`를 지정합니다. 버전 이름과 코드는 `android/AndroidManifest.xml`에서 관리합니다.
+Windows PowerShell에서는 `py tools/build_apk.py`를 실행합니다. 결과는 `build/CarrotTM-<버전>-unsigned.apk`입니다. 스크립트가 `aapt2`로 매니페스트와 리소스를 컴파일하고, Java 소스를 컴파일한 뒤 D8으로 DEX를 만듭니다. `www/` 전체를 `assets/www/`에 넣고 `zipalign`을 실행합니다. 다른 경로에서 생성한 웹 파일을 사용할 때는 `--assets /경로/웹루트`를 지정합니다. 버전 이름과 코드는 `android/AndroidManifest.xml`에서 관리합니다.
 
 ## 휴대폰 서명과 업데이트 확인
 
@@ -53,7 +53,7 @@ Windows PowerShell에서는 `py tools/build_apk.py`를 실행합니다. 결과�
 
 ```sh
 python3 tools/build_apk.py --release-ego /local/santafe-tm-2021.glb --sign
-apk=build/CarrotTM-2.36.10.apk
+apk=build/CarrotTM-2.36.11.apk
 "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
 "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk"
 sha256sum "$apk"
