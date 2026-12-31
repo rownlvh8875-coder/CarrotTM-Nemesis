@@ -35,7 +35,7 @@ function exposed(car,boxes,width,height) {
 }
 
 // How long a vision-only place has to look empty before its mesh is withheld.
-// In recorded drives the detector left a radar-confirmed lead blank in 2 of 405
+// In recorded drives the detector left a radar-confirmed lead blank in 2 of 402
 // frames at this brightness, never for longer than one frame. In the dark it
 // can miss a real lead for seconds: require another vehicle in the same frame.
 // A faint reference has to hold for longer than a clear one.
