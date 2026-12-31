@@ -150,11 +150,7 @@
              (ui/Connect.js). -->
         <div class="connect" id="connect" hidden>
           <div class="connect-card glass" role="status" aria-live="polite">
-            <div class="connect-icon" id="connectIcon" data-kind="busy" aria-hidden="true">
-              <span class="spinner"></span>
-              <svg class="ic-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>
-              <svg class="ic-warn" viewBox="0 0 24 24"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.3v.2"/></svg>
-            </div>
+            <span class="spinner" aria-hidden="true"></span>
             <div class="connect-title" id="connectTitle">콤마를 찾는 중</div>
             <div class="connect-sub" id="connectSub"></div>
             <div class="found" id="connectList" hidden></div>
@@ -163,10 +159,7 @@
               <button type="button" class="btn tint" id="connectGo">연결</button>
               <div class="k small err" id="connectErr" hidden>IP 주소만 입력하세요. 예: 192.168.0.10</div>
             </div>
-            <p class="connect-note" id="connectMapNote" hidden>주변 3D 지도를 받기 위해 현재 구역 좌표를 100 m 단위로 지도 서버(OpenStreetMap)에 보냅니다. 설정에서 끌 수 있습니다.</p>
             <div class="connect-actions">
-              <button type="button" class="btn" id="connectRetry" hidden>다시 찾기</button>
-              <button type="button" class="btn" id="connectManual">IP 직접 입력</button>
               <button type="button" class="btn" id="connectSim">시뮬레이션 보기</button>
             </div>
           </div>
@@ -216,14 +209,6 @@
             <span class="row-label">내 차 색</span>
             <div class="swatches" id="egoSwatches" role="radiogroup" aria-label="내 차 색"></div>
           </div>
-          <div class="row col roadside-option">
-            <label class="roadside-switch" for="offlinePrefetch">
-              <span class="row-label">주변 3D 지도</span>
-              <input id="offlinePrefetch" class="switch" type="checkbox" aria-describedby="offlinePrefetchHelp">
-            </label>
-            <span class="hint" id="offlinePrefetchHelp">도로·건물·보도를 표시합니다. 켜져 있으면 주변 구역 좌표를 100 m 단위로 지도 서버에 보냅니다.</span>
-            <span id="offlinePrefetchStatus" class="roadside-state" role="status"></span>
-          </div>
         </div>
         <details class="group more-settings" id="allSettings">
           <summary>자세한 설정</summary>
@@ -247,10 +232,6 @@
           </button>
           </div>
         </details>
-        <div class="sheet-note ver num update-row">
-          <span id="appVersion"></span>
-          <button id="appUpdate" type="button" aria-live="polite" hidden></button>
-        </div>
       </section>
       <section id="settings-connection" data-settings-page="connection" hidden>
         <div class="group">
@@ -511,6 +492,36 @@
         </div>
       </section>
     </div>
+  </div>
+
+  <!-- Long press while standing. Everything else is automatic. -->
+  <div class="sheet-backdrop" id="panelBackdrop" hidden></div>
+  <div class="phone-panel" id="phonePanel" role="dialog" aria-modal="true" aria-label="당근 TM" hidden>
+    <div class="panel-row">
+      <label for="panelHost">콤마 IP</label>
+      <div class="connect-host">
+        <input id="panelHost" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="자동으로 찾는 중">
+        <button type="button" class="btn" id="panelConnect">연결</button>
+      </div>
+      <div class="k small err" id="panelHostError" hidden>IP 주소만 입력하세요. 예: 192.168.0.10</div>
+    </div>
+    <div class="panel-row">
+      <div class="roadside-option">
+        <label class="roadside-switch" for="offlinePrefetch">
+          <span class="row-label">주변 지도</span>
+          <input id="offlinePrefetch" class="switch" type="checkbox" aria-describedby="offlinePrefetchHelp">
+        </label>
+        <span class="hint" id="offlinePrefetchHelp">도로·건물·보도를 표시합니다. 켜져 있으면 주변 구역 좌표를 100 m 단위로 지도 서버에 보냅니다.</span>
+        <span id="offlinePrefetchStatus" class="roadside-state" role="status"></span>
+      </div>
+    </div>
+    <div class="panel-row">
+    <div class="update-row num">
+      <span id="appVersion"></span>
+      <button id="appUpdate" type="button" aria-live="polite" hidden></button>
+    </div>
+    </div>
+    <button type="button" class="btn" id="panelClose">닫기</button>
   </div>
 
   <div class="toast glass" id="toast" role="status" hidden>

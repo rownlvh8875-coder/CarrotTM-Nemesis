@@ -91,14 +91,14 @@ async function run() {
     await page.waitForFunction(() => window.__cv.scenery?.placed.visible, null, {timeout:15000});
     const map = await page.evaluate(() => {
       const {scenery,world,config}=window.__cv;
-      const elevation=world.scene.getObjectByName('surroundings-building').geometry.getAttribute('elevation');
+      const points=world.scene.getObjectByName('surroundings-building').geometry.getAttribute('position');
       let top=0;
-      for(let i=0;i<elevation.count;i++) top=Math.max(top,elevation.getY(i));
-      return {source:scenery.pose.source, levels:top, names:[...scenery.meshes.values()].map(m=>m.name).sort(),
+      for(let i=0;i<points.count;i++) top=Math.max(top,points.getY(i));
+      return {source:scenery.pose.source, height:top, names:[...scenery.meshes.values()].map(m=>m.name).sort(),
         subscribed:[...config.SERVICES,...config.OPTIONAL_SERVICES].includes("carrotNavi"),
         route:!!(world.scene.getObjectByName('navigation-route') || world.scene.getObjectByName('navigation-turn'))};
     });
-    assert.deepEqual(map, {source:'gpsLocationExternal',levels:3,
+    assert.deepEqual(map, {source:'gpsLocationExternal',height:14,
       names:['surroundings-building','surroundings-crossing','surroundings-road'],subscribed:false,route:false});
     assert.equal(await page.locator('#turnProgress,#optNavVoicePip,[data-settings-open="navigation"]').count(),0);
     await page.waitForFunction(() => {
@@ -173,9 +173,9 @@ async function run() {
     await page.waitForFunction(()=>window.__cv.bus.get('modelV2')?.frameId>=8);
     // The map comes up by itself; nothing in the settings was touched.
     await page.waitForFunction(()=>window.__cv.scenery.placed.visible,null,{timeout:12000});
-    assert.match(await page.locator('#connectMapNote').textContent(),/100 m 단위.*OpenStreetMap/);
+    assert.match(await page.locator('#toastText').textContent(),/100 m 단위.*OpenStreetMap.*길게 누르면 끌/);
     await page.locator('#toastOk').evaluate(b=>b.click());
-    await page.locator('#btnSettings').evaluate(b=>b.click());
+    await page.evaluate(()=>window.__cv.panel.open());
     assert.equal(await page.evaluate(()=>window.__cv.scenery.pose.source),'gpsLocationExternal');
     const before=await page.evaluate(()=>{
       window.jitter=true;

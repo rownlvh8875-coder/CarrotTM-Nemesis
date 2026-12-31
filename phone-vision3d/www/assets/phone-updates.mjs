@@ -5,7 +5,7 @@ export function updateAllowed(source, connection, speed, age, paused) {
   return !paused && Number.isFinite(speed) && Math.abs(speed) <= .25 && age >= 0 && age < 500;
 }
 
-export function bindUpdates(canAct, host = window, doc = document) {
+export function bindUpdates(canAct, host = window, doc = document, onNew = () => {}) {
   const api = host.CarrotNative;
   if (!api?.supportsUpdates?.()) return;
   const button = doc.getElementById("appUpdate");
@@ -31,6 +31,7 @@ export function bindUpdates(canAct, host = window, doc = document) {
       failed: "업데이트 실패 · 다시 확인",
     };
     if (!Object.prototype.hasOwnProperty.call(labels, state)) return;
+    if (state === "available" && action !== state) onNew(version);
     action = state;
     label = labels[state];
     button.textContent = label;

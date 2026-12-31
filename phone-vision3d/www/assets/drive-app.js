@@ -1,5 +1,6 @@
 import { SteadyPose } from "./steady-pose.mjs";
 import { themes, pathBand, leadSpot } from "./fsd-look.mjs";
+import { connectKind, pickHost, scanDue, mayOpenPanel, ConnectCard, PhonePanel } from "./connect-flow.mjs";
 import { ApproachCue, LeadPresence, LeadReadout, driveFrame, leadLabel } from "./drive-view.mjs";
 import { bindUpdates, updateAllowed } from './phone-updates.mjs';
 import { SurroundingsPosition } from "./surroundings-position.mjs";
@@ -145,7 +146,7 @@ var d = {
   WS_IDLE_TIMEOUT_MS: 6e4,
   HIDDEN_DISCONNECT_MS: 5e3,
   MODEL_STALE_MS: 500,
-  STALL: { showMs: 3e3, silenceMs: 900, tries: 3, tryMs: 700 },
+  STALL: { fadeMs: 600, showMs: 1500, silenceMs: 900, tries: 3, tryMs: 700 },
   RADAR_STALE_MS: 1e3,
   TURN_MAX_DEG: 10,
   TURN_SPEED_MPS: [3, 8],
@@ -259,7 +260,7 @@ var d = {
     defaultLat: 36.5,
     defaultLon: 127.8,
   },
-  FIND: { afterMs: 4e3, everyMs: 2e4, maxEveryMs: 12e4, timeoutMs: 9e3 },
+  FIND: { timeoutMs: 9e3 },
   LAYOUT: { compactBelowPx: 520, miniBelowPx: 560, narrowBelowPx: 800, narrowCompactBelowPx: 640 },
   MAX_VEHICLES: 16,
   CAMERA: {
@@ -1735,6 +1736,8 @@ function ke(e, { lockHost: t = null } = {}) {
   } catch {
     n = {};
   }
+  // Everything else is automatic now. Values saved by the old settings are left alone.
+  n = Object.fromEntries(["host", "egoModel", "egoColor", "egoColors"].filter((key) => key in n).map((key) => [key, n[key]]));
   L = { ...n };
   let r = { ...De, ...n },
     i = e;
@@ -5374,102 +5377,6 @@ function N_(e, t) {
   return e < (M_(t) ? n.narrowCompactBelowPx : n.narrowBelowPx);
 }
 var P_ = (e) => document.getElementById(e);
-var F_ = {
-  finding: [`콤마를 찾는 중`, `같은 Wi-Fi(핫스팟)에서 콤마를 찾고 있습니다.`],
-  connecting: [`콤마에 연결하는 중`, ``],
-  notfound: [
-    `콤마를 찾지 못했습니다`,
-    `콤마가 켜져 있고, 이 기기와 같은 Wi-Fi(핫스팟)에 연결돼 있는지 확인하세요.`,
-  ],
-  many: [`콤마가 여러 대 보입니다`, `연결할 기기를 고르세요.`],
-  needhost: [`콤마 IP를 입력하세요`, `콤마 화면의 네트워크 설정에서 IP 주소를 볼 수 있습니다.`],
-};
-var I_ = { finding: `busy`, connecting: `busy`, notfound: `warn`, many: `warn`, needhost: `warn` };
-var L_ = class {
-  constructor(e) {
-    (this.h = e),
-      (this.el = {
-        root: P_(`connect`),
-        view: P_(`view`),
-        icon: P_(`connectIcon`),
-        title: P_(`connectTitle`),
-        sub: P_(`connectSub`),
-        list: P_(`connectList`),
-        host: P_(`connectHost`),
-        note: P_(`connectMapNote`),
-        ip: P_(`connectIp`),
-        go: P_(`connectGo`),
-        err: P_(`connectErr`),
-        retry: P_(`connectRetry`),
-        manual: P_(`connectManual`),
-        sim: P_(`connectSim`),
-      }),
-      (this.key = ``),
-      (this.manual = !1);
-    let t = this.el;
-    t.retry.addEventListener(`click`, () => this.h.onRetry()),
-      t.sim.addEventListener(`click`, () => this.h.onSim()),
-      t.manual.addEventListener(`click`, () => {
-        (this.manual = !0), (this.key = ``), this.set(this.state), t.ip.focus();
-      });
-    let n = () => {
-      let e = Oe(
-        t.ip.value
-          .trim()
-          .replace(/^[a-z]+:\/\//i, ``)
-          .replace(/[/?#].*$/, ``)
-          .replace(/:\d+$/, ``),
-      );
-      t.ip.setAttribute(`aria-invalid`, String(!e)),
-        (t.err.hidden = !!e),
-        e && ((this.manual = !1), this.h.onHost(e));
-    };
-    t.go.addEventListener(`click`, n),
-      t.ip.addEventListener(`keydown`, (e) => {
-        e.key === `Enter` && n();
-      });
-  }
-  get visible() {
-    return !this.el.root.hidden;
-  }
-  set(e) {
-    this.state = e;
-    let t = this.el,
-      n = e
-        ? `${e.kind}|${e.host || ``}|${(e.hosts || []).join(`,`)}|${e.detail || ``}|${+!!e.canFind}|${+!!this.manual}`
-        : ``;
-    if (n === this.key) return;
-    if (((this.key = n), (t.root.hidden = !e), t.view.classList.toggle(`connecting`, !!e), !e)) {
-      this.manual = !1;
-      return;
-    }
-    // Said before anything is sent: the 3D map is on without having been asked for.
-    t.note.hidden = !document.getElementById(`offlinePrefetch`).checked;
-    let [r, i] = F_[e.kind] || F_.connecting;
-    if (
-      ((t.title.textContent = r),
-      (t.sub.textContent = e.detail || i),
-      (t.icon.dataset.kind = I_[e.kind] || `busy`),
-      t.list.replaceChildren(),
-      (t.list.hidden = e.kind !== `many`),
-      e.kind === `many`)
-    )
-      for (let n of e.hosts || []) {
-        let r = document.createElement(`button`);
-        (r.type = `button`),
-          (r.className = n === e.host ? `btn tint` : `btn`),
-          (r.textContent = n),
-          r.addEventListener(`click`, () => this.h.onHost(n)),
-          t.list.appendChild(r);
-      }
-    let a = e.kind === `needhost` || this.manual;
-    (t.host.hidden = !a),
-      a && document.activeElement !== t.ip && !t.ip.value && (t.ip.value = e.host || ``),
-      a || (t.err.hidden = !0),
-      (t.retry.hidden = !e.canFind || e.kind === `finding`),
-      (t.manual.hidden = a);
-  }
-};
 function R_(e, t) {
   let n = d.REVERSE,
     r = t >= n.steerRatioMin && t <= n.steerRatioMax ? t : n.steerRatio;
@@ -6219,8 +6126,12 @@ function Pv(e, t, n, r) {
         ? r === `live`
           ? `연결 대기 중`
           : `데이터 대기 중`
-        : `데이터 끊김`,
-    sub: a ? `콤마에 연결됨 · 주행을 시작하면 화면이 바뀝니다` : t.text,
+        : `신호 끊김`,
+    sub: a
+      ? `콤마에 연결됨 · 주행을 시작하면 화면이 바뀝니다`
+      : r === `live` && (t.state === `connecting` || t.state === `waiting`)
+        ? `콤마에 다시 연결하는 중`
+        : t.text,
   };
 }
 var Fv = new URLSearchParams(location.search);
@@ -6580,6 +6491,8 @@ function Iy(e, t = {}) {
     (Ny = e),
     (My = Fy(e, t)),
     My.start();
+  // Open on the road, not on the turn away from the parked view.
+  if (e === "live") ty.showcase = 0;
   let n = new URL(location.href);
   n.searchParams.set(`src`, e),
     e === `live` && My.host ? n.searchParams.set(`host`, My.host) : n.searchParams.delete(`host`),
@@ -6697,6 +6610,7 @@ function zy(e) {
 }
 var By = 0;
 function Vy(e, t = 5e3) {
+  if (Pb?.dataset.notice && !Pb.hidden && t !== 2e4) return;
   (document.getElementById(`toastText`).textContent = e),
     (document.getElementById(`toast`).hidden = !1),
     clearTimeout(By),
@@ -6746,12 +6660,14 @@ const phoneDiagnostics = startPhoneDiagnostics({
   applyQuality: applyRenderQuality,
 });
 bindUpdates(() => updateAllowed(Ny, My?.state, zv.get("carState")?.vEgo,
-    streamAge("carState", performance.now()), My?.paused));
+    streamAge("carState", performance.now()), My?.paused), window, document,
+  version => { updateNotice = `새 버전 ${version} · 화면을 길게 눌러 받을 수 있습니다.`; });
 document.getElementById(`btnSnap`).addEventListener(`click`, Uy),
   document.getElementById(`btnSnapSheet`).addEventListener(`click`, Uy),
   (document.getElementById(`appVersion`).textContent =
     `당근 TM ${appVersion}`),
-  (window.__cvBack = () => !Ry.sheet.hidden && (Ry.menu.back(), !0)),
+  (window.__cvBack = () =>
+    phonePanel.visible ? (phonePanel.close(), !0) : !Ry.sheet.hidden && (Ry.menu.back(), !0)),
   Ly(),
   setInterval(() => {
     let e = $v();
@@ -6780,6 +6696,8 @@ function Qy() {
     t.toggleAttribute(`data-narrow`, Yy);
 }
 window.addEventListener(`resize`, Qy), Qy();
+// Recording, replay and the old controls stay as developer tools: ?dev=1
+document.documentElement.toggleAttribute("data-dev", Fv.get("dev") === "1");
 var $y = Fv.get(`src`) || (Iv || $.src !== `sim` ? `live` : `sim`);
 Iy([`sim`, `live`, `replay`].includes($y) ? $y : `sim`, { url: Rv(Fv.get(`file`)) });
 var eb = Jm(null);
@@ -6841,7 +6759,6 @@ var pb = {
   downSince: 0,
   timer: 0,
   misses: 0,
-  result: ``,
   hosts: [],
 };
 var mb = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
@@ -6864,74 +6781,55 @@ function hb(e = !1) {
 window.__cvDevices = (e) => {
   clearTimeout(pb.timer), (pb.busy = !1);
   let t = [...new Set((Array.isArray(e) ? e : []).map(Oe).filter((e) => mb.test(e)))].slice(0, 8);
-  if (
-    ((pb.misses = t.length ? 0 : pb.misses + 1),
-    (pb.result = t.length === 0 ? `none` : t.length === 1 ? `one` : `many`),
-    (pb.hosts = t),
-    Ry.setFound(`done`, t, $.host),
-    t.length !== 1)
-  )
-    return;
-  let n = t[0];
-  if ((Ny === `live` && My?.host === n) || (!pb.manual && Ny !== `live`)) return;
-  let r = Py;
-  _b(n),
-    r &&
-      ((document.getElementById(`toastText`).textContent = `콤마를 찾아 연결합니다 · ${n}`),
-      (Pb.hidden = !1),
-      setTimeout(() => {
-        document.getElementById(`toastText`).textContent.startsWith(`콤마를 찾아`) &&
-          (Pb.hidden = !0);
-      }, 5e3));
+  pb.misses = t.length ? 0 : pb.misses + 1;
+  pb.hosts = t;
+  Ry.setFound(`done`, t, $.host);
+  // A connection that came up during the search stays.
+  if (My?.state === "live" && Ny === "live") return;
+  const n = pickHost(t, My?.host || $.host);
+  if (n && !(Ny === "live" && My?.host === n) && (pb.manual || Ny === "live")) _b(n);
 };
 function gb(e, t) {
-  if (Ny !== `live` || e.state === `live`) {
-    (pb.downSince = 0), (pb.misses = 0);
+  if (Ny !== "live" || e.state === "live") {
+    (pb.downSince = 0), (pb.misses = 0), (pb.hosts = []);
     return;
   }
   pb.downSince || (pb.downSince = t);
-  let n = Math.min(d.FIND.everyMs * 2 ** pb.misses, d.FIND.maxEveryMs),
-    r = My?.host ? d.FIND.afterMs : 300;
-  t - pb.downSince > r && t - pb.last > n && !My?.paused && hb(!1);
+  !My?.paused && scanDue({ now: t, last: pb.last, downSince: pb.downSince, misses: pb.misses, everLive: Py }) && hb(!1);
 }
 function _b(e) {
   ($.host = e),
-    Ae(`host`, e),
-    Ae(`src`, `live`),
-    (pb.result = ``),
-    Iy(`live`, { host: e }),
-    Ry.refresh();
+    Ae("host", e),
+    (pb.hosts = []),
+    (pb.downSince = 0),
+    Iy("live", { host: e }),
+    Ry.refresh(),
+    showMapNotice();
 }
-var vb = new L_({
-  onRetry() {
-    (pb.misses = 0), hb(!0);
-  },
-  onSim() {
-    Iy(`sim`);
-  },
-  onHost(e) {
-    _b(e);
-  },
+const vb = new ConnectCard({ parse: Oe, onHost: _b, onSim: () => Iy("sim") });
+const phonePanel = new PhonePanel({
+  parse: Oe,
+  onHost: _b,
+  host: () => My?.host || $.host,
+  allowed: () => mayOpenPanel(Ny, zv.get("carState")?.vEgo, zv.age("carState", performance.now())),
 });
-function yb(e, t) {
-  if (Ny !== `live` || (t && (Py = !0), Py)) return null;
-  let n = My?.host || ``,
-    r = { host: n, canFind: fb() };
-  if (e.state === `live` || e.state === `open`) return null;
-  if (pb.busy) return { ...r, kind: `finding` };
-  if (!n)
-    return r.canFind
-      ? pb.result === `many`
-        ? { ...r, kind: `many`, hosts: pb.hosts }
-        : { ...r, kind: pb.result === `none` ? `notfound` : `finding` }
-      : { ...r, kind: `needhost` };
-  if (pb.result === `many`) return { ...r, kind: `many`, hosts: pb.hosts };
-  let i = e.state === `waiting`;
-  return {
-    ...r,
-    kind: `connecting`,
-    detail: `${n} · ${e.problem || (i ? `응답이 없습니다. 다시 시도하는 중` : `연결 중`)}`,
-  };
+// Before the first area is requested: what is sent, and where to switch it off.
+const mapNotice = "carrot-tm.map-notice";
+let updateNotice = "";
+function showMapNotice() {
+  try {
+    if (localStorage.getItem(mapNotice) === "1") return;
+  } catch {}
+  if (Ny !== "live" || !document.getElementById("offlinePrefetch").checked) return;
+  document.getElementById("toast").dataset.notice = "map";
+  Vy("주변 지도를 받으려고 현재 구역 좌표를 100 m 단위로 지도 서버(OpenStreetMap)에 보냅니다. 정차 중 화면을 길게 누르면 끌 수 있습니다.", 2e4);
+}
+function yb(e, t, now) {
+  t && (Py = !0);
+  const connected = Ny !== "live" || Py || e.state === "live" || e.state === "open";
+  const host = My?.host || "";
+  const kind = connectKind({ now, since: pb.downSince || now, connected, hosts: pb.hosts, host, canFind: fb() });
+  vb.set(kind, pb.hosts, host);
 }
 var bb = 0;
 var xb = !1;
@@ -6976,13 +6874,25 @@ function Ob(e) {
       }
     : null;
 }
+// Presentation only: no lane, edge or vehicle here was ever measured.
+const emptyRoad = (() => {
+  const xf = Array.from({ length: 33 }, (_, i) => i * 5);
+  const line = (y, more) => ({ xf, yl: xf.map(() => y), zu: xf.map(() => d.GROUND_LIFT_M), ...more });
+  return {
+    lanes: [5.25, 1.75, -1.75, -5.25].map(y => line(y, { prob: 0.9 })),
+    edges: [line(5.7, { std: 0.1 }), line(-5.7, { std: 0.1 })],
+    path: null,
+  };
+})();
 function kb(e) {
   let t = Sb ? Math.min(0.1, (e - Sb) / 1e3) : 1 / 60;
   Sb = e;
   let n = it(zv.get(`carState`));
   n && Dy && (n.gear = Dy), Dm(Ty, n, zv.age(`carState`, e), e);
   // With the surroundings on screen, a parked car stays on the map.
-  let r = Ey ? Ey === `1` : Ty.parked && !parkedMap.on;
+  // Until the first data: an empty road with the own car on it.
+  const waiting = Ny === "live" && !Py;
+  let r = Ey ? Ey === `1` : Ty.parked && !parkedMap.on && !waiting;
   ty.setParked(r), ty.setReverse(!r && Ty.reverse);
   let i = ty.reverseLevel,
     a = ty.sceneLevel * (1 - i);
@@ -6990,8 +6900,8 @@ function kb(e) {
   syncLaneStream();
   const modelClock = laneClockNow();
   const sampled = Uv.sample(e);
-  const painted = laneDisplay.paint(sampled, modelClock);
-  let o = painted ? sampled : null;
+  const painted = laneDisplay.paint(sampled, modelClock) || (waiting ? emptyRoad : null);
+  let o = painted === emptyRoad ? emptyRoad : painted ? sampled : null;
   cb(o),
     (ny.kerbsOn = thermalEffects.scenery !== "off"),
     (ny.centreOn = $.centreLine !== !1);
@@ -7010,7 +6920,9 @@ function kb(e) {
     trafficPlan.update(e, Ny, stopped, c, my.limit, d.MAX_RANGE_M, o, Mt);
   }
   let l = ty.vehicleLevel * (1 - i),
-    u = l >= 0.999 ? c : l <= 0.01 ? Ay : c.map((e) => ({ ...e, opacity: e.opacity * l })),
+    quiet = Ny === "live" ? zv.age(`modelV2`, e) : 0,
+    // Old positions are never left standing as if they were live.
+    u = quiet > d.STALL.showMs ? Ay : l >= 0.999 ? c : l <= 0.01 ? Ay : c.map((e) => ({ ...e, opacity: e.opacity * l })),
     f = my.update(u, sb, t);
   ry.update(o?.path, f && f.leadBlend > 0.5 ? f.xf : null, t, Vv);
   let p = zv.age(`modelV2`, e),
@@ -7019,6 +6931,7 @@ function kb(e) {
   gb(m, e);
   let h = Pv(p, m, My?.recovery, Ny),
     g = h ? null : at(zv.get(`selfdriveState`));
+  __(Wy, "is-fading", !h && quiet > d.STALL.fadeMs && Number.isFinite(quiet));
   ry.setEngaged(!!g?.enabled);
   let x = !h && zv.age(`lateralPlan`, e) < 1e3 ? ot(zv.get(`lateralPlan`)) : null,
     S = x && x.dir ? o?.lanes?.[x.dir === 1 ? 1 : 2] : null,
@@ -7156,7 +7069,9 @@ function kb(e) {
       })),
     e - wb > 200)
   ) {
-    (wb = e), vb.set(yb(m, Number.isFinite(p)));
+    (wb = e), yb(m, Number.isFinite(p), e);
+    if (updateNotice && phonePanel.allowed()) Vy(updateNotice, 8e3), (updateNotice = "");
+    if (phonePanel.visible && !phonePanel.allowed()) phonePanel.close();
     let t = vb.visible && !M_(Jy) ? Gy.getBoundingClientRect().top : 0,
       n = t > 0 ? Math.max(0, Math.round(window.innerHeight - t + 8)) : 0;
     Math.abs(n - Xy) > 1 && ((Xy = n), ty.setLift(n, !0));
@@ -7241,6 +7156,7 @@ window.__cvPipChanged = enabled => {
   document.documentElement.classList.toggle('is-pip', enabled);
   if (enabled) {
     Ry.close();
+    phonePanel.close();
   }
 };
 window.__cvPipChanged(window.CarrotNative?.isInSmallWindow?.() === true);
@@ -7251,46 +7167,31 @@ window.__cvPipRejected = () => {
   R('toastText').textContent = '휴대폰 설정에서 당근 TM의 화면 속 화면을 허용해 주세요.';
   Pb.hidden = false;
 };
-var Fb = !1;
-async function Ib(e = !1) {
-  if (Lv || (Nb.isEnabled && !document.hidden)) return !0;
+// The app keeps the screen on by itself. In a browser the first touch does it, silently.
+async function Ib() {
+  if (Lv || (Nb.isEnabled && !document.hidden)) return;
   try {
-    return await Nb.enable(), (Pb.hidden = !0), !0;
-  } catch {
-    if (e) {
-      let e = !1;
-      try {
-        e = localStorage.getItem(`carrot-vision3d.wakeNotice`) === `1`;
-      } catch {}
-      if (e) Pb.hidden = !0;
-      else {
-        (document.getElementById(`toastText`).textContent =
-          `이 브라우저에서는 화면 꺼짐 방지를 쓸 수 없습니다. 아이패드 설정 › 디스플레이 및 밝기 › 자동 잠금을 ‘안 함’으로 바꿔 주세요.`),
-          (Pb.hidden = !1);
-        try {
-          localStorage.setItem(`carrot-vision3d.wakeNotice`, `1`);
-        } catch {}
-      }
-    } else
-      Fb ||
-        ((Fb = !0),
-        (document.getElementById(`toastText`).textContent =
-          `화면을 한 번 터치하면 주행 중 화면이 꺼지지 않습니다.`),
-        (Pb.hidden = !1));
-    return !1;
-  }
+    await Nb.enable();
+  } catch {}
 }
 document.getElementById(`toastOk`).addEventListener(`click`, () => {
   Pb.hidden = !0;
+  if (Pb.dataset.notice) {
+    delete Pb.dataset.notice;
+    try {
+      localStorage.setItem(mapNotice, "1");
+    } catch {}
+  }
 }),
   window.addEventListener(
     `pointerdown`,
     () => {
-      !Lv && !Nb.isEnabled && Ib(!0);
+      !Lv && !Nb.isEnabled && Ib();
     },
     { passive: !0 },
   ),
-  Ib();
+  Ib(),
+  showMapNotice(),
   document.addEventListener(`gesturestart`, (e) => e.preventDefault()),
   (window.__cv = {
     bus: zv,
@@ -7311,5 +7212,6 @@ document.getElementById(`toastOk`).addEventListener(`click`, () => {
     get laneEstimate() { return roadLaneStatus.result; },
     drive: Ty,
     reverseGuide: sy,
+    panel: phonePanel,
     weather: Xv,
   });

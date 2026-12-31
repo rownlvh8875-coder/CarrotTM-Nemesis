@@ -89,11 +89,10 @@ async function main() {
     const view=await page.evaluate(()=>{
       const v=window.__cv.vehicles;
       const mesh=v.near.meshes.find(m=>m.userData.part==="Body");
-      return [mesh.count,mesh.geometry.attributes.instanceOpacity.array[0],v.marker.visible];
+      return [mesh.count,mesh.geometry.attributes.instanceOpacity.array[0]];
     });
     assert.equal(view[0],1);
     assert.ok(view[1]>.35 && view[1]<1);
-    assert.equal(view[2],false);
     // Exercise the actual 3D mesh and label after a close passenger
     // van crosses the compact-size boundary at a 2 Hz camera cadence.
     await page.evaluate(async () => {

@@ -80,7 +80,15 @@ async function main() {
     await page.waitForFunction(()=>__cv.vehicles.typed.has('suv'),null,{timeout:10000});
     assert.equal(weights,0);
     assert.equal(await page.locator('[data-vision-opt="off"]').getAttribute("aria-checked"),"true");
-    await page.locator("#toastOk").evaluate(b=>b.click());
+    // Outside development the old controls are out of reach and the panel holds three things.
+    assert.equal(await page.locator("#btnSettings").isVisible(), false);
+    await page.evaluate(() => window.__cv.panel.open());
+    assert.equal(await page.locator("#phonePanel .panel-row").count(), 3);
+    await page.locator("#offlinePrefetch").uncheck();
+    assert.equal(await page.locator("#offlinePrefetchStatus").textContent(), "");
+    await page.locator("#offlinePrefetch").check();
+    assert.equal(await page.evaluate(() => window.__cvBack()), true);
+    assert.equal(await page.locator("#phonePanel").isVisible(), false);
     await page.locator("#btnSettings").evaluate(b=>b.click());
     const open = name => page.locator('[data-settings-open="' + name + '"]').click();
     const mode = name => page.locator('[data-vision-opt="' + name + '"]');
@@ -96,8 +104,6 @@ async function main() {
     assert.deepEqual(await links(), ["connection","traffic","display"]);
     assert.equal(await page.locator("#mapNetworkMode").inputValue(), "offline");
     assert.equal(await page.locator("#offlineAuto").isChecked(), true);
-    await page.locator("#offlinePrefetch").uncheck();
-    assert.equal(await page.locator("#offlinePrefetchStatus").textContent(), "");
     await mode("fine").click();
     assert.deepEqual(await prefs(), ["on","on"]);
     await mode("off").click();

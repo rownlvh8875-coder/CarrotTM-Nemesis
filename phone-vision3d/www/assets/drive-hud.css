@@ -178,3 +178,46 @@
 }
 :root[data-layout=mini] .map-shown, :root[data-layout=mini] .hud.is-waiting .map-shown { top: auto; }
 :root[data-layout=mini] .hud.has-alert .map-shown { bottom: calc(18px + var(--alert-h, 60px) + var(--safe-b)); }
+
+/* --- Connecting: one quiet line over the empty road, a card only when a person is needed --- */
+:root:not([data-dev]) .hud-tools { display: none; }
+.view.connecting :is(.hud-tl, .chips, .map-shown) { visibility: hidden; }
+.view.connecting .scene-canvas { filter: none; }
+.view.is-fading :is(.scene-canvas, .hud) { opacity: .6; }
+.scene-canvas, .hud { transition: opacity .3s; }
+.connect .spinner {
+  flex: none; width: 20px; height: 20px; border-radius: 50%; animation: spin 1s linear infinite;
+  border: 2.5px solid var(--track); border-top-color: currentColor;
+}
+.connect:not([data-kind=searching]) .spinner { display: none; }
+:root .connect[data-kind=searching] {
+  align-items: flex-end; background: none; pointer-events: none; padding-bottom: calc(44px + var(--safe-b));
+}
+:root .connect[data-kind=searching] .connect-card {
+  flex-direction: row; justify-content: center; gap: 11px; width: auto; padding: 11px 20px 11px 16px;
+  border-radius: 999px; box-shadow: none;
+}
+.connect[data-kind=searching] :is(.connect-sub, .connect-actions) { display: none; }
+:root .connect[data-kind=searching] .connect-title { font-size: 16px; font-weight: 600; letter-spacing: 0; }
+
+.phone-panel {
+  position: fixed; z-index: 21; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(400px, calc(100vw - 32px)); max-height: calc(100% - 24px); overflow-y: auto;
+  padding: 8px 20px 18px; border-radius: 24px; color: var(--text); background: var(--glass-solid);
+}
+.panel-row { padding: 15px 0; border-bottom: 1px solid var(--hairline); }
+.panel-row > label { font-size: 15px; font-weight: 600; }
+.phone-panel .row-label { font-size: 15px; font-weight: 600; }
+.phone-panel .update-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
+.phone-panel :is(.btn, #appUpdate) { min-height: 44px; }
+#appUpdate { padding: 0 16px; border: 0; border-radius: 999px; background: var(--fill); font-weight: 600; }
+#panelClose { width: 100%; margin-top: 16px; }
+
+.toast, :root[data-compact] .toast, :root[data-narrow] .toast, :root[data-narrow][data-compact] .toast {
+  top: auto; bottom: calc(40px + var(--safe-b)); border-radius: 22px; line-height: 1.45; word-break: keep-all;
+}
+.toast .btn { flex: none; }
+.app:has(.view.connecting) ~ .toast { bottom: calc(104px + var(--safe-b)); }
+/* a question for the driver comes first; the notice returns after the answer */
+.app:has(.connect:not([hidden], [data-kind=searching])) ~ .toast { display: none; }
+.connect-sub { word-break: keep-all; }
