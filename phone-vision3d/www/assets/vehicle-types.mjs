@@ -162,6 +162,21 @@ export class TypeHistory {
     entry.proposal=null;
     this.records.set(id,entry);
   }
+  // Votes gathered over several seconds keep a lorry or bus through
+  // missed frames. A size-confirmed heavy lorry is not downgraded.
+  hold(id,type,at) {
+    if (at!==this.at || !["truck","bus"].includes(type)) return;
+    const entry=this.records.get(id) || {votes:0};
+    if (entry.value!=="heavy" || at-entry.seen>1000) entry.value=type;
+    entry.seen=entry.last=at;
+    if (!["truck","bus","heavy"].includes(entry.candidate)) {
+      entry.candidate=type;
+      entry.votes=0;
+    }
+    entry.recent=[];
+    entry.proposal=null;
+    this.records.set(id,entry);
+  }
   value(id, now) {
     const entry = this.records.get(id);
     return entry && now >= entry.seen && now-entry.seen <= 1000 ? entry.value : null;
