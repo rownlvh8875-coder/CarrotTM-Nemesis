@@ -10,11 +10,12 @@ export function wallFields(facade, metres) {
   return { type: metres < field * .8 ? 0 : type, count: Math.max(1, Math.round(metres / field)) };
 }
 
-export function addWindows(material, night) {
+export function addWindows(material, night, detail = { value: 1 }) {
   material.onBeforeCompile = shader => {
     shader.uniforms.windowNight = night;
+    shader.uniforms.wallDetail = detail;
     shader.vertexShader = shader.vertexShader.replace("void main() {", "attribute vec3 facade;\nvarying vec3 vFacade;\nvoid main() {\n\tvFacade = facade;");
-    shader.fragmentShader = shader.fragmentShader.replace("void main() {", "varying vec3 vFacade;\nuniform float windowNight;\nvoid main() {")
+    shader.fragmentShader = shader.fragmentShader.replace("void main() {", "varying vec3 vFacade;\nuniform float windowNight;\nuniform float wallDetail;\nvoid main() {")
       .replace("#include <color_fragment>", `#include <color_fragment>
 	if (vFacade.z > .5) {
 		vec2 size = vFacade.z > 1.5 ? vec2(.43, .33) : vec2(.24, .26);
@@ -23,7 +24,25 @@ export function addWindows(material, night) {
 		// Far away single windows would flicker: only their average is left.
 		float glass = mix(edge.x * edge.y, 4.0 * size.x * size.y, smoothstep(.25, .7, max(blur.x, blur.y)));
 		float lit = step(.8, fract(sin(dot(floor(vFacade.xy), vec2(12.9898, 78.233))) * 43758.5453));
-		diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(.62, .69, .76), vec3(.55, .6, .68), windowNight), glass);
+		vec3 pane = mix(vec3(.62, .69, .76), vec3(.55, .6, .68), windowNight);
+		float clear = wallDetail * (1.0 - smoothstep(.12, .4, max(blur.x, blur.y)));
+		if (clear > .01) {
+			vec2 at = fract(vFacade.xy), off = at - .5;
+			// The sky in the glass: lighter to the top, a little different in every window.
+			float own = fract(sin(dot(floor(vFacade.xy), vec2(39.346, 11.135))) * 24634.6345);
+			vec3 sky = mix(vec3(.40, .47, .55), vec3(.74, .84, .93), clamp(at.y * .9 + own * .3 - .1, 0.0, 1.0));
+			// Set back into the wall: shade below the upper edge and beside the left one.
+			sky *= 1.0 - .38 * smoothstep(size.y - .07, size.y, off.y) - .2 * smoothstep(size.x - .05, size.x, -off.x);
+			// Frame between two panes.
+			float bar = 1.0 - smoothstep(.012, .012 + blur.x, abs(vFacade.z > 1.5 ? abs(off.x) - .22 : off.x));
+			pane = mix(pane, mix(mix(sky, vec3(.95), bar * .7), pane * (1.0 - .3 * bar), windowNight), clear);
+			// A ledge below the window, a joint at every floor and a darker foot.
+			vec2 sill = 1.0 - smoothstep(vec2(size.x + .03, .018), vec2(size.x + .03, .018) + blur, abs(off + vec2(0.0, size.y + .03)));
+			float joint = 1.0 - smoothstep(.014, .014 + blur.y, min(at.y, 1.0 - at.y));
+			float foot = 1.0 - smoothstep(.13, .13 + blur.y, vFacade.y);
+			diffuseColor.rgb *= 1.0 - clear * (.2 * sill.x * sill.y + .12 * joint + .2 * foot);
+		}
+		diffuseColor.rgb *= mix(vec3(1.0), pane, glass);
 		totalEmissiveRadiance += vec3(.27, .2, .11) * lit * windowNight * edge.x * edge.y * (1.0 - smoothstep(.25, .7, max(blur.x, blur.y)));
 	}`);
   };

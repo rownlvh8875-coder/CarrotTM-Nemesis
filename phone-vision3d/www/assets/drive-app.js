@@ -17,6 +17,7 @@ import { TrafficTracker, trafficDefaults } from './traffic-tracker.mjs';
 import { TrafficPlan, sceneVehicles } from './traffic-plan.mjs';
 import { VehicleCamera } from './vehicle-camera.mjs';
 import { RoadUserFigures } from './road-user-figures.mjs';
+import { carFinish } from "./car-finish.mjs";
 import { LeadBrake, LeadBrakeGlow } from "./lead-brake.mjs";
 import { postedLimit, LimitSign } from "./speed-limit.mjs";
 import { names as vehicleNames } from './vehicle-types.mjs';
@@ -3882,7 +3883,9 @@ var mg = {
   BlinkerR: 7,
 };
 var hg = 8006172;
-function gg(e) {
+// Sky in the paint and glass of the cars around, one colour for all of them.
+const paintSky = { value: new J() };
+function gg(e, finish = "") {
   return (
     (e.onBeforeCompile = (e) => {
       (e.vertexShader = e.vertexShader
@@ -3897,6 +3900,7 @@ varying float vInstOpacity;`,
           `#include <begin_vertex>
 vInstOpacity = instanceOpacity;`,
         )),
+        finish && carFinish(e, finish, paintSky),
         (e.fragmentShader = e.fragmentShader
           .replace(
             `#include <common>`,
@@ -3909,22 +3913,24 @@ varying float vInstOpacity;`,
 diffuseColor.a *= vInstOpacity;`,
           ));
     }),
-    (e.customProgramCacheKey = () => `instance-opacity`),
+    (e.customProgramCacheKey = () => `instance-opacity` + finish),
     e
   );
 }
 function _g(e, { instanced: t = !1 } = {}) {
+  t && paintSky.value.set(e.skyTop);
   let n = t,
-    r = (e) => (t ? gg(e) : e);
+    r = (e, finish) => (t ? gg(e, finish) : e);
   return {
     Body: r(
       new Pl({
         color: 16777215,
-        roughness: 0.38,
-        metalness: 0.08,
+        roughness: t ? 0.3 : 0.38,
+        metalness: t ? 0.22 : 0.08,
         envMapIntensity: 1.15,
         transparent: n,
       }),
+      "paint",
     ),
     Glass: r(
       new Pl({
@@ -3934,6 +3940,7 @@ function _g(e, { instanced: t = !1 } = {}) {
         envMapIntensity: 1.6,
         transparent: n,
       }),
+      "glass",
     ),
     Taillight: r(
       new Pl({
@@ -3985,6 +3992,7 @@ function _g(e, { instanced: t = !1 } = {}) {
   };
 }
 function vg(e, t) {
+  paintSky.value.set(t.skyTop);
   e.Glass.color.set(t.carGlass),
     e.Taillight.color.set(t.carTail),
     e.Taillight.emissive.set(t.carTail),
@@ -6216,7 +6224,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.45.0";
+const appVersion = "2.46.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7009,7 +7017,7 @@ function demoUsers(now, road) {
   if (!edge) return Ay;
   return [["person", 1.6, 46, 0], ["person", 2.3, 46, 1.4], ["bike", -.6, 71, 30]].map(([kind, side, loop, start], id) => {
     const xf = loop - ((Vv + start) % loop) + (id === 1 ? .7 : 0);
-    return { id, kind, xf, yl: Mt(edge, xf) - side, opacity: .8 * Math.min(1, Math.max(0, (40 - xf) / 4)) };
+    return { id, kind, along: id === 0 ? 1.3 : id === 1 ? -1.3 : 4, xf, yl: Mt(edge, xf) - side, opacity: .8 * Math.min(1, Math.max(0, (40 - xf) / 4)) };
   }).filter(user => user.opacity > 0 && user.xf > 1);
 }
 function kb(e) {
@@ -7068,7 +7076,7 @@ function kb(e) {
     : Ny === "sim" && Fv.get("people") !== "0" ? demoUsers(e, o) : Ay;
   shownUsers = people;
   if (people.length && !roadUserFigures) roadUserFigures = new RoadUserFigures(ty.scene, ey().roadUser);
-  roadUserFigures?.update(people, h || quiet > d.STALL.fadeMs ? 0 : l, (xf, yl, at) => Xe(xf, yl, 0, at));
+  roadUserFigures?.update(people, h || quiet > d.STALL.fadeMs ? 0 : l, (xf, yl, at) => Xe(xf, yl, 0, at), t);
   ry.setEngaged(!!g?.enabled);
   let x = !h && zv.age(`lateralPlan`, e) < 1e3 ? ot(zv.get(`lateralPlan`)) : null,
     S = x && x.dir ? o?.lanes?.[x.dir === 1 ? 1 : 2] : null,

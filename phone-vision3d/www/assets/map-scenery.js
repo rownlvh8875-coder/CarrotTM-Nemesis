@@ -330,7 +330,7 @@ function buildingGeometry(engine, item, scale) {
   const y = item.height;
 
   const shade=item.shade ?? .5;
-  const red=.92+.16*shade, blue=1.05-.14*shade;
+  const red=.90+.19*shade, blue=1.06-.23*shade;
   const cap = footprint(engine, item);
   const capPosition = cap.getAttribute('position');
   const capIndex = cap.getIndex();
@@ -439,7 +439,8 @@ export class SceneryMapLayer {
     // Quiet masses: only footprint and height come from the map.
     this.wall = new engine.StandardMaterial({ roughness: 1, vertexColors: true, side: 2 });
     this.night = { value: 0 };
-    addWindows(this.wall, this.night);
+    this.wallDetail = { value: 1 };
+    addWindows(this.wall, this.night, this.wallDetail);
     // Soft shade on the ground, one mesh for everything that stands there.
     this.shade = new engine.BasicMaterial({color: '#ffffff', vertexColors: true, transparent: true, depthWrite: false, side: 2, forceSinglePass: true});
     this.shadeMesh = null;
@@ -720,6 +721,7 @@ export class SceneryMapLayer {
         this.updateShade(local.scale);
       }
     }
+    this.wallDetail.value = low ? 0 : 1;
     if (theme !== this.theme) {
       this.theme = theme;
       const palette = themes[theme] ?? themes.dark;

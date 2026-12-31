@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {collectUsers,placeUser,HorizonTrim,RoadUsers} from "../www/assets/road-users.mjs";
+import { stride, walkPose } from "../www/assets/road-user-figures.mjs";
 
 const w=526,h=330;
 /** The picture of something `tall` metres high standing at xf, yl. */
@@ -104,4 +105,32 @@ test("late or reordered pictures are ignored",()=>{
   for(let i=0;i<4;i++) users.observe(still,w,h,1000,1100,0);
   users.observe(still,w,h,1200,2100,0);
   assert.equal(users.sample(2100,0,[]).length,0);
+});
+test("steps are shown for a lasting movement only",()=>{
+  const follow=(place,speed=0)=>{
+    const users=new RoadUsers(); let last;
+    for (let t=0;t<=5000;t+=50) {
+      if (t%250===0) users.observe([seen(...place(t/1000))],w,h,t,t+40,speed);
+      last=users.sample(t+45,speed,[])[0] ?? last;
+    }
+    return last;
+  };
+  const still=follow(()=>[15,3]);
+  assert.deepEqual([still.along,still.side],[0,0]);
+  const shaky=follow(t=>[15+(Math.round(t*4)%2 ? .25 : -.25),3+(Math.round(t*4)%2 ? .08 : -.08)]);
+  assert.deepEqual([shaky.along,shaky.side],[0,0],"an unsteady outline is not a step");
+  const crossing=follow(t=>[12,-4+1.4*t]);
+  assert.ok(crossing.side>1 && crossing.side<1.8,"crossing to the left "+crossing.side);
+  assert.equal(follow(t=>[30-8*t*.5,-4+1.4*t],4).side,0,"not while the own car moves");
+});
+test("a step keeps both feet near the ground and swings legs and arms apart",()=>{
+  for (let i=0;i<16;i++) {
+    const w=i/16*Math.PI*2, one=stride(Math.sin(w),Math.max(0,Math.cos(w)),-1), two=stride(Math.sin(w+Math.PI),Math.max(0,Math.cos(w+Math.PI)),1);
+    assert.ok(Math.min(one.foot[1],two.foot[1])<.1,"one foot carries");
+    assert.ok(Math.max(one.foot[1],two.foot[1])<.3);
+    if (Math.abs(Math.sin(w))>.5) assert.ok(one.foot[2]*two.foot[2]<0 && one.foot[2]*one.hand[2]<0);
+  }
+  assert.equal(walkPose(0),0);
+  assert.equal(walkPose(1.25*.5),8);
+  assert.ok(walkPose(-.1)>=0 && walkPose(-.1)<16);
 });

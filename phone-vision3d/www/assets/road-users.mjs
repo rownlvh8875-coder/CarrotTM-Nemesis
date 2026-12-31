@@ -124,12 +124,21 @@ export class RoadUsers {
       const x = t.xf+(t.v-speed)*(now-t.at)/1000;
       // The correction of a new picture is spread out instead of jumping.
       t.x = t.x === undefined || Math.abs(x-t.x) > 6 ? x : t.x-(speed-t.v)*dt+(x-t.x+(speed-t.v)*dt)*Math.min(1,dt*7);
+      const before = t.y ?? t.yl;
       t.y = t.y === undefined ? t.yl : t.y+(t.yl-t.y)*Math.min(1,dt*7);
+      // Steps are drawn only for a movement that lasts. Across the road it can be told
+      // from the own car's turning only while that car stands.
+      const calm = Math.min(1,dt/.8);
+      t.pace = (t.pace ?? 0)+(t.v-(t.pace ?? 0))*calm;
+      t.side = Math.abs(speed) < .3 ? (t.side ?? 0)+((dt > 0 ? (t.y-before)/dt : 0)-(t.side ?? 0))*calm : 0;
+      const clear = t.hits >= 5, least = t.moving ? .5 : .8;
+      const along = clear && Math.abs(t.pace) > least ? t.pace : 0, side = clear && Math.abs(t.side) > least ? t.side : 0;
+      t.moving = along !== 0 || side !== 0;
       if (age >= 1150 || t.opacity < .02 || t.x < .5) continue;
       if (cars.some(c => c.opacity > .2 && Math.abs(c.xf-t.x) < 2.5+t.x*.1 && Math.abs(c.yl-t.y) < 1.2)) continue;
       // Nobody walks this fast: a rider whose vehicle was not recognised.
       const riding = t.kind === "bike" || (t.hits >= 5 && t.v > Math.max(4,speed*.5));
-      out.push({id:t.id,kind:riding ? "bike" : "person",xf:t.x,yl:t.y,opacity:t.opacity});
+      out.push({id:t.id,kind:riding ? "bike" : "person",xf:t.x,yl:t.y,opacity:t.opacity,along,side});
     }
     return out;
   }
