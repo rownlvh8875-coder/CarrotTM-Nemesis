@@ -1,4 +1,4 @@
-import { LeadReadout, driveFrame, leadLabel } from "./drive-view.mjs";
+import { ApproachCue, LeadReadout, driveFrame, leadLabel } from "./drive-view.mjs";
 import { bindUpdates, updateAllowed } from './phone-updates.mjs';
 import { SurroundingsPosition } from "./surroundings-position.mjs";
 import { startPhoneDiagnostics } from "./phone-diagnostics.js";
@@ -374,13 +374,13 @@ var d = {
   ROAD_FALLBACK_MARGIN_M: 1.2,
   FOG_NEAR: 70,
   FOG_FAR: 185,
-  MAX_DPR: 2,
+  MAX_DPR: 2.5,
   SNAPSHOT: { seconds: 120, carStateEvery: 3 },
   QUALITY: {
     default: `high`,
     levels: {
       high: {
-        maxDpr: 2,
+        maxDpr: 2.5,
         fps: 0,
         lodNear: 34,
         lodFar: 42,
@@ -448,12 +448,12 @@ var d = {
       roadGrain: 0.4,
       kerb: `#0D1014`,
       verge: `#171B21`,
-      sky: `#0C0F12`,
-      ground: `#11151A`,
+      sky: `#17202C`,
+      ground: `#10151B`,
       road: `#262D37`,
       lane: `#E4E8EC`,
       edge: `#ADB8C5`,
-      skyTop: `#0F1B2C`,
+      skyTop: `#080D16`,
       scenery: {
         Trunk: `#22262B`,
         Leaf: `#1F2C27`,
@@ -3594,6 +3594,7 @@ vFlow = vec2(-position.z, -position.x);`,
                 `float grainFadeQ = clamp(1.0 - max(fwidth(grainQ.x), fwidth(grainQ.y)) * 1.3, 0.0, 1.0);`,
                 `float grain = (grainNoise(grainP) - 0.5) * 0.6 * grainFadeP + (grainNoise(grainQ) - 0.5) * 0.4 * grainFadeQ;`,
                 `diffuseColor.rgb *= 1.0 + uFlowAmp.z * 2.0 * grain;`,
+                `diffuseColor.rgb *= 1.0 + 0.34 * smoothstep(6.0, 70.0, vFlow.x);`,
                 `#ifdef USE_COLOR_ALPHA`,
                 `diffuseColor.rgb = mix(flowBase, diffuseColor.rgb, vColor.a);`,
                 `#endif`,
@@ -4642,6 +4643,7 @@ var Wg = class {
       (this.headCol = new J(Rg)),
       (this.night = !1),
       (this.lamp = 0),
+      (this.dim = 0),
       (this.headMat = new bo({
         map: Bg(),
         color: Rg,
@@ -4820,7 +4822,15 @@ var Wg = class {
         let r = new bl(e, t);
         return r.rotateX(-Math.PI / 2), r.translate(0, 0.035, n), r;
       },
-      p = sh([f(this.dims.width + 1.4, 3.2, e.length + 1.1), f(this.dims.width + 2.8, 12, -5.6)]);
+      // The pool starts under the car, is brightest at the bumper and gone 22 m ahead.
+      beam = new bl(this.dims.width + 4.4, 1, 1, 2),
+      p;
+    beam.rotateX(-Math.PI / 2);
+    [[-22, 1], [-1, 0.5], [1.6, 0.02]].forEach(([z, v], row) => {
+      for (let i = row * 2; i < row * 2 + 2; i += 1)
+        beam.attributes.position.setY(i, 0.035), beam.attributes.position.setZ(i, z), beam.attributes.uv.setY(i, v);
+    });
+    p = sh([f(this.dims.width + 1.4, 3.2, e.length + 1.1), beam]);
     p.setAttribute(`color`, new qa(new Float32Array(p.attributes.position.count * 3), 3)),
       (this.groundGlow = new $o(p, this.groundMat)),
       (this.groundGlow.frustumCulled = !1),
@@ -4852,10 +4862,12 @@ var Wg = class {
         (this.wheels.angle + fg(e.vEgo, t, this.wheels.sites[0].r)) % (Math.PI * 2)),
       this.placeWheels(R_(e.steerDeg,ratio))),
       (this.brake += (+!!e?.brakeLights - this.brake) * Math.min(1, t * 18));
+    // At night the own brake lights are nearest the driver's eye: keep them red, not glaring.
+    this.dim += (+this.night - this.dim) * Math.min(1, t * 4);
     let i = this.brake;
     this.materials.Taillight.color.copy(this.tailColor).multiplyScalar(0.42 + 0.58 * i),
-      (this.materials.Taillight.emissiveIntensity = 0.1 + 2.9 * i),
-      (this.haloMats.brake.opacity = 0.85 * i * this.sceneLevel),
+      (this.materials.Taillight.emissiveIntensity = 0.1 + (2.9 - 1.3 * this.dim) * i),
+      (this.haloMats.brake.opacity = (0.85 - 0.45 * this.dim) * i * this.sceneLevel),
       this.stopMat.color.copy(this.stopOff).lerp(this.stopOn, i),
       (this.lamp += ((e && this.night ? 1 : 0) - this.lamp) * Math.min(1, t * 4));
     let a = this.lamp;
@@ -4866,11 +4878,11 @@ var Wg = class {
       e.sprite.visible = this.headMat.opacity > 0.01 && o * e.sign > -0.3;
     if (this.groundGlow) {
       let e = this.groundGlow.geometry.attributes.color,
-        t = 0.42 * i,
-        n = 0.34 * a;
+        t = (0.42 - 0.27 * this.dim) * i,
+        n = 0.2 * a;
       for (let n = 0; n < 4; n += 1)
         e.setXYZ(n, this.brakeCol.r * t, this.brakeCol.g * t, this.brakeCol.b * t);
-      for (let t = 4; t < 8; t += 1)
+      for (let t = 4; t < 10; t += 1)
         e.setXYZ(t, this.headCol.r * n, this.headCol.g * n, this.headCol.b * n);
       (e.needsUpdate = !0), (this.groundGlow.visible = i > 0.01 || a > 0.01);
     }
@@ -5158,12 +5170,14 @@ var y_ = class {
       hud: l_(`hud`),
       ts: l_(`tsWrap`),
       tsSec: l_(`tsSec`),
+      tsName: l_(`tsName`),
       tsDist: l_(`tsDist`),
       tsLamp: Object.fromEntries(u_.map((e) => [e, l_(f_[e])])),
     }),
       (this.lanesKey = ``),
       (this.leadText = ``),
-      (this.lead = new LeadReadout());
+      (this.lead = new LeadReadout()),
+      (this.approach = new ApproachCue());
     // Half a screen lifts the distance and the buttons above the message.
     typeof ResizeObserver < `u` &&
       new ResizeObserver(() => {
@@ -5211,6 +5225,10 @@ var y_ = class {
     const m = p_[o] ?? null;
     const turning = !!(e?.leftBlinker || e?.rightBlinker || e?.leftBlindspot || e?.rightBlindspot);
     __(c.signals, `no-turn`, !turning), __(c.signals, `is-idle`, !turning && !m);
+    // Standing at a light: show it large. The comma tells only red or green, no time left.
+    const waiting = !!m && !i && !turning && !!l && ![`P`, `R`, `N`].includes(l.current) && Math.abs(e.vEgo) < 0.3;
+    __(c.hud, `is-waiting`, waiting);
+    h_(c.tsName, waiting ? (o === `red` ? `빨간불 추정` : `초록불 추정`) : ``);
     if ((g_(c.ts, !m), m)) {
       const e = "car";
       c.ts.dataset.src !== e && (c.ts.dataset.src = e);
@@ -5244,7 +5262,7 @@ var y_ = class {
     __(this.el.sigL, `lit`, !!e), __(this.el.sigR, `lit`, !!t);
   }
   // The distance stands still in the corner; only a small mark follows the car.
-  placeLeadTag(e, t, n, rangeOnly = false, type = null) {
+  placeLeadTag(e, t, n, rangeOnly = false, type = null, level = 0) {
     const { leadTag: card, leadMark: mark, leadType, leadValue } = this.el;
     if (t == null || n < 0.05) {
       g_(card, !0), g_(mark, !0), this.lead.reset(), (this.leadText = ``);
@@ -5256,6 +5274,8 @@ var y_ = class {
       h_(leadType, rangeOnly ? `추정` : name), h_(leadValue, this.lead.value(t));
       __(card, `is-range`, rangeOnly);
     }
+    const tone = level === 2 ? `now` : level === 1 ? `soon` : ``;
+    card.dataset.approach !== tone && ((card.dataset.approach = tone), (mark.dataset.approach = tone));
     g_(card, !1), (card.style.opacity = n.toFixed(2)), g_(mark, !e);
     if (e)
       (mark.style.transform = `translate3d(${e.x.toFixed(1)}px, ${e.y.toFixed(1)}px, 0) translate(-50%, calc(-100% - 5px)) scale(${v_(t).toFixed(3)})`),
@@ -5957,6 +5977,14 @@ function bv() {
     }
   return t.putImageData(n, 0, 0), new ec(e);
 }
+// Flat facets make a tree the loudest thing beside the road. Shade the crown by
+// where a point sits on it: light on top, dark underneath.
+function roundFoliage(geometry) {
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox, at = geometry.attributes.position, up = geometry.attributes.normal;
+  const height = Math.max(0.01, max.y - min.y);
+  for (let i = 0; i < at.count; i += 1) up.setY(i, ((at.getY(i) - min.y) / height) * 2 - 1);
+}
 var xv = [`Trunk`, `Leaf`, `LeafDark`, `Wall`, `WallB`, `Window`, `Roof`];
 var Sv = Z.length;
 async function Cv(e) {
@@ -5975,6 +6003,7 @@ async function Cv(e) {
       if (i < 0 || a < 0) return;
       let o = e.geometry.index ? e.geometry.toNonIndexed() : e.geometry.clone();
       o.applyMatrix4(e.matrixWorld), o.computeVertexNormals();
+      a === 1 || a === 2 ? roundFoliage(o) : 0;
       let s = o.attributes.position.count,
         c = new Float32Array(s * 3);
       for (let e = 0; e < s; e += 1)
@@ -6066,7 +6095,8 @@ transformed *= step(abs(shape - iShape), 0.5);`,
     for (let e = 0; e < n.count; e += 1) {
       let t = i[n.getX(e)],
         a = n.getZ(e),
-        o = a > 0.5 ? 1.07 : a < -0.3 ? 0.78 : 0.9 + 0.1 * a;
+        leaf = n.getX(e) === 1 || n.getX(e) === 2,
+        o = leaf ? 0.94 + 0.2 * a : a > 0.5 ? 1.07 : a < -0.3 ? 0.78 : 0.9 + 0.1 * a;
       r.setXYZ(e, Math.min(1, t.r * o), Math.min(1, t.g * o), Math.min(1, t.b * o));
     }
     (r.needsUpdate = !0), (this.shadowMat.opacity = e.shadow * d.SCENERY.shadow.strength);
@@ -7217,8 +7247,13 @@ function kb(e) {
       ? (Xe(f.xf + my.length * 0.5, f.yl, Math.max(2.25, (my.typed.get(f.vehicleType)?.height || 0) + .45), nb),
         xy.placeLeadTag(ty.project(nb, rb), f.xf,
           f.rangeOpacity == null ? f.leadBlend * f.opacity : f.rangeOpacity * l,
-          f.rangeOnly || f.handoff, f.vehicleType))
-      : xy.placeLeadTag(null),
+          f.rangeOnly || f.handoff, f.vehicleType, xy.approach.update({
+            id: f.id, metres: f.xf, speed: n?.vEgo, leadSpeed: f.vAbs,
+            // Colour only a distance the radar has just measured, never an estimate.
+            measured: !h && !f.rangeOnly && !f.handoff && !!f.observation?.radar && !f.observation.lost &&
+              e - f.observation.last < 300,
+          }, e)))
+      : (xy.approach.reset(), xy.placeLeadTag(null)),
     e - Cb > 50 &&
       ((Cb = e),
       xy.update({

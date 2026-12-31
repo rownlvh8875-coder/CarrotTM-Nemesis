@@ -39,3 +39,78 @@ export function leadLabel(metres, rangeOnly, name) {
   const prefix = rangeOnly ? "추정 " : name ? `${name} · ` : "";
   return `${prefix}${metres >= 100 ? metres.toFixed(0) : metres.toFixed(1)} m`;
 }
+
+// How hard this car would have to brake to match the speed of the one ahead
+// before reaching it, or to stop behind it while it is itself braking. Colours
+// the distance only. It is not a collision warning
+// and plays no part in steering or braking.
+export const APPROACH = {
+  gap: 2.5, minSpeed: 2.8, minClosing: 1.5, soon: { need: 1.6, ttc: 6 }, now: { need: 3.2 },
+  leadBrake: 1, confirmMs: 250, holdMs: 700, keep: .7,
+};
+
+export class ApproachCue {
+  constructor() { this.reset(); }
+
+  reset() {
+    this.level = 0;
+    this.id = null;
+    this.risingAt = null;
+    this.calmAt = null;
+    this.quick = this.slow = this.at = null;
+  }
+
+  // Deceleration of the car ahead, from two running means of its speed.
+  leadBraking(speed, now) {
+    const dt = this.at === null ? Infinity : (now - this.at) / 1000;
+    this.at = now;
+    if (!(dt >= 0 && dt < .5)) {
+      this.quick = this.slow = speed;
+      return 0;
+    }
+    this.quick += (speed - this.quick) * (1 - Math.exp(-dt / .2));
+    this.slow += (speed - this.slow) * (1 - Math.exp(-dt / .7));
+    return (this.slow - this.quick) / .5;
+  }
+
+  // speed and leadSpeed in m/s. measured: radar-confirmed now.
+  update({ id, metres, speed, leadSpeed, measured }, now) {
+    if (id !== this.id || !Number.isFinite(now)) {
+      this.reset();
+      this.id = id;
+    }
+    const closing = speed - leadSpeed;
+    const braking = measured && Number.isFinite(leadSpeed) ? this.leadBraking(leadSpeed, now) : 0;
+    // Without a fresh measurement nothing is raised, and a shown colour runs out.
+    const at = scale => {
+      if (!measured || !(metres > 0) || !(closing >= APPROACH.minClosing * scale) ||
+          !(speed >= APPROACH.minSpeed * scale)) return 0;
+      const room = Math.max(1, metres - APPROACH.gap);
+      const match = closing * closing / (2 * room);
+      const stop = braking >= APPROACH.leadBrake && leadSpeed > 0
+        ? speed * speed / (2 * (room + leadSpeed * leadSpeed / (2 * braking))) : 0;
+      const need = Math.max(match, stop);
+      if (need >= APPROACH.now.need * scale) return 2;
+      return need >= APPROACH.soon.need * scale && metres / closing <= APPROACH.soon.ttc / scale ? 1 : 0;
+    };
+    const enter = at(1), stay = Math.min(this.level, at(APPROACH.keep));
+    if (enter > this.level) {
+      this.calmAt = null;
+      this.risingAt ??= now;
+      if (now - this.risingAt >= APPROACH.confirmMs) {
+        this.level = enter;
+        this.risingAt = null;
+      }
+      return this.level;
+    }
+    this.risingAt = null;
+    if (stay < this.level) {
+      this.calmAt ??= now;
+      if (now - this.calmAt >= APPROACH.holdMs) {
+        this.level = stay;
+        this.calmAt = null;
+      }
+    } else this.calmAt = null;
+    return this.level;
+  }
+}

@@ -19,6 +19,8 @@ const scenes = {
     lead: 128, light: 1, change: true, map: "© OpenStreetMap contributors",
     alert: { enabled: true, alertStatus: 2, alertText1: "핸들을 잡아주세요", alertText2: "전방을 주시하고 언제든 직접 운전할 준비를 하세요" },
   },
+  approach: { car: { gearShifter: "drive", vEgo: 14, vCruiseCluster: 60 }, lead: 20, closing: 8 },
+  close: { car: { gearShifter: "drive", vEgo: 14, vCruiseCluster: 60, brakeLights: true }, lead: 20, closing: 12, light: 1 },
   light: { car: { gearShifter: "drive", vEgo: 0, vCruiseCluster: 60 }, lead: 4.3, light: 2 },
   reverse: { car: { gearShifter: "reverse", vEgo: 1 } },
 };
@@ -35,7 +37,7 @@ function recording(scene) {
     const add = (service, decoded) => rows.push(JSON.stringify({ t, service, decoded }));
     add("carState", scene.car);
     add("modelV2", { ...model, frameId: i + 1, velocity: { x: x.map(() => scene.car.vEgo) } });
-    add("radarState", { leadOne: scene.lead ? { dRel: scene.lead, yRel: 0.1, vRel: 0, vLead: scene.car.vEgo,
+    add("radarState", { leadOne: scene.lead ? { dRel: scene.lead, yRel: 0.1, vRel: -(scene.closing || 0), vLead: scene.car.vEgo - (scene.closing || 0),
       status: true, radar: true, radarTrackId: 12, modelProb: 0.95 } : { status: false } });
     if (scene.light) add("longitudinalPlan", { trafficState: scene.light });
     if (scene.change) add("lateralPlan", { laneChangeState: 2, laneChangeDirection: 1 });
@@ -78,16 +80,25 @@ async function main() {
       await page.waitForTimeout(1500);
       assert.equal(await page.locator("#stale").isHidden(), true);
 
+      const tone = { approach: "soon", close: "now" }[name] || "";
+      // Software rendering of the release model may take a while to settle.
+      if (tone) await page.waitForFunction(t => document.querySelector("#leadTag").dataset.approach === t, tone);
       const look = await page.evaluate(() => ({
         gears: [...document.querySelectorAll("#gears span")].filter(e => e.offsetWidth).map(e => e.textContent).join(""),
         idle: !document.querySelector(".hud-tc").offsetWidth,
         arrows: !!document.querySelector("#sigLeft").offsetWidth,
         label: document.querySelector("#leadTag").getAttribute("aria-label"),
+        tone: document.querySelector("#leadTag").dataset.approach || "",
+        light: document.querySelector("#tsName").textContent,
         shown: document.querySelector("#leadValue").textContent,
       }));
-      if (name === "quiet") assert.deepEqual(look, { gears: "D", idle: true, arrows: false, label: "앞차 22.0 m", shown: "22" });
+      if (name === "quiet") assert.deepEqual(look, { gears: "D", idle: true, arrows: false, label: "앞차 22.0 m", shown: "22", tone: "", light: "" });
       if (name === "busy") assert.deepEqual([look.idle, look.arrows, look.shown], [false, true, "128"]);
       if (name === "light") assert.deepEqual([look.idle, look.arrows, look.shown], [false, false, "4.3"]);
+      // Large only at a standstill. The comma gives no time left, so none is shown.
+      if (name === "light") assert.deepEqual([look.light, await page.locator("#tsSec").textContent()], ["초록불 추정", ""]);
+      else assert.equal(look.light, "");
+      assert.equal(look.tone, tone);
       if (name === "reverse") assert.equal(look.gears, "PRND");
 
       for (const [width, height] of windows) {
@@ -111,6 +122,13 @@ async function main() {
         }, { read: visible.toString(), map: scene.map, lanes: name !== "reverse" });
         const at = `${name} ${width}x${height}`;
         if (shots) await page.screenshot({ path: path.join(shots, `${name}-${width}x${height}.png`) });
+        if (scene.light) {
+          const spill = await page.evaluate(() => {
+            const outer = document.querySelector(".hud-tc").getBoundingClientRect(), lamps = document.querySelector(".ts-lamps").getBoundingClientRect();
+            return Math.max(outer.top - lamps.top, lamps.bottom - outer.bottom, outer.left - lamps.left, lamps.right - outer.right);
+          });
+          if (spill > 0) faults.push(`${at}: the lamps spill ${spill}px out of their pill`);
+        }
         const list = Object.entries(boxes);
         for (const [i, [a, p]] of list.entries()) {
           if (p[0] < 0 || p[1] < 0 || p[2] > width + .5 || p[3] > height + .5) faults.push(`${at}: ${a} leaves the window ${p.map(Math.round)}`);

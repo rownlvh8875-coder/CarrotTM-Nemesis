@@ -292,10 +292,10 @@ function facadeMaterial(material) {
         }
       `)
       .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-        totalEmissiveRadiance += vec3(.145,.104,.066)*glow;
+        totalEmissiveRadiance += vec3(.074,.055,.037)*glow;
       `);
   };
-  material.customProgramCacheKey=()=>"surrounding-wall-2";
+  material.customProgramCacheKey=()=>"surrounding-wall-3";
   return material;
 }
 

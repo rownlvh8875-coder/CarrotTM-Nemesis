@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { LeadReadout, driveFrame, leadLabel } from "../www/assets/drive-view.mjs";
+import { ApproachCue, LeadReadout, driveFrame, leadLabel } from "../www/assets/drive-view.mjs";
 
 test("only a tall window is magnified, and only while driving", () => {
   for (const [w, h] of [[892, 412], [446, 412], [412, 446], [673, 841], [1280, 800]])
@@ -45,4 +45,56 @@ test("the spoken label keeps estimates apart from measured distances", () => {
   assert.equal(leadLabel(22, true, "버스"), "추정 22.0 m");
   assert.equal(leadLabel(21, false, "버스"), "버스 · 21.0 m");
   assert.equal(leadLabel(128.4, false, ""), "128 m");
+});
+
+// One reading every 50 ms, as radarState arrives.
+function drive(cue, seconds, at, from = 0) {
+  let level = 0;
+  for (let i = 0; i < seconds * 20; i++) level = cue.update({ id: 1, measured: true, ...at(i / 20) }, from + i * 50);
+  return level;
+}
+
+test("following, a gentle approach and creeping in a queue stay uncoloured", () => {
+  assert.equal(drive(new ApproachCue(), 5, () => ({ metres: 25, speed: 22, leadSpeed: 22 })), 0);
+  assert.equal(drive(new ApproachCue(), 5, t => ({ metres: 60 - 5 * t, speed: 20, leadSpeed: 15 })), 0);
+  assert.equal(drive(new ApproachCue(), 2, () => ({ metres: 4, speed: 2.2, leadSpeed: 0 })), 0);
+});
+
+test("a stopped car ahead turns amber, then red as the room runs out", () => {
+  const cue = new ApproachCue(), seen = [];
+  drive(cue, 3.6, t => {
+    seen.push(cue.level);
+    return { metres: 50 - 13 * t, speed: 13, leadSpeed: 0 };
+  });
+  assert.deepEqual([...new Set(seen)], [0, 1, 2]);
+});
+
+test("a car braking hard ahead counts before the gap has closed", () => {
+  const cue = new ApproachCue();
+  drive(cue, 2, () => ({ metres: 26, speed: 14.4, leadSpeed: 14.4 }));
+  let first = null;
+  drive(cue, 2, t => {
+    if (cue.level && first === null) first = t;
+    return { metres: 26 - 1.75 * t * t, speed: 14.4, leadSpeed: 14.4 - 3.5 * t };
+  }, 2000);
+  // More than four fifths of the gap is still there.
+  assert.ok(first !== null && 26 - 1.75 * first * first > 26 * .8, String(first));
+});
+
+test("one odd reading, an estimate or a change of car raises nothing", () => {
+  const cue = new ApproachCue();
+  const near = { id: 1, metres: 12, speed: 14, leadSpeed: 2, measured: true };
+  cue.update({ ...near, leadSpeed: 14 }, 0);
+  assert.equal(cue.update(near, 50), 0);
+  assert.equal(cue.update({ ...near, leadSpeed: 14 }, 100), 0);
+  assert.equal(drive(new ApproachCue(), 2, () => ({ ...near, measured: false })), 0);
+  assert.equal(drive(cue, 1, () => near, 200), 2);
+  assert.equal(cue.update({ ...near, id: 2 }, 1250), 0);
+});
+
+test("the colour runs out soon after measurements stop", () => {
+  const cue = new ApproachCue(), near = { metres: 12, speed: 14, leadSpeed: 2 };
+  assert.equal(drive(cue, 1, () => near), 2);
+  assert.equal(cue.update({ id: 1, ...near, measured: false }, 1100), 2);
+  assert.equal(cue.update({ id: 1, ...near, measured: false }, 1900), 0);
 });
