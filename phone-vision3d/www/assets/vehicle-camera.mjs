@@ -185,6 +185,7 @@ export class VehicleCamera {
       worker.onmessage = ({data}) => {
         if (this.worker!==worker) return;
         if (data.failed) return failed();
+        if (data.unreadable) return this.unreadable();
         if (this.personal) {
           this.personalStatus.hidden = false;
           this.fallback = !data.personal;
@@ -242,17 +243,23 @@ export class VehicleCamera {
     const width = Math.min(video.videoWidth,640);
     const height = Math.round(width*video.videoHeight/video.videoWidth);
     if (!(width>=128 && height>=72 && height<=width)) { this.fail("가로 전방 영상이 필요합니다"); return; }
+    // Reading the picture back can hold up the scene for a frame or two on
+    // this thread. Hand it over whole and let the worker read it.
+    const handOver = !this.file && !this.readHere && typeof createImageBitmap==="function" &&
+      typeof OffscreenCanvas==="function";
     try {
-      if (!this.surface) {
-        this.surface = document.createElement("canvas");
-        this.ctx = this.surface.getContext("2d",{willReadFrequently:true});
+      if (!handOver) {
+        if (!this.surface) {
+          this.surface = document.createElement("canvas");
+          this.ctx = this.surface.getContext("2d",{willReadFrequently:true});
+        }
+        if (this.surface.width!==width || this.surface.height!==height) {
+          this.surface.width=width;
+          this.surface.height=height;
+        }
+        this.ctx.drawImage(video,0,0,width,height);
       }
-      if (this.surface.width!==width || this.surface.height!==height) {
-        this.surface.width=width;
-        this.surface.height=height;
-      }
-      this.ctx.drawImage(video,0,0,width,height);
-      const pixels=this.ctx.getImageData(0,0,width,height).data;
+      const pixels=handOver ? null : this.ctx.getImageData(0,0,width,height).data;
       this.lastFrame=now;
       this.lastTime=video.currentTime;
       this.warmWindow=thermalWindow(this.warmWindow,thermal==="medium",now);
@@ -271,8 +278,24 @@ export class VehicleCamera {
       // On repeated overruns keep one crop and avoid the second network.
       // Restore it only after a fast base frame. File preview is unaffected.
       const singleModel=!this.file && this.baseOnly;
-      this.worker.postMessage({pixels,width,height,cropLimit,targets,singleModel},[pixels.buffer]);
+      const order={width,height,cropLimit,targets,singleModel};
+      if (!handOver) {
+        this.worker.postMessage({pixels,...order},[pixels.buffer]);
+        return;
+      }
+      const job=this.pending, worker=this.worker;
+      createImageBitmap(video).then(picture=>{
+        if (this.pending!==job || this.worker!==worker) { picture.close(); return; }
+        worker.postMessage({picture,...order},[picture]);
+      }).catch(()=>{ if (this.pending===job) this.unreadable(); });
     } catch { this.fail("영상 프레임을 읽을 수 없습니다"); }
+  }
+
+  // This phone cannot hand pictures over. Read them on this thread from now on.
+  unreadable() {
+    this.readHere=true;
+    this.pending=null;
+    this.nextFrame=0;
   }
 
   receive({boxes,users,elapsed}) {

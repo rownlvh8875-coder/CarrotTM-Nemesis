@@ -4184,6 +4184,10 @@ function Ng(e, t) {
 // prefix was written this frame, including four wheels per spinning car.
 function uploadInstances(mesh, count) {
   mesh.count = count;
+  // An empty batch costs a draw call too. Pass each one through the renderer once,
+  // so that its shape is already on the GPU when it is first needed.
+  if (!mesh.userData.drawn) mesh.onAfterRender = () => { mesh.userData.drawn = true; };
+  mesh.visible = count > 0 || !mesh.userData.drawn;
   if (!count) return;
   for (const attr of [mesh.instanceMatrix, mesh.geometry.attributes.instanceOpacity, mesh.instanceColor]) {
     if (!attr) continue;
@@ -4329,6 +4333,16 @@ var Fg = class {
   }
   setDetail({ vehicles: e, lodNear: t, lodFar: n }) {
     (this.limit = Math.max(1, Math.min(this.max, e))), (this.lod.near = t), (this.lod.far = n);
+  }
+  // Shaping a new kind of body takes several frames' time. Do it while the app
+  // opens, one kind at a time, not when the first van appears on the road.
+  async prepare() {
+    const rest = () => new Promise(done => window.requestIdleCallback
+      ? requestIdleCallback(done, { timeout: 400 }) : setTimeout(done, 60));
+    for (const kind of Object.keys(vehicleNames)) {
+      await rest();
+      this.typeBatch(kind);
+    }
   }
   typeBatch(kind) {
     if (!kind || kind === "car" || !vehicleNames[kind]) return null;
@@ -6156,7 +6170,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.37.0";
+const appVersion = "2.37.1";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6236,6 +6250,7 @@ var uy = { lc: Y_() };
 var dy = new wv(ty, ey());
 var fy = gv();
 var my = new Fg(ty, ey(), $.accent);
+my.prepare().catch(error => console.warn("[vehicle bodies]", error));
 var hy = new Wg(ty, ey());
 const gy = { car: "loading", ego: "loading" };
 ty.setEgoLength(santaFe.length);

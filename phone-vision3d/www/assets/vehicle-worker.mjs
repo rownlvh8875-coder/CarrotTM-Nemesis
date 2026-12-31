@@ -162,6 +162,19 @@ async function run({pixels,width,height,cropLimit=4,targets,singleModel=false}) 
   return boxes.filter(b=>!b.rejected);
 }
 
+let canvas, context;
+function readPicture(picture,width,height) {
+  try {
+    if (canvas?.width!==width || canvas.height!==height) {
+      canvas=new OffscreenCanvas(width,height);
+      context=canvas.getContext("2d",{willReadFrequently:true});
+    }
+    context.drawImage(picture,0,0,width,height);
+    return context.getImageData(0,0,width,height).data;
+  } catch { return null; }
+  finally { picture.close(); }
+}
+
 self.onmessage = async ({data}) => {
   try {
     if (data.init) {
@@ -175,6 +188,10 @@ self.onmessage = async ({data}) => {
       return;
     }
     const start=performance.now();
+    if (data.picture) {
+      data.pixels=readPicture(data.picture,data.width,data.height);
+      if (!data.pixels) { self.postMessage({unreadable:true}); return; }
+    }
     const boxes=await run(data);
     self.postMessage({boxes,users,elapsed:Math.round(performance.now()-start),personal:!!personal});
   } catch {
