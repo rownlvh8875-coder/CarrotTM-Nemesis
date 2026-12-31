@@ -466,7 +466,8 @@ export class CameraFusion {
       const foreign=foreignBody(entry,match?.box,at);
       const low=!!match && tooLowForBus(match.box,c,width);
       if (low && match.type==="bus") match.type=null;
-      const cargo=this.cargo.observe(c.id,voteKind(match?.box,foreign,low),at);
+      const cargo=this.cargo.observe(c.id,voteKind(match?.box,foreign,low),at,
+        this.cargo.known(c.id,match?.box,at));
       if (cargo==="mixed") {
         // An upright tailgate can pass for a lorry for a few frames.
         if (match?.type==="truck") match.type=null;
