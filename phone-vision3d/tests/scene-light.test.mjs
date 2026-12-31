@@ -58,3 +58,17 @@ test("a junction is called signalled only next to a registered traffic light", (
   n.signals.push([8, 140]);
   assert.equal(say(), "신호 교차로 150 m");
 });
+
+test("map shapes are built over several frames, nearest first", async () => {
+  const { SceneryMapLayer } = await import("../www/assets/map-scenery.js");
+  const item = x => ({ kind: "sidewalk", rings: [[[x, 0], [x, 9]]], center: [x, 4], width: 2 }), items = [item(1), item(2), item(3)];
+  const Mesh = class { constructor(geometry) { this.geometry = geometry; this.position = { set() {} }; } };
+  const layer = { waiting: [...items], waitingScale: 1, meshes: new Map(), origin: { add() {} }, engine: { Geometry, Attribute, Mesh } };
+  const step = budget => SceneryMapLayer.prototype.buildWaiting.call(layer, budget);
+  step(0);
+  assert.deepEqual([...layer.meshes.keys()], [items[0]]);
+  step(0);
+  step(1000);
+  assert.equal(layer.meshes.size, 3);
+  assert.equal(layer.waiting.length, 0);
+});

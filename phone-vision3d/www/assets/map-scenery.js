@@ -605,8 +605,20 @@ export class SceneryMapLayer {
     }
     // Houses beside the road: the backdrop leaves this place to the map.
     this.built = candidates.some(({ item, distance }) => item.kind === "building" && distance < 70);
-    for (const item of keep) {
-      if (this.meshes.has(item)) continue;
+    // Nearest first, spread over the next frames: a new district must not hold one up.
+    this.waiting = [...keep].filter(item => !this.meshes.has(item));
+    this.waitingScale = pose.scale;
+  }
+
+  // Shapes for at most this many milliseconds, but always one.
+  buildWaiting(budget = 2.5) {
+    if (!this.waiting?.length) return;
+    const end = performance.now() + budget;
+    const pose = { scale: this.waitingScale };
+    let done = 0;
+    for (const item of this.waiting) {
+      if (done && performance.now() >= end) break;
+      done++;
       const building = item.kind === 'building';
       const road = item.kind === 'road';
       const crossing=item.kind==='crossing';
@@ -627,6 +639,7 @@ export class SceneryMapLayer {
       this.origin.add(mesh);
       this.meshes.set(item, mesh);
     }
+    this.waiting.splice(0, done);
   }
 
   levelMesh(item) {
@@ -697,8 +710,15 @@ export class SceneryMapLayer {
     const local = this.pose;
     if (now - this.lastScan > 320) {
       this.scan(local, low, observedLeft, speed);
-      this.updateShade(local.scale);
       this.lastScan = now;
+    }
+    if (this.waiting) {
+      this.buildWaiting();
+      // Everything stands: now the shade around it, once.
+      if (!this.waiting.length) {
+        this.waiting = null;
+        this.updateShade(local.scale);
+      }
     }
     if (theme !== this.theme) {
       this.theme = theme;
