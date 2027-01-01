@@ -317,6 +317,16 @@ export function overpassFeatures(data,box) {
     }
     if (element.type !== 'way') continue;
     const tags=element.tags ?? {};
+    const detail=tags["area:highway"]==="traffic_island" ? "island" :
+      tags.man_made==="embankment" ? "bank" : ["rail","light_rail","tram"].includes(tags.railway) ? "track" : "";
+    if(detail){
+      const pts=osmPoints(element.geometry);
+      if(!tags.tunnel && !tags.bridge && !tags.covered && !tags.disused && !tags.construction &&
+         Number(tags.layer??0)===0 && pts.length>=2 && pts.length<=512 && pts.length===element.geometry.length &&
+         (detail!=="island" || closed(pts))) features.push({type:"Feature",properties:{kind:detail},
+        geometry:detail==="island"?{type:"Polygon",coordinates:[pts]}:{type:"LineString",coordinates:pts}});
+      continue;
+    }
     if(tags.natural==='coastline') { coast.push(element.geometry); continue; }
     if (element.id!=null && used.has('water/'+element.id)) continue;
     if (waterTags(tags)) {

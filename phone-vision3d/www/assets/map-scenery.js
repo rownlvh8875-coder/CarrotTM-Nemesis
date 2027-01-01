@@ -203,6 +203,25 @@ export function parseSceneryMap(input) {
       if (crossingPoint(p) && validPosition(...feature.geometry.coordinates)) crossingPoints.push(feature.geometry.coordinates);
       continue;
     }
+    if(["track","bank","island"].includes(p.kind)){
+      const area=p.kind==="island", geo=feature.geometry;
+      if((area ? geo.type!=="Polygon" || geo.coordinates?.length!==1 : geo.type!=="LineString") ||
+         p.bridge || p.tunnel || Number(p.layer??0)!==0)continue;
+      const raw=area ? geo.coordinates[0] : geo.coordinates;
+      const points=pathCoordinates(raw,area);
+      if(!points || points.length>512 || (area && (points.length>48 || raw[0].join()!==raw.at(-1).join())))continue;
+      origin??=mercator(...points[0]);
+      const scale=Math.cos(points[0][1]*radians);
+      const line=points.map(point=>{const [x,y]=mercator(...point);return [x-origin[0],y-origin[1]]});
+      for(const section of area?[line]:roadSections(line,scale)){
+        if((count[p.kind]||0)>=128 || objects.length>=maxObjects)break;
+        const item=sceneryObject(p.kind,area,[section],0,1);
+        if(item && (!area || item.radius*scale<=36)){
+          objects.push(item);count[p.kind]=(count[p.kind]||0)+1;
+        }
+      }
+      continue;
+    }
     let mappedWay = null;
     const drivable = roadWay(p);
     if (drivable && ['LineString', 'MultiLineString'].includes(feature.geometry?.type)) {
@@ -741,6 +760,8 @@ export class SceneryMapLayer {
   }
 
   levelOf(item) {
+    if(["bank","track","island"].includes(item.kind))
+      return this.underground||this.aloft||!this.guide.state||this.guide.state.unsure?null:"flat";
     if(item.kind==='water') return this.underground ? null : 'flat';
     if(item.stopLine && (this.underground || this.aloft || !this.guide.state || this.guide.state.unsure)) return null;
     if (item.barrier && (this.underground || this.aloft || !this.guide.state || this.guide.state.unsure)) return null;
@@ -775,7 +796,7 @@ export class SceneryMapLayer {
       if (forward + radius >= -18 && distance <= range) candidates.push({ item, distance, order });
     }
     candidates.sort((a, b) => a.distance - b.distance || a.order - b.order);
-    const budget = { lamp:low?5:14, rail:low?6:16, water:low?2:6, gore:low?1:3, hatch:low?1:3, deck:low?8:16, patch:low?8:16, crossing:low?6:12, road: low ? 24 : 48, building: low ? 24 : 45, sidewalk: low ? 18 : 32 };
+    const budget = { track:low?3:7, bank:low?2:6, island:low?3:7, lamp:low?5:14, rail:low?6:16, water:low?2:6, gore:low?1:3, hatch:low?1:3, deck:low?8:16, patch:low?8:16, crossing:low?6:12, road: low ? 24 : 48, building: low ? 24 : 45, sidewalk: low ? 18 : 32 };
     const keep = new Set();
     for (const { item, distance } of candidates) {
       if (budget[item.kind] <= 0) continue;
@@ -795,6 +816,7 @@ export class SceneryMapLayer {
           return side*offset<=0 || Math.abs(offset)*pose.scale<5;
         })) continue;
       }
+      if(item.kind==="island" && conflictsWithLane(item,lane,1.8/pose.scale))continue;
       if (item.kind==="building" && distance<42 && conflictsWithLane(item,lane,2.15/pose.scale)) continue;
       budget[item.kind]--;
       keep.add(item);
@@ -833,6 +855,13 @@ export class SceneryMapLayer {
     for (const item of this.waiting) {
       if (done && performance.now() >= end) break;
       done++;
+      if(["bank","track","island"].includes(item.kind)){
+        const mesh=new this.engine.Mesh(groundDetail(this.engine,item,pose.scale),this.furniture);
+        mesh.position.set(item.center[0],0,-item.center[1]);
+        mesh.renderOrder=-7;
+        this.origin.add(mesh);this.meshes.set(item,mesh);
+        continue;
+      }
       if(item.kind==="lamp"||item.kind==="rail"){
         const mesh=new this.engine.Mesh(furnitureGeometry(this.engine,item,pose.scale),this.furniture);
         mesh.position.set(item.center[0],0,-item.center[1]);
@@ -1164,4 +1193,40 @@ export function furnitureGeometry(engine,item,scale) {
   mesh.setAttribute("position",new engine.Attribute(new Float32Array(points),3));
   mesh.setAttribute("color",new engine.Attribute(new Float32Array(colors),3));
   mesh.setIndex(indices);return mesh;
+}
+
+
+export function groundDetail(engine,item,scale) {
+  if(item.kind==="island"){
+    const shape=footprint(engine,item).rotateX(-Math.PI/2).translate(0,.026,0);
+    const color=new Float32Array(shape.getAttribute("position").count*3);
+    for(let i=0;i<color.length;i+=3)color.set([.44,.45,.42],i);
+    shape.setAttribute("color",new engine.Attribute(color,3));
+    return shape;
+  }
+  const path=item.rings[0],vertices=[],colors=[],indices=[];
+  for(let i=1;i<path.length;i++){
+    const [x,y]=path[i-1], [u,v]=path[i], len=Math.hypot(u-x,v-y);
+    if(len<.01)continue;
+    const nx=(y-v)/(len*scale),ny=(u-x)/(len*scale);
+    const band=(a,b,level,color)=>{
+      const start=vertices.length/3;
+      for(const [e,n] of [[x,y],[u,v]])for(const width of [a,b]){
+        vertices.push(e+nx*width-item.center[0],level,item.center[1]-n-ny*width);
+        colors.push(...color);
+      }
+      indices.push(start,start+1,start+2,start+2,start+1,start+3);
+    };
+    if(item.kind==="bank"){
+      band(-.58,0,-.009,[.25,.32,.19]);
+      band(0,.58,-.009,[.15,.21,.115]);
+    }else{
+      band(-1.28,1.28,-.011,[.16,.15,.14]);
+      for(const rail of [-.72,.72])band(rail-.08,rail+.08,-.006,[.5,.51,.52]);
+    }
+  }
+  const shape=new engine.Geometry();
+  shape.setAttribute("position",new engine.Attribute(new Float32Array(vertices),3));
+  shape.setAttribute("color",new engine.Attribute(new Float32Array(colors),3));
+  shape.setIndex(indices);return shape;
 }

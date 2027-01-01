@@ -221,3 +221,17 @@ test("lamp and low barrier geometry is bounded and ignores elevated lights",()=>
    assert.equal(g.color.array.length,g.position.array.length);
  }
 });
+
+import {groundDetail} from "../www/assets/map-scenery.js";
+test("only surface tracks, embankments and closed islands enter the layer",()=>{
+ const line=[[127,37],[127.0001,37.0001]];
+ const island={"area:highway":"traffic_island"};
+ const result=parseSceneryMap(overpassFeatures({elements:[mapLine({railway:"rail"},line),
+ mapLine({railway:"rail",layer:"1"},line),mapLine({man_made:"embankment"},line),
+ mapLine(island,line),mapLine(island,[...line,[127.0001,37],line[0]])]}));
+ assert.deepEqual(result.objects.map(x=>x.kind),["track","bank","island"]);
+ const engine={Attribute:class{constructor(a){this.array=a}},Geometry:class{setAttribute(k,v){this[k]=v}setIndex(i){this.i=i}}};
+ const g=groundDetail(engine,result.objects[0],.8);
+ assert.equal(g.i.length,18);
+ assert.ok(g.position.array.every(Number.isFinite));
+});

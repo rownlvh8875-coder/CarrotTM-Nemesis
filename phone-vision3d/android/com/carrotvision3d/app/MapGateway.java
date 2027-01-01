@@ -109,6 +109,9 @@ public final class MapGateway {
         "node[~\"^traffic_sign(:(forward|backward))?$\"~\".\"]" + bounds + ";" +
         "node[\"highway\"=\"street_lamp\"]" + bounds + ";" +
         "way[\"barrier\"~\"^(guard_rail|jersey_barrier)$\"]" + bounds + ";" +
+        "way[\"railway\"~\"^(rail|light_rail|tram)$\"]" + bounds + ";" +
+        "way[\"man_made\"=\"embankment\"]" + bounds + ";" +
+        "way[\"area:highway\"=\"traffic_island\"]" + bounds + ";" +
         "way[\"building\"]" + bounds + ";" +
         "relation[\"building\"][\"type\"=\"multipolygon\"]" + bounds + ";" +
         "way[\"footway\"~\"^(sidewalk|crossing)$\"]" + bounds + ";" +
