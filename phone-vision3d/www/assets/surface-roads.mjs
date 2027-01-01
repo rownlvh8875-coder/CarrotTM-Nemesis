@@ -130,20 +130,24 @@ export function crossingPoint(p) {
 export function crossingGeometry(engine,item) {
   const path=item.rings[0],half=item.width*.5, positions=[], indices=[];
   const step=item.step;
+  // Keep both halves of stripes crossing intermediate survey vertices.
   let distance=step*.5;
+  const reach=step*.236;
   for(let i=1;i<path.length;i++){
     const [x,y]=path[i-1],dx=path[i][0]-x,dy=path[i][1]-y;
     const len=Math.hypot(dx,dy);
     if(!len)continue;
     const u=dx/len,v=dy/len;
-    for(;distance<len;distance+=step){
+    for(;distance-reach<len;distance+=step){
+      if (distance+reach<=0) continue;
       const idx=positions.length/3;
       for(const [w,offset] of [[-half,-1],[half,-1],[-half,1],[half,1]]) {
-        const at=Math.max(0,Math.min(len,distance+offset*step*.236));
+        const at=Math.max(0,Math.min(len,distance+offset*reach));
         positions.push(x+u*at-v*w-item.center[0],.012,-(y+v*at+u*w-item.center[1]));
       }
       indices.push(idx,idx+1,idx+2,idx+1,idx+3,idx+2);
     }
+    if (distance-step+reach>len) distance-=step;
     distance-=len;
   }
   const geo=new engine.Geometry();

@@ -182,3 +182,11 @@ test("visibility scan keeps a lateral building while filtering a conflicting foo
     assert.deepEqual(selected,[map.objects[1]]);
   }
 });
+
+test("a survey vertex in the middle of a stripe preserves its width",()=>{
+  const stripe=path=>crossingGeometry({Geometry,Attribute},{rings:[path],width:4,step:1,center:[0,0]}).getAttribute("position");
+  const p=stripe([[0,0],[.5,0],[.51,0],[1,0]]);
+  let length=0;
+  for(let i=0;i<p.count;i+=4) length+=p.getX(i+2)-p.getX(i);
+  assert.ok(Math.abs(length-.472)<1e-6);
+});

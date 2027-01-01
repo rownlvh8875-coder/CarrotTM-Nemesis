@@ -46,7 +46,7 @@ export class TileStore {
     this.retryAt = new Map();
     this.packs = [];
   }
-  // Opened files. Where two of them meet, the one with more of the cell is used.
+  // Resolve pack-local references only after all coincident lines are known.
   setPacks(packs) {
     this.packs = packs;
     this.cache.clear();
@@ -54,9 +54,10 @@ export class TileStore {
   fromPacks(name) {
     const key = `pack/${name}`;
     if (this.cache.has(key)) return this.cache.get(key);
-    const pack = this.packs.filter(p => p.tiles.has(name)).sort((a, b) => b.tiles.get(name).length - a.tiles.get(name).length)[0];
-    if (!pack) return null;
-    const tile = decodeTile(pack.tiles.get(name), pack.laneNumbers);
+    const packs = this.packs.filter(p => p.tiles.has(name));
+    if (!packs.length) return null;
+    const tile = packs.length===1 ? decodeTile(packs[0].tiles.get(name),packs[0].laneNumbers)
+      : mergeCells(packs,name);
     this.keep(key, tile);
     return tile;
   }
@@ -96,4 +97,32 @@ export class TileStore {
     }
     this.retryAt.delete(key);
   }
+}
+
+// Matching uses IDs for neighbours, not just drawing. Never join unrelated
+// roads by their local numbers. Only identical geometry can share an ID.
+function mergeCells(packs,name) {
+  const seen=new Map(), result=[];
+  for (const pack of packs) {
+    const ids=new Map(), start=result.length;
+    for (const line of decodeTile(pack.tiles.get(name),pack.laneNumbers)) {
+      const key=[line.kind,line.type,line.lat.length,line.lat,line.lon].join("/");
+      const duplicate=seen.get(key);
+      if (duplicate) {
+        ids.set(line.id,duplicate.id);
+        if (duplicate.laneNo!==line.laneNo) duplicate.laneNo=null;
+      } else {
+        ids.set(line.id,result.length+1);
+        line.id=result.length+1;
+        seen.set(key,line);
+        result.push(line);
+      }
+    }
+    for (let i=start;i<result.length;i++) {
+      const line=result[i];
+      line.left=ids.get(line.left) || 0;
+      line.right=ids.get(line.right) || 0;
+    }
+  }
+  return result;
 }

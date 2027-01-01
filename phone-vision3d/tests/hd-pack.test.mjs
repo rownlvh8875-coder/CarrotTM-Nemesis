@@ -204,3 +204,15 @@ test("the comma's GPS is enough when it is precise, and a vague one is not used"
   assert.equal(run(6).status, "no_pose");
   assert.equal(run(null).status, "no_pose");
 });
+
+test("separate packs in one cell keep both networks and coalesce identical paint",()=>{
+  const pack=x=>readPack(convert([source(sheet("",prj,x))],"p"+x).pack);
+  const store=new TileStore(), first=pack(1_000_000);
+  store.setPacks([first,pack(1_000_030),first]);
+  const lines=store.at(...projection(prj)([1_000_030,1_950_300]),0);
+  assert.equal(lines.length,10);
+  const lanes=lines.filter(l=>!l.type&&!l.kind);
+  assert.equal(lanes.length,4);
+  for (const l of lanes.filter(l=>l.laneNo===1))
+    assert.equal(lanes.find(n=>n.id===l.right)?.laneNo,2);
+});
