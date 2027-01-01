@@ -141,6 +141,11 @@ async function run() {
         {type:'way',tags:{highway:'residential'},geometry:[{lat:37.00025,lon:126.9997},{lat:37.00025,lon:127.0003}]}
       ]}});
     });
+    const asked=[];
+    await page.route('https://api.open-meteo.com/**', route => {
+      asked.push(new URL(route.request().url()).searchParams);
+      return route.fulfill({headers:{'access-control-allow-origin':'*'},json:{current:{time:'2027-01-01T10:15',temperature_2m:3.2,weather_code:63,is_day:1,precipitation:.6,snowfall:0,cloud_cover:100}}});
+    });
     await page.addInitScript(()=>{
       window.WebSocket=class {
         static CONNECTING=0;
@@ -176,8 +181,13 @@ async function run() {
     await page.waitForFunction(()=>window.__cv.bus.get('modelV2')?.frameId>=8);
     // The map comes up by itself; nothing in the settings was touched.
     await page.waitForFunction(()=>window.__cv.scenery.placed.visible,null,{timeout:12000});
-    assert.match(await page.locator('#toastText').textContent(),/100 m 단위.*OpenStreetMap.*길게 누르면 끌/);
+    assert.match(await page.locator('#toastText').textContent(),/100 m 단위.*OpenStreetMap.*5 km 단위.*Open-Meteo.*길게 누르면 끌/);
     await page.locator('#toastOk').evaluate(b=>b.click());
+    // Rain of the service falls in the scene; only the rough area was sent, once.
+    await page.waitForFunction(()=>window.__cv.falling.kind==='rain' && window.__cv.falling.mesh.visible,null,{timeout:12000});
+    assert.equal(asked.length,1);
+    assert.deepEqual([asked[0].get('latitude'),asked[0].get('longitude')],['37','127']);
+    await page.waitForFunction(()=>/^날씨: 비 3°C · 10:15 기준 · Open-Meteo/.test(document.querySelector('#weatherLine').textContent));
     await page.evaluate(()=>window.__cv.panel.open());
     assert.equal(await page.evaluate(()=>window.__cv.scenery.pose.source),'gpsLocationExternal');
     const before=await page.evaluate(()=>{
@@ -199,6 +209,7 @@ async function run() {
       const saved=JSON.parse(localStorage.getItem('carrot-tm.map-network'));
       return saved.prefetch===false && saved.prefetchChosen===true;
     }),true,'switching it off is remembered');
+    await page.waitForFunction(()=>window.__cv.fallingHere().kind===null && document.querySelector('#weatherLine').textContent==='');
     const noCoordinates=await page.evaluate(async()=>{
       clearInterval(window.liveTimer);
       const cv=window.__cv;
@@ -209,7 +220,7 @@ async function run() {
     assert.ok(noCoordinates,'do not add GNSS to recording or snapshots');
     assert.deepEqual(errors,[]);
     assert.deepEqual(external,[]);
-    console.log('Live GPS decoding, automatic area loading at rest and recording privacy passed.');
+    console.log('Live GPS decoding, automatic area loading at rest, weather and recording privacy passed.');
   } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));

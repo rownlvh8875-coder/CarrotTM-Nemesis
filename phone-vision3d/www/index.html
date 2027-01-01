@@ -517,7 +517,8 @@
           <span class="row-label">주변 지도</span>
           <input id="offlinePrefetch" class="switch" type="checkbox" aria-describedby="offlinePrefetchHelp">
         </label>
-        <span class="hint" id="offlinePrefetchHelp">도로·건물·보도를 표시합니다. 켜져 있으면 주변 구역 좌표를 100 m 단위로 지도 서버에 보냅니다.</span>
+        <span class="hint" id="offlinePrefetchHelp">도로·건물·보도를 표시합니다. 켜져 있으면 주변 구역 좌표를 100 m 단위로 지도 서버에 보냅니다. 비와 눈을 표시하려고 약 5 km 단위 위치를 날씨 서비스(Open-Meteo)에도 보냅니다.</span>
+        <span id="weatherLine" class="hint num"></span>
         <span id="offlinePrefetchStatus" class="roadside-state" role="status"></span>
       </div>
     </div>

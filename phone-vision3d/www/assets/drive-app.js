@@ -21,6 +21,7 @@ import { carFinish } from "./car-finish.mjs";
 import { LeadBrake, LeadBrakeGlow } from "./lead-brake.mjs";
 import { CutIn, CutInWay } from "./cut-in.mjs";
 import { duskLook } from "./dusk.mjs";
+import { dry, Falling, fallingDemo, fallingNow, greyShare, greySky } from "./falling.mjs";
 import { LeadAway, Chime } from "./lead-away.mjs";
 import { DriveCheck, driveLines, driveNote } from "./drive-check.mjs";
 import { postedLimit, LimitSign } from "./speed-limit.mjs";
@@ -322,11 +323,11 @@ var d = {
   },
   WEATHER: {
     url: `https://api.open-meteo.com/v1/forecast`,
-    coordDecimals: 2,
-    refreshMs: 9e5,
+    coordStep: 0.05,
+    refreshMs: 6e5,
     retryMs: 12e4,
-    maxAgeMs: 27e5,
-    moveKm: 10,
+    maxAgeMs: 18e5,
+    moveKm: 4,
     timeoutMs: 8e3,
   },
   STATUS: {
@@ -3502,6 +3503,8 @@ var Qm = class {
       (this.flowAmp = { value: new W(0, 0, 0) }),
       (this.grainState = Hm()),
       (this.grain = { value: new W(this.grainState.len[0], this.grainState.len[1], 0) }),
+      (this.wet = { value: 0 }),
+      (this.wetSky = { value: new J() }),
       (this.flowOn = !0),
       (this.flowTheme = [0, 0, 0]),
       (this.surfaceMat.onBeforeCompile = (e) => {
@@ -3509,6 +3512,8 @@ var Qm = class {
         (e.uniforms.uFlow = this.flow),
           (e.uniforms.uFlowAmp = this.flowAmp),
           (e.uniforms.uGrain = this.grain),
+          (e.uniforms.uWet = this.wet),
+          (e.uniforms.uWetSky = this.wetSky),
           (e.vertexShader = e.vertexShader
             .replace(
               `#include <common>`,
@@ -3529,6 +3534,8 @@ vFlow = vec2(-position.z, -position.x);`,
                 `uniform vec4 uFlow;`,
                 `uniform vec3 uFlowAmp;`,
                 `uniform vec3 uGrain;`,
+                `uniform float uWet;`,
+                `uniform vec3 uWetSky;`,
                 `float grainHash(vec2 p) { p = mod(p, ${t.grainWrap.toFixed(1)}); return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`,
                 `float grainNoise(vec2 p) {`,
                 `  vec2 i = floor(p); vec2 u = fract(p); u = u * u * (3.0 - 2.0 * u);`,
@@ -3563,6 +3570,9 @@ vFlow = vec2(-position.z, -position.x);`,
                 `float grain = (grainNoise(grainP) - 0.5) * 0.6 * grainFadeP + (grainNoise(grainQ) - 0.5) * 0.4 * grainFadeQ;`,
                 `diffuseColor.rgb *= 1.0 + uFlowAmp.z * 2.0 * grain;`,
                 `diffuseColor.rgb *= 1.0 + 0.34 * smoothstep(6.0, 70.0, vFlow.x);`,
+                // A wet road is darker and, seen at a flat angle, has the sky in it.
+                `float puddle = .72 + .5 * flowA;`,
+                `diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - .3 * uWet), uWetSky, uWet * puddle * (.14 + .42 * smoothstep(4.0, 55.0, vFlow.x)));`,
                 `#ifdef USE_COLOR_ALPHA`,
                 `diffuseColor.rgb = mix(flowBase, diffuseColor.rgb, vColor.a);`,
                 `#endif`,
@@ -6085,22 +6095,21 @@ var Tv = [
   [[77], `싸락눈`, `snow`],
   [[85, 86], `소낙눈`, `snow`],
   [[95], `뇌우`, `thunder`],
+  [[97], `강한 뇌우`, `thunder`],
   [[96, 99], `우박을 동반한 뇌우`, `thunder`],
 ];
 function Ev(e) {
   let t = Tv.find((t) => t[0].includes(e));
   return t ? { label: t[1], kind: t[2] } : null;
 }
-var Dv = (e, t) => {
-  let n = 10 ** t;
-  return Math.round(e * n) / n;
-};
+// Only the rough area leaves the phone, about 5 km.
+var Dv = (e, t) => Number((Math.round(e / t) * t).toFixed(2));
 function Ov(e, t) {
   let n = d.WEATHER,
     r = new URLSearchParams({
-      latitude: String(Dv(e, n.coordDecimals)),
-      longitude: String(Dv(t, n.coordDecimals)),
-      current: `temperature_2m,weather_code,is_day`,
+      latitude: String(Dv(e, n.coordStep)),
+      longitude: String(Dv(t, n.coordStep)),
+      current: `temperature_2m,weather_code,is_day,precipitation,snowfall,cloud_cover`,
       timezone: `auto`,
     });
   return `${n.url}?${r.toString()}`;
@@ -6119,6 +6128,7 @@ function kv(e) {
     code: r,
     ...i,
     isDay: t.is_day !== 0,
+    falling: fallingNow(t),
     timeText: a ? `${Number(a[1])}:${a[2]}` : ``,
   };
 }
@@ -6238,7 +6248,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.49.0";
+const appVersion = "2.50.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6320,6 +6330,15 @@ var fy = gv();
 var my = new Fg(ty, ey(), $.accent);
 my.prepare().catch(error => console.warn("[vehicle bodies]", error));
 var hy = new Wg(ty, ey());
+// One switch for everything that is asked for by place.
+const weatherOn = () => Ny === "live" && $.scenery === "map" && document.getElementById("offlinePrefetch").checked;
+const testFall = new URLSearchParams(location.search).get("weather");
+// A recording does not tell the weather of its day, so a replay stays dry.
+function fallingHere() {
+  if (Ny === "sim") return testFall === "off" ? dry : testFall === "rain" || testFall === "snow" ? { kind: testFall, amount: .7, cloud: 1 } : fallingDemo(My?.time ?? 0);
+  return weatherOn() ? Xv.view(performance.now(), !0, Jv)?.falling ?? dry : dry;
+}
+const falling = new Falling(ty.scene);
 const cutIn = new CutIn(), cutInWay = new CutInWay(ty.scene, ey().zone);
 const leadAway = new LeadAway(), chime = new Chime(), driveCheck = new DriveCheck();
 const awayNote = { alertStatus: 0, alertText1: "앞차가 출발했습니다", alertText2: "주변을 확인하세요" };
@@ -6593,8 +6612,20 @@ function Iy(e, t = {}) {
     Ry?.setSourceKind(e);
 }
 // The hour is followed only where the app also chooses day and night by itself.
-const skyLook = () => $.theme === `auto` ? duskLook(ey(), Zv === "light", Qv()) : ey();
-let skyStep = null;
+const clearLook = () => $.theme === `auto` ? duskLook(ey(), Zv === "light", Qv()) : ey();
+const skyLook = () => greySky(clearLook(), Zv === "light", skyGrey);
+let skyStep = null, skyGrey = 0;
+// The sky clouds over in some seconds; only the sky is coloured anew, not the whole scene.
+function easeSky(seconds) {
+  const goal = greyShare(fallingHere());
+  skyGrey += Math.max(-seconds * .2, Math.min(seconds * .2, goal - skyGrey));
+  const look = skyLook();
+  if (look.step === skyStep) return;
+  skyStep = look.step;
+  document.documentElement.style.setProperty("--sky", look.sky);
+  ty.setTheme(ey(), look);
+  ny.wetSky.value.set(look.sky);
+}
 function Ly() {
   const look = skyLook();
   skyStep = look.step;
@@ -6620,6 +6651,7 @@ function Ly() {
     ty.setTheme(e, look),
     cutInWay.setColour(e.zone),
     ny.setTheme(e),
+    ny.wetSky.value.set(look.sky),
     my.setTheme(e),
     hy.setTheme(e),
     roadUserFigures?.setColour(e.roadUser),
@@ -6983,14 +7015,15 @@ const phonePanel = new PhonePanel({
 });
 // Before the first area is requested: what is sent, and where to switch it off.
 const mapNotice = "carrot-tm.map-notice";
-let updateNotice = "";
+let updateNotice = "", mapNoticeShown = false;
 function showMapNotice() {
   try {
-    if (localStorage.getItem(mapNotice) === "1") return;
+    if (localStorage.getItem(mapNotice) === "2") return;
   } catch {}
   if (Ny !== "live" || !document.getElementById("offlinePrefetch").checked) return;
+  mapNoticeShown = true;
   document.getElementById("toast").dataset.notice = "map";
-  Vy("주변 지도를 받으려고 현재 구역 좌표를 100 m 단위로 지도 서버(OpenStreetMap)에 보냅니다. 정차 중 화면을 길게 누르면 끌 수 있습니다.", 2e4);
+  Vy("주변 지도와 날씨를 받으려고 현재 구역 좌표를 100 m 단위로 지도 서버(OpenStreetMap)에, 약 5 km 단위로 날씨 서비스(Open-Meteo)에 보냅니다. 정차 중 화면을 길게 누르면 끌 수 있습니다.", 2e4);
 }
 function noteDeparture(ego, now) {
   const age = zv.age("carState", now);
@@ -7088,6 +7121,12 @@ function demoUsers(now, road) {
     return { id, kind, along: id === 0 ? 1.3 : id === 1 ? -1.3 : 4, xf, yl: Mt(edge, xf) - side, opacity: .8 * Math.min(1, Math.max(0, (40 - xf) / 4)) };
   }).filter(user => user.opacity > 0 && user.xf > 1);
 }
+const weatherLine = document.getElementById("weatherLine");
+function updateWeatherLine(now) {
+  const at = weatherOn() ? Xv.view(now, !0, Jv) : null;
+  const text = at?.label ? `날씨: ${at.label} ${Math.round(at.tempC)}°C · ${at.timeText} 기준 · Open-Meteo.com (CC BY 4.0)` : "";
+  if (weatherLine.textContent !== text) weatherLine.textContent = text;
+}
 function kb(e) {
   let t = Sb ? Math.min(0.1, (e - Sb) / 1e3) : 1 / 60;
   Sb = e;
@@ -7170,6 +7209,10 @@ function kb(e) {
     !h && n && ((Vv = (Vv + n.vEgo * t) % Hv), ny.setTravel(Vv, n.vEgo, t),
       Number.isFinite(n.steerDeg) &&
         ty.hills.turn(-(n.vEgo * t * Math.tan((n.steerDeg / (Oy.steerRatio || 15)) * Math.PI / 180)) / santaFe.wheelbase));
+  ny.wet.value = falling.update(fallingHere(), {
+    shown: h || mapScenery.passageState?.confirmedInside ? 0 : a, speed: n?.vEgo ?? 0,
+    quality: thermalEffects === d.QUALITY.levels.low ? "low" : thermalEffects === d.QUALITY.levels.medium ? "medium" : "high", light: Zv === "light",
+  }, t);
   let w = ub(h ? null : n, e);
   if (((hy.night = Zv === `dark`), hy.update(h ? null : n, t, e, w, Oy.steerRatio), i > 0.01)) {
     let e = santaFe;
@@ -7305,10 +7348,14 @@ function kb(e) {
       a = st(zv.get(`liveCalibration`)),
       o = (t) => (zv.age(t, e) < d.STATUS.maxAgeMs ? zv.get(t) : null);
     Oy = o_(o(`deviceState`), o(`peripheralState`), o(`liveParameters`));
-    let s = $.weather !== !1,
-      c = Jv.real && Ny !== `replay` ? Jv : null,
+    let s = weatherOn(),
+      // Only a position of this drive: never the saved one of the last.
+      c = Jv.savedAt && Ny === `live` ? Jv : null,
       l = T && Jy !== `mini`;
-    Xv.update(e, s, l, c);
+    if (s && c && !mapNoticeShown) showMapNotice(), (mapNoticeShown = true);
+    Xv.update(e, s, s, c);
+    updateWeatherLine(e);
+    easeSky(.2);
     let u =
       !h && a.known && a.status !== `calibrated`
         ? ` · 카메라 보정 중${a.perc === null ? `` : ` ${a.perc}%`}`
@@ -7320,7 +7367,7 @@ function kb(e) {
         (r > 0 && Number.isFinite(p) ? ` · ${r.toFixed(0)} Hz · ${Math.round(p)} ms` : ``),
       parked: T,
       reverse: !T && i > 0.5,
-      weather: l ? Xv.view(e, s, c) : null,
+      weather: null,
       status: l ? s_({ device: Oy, calib: o(`liveCalibration`) ? a : null, sd: g }) : null,
     });
     let f = T && Ky.offsetParent ? Ky.getBoundingClientRect() : null,
@@ -7406,7 +7453,7 @@ document.getElementById(`toastOk`).addEventListener(`click`, () => {
   if (Pb.dataset.notice) {
     delete Pb.dataset.notice;
     try {
-      localStorage.setItem(mapNotice, "1");
+      localStorage.setItem(mapNotice, "2");
     } catch {}
   }
 }),
@@ -7424,7 +7471,7 @@ document.getElementById(`toastOk`).addEventListener(`click`, () => {
     bus: zv,
     tracker: Bv,
     scenery: mapScenery,
-    cutIn, cutInWay, leadBrakeGlow, leadBrake, leadAway, driveCheck,
+    falling, fallingHere, cutIn, cutInWay, leadBrakeGlow, leadBrake, leadAway, driveCheck,
     world: ty,
     geoBuf: Uv,
     get source() {
