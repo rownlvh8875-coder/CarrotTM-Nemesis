@@ -47,9 +47,11 @@ export function streetJoints(net) {
   }
   for (const way of net.ways) for (const joint of [...way.joints]) carryOn(net, way, joint);
   for (const list of net.nodes.values()) {
-    const ramps = list.filter(({ way }) => way.link && way.level === 0 && !way.deck);
-    const roads = ramps.length ? list.filter(({ way }) => !way.link && way.level === 0 && !way.deck) : [];
+    const known = list.filter(({ way }) => way.level >= 0 && !way.vague);
+    const ramps = known.filter(({ way }) => way.link), roads = ramps.length ? known.filter(({ way }) => !way.link) : [];
     for (const { way: road } of roads) for (const ramp of ramps) {
+      // On the ground, or both on the same bridge: one surface.
+      if (road.level !== ramp.way.level || road.deck !== ramp.way.deck) continue;
       const mouth = rampMouth(road, ramp.way, ramp.index);
       if (mouth) road.joints.push(mouth);
     }

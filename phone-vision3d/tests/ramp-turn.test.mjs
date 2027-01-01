@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { streetJoints } from "../www/assets/street-marks.mjs";
-import { RoadNet, roadWay } from "../www/assets/road-levels.mjs";
-import { addRoadLevels } from "../www/assets/map-scenery.js";
+import { RoadGuide, RoadNet, roadWay } from "../www/assets/road-levels.mjs";
+import { addRoadLevels, SceneryMapLayer } from "../www/assets/map-scenery.js";
 import { goreGeometry, hatchGeometry } from "../www/assets/ramp-gore.mjs";
 import { turnGuide } from "../www/assets/turn-guide.mjs";
 import { nextExit } from "../www/assets/simulation-map.js";
@@ -10,9 +10,9 @@ import { co as Geometry, Xa as Attribute } from "../www/assets/three-runtime.js"
 
 const engine = { Geometry, Attribute };
 /** A road to the north, cut in two at the exit as maps do, and a ramp to the right. */
-function exit({ scale = 1, tags = {}, offsets = [0, 4, 8, 14, 24], entry = false, cut = true } = {}) {
+function exit({ scale = 1, tags = {}, offsets = [0, 4, 8, 14, 24], entry = false, cut = true, road = {} } = {}) {
   const net = new RoadNet(), put = (t, points, keys) => net.add({ ...roadWay(t), scale }, points.map(p => p.map(v => v / scale)), keys);
-  const main = { highway: "trunk", oneway: "yes", lanes: "3" };
+  const main = { highway: "trunk", oneway: "yes", lanes: "3", ...road };
   const roads = cut ? [put(main, [[0, -100], [0, 0]], ["a", "x"]), put(main, [[0, 0], [0, 300]], ["x", "b"])] : [put(main, [[0, -100], [0, 0], [0, 300]], ["a", "x", "b"])];
   let line = offsets.map((x, i) => [x, i * 30]), keys = line.map((_, i) => i ? "r" + i : "x");
   if (entry) line = line.map(([x, y]) => [x, -y]).reverse(), keys = keys.reverse();
@@ -84,4 +84,34 @@ test("the map names where the way out leads only if it is the same one", () => {
   assert.equal(turnGuide(man(3, 400), 0, 25, exits).text, "왼쪽 갈림길 400 m");
   assert.equal(turnGuide(man(4, 800), 0, 25, exits).text, "오른쪽 갈림길 800 m");
   assert.ok(nextExit(0) > 0 && nextExit(591) > 1000 && nextExit(589) === 1);
+});
+
+test("a fork on a bridge is painted too, one between two heights is not", () => {
+  const bridge = { bridge: "yes", layer: "1" };
+  assert.equal(exit({ tags: bridge, road: bridge }).gores.length, 1);
+  assert.equal(exit({ tags: { bridge: "yes", layer: "2" }, road: bridge }).gores.length, 0);
+  assert.equal(exit({ road: bridge }).gores.length, 0);
+  // A bridge without a height in the map: nothing is known about it.
+  assert.equal(exit({ tags: { bridge: "yes" }, road: { bridge: "yes" } }).gores.length, 0);
+});
+
+test("the paint on a bridge shows only to who drives on it", () => {
+  const level = (mode, { underground = false, unsure = false, up = 1 } = {}) => SceneryMapLayer.prototype.levelOf.call(
+    { underground, aloft: mode === "flat" && up > 0, guide: { mode: () => mode, state: { unsure } } }, { kind: "hatch", edges: [], way: { level: up } });
+  assert.equal(level("flat"), "flat");
+  assert.equal(level("over"), null);
+  assert.equal(level(null), null);
+  assert.equal(level("flat", { underground: true }), null);
+  assert.equal(level("flat", { up: 0 }), "flat");
+});
+
+test("a ramp on the bridge ahead is shown before the car is on the bridge", () => {
+  const way = (level, keys) => ({ level, deck: level > 0, keys, points: [[0, 0], [0, 50]], width: 4 });
+  const ground = way(0, ["a", "b"]), bridge = way(1, ["b", "c"]), ramp = way(1, ["c", "d"]), higher = way(2, ["c", "e"]);
+  const guide = new RoadGuide(), nodes = new Map();
+  for (const w of [ground, bridge, ramp, higher]) for (const k of w.keys) nodes.set(k, [...(nodes.get(k) ?? []), { way: w }]);
+  guide.net = { nodes };
+  guide.state = { level: 0, unsure: false, route: new Map([[ground, 0], [bridge, 50]]), way: ground, line: [], scale: 1 };
+  assert.equal(guide.mode(ramp), "flat");
+  assert.equal(guide.mode(higher), null);
 });

@@ -657,6 +657,8 @@ export class SceneryMapLayer {
 
   levelOf(item) {
     if (item.kind === 'deck') return this.underground ? null : this.guide.mode(item.way);
+    // Paint on a bridge is there for who drives on it, never for the road below.
+    if (item.edges && item.way.level > 0) return !this.underground && this.guide.mode(item.way) === 'flat' ? 'flat' : null;
     if (!this.aloft) return 'flat';
     if (item.kind === 'road' || item.kind === 'gore' || item.kind === 'hatch') return this.guide.mode(item.way);
     return item.kind === 'building' ? 'flat' : null;
@@ -704,7 +706,7 @@ export class SceneryMapLayer {
     }
     this.city = cityShare(candidates.filter(({ distance }) => distance < 100).map(({ item }) => item), pose.scale);
     this.removeMeshes(keep);
-    this.ownWays = (this.map.net?.ways ?? []).filter(way => way.joints?.length && this.guide.own(way));
+    this.ownWays = (this.map.net?.ways ?? []).filter(way => way.joints?.length && this.guide.own(way) && !(way.level > 0 && this.guide.state?.unsure));
     // Other mapped roads near the car: no tree may stand on them.
     this.streets = [];
     for (const item of keep) {

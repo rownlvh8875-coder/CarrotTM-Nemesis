@@ -238,9 +238,9 @@ export class RoadGuide {
     if (way.vague) return null;
     if (way.level === s.level) return "flat";
     if (way.level < s.level) return null;
-    // A ramp that leaves this road rises by an unknown amount.
-    for (const key of [way.keys[0], way.keys.at(-1)])
-      if (this.net.nodes.get(key).some(({ way: other }) => other !== way && this.own(other))) return null;
+    // A ramp on the bridge ahead is one surface with it. Any other ramp that leaves this road rises by an unknown amount.
+    const beside = [way.keys[0], way.keys.at(-1)].flatMap(key => this.net.nodes.get(key)).filter(({ way: other }) => other !== way && this.own(other));
+    if (beside.length) return beside.every(({ way: other }) => way.deck && other.deck && other.level === way.level) ? "flat" : null;
     // Above and along this road: the same picture as the road itself.
     const line = s.line;
     for (let i = 1; i < way.points.length; i++) {
