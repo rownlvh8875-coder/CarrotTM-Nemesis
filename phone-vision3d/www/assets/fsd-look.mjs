@@ -149,3 +149,16 @@ export function bendScene(scene, grade) {
     pending.clear();
   });
 }
+
+// Median of three fresh model frames rejects a one-frame crest or dip.
+// Discard history after a missing frame interval, pause or source switch.
+export class GradeWindow {
+  reset(){this.a=this.b=this.at=undefined;}
+  sample(value,at){
+    if(!Number.isFinite(value+at)){this.reset();return 0;}
+    if(!(at>this.at && at-this.at<160)) this.reset();
+    const a=this.a,b=this.b;
+    this.a=b;this.b=value;this.at=at;
+    return a==null ? value : Math.max(Math.min(a,b),Math.min(value,Math.max(a,b)));
+  }
+}

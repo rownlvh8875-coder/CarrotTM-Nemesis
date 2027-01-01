@@ -1,7 +1,7 @@
 import { markingWear } from "./road-dressing.mjs";
 import { DirectionBoard } from "./road-dressing.mjs";
 import { SteadyPose } from "./steady-pose.mjs";
-import { themes, pathBand, leadSpot, gradeCue, bendScene, roadLift } from "./fsd-look.mjs";
+import { themes, pathBand, leadSpot, gradeCue, GradeWindow, bendScene, roadLift } from "./fsd-look.mjs";
 import { farHaze, Hills, PathArrows } from "./road-dressing.mjs";
 import { connectKind, pickHost, scanDue, mayOpenPanel, ConnectCard, PhonePanel } from "./connect-flow.mjs";
 import { ApproachCue, LeadPresence, LeadReadout, driveFrame, followView, leadLabel, adaptView, primaryTurn, curvePreview, laneGlance, sampleRibbon, roadFraming } from "./drive-view.mjs";
@@ -3505,6 +3505,8 @@ var Qm = class {
       (this.surfaceMat = new Vo({ vertexColors: !0, transparent: !1, side: 2 })),
       (this.flow = { value: new Di(0, 0, 0, 0) }),
       (this.flowAmp = { value: new W(0, 0, 0) }),
+      (this.nearProfile = new GradeWindow()),
+      (this.farProfile = new GradeWindow()),
       (this.grade = { value: 0 }),
       (this.grainState = Hm()),
       (this.grain = { value: new W(this.grainState.len[0], this.grainState.len[1], 0) }),
@@ -6192,7 +6194,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.41.0";
+const appVersion = "3.42.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6489,8 +6491,9 @@ zv.on((e, t) => {
       lateralPlan: zv.get("lateralPlan"),
       laneMode: i,
     });
-    ny.gradeTarget = gradeCue(e.decoded);
-    ny.farTarget = gradeCue(e.decoded,32);
+    const gradeAt=performance.now();
+    ny.gradeTarget = ny.nearProfile.sample(gradeCue(e.decoded),gradeAt);
+    ny.farTarget = ny.farProfile.sample(gradeCue(e.decoded,32),gradeAt);
     laneObservation = geometry;
     laneDisplay.observe(geometry, modelAt);
     roadLaneStatus.estimator.observe({
@@ -6578,6 +6581,7 @@ function Iy(e, t = {}) {
   skyGrey = falling.level = ny.wet.value = mapScenery.wet.value = 0;
   falling.kind = null;
   falling.mesh.visible = false;
+  ny.nearProfile.reset();ny.farProfile.reset();
   ty.terrainLift.value = ty.terrainLift.far.value = ny.gradeTarget = ny.farTarget = 0;
   ty.insideView = 0;
   if ($.theme==="auto") { Zv=$v(); Ly(); }
@@ -7163,8 +7167,8 @@ function kb(e) {
   const preview = Ny==="sim" ? structurePreview(My) : null;
   ny.bridgeSpan = preview ? preview.bridge : (Ny !== "live" || zv.age("modelV2",e) < d.STALL.fadeMs) && mapScenery.placed.visible && !mapScenery.passageState?.confirmedInside
     ? ownSpan(mapScenery.guide.state) : 0;
-  ny.grade.value += ((painted && !waiting ? ny.gradeTarget || 0 : 0)-ny.grade.value)*(1-Math.exp(-t*3));
   const validGrade = painted && !waiting && (Ny !== 'live' || zv.age('modelV2',e)<d.STALL.fadeMs);
+  ny.grade.value += ((validGrade ? ny.gradeTarget || 0 : 0)-ny.grade.value)*(1-Math.exp(-t*3));
   const terrain = validGrade ? (preview?.slope ?? ny.gradeTarget ?? 0) : 0;
   const far = validGrade ? (preview?.farSlope ?? ny.farTarget ?? 0) : 0;
   const blend = 1-Math.exp(-Math.min(.1,t)*2.4);

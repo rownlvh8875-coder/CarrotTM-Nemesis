@@ -645,3 +645,11 @@ test("queue jitter stays within 35mm and releases on movement or lost radar",()=
  t.pvy=0;t.py=2.5;assert.equal(queueLateral(t),2.5);
  t.measuredRadar=false;t.py=2.49;assert.equal(queueLateral(t),2.49);
 });
+
+import {GradeWindow} from "../www/assets/fsd-look.mjs";
+test("a single bad rise cannot reverse a crest and gaps discard old grades",()=>{
+ const w=new GradeWindow();
+ assert.deepEqual([.5,.5,-1,.5,-.5,-.5].map((v,i)=>w.sample(v,i*50)),[.5,.5,.5,.5,-.5,-.5]);
+ assert.equal(w.sample(.4,600),.4);
+ w.reset();assert.equal(w.sample(-.4,650),-.4);
+});
