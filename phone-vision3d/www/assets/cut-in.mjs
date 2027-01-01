@@ -87,7 +87,7 @@ export class CutInWay {
     this.geometry.setAttribute("color", this.fade);
     for (let i = 0; i < steps; i++) index.push(2*i, 2*i+1, 2*i+2, 2*i+1, 2*i+3, 2*i+2);
     this.geometry.setIndex(index);
-    this.material = new Basic({ vertexColors: true, transparent: true, depthWrite: false, side: 2, opacity: 0 });
+    this.material = new Basic({ vertexColors: true, transparent: true, depthWrite: false, side: 2, forceSinglePass: true, opacity: 0 });
     this.mesh = new Mesh(this.geometry, this.material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
@@ -117,7 +117,10 @@ export class CutInWay {
       const [x, y] = mergeLine(nose, middle, i / steps, length);
       for (let k = 0; k < 2; k++) {
         const p = place(x, y + (k ? -.85 : .85), this.at);
-        this.pos.set([p.x, p.y, p.z], (2*i+k) * 3);
+        const offset=(2*i+k)*3;
+        this.pos[offset]=p.x;
+        this.pos[offset+1]=p.y;
+        this.pos[offset+2]=p.z;
       }
     }
     this.geometry.attributes.position.needsUpdate = true;
