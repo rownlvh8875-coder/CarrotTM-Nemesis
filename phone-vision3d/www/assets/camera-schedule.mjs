@@ -22,3 +22,10 @@ export function thermalWindow(previous,medium,now) {
   if (!medium) return active ? previous : null;
   return {since:active ? previous.since : now,last:now};
 }
+
+// Thermal readings can flicker at the threshold. Avoid repeated model
+// teardown and WASM allocation until we have six seconds of recovery.
+export function coolingUntil(until,level,now){
+  if(level==="low")return now+6000;
+  return until>now && until-now<=6000 ? until : 0;
+}

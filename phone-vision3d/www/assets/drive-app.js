@@ -86,7 +86,7 @@ import {
   fh,
 } from "./three-runtime.js";
 import { T_ } from "./wake-runtime.js";
-import { PassageMotion, passageYawRate, portalLight, portalAdapt } from "./passage-layer.js";
+import { PassageMotion, passageYawRate, portalLight, portalAdapt, enclosedVerge } from "./passage-layer.js";
 import { SimulationMap, nextExit, structurePreview, structureZone, onTownStreet } from "./simulation-map.js";
 import { FirstDraw } from "./first-draw.mjs";
 import { edgeRelief } from "./surface-roads.mjs";
@@ -3751,7 +3751,9 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
         const rail = m<1 ? 0 : this.bridgeAmount * parapet(span,distance,confidence);
         const open = m < 1 ? 0 : mouthAt(this.mouths, distance, side), top = (shut + .63*rail) * (1 - open);
         const s = open ? stone.copy(plain).lerp(this.roadColor, open) : plain;
-        const c = open || rail ? (this.vergeOpen ??= new J()).copy(upper).lerp(cap,rail).lerp(this.roadColor,open) : upper;
+        const lining = m<1 ? 0 : enclosedVerge(this.portals.value,distance);
+        const c = open || rail || lining ? (this.vergeOpen ??= new J()).copy(upper)
+          .lerp(this.kerbColor,lining).lerp(cap,rail).lerp(this.roadColor,open) : upper;
         let t = h + e * 2,
           r = t + l,
           u = r + l;
@@ -6196,7 +6198,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.49.0";
+const appVersion = "3.50.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7083,15 +7085,18 @@ function Db(e) {
     }
   }
 }
+const usableRoadEdge = edge => edge && edge.xf.length>1 && edge.std<=d.NOISE.edgeMaxStd;
 function Ob(e) {
   if (tb.count < 2) return null;
-  let t = (e?.edges || []).filter((e) => e && e.xf.length > 1 && e.std <= d.NOISE.edgeMaxStd);
+  const t=e?.edges;
+  if(!t?.some(usableRoadEdge))return null;
   return t.length
     ? (e) => {
         let n = ob(e),
           r = null,
           i = null;
         for (let a of t) {
+          if(!usableRoadEdge(a))continue;
           let t = Mt(a, e) - n;
           t > 0 ? (r = r === null ? t : Math.min(r, t)) : (i = i === null ? t : Math.max(i, t));
         }

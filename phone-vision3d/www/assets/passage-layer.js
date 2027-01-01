@@ -383,3 +383,11 @@ export function portalAdapt(eye,passage,speed){
  const advance=Math.min(18,(speed-12)*.9);
  return eye*(.55+.45*portalExposure(passage.exit*18/(18+advance)));
 }
+
+// Fade the outside grass colour into the raised concrete shoulder only on
+// the part covered by the tunnel. Do not paint the open road past the exit.
+export function enclosedVerge(span,distance){
+  if(!(span.z>0 && distance>=span.x && distance<=span.y))return 0;
+  const u=Math.min(1,(distance-span.x)/4,(span.y-distance)/4);
+  return u*u*(3-2*u)*Math.min(1,span.z);
+}

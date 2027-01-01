@@ -155,7 +155,9 @@ export class CameraFusion {
     this.tick=now;
     for (const car of cars) {
       const s=car.observation;
-      if (!s || s.lost || ![s.at,s.last,s.xf,s.yl,s.vx,s.vy].every(Number.isFinite)) continue;
+      if (!s || s.lost || !Number.isFinite(s.at) || !Number.isFinite(s.last) ||
+          !Number.isFinite(s.xf) || !Number.isFinite(s.yl) ||
+          !Number.isFinite(s.vx) || !Number.isFinite(s.vy)) continue;
       const ring=this.samples.get(car.id)||[];
       if (!ring.length) ring.splitAt=s.at;
       if (ring.length && s.at<=ring.at(-1).at) continue;
@@ -522,7 +524,8 @@ export class CameraFusion {
       if (this.memory.riding(c.id,now)) c.vehicleType="bike";
       else if (!["bike","heavy"].includes(c.vehicleType))
         c.vehicleType=this.memory.value(c.id,now) || c.vehicleType;
-      delete c.cameraPaint;delete c.paintMix;delete c.lampRise;
+      if(c.cameraPaint!=null)c.cameraPaint=c.paintMix=undefined;
+      if(c.lampRise)c.lampRise=false;
       const v=e?.swatch;
       if(v && s?.radar && !s.lost && !c.handoff && !c.oncoming &&
          now>=v.at && now-v.at<550 && v.at>= (this.samples.get(c.id)?.splitAt??0) &&

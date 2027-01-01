@@ -733,3 +733,20 @@ test("old estimates dim immediately and do not appear as a fresh range",()=>{
  assert.ok(retainedLabel(220)<retainedLabel(120));
  assert.equal(retainedLabel(360),0);assert.equal(retainedLabel(Infinity),0);
 });
+
+import {coolingUntil} from "../www/assets/camera-schedule.mjs";
+test("thermal recovery needs six cool seconds and resets on clock rollback",()=>{
+ let u=coolingUntil(0,"low",1000);
+ assert.equal(u,7000);assert.equal(coolingUntil(u,"high",6000),7000);
+ u=coolingUntil(u,"low",6100);
+ assert.equal(coolingUntil(u,"medium",12100),0);
+ assert.equal(coolingUntil(u,"high",0),0);
+});
+
+import {enclosedVerge} from "../www/assets/passage-layer.js";
+test("concrete verge only inside a visible passage, with soft transitions",()=>{
+ const p={x:-4,y:20,z:1};
+ assert.deepEqual([-5,-4,-2,0,16,18,20,30].map(x=>enclosedVerge(p,x)),[0,0,.5,1,1,.5,0,0]);
+ assert.equal(enclosedVerge({...p,z:0},8),0);
+ assert.equal(enclosedVerge({...p,z:.45},8),.45);
+});

@@ -3,7 +3,7 @@ import {names} from "./vehicle-types.mjs";
 import {trackHints} from "./rider-hint.mjs";
 import {CameraFusion,frameTime,cropBudget} from "./camera-fusion.mjs";
 import {stablePreview} from "./detector-rules.mjs";
-import {cameraSchedule,thermalWindow} from "./camera-schedule.mjs";
+import {cameraSchedule,thermalWindow,coolingUntil} from "./camera-schedule.mjs";
 import {RoadVideo} from "./road-video.mjs";
 import {RoadCamera} from "./road-camera.mjs";
 import {RoadUsers,HorizonTrim} from "./road-users.mjs";
@@ -209,7 +209,9 @@ export class VehicleCamera {
   // Invoked by the existing scene clock. Never block that clock on network or inference.
   update(cars,host,thermal,moving,speed=0) {
     this.speed = speed;
-    this.hot = thermal === "low";
+    const now=performance.now();
+    this.coolUntil=coolingUntil(this.coolUntil,thermal,now);
+    this.hot = this.coolUntil>now;
     this.moving = moving;
     if (this.file && (get("sheet").hidden || moving || !this.trial.open)) this.reset();
     if (this.hot || document.hidden) {
@@ -217,7 +219,6 @@ export class VehicleCamera {
       if (this.hot && this.enabled) this.setStatus("발열로 차종 인식 일시 정지");
       return;
     }
-    const now = performance.now();
     if (!this.file) {
       if (!this.enabled) return;
       if (host!==this.host && this.video) this.reset();
