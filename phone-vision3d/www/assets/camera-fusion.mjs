@@ -1,4 +1,4 @@
-import {lateralAt} from "./lateral-motion.mjs";
+import {lateralAt,rangeAt} from "./lateral-motion.mjs";
 // Local display only. Reconstruct radar positions at the camera frame timestamp.
 // Sensor coordinates never flow back from the camera or the display.
 import {bodyProfile,tallSuv,recedingRear,steadyRear,measuredVan,continueSuv} from "./camera-profile.mjs";
@@ -208,15 +208,15 @@ export class CameraFusion {
         if (!c.observation) aligned.push(...targetsAtFrame([c]));
         continue;
       }
-      let prev;
-      for (let i=ring.length-1;i>=0;i--) if (ring[i].at<=at) {prev=ring[i];break;}
+      let prev,next;
+      for (let i=ring.length-1;i>=0;i--) if (ring[i].at<=at) {prev=ring[i];next=ring[i+1];break;}
       if (!prev || prev.estimateOnly || at-prev.last>180 || at-prev.at>150) continue;
-      const next=ring.find(p=>p.at>at);
+      if (next?.estimateOnly && at>prev.at) continue;
       const dt=(at-prev.at)/1000;
       let xf=prev.xf+prev.vx*dt,yl=prev.yl+prev.vy*dt;
       if (next && !next.estimateOnly && next.at-prev.at<=150 && next.at-next.last<=180) {
         const t=(at-prev.at)/(next.at-prev.at);
-        xf=prev.xf+(next.xf-prev.xf)*t;
+        xf=rangeAt(prev.xf,next.xf,prev.vx,next.vx,(next.at-prev.at)/1000,t);
         yl=lateralAt(prev.yl,next.yl,prev.vy,next.vy,(next.at-prev.at)/1000,t);
       }
       if (xf<2 || xf>48 || Math.abs(yl)>8) continue;

@@ -2,6 +2,20 @@
 // and a pine. A backdrop: they stand where nothing is known, never on a street or in a house.
 import { co as Geometry, Xa as Attribute, Vo as Basic } from "./three-runtime.js";
 
+// The population is rewritten from slot zero each frame. Replace pending
+// ranges when a batch was outside the frustum, including after a shrink.
+function markTrees(attr,count) {
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0,count*attr.itemSize);
+    attr.needsUpdate=true;
+}
+export function uploadTrees(mesh,count) {
+  if (count>0) {
+    markTrees(mesh.instanceMatrix,count);
+    if(mesh.instanceColor) markTrees(mesh.instanceColor,count);
+  }
+}
+
 export const kinds = { broad: 0, pine: 1, slim: 2 };
 /** Width of the soft shade below each kind, in metres. */
 export const shadeWidth = [5.8, 5.2, 4.2];

@@ -14,10 +14,16 @@ export function lateralAt(y0,y1,v0,v1,seconds,t) {
 // Adjacent traffic only. Use measured speeds when consistent with the
 // range samples, otherwise fall back to the original linear segment.
 export function passingRange(a,b,t) {
-  const dt=(b.t-a.t)/1000, dx=b.x-a.x, linear=a.x+dx*t;
-  if (!(dt>0 && dt<=.15) || Math.abs(dx)<.005 || !Number.isFinite(a.vx+b.vx)) return linear;
+  return rangeAt(a.x,b.x,a.vx,b.vx,(b.t-a.t)/1000,t);
+}
+
+// Also used for projecting the range at capture time. No lookahead or
+// delay is introduced into the lead distance shown to the driver.
+export function rangeAt(x0,x1,v0,v1,dt,t) {
+  const dx=x1-x0, linear=x0+dx*t;
+  if (!(dt>0 && dt<=.15) || Math.abs(dx)<.005 || !Number.isFinite(v0+v1)) return linear;
   const secant=dx/dt;
-  if (a.vx*secant<0 || b.vx*secant<0 || Math.abs((a.vx+b.vx)/2-secant)>2) return linear;
-  const start=Math.min(1.5,a.vx/secant), end=Math.min(1.5,b.vx/secant);
+  if (v0*secant<0 || v1*secant<0 || Math.abs((v0+v1)/2-secant)>2) return linear;
+  const start=Math.min(1.5,v0/secant), end=Math.min(1.5,v1/secant);
   return linear+dx*t*(1-t)*((1-t)*(start-1)-t*(end-1));
 }

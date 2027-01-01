@@ -25,6 +25,7 @@ export class SurroundingsPosition {
 
   reset() {
     this.fix = this.anchor = this.courseOrigin = this.pending = this.stop = null;
+    this.accuracy = this.stopAccuracy = Infinity;
     this.heading = this.pendingHeading = null;
     this.lastHeading = this.stamp = -Infinity;
   }
@@ -65,12 +66,20 @@ export class SurroundingsPosition {
     // A fresh wheel-speed reading takes precedence over a noisy GNSS speed.
     // Pin both map selection and rendering, never the timestamp or expiry.
     if (Number.isFinite(motion) && motion>=0 && motion<.3) {
-      this.stop ??= point;
+      if(!this.stop) {
+        this.stop=point;
+        this.stopAccuracy=horizontalAccuracy ?? Infinity;
+      }
       const drift=Math.hypot((lon-this.stop.lon)*Math.cos(lat*Math.PI/180),lat-this.stop.lat)*111320;
       if (this.fix && drift<9) {
+        // A held pose does not make a new, inaccurate fix precise.
+        this.accuracy=Math.max(this.stopAccuracy,horizontalAccuracy ?? Infinity,drift);
         this.fix={...this.stop,at:now};
         return;
       }
+      // Once the old anchor is abandoned, do not snap back to it.
+      this.stop=point;
+      this.stopAccuracy=horizontalAccuracy ?? Infinity;
     } else this.stop=null;
     const east=(lon-(this.anchor?.lon ?? lon))*111320*Math.cos(lat*Math.PI/180);
     const north=(lat-(this.anchor?.lat ?? lat))*111320;

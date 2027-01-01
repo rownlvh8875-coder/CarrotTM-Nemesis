@@ -22,7 +22,7 @@ import { RoadUserFigures } from './road-user-figures.mjs';
 import { carFinish, contactShade, axleAngle, trafficYaw } from "./car-finish.mjs";
 import { LeadBrake, LeadBrakeGlow } from "./lead-brake.mjs";
 import { CutIn, CutInWay } from "./cut-in.mjs";
-import { kinds, shadeWidth, treeGeometry, paintTree, treeMaterial } from "./trees.mjs";
+import { kinds, shadeWidth, treeGeometry, paintTree, treeMaterial, uploadTrees } from "./trees.mjs";
 import { SmallWindow } from "./small-window.mjs";
 import { NightLights } from "./night-lights.mjs";
 import { TurnGuide, turnGuide } from "./turn-guide.mjs";
@@ -6016,12 +6016,12 @@ var wv = class {
     }
     for (const mesh of this.trees) {
       mesh.visible = mesh.count > 0;
-      if (mesh.visible) mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
+      if (mesh.visible) uploadTrees(mesh,mesh.count);
     }
     this.shown = p;
     this.shadows.count = m;
     this.shadows.visible = m > 0;
-    if (m) this.shadows.instanceMatrix.needsUpdate = true;
+    if (m) uploadTrees(this.shadows,m);
   }
 };
 var Tv = [
@@ -6192,7 +6192,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.39.0";
+const appVersion = "3.40.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7352,6 +7352,8 @@ function kb(e) {
     theme: Zv,
     low: phoneDiagnostics.effectiveQuality === "low",
     speed: mapSpeed,
+    viewCone: autoView && ty.camera.aspect>0 && ty.camera.zoom>0 && Math.abs(ty.driveOrbit.yaw)<3
+      ? Math.tan(ty.camera.fov*Math.PI/360)*ty.camera.aspect/ty.camera.zoom : null,
     pose: sceneryPose,
     observedLeft: observedLaneCenter,
   });

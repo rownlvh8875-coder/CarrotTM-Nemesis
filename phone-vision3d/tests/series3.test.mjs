@@ -581,3 +581,56 @@ test("the first covered frame stops precipitation geometry",async()=>{
  assert.equal(f.mesh.visible,false);
  assert.equal(f.kind,null);
 });
+
+import {SurroundingsPosition as StopFix} from "../www/assets/surroundings-position.mjs";
+import {outsideDriveView} from "../www/assets/map-scenery.js";
+test("stopped map holds its pose but cannot reuse yesterday's accuracy",()=>{
+ const state=new StopFix();
+ const point={hasFix:true,latitude:37,longitude:127,speed:12,bearingDeg:4,horizontalAccuracy:1};
+ state.observe(point,100,12);
+ state.observe(point,200,0);
+ state.observe({...point,latitude:37.00001,horizontalAccuracy:12},300,0);
+ const p=state.measured(300,0);
+ assert.equal(p.lat,37);
+ assert.equal(p.accuracy,12);
+ state.observe({...point,horizontalAccuracy:null},400,0);
+ assert.equal(state.measured(400,0).accuracy,Infinity);
+});
+test("camera capture range follows measured velocity and skips an estimate-only gap",()=>{
+ const fusion=new CameraFusion();
+ const car=(at,xf,vx)=>({id:5,opacity:1,observation:{at,last:at,xf,yl:0,vx,vy:0,radar:true}});
+ const a=car(100,20,-4), b=car(200,19.5,-6);
+ fusion.remember([a],100); fusion.remember([b],200);
+ assert.ok(Math.abs(fusion.targets(150,[b])[0].xf-19.775)<1e-6);
+ fusion.remember([{...car(300,19,-5),rangeOnly:true}],300);
+ fusion.remember([car(400,18.5,-5)],400);
+ assert.equal(fusion.targets(250,[b]).length,0);
+ assert.equal(fusion.targets(400,[b])[0].xf,18.5);
+});
+test("only remote off-axis buildings are excluded in narrow automatic views",()=>{
+ assert.ok(outsideDriveView(10,100,4,.16));
+ assert.ok(!outsideDriveView(10,100,4,null));
+ assert.ok(!outsideDriveView(2,-42,1,.16));
+ assert.ok(!outsideDriveView(50,85,36,.17));
+});
+
+import {uploadTrees} from "../www/assets/trees.mjs";
+test("reused tree and shadow buffers only upload the active prefix",()=>{
+ const attr=itemSize=>({itemSize,ranges:[],clearUpdateRanges(){this.ranges.length=0},addUpdateRange(a,b){this.ranges.push([a,b])}});
+ const batch={instanceMatrix:attr(16),instanceColor:attr(3)};
+ uploadTrees(batch,40);
+ uploadTrees(batch,2);
+ assert.deepEqual(batch.instanceMatrix.ranges,[[0,32]]);
+ assert.deepEqual(batch.instanceColor.ranges,[[0,6]]);
+ uploadTrees({instanceMatrix:batch.instanceMatrix},1);
+ assert.deepEqual(batch.instanceMatrix.ranges,[[0,16]]);
+});
+
+import {waterBase} from "../www/assets/map-scenery.js";
+test("water composites in the ground pass and never writes depth over traffic",()=>{
+ const m=waterBase();
+ assert.equal(m.transparent,false);
+ assert.equal(m.depthWrite,false);
+ assert.equal(m.depthTest,false);
+ assert.equal(m.blending,5);
+});

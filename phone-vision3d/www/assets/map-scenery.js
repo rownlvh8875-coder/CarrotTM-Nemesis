@@ -638,12 +638,18 @@ export class SceneryMapLayer {
     // Soft shade on the ground, one mesh for everything that stands there.
     this.shade = new engine.BasicMaterial({color: '#ffffff', vertexColors: true, transparent: true, depthWrite: false, side: 2, forceSinglePass: true});
     this.shadeMesh = null;
-    this.water = new engine.BasicMaterial({color:'#52788c',side:2,transparent:true,opacity:.86,forceSinglePass:true,depthWrite:false});
+    // Water is part of the ground colour, not a translucent sheet over
+    // traffic. Composite immediately after grass, before any road or car.
+    // Sparse survey triangles cannot share depth with the bent terrain.
+    this.water = new engine.BasicMaterial(waterBase());
     // Water stays between the ground and street mesh. Anchor small ripples
     // to each mapped polygon, and average them away at distance.
     this.waterClock = {value:0};
     this.waterDetail = {value:1};
     const waves = marine => shader => {
+      // Three sets alpha to one for its opaque queue. Retain map fade.
+      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
+        '#include <opaque_fragment>\ngl_FragColor.a=opacity;');
       shader.uniforms.swell={value:marine?1:0};
       shader.uniforms.waterTime=this.waterClock;
       shader.uniforms.waterFine=this.waterDetail;
@@ -798,7 +804,7 @@ export class SceneryMapLayer {
     return item.kind === 'building' ? 'flat' : null;
   }
 
-  scan(pose, low, observedLeft, speed) {
+  scan(pose, low, observedLeft, speed, viewCone) {
     const candidates = [];
     const x0 = pose.x - this.map.origin[0];
     const y0 = pose.y - this.map.origin[1];
@@ -817,6 +823,9 @@ export class SceneryMapLayer {
       const dy = (item.center[1] - y0) * pose.scale;
       const radius = item.radius * pose.scale;
       const forward = dx * sin + dy * cos;
+      if (forward+radius < -18 || Math.abs(dx)>range+radius || Math.abs(dy)>range+radius) continue;
+      if (low && item.kind==="building" && !item.barrier &&
+          outsideDriveView(forward,dx*cos-dy*sin,radius,viewCone)) continue;
       const distance = Math.hypot(dx, dy) - radius;
       if (forward + radius >= -18 && distance <= range) candidates.push({ item, distance, order });
     }
@@ -976,7 +985,7 @@ export class SceneryMapLayer {
     return false;
   }
 
-  update({ enabled, speed = 0, pose, now, dt, low, theme, trackPassage, demo, motion, yawRate, observedLeft }) {
+  update({ enabled, speed = 0, pose, now, dt, low, theme, trackPassage, demo, motion, yawRate, observedLeft, viewCone }) {
     if (!enabled || !this.map) {
       if (this.passage.active) this.passage.reset();
       this.hidePose();
@@ -1017,8 +1026,10 @@ export class SceneryMapLayer {
       previous.heading = pose.heading;
     }
     const local = this.pose;
-    if (now - this.lastScan > 320) {
-      this.scan(local, low, observedLeft, speed);
+    const narrow=low && viewCone>0 && viewCone<1;
+    if (now - this.lastScan > 320 || (this.narrow && !narrow)) {
+      this.narrow=narrow;
+      this.scan(local, low, observedLeft, speed,viewCone);
       this.lastScan = now;
     }
     if (this.waiting) {
@@ -1304,6 +1315,18 @@ export function treeExclusions(items, scale) {
 }
 
 // All animated terms have integer phase multipliers, including the half wave.
+export function waterBase() {
+  // Three.js CustomBlending, SrcAlphaFactor and OneMinusSrcAlphaFactor.
+  return {color:'#52788c',side:2,transparent:false,opacity:.86,depthWrite:false,
+    depthTest:false,blending:5,blendSrc:204,blendDst:205};
+}
 export function wavePhase(phase,dt) {
   return (phase+(dt>0 ? Math.min(.1,dt) : 0)*.62)%(2*Math.PI);
+}
+
+// Conservative low-detail culling for a fixed forward view only. Preserve
+// nearby scenery and a margin for steering between map scans.
+export function outsideDriveView(forward,side,radius,cone) {
+  return cone>0 && cone<1 && Math.abs(side)-radius>54 &&
+    Math.abs(side)-radius>24+(Math.max(0,forward+radius)+30)*(cone+.42);
 }
