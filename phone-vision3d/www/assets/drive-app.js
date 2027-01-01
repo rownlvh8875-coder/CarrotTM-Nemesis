@@ -28,6 +28,7 @@ import { FramePace, ageAt } from "./frame-pace.mjs";
 import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { mouthAt } from "./street-marks.mjs";
 import { duskLook } from "./dusk.mjs";
+import { bindSignalReview } from "./signal-panel.mjs";
 import { junctionAhead, pictureService, SignalPictures } from "./signal-pictures.mjs";
 import { dry, Falling, fallingDemo, fallingNow, greyShare, greySky } from "./falling.mjs";
 import { LeadAway, Chime } from "./lead-away.mjs";
@@ -6150,7 +6151,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.68.0";
+const appVersion = "2.69.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6914,6 +6915,8 @@ const phonePanel = new PhonePanel({
   lastDrive: () => driveLines(driveCheck.drive),
   allowed: () => mayOpenPanel(Ny, zv.get("carState")?.vEgo, zv.age("carState", performance.now())),
 });
+const checkSignalReview = bindSignalReview(phonePanel, document.getElementById("reviewFile"),
+  document.getElementById("reviewStatus"), () => Wv.active);
 // Before the first area is requested: what is sent, and where to switch it off.
 const mapNotice = "carrot-tm.map-notice";
 let updateNotice = "", mapNoticeShown = false;
@@ -7277,6 +7280,7 @@ function kb(e) {
     (wb = e), smallWindow.update(Ny !== "live" || Py), yb(m, Number.isFinite(p), e), updateRecord(), checkDrive(hd, p, e);
     if (updateNotice && phonePanel.allowed()) Vy(updateNotice, 8e3), (updateNotice = "");
     if (phonePanel.visible && !phonePanel.allowed()) phonePanel.close();
+    checkSignalReview();
     let t = vb.visible && !M_(Jy) ? Gy.getBoundingClientRect().top : 0,
       n = t > 0 ? Math.max(0, Math.round(window.innerHeight - t + 8)) : 0;
     Math.abs(n - Xy) > 1 && ((Xy = n), ty.setLift(n, !0));

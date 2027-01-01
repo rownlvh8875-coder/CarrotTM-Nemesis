@@ -1,0 +1,58 @@
+// Analyze only a file the user picks. Never run in the drive renderer.
+import {candidate} from "./signal-study.mjs";
+const MB=1024*1024;
+export async function review(file, classify=colourOf) {
+  if (!file?.size || file.size>192*MB) throw Error("size");
+  const magic=new Uint8Array(await file.slice(0,2).arrayBuffer());
+  let stream=file.stream();
+  if (magic[0]===31 && magic[1]===139) stream=stream.pipeThrough(new DecompressionStream("gzip"));
+  const totals={red:0,amber:0,green:0,unknown:0,photos:0};
+  let pending="", bytes=0;
+  const decoder=new TextDecoder();
+  async function line(s) {
+    if(s.length>6*MB) throw Error("line");
+    if(!s.includes('"signalPicture"')) return;
+    const row=JSON.parse(s);
+    if(row.service!=="signalPicture") return;
+    if(++totals.photos>500) throw Error("count");
+    const result=await classify(row.decoded);
+    totals[result || "unknown"]++;
+  }
+  const reader=stream.getReader();
+  try {
+    while(true) {
+      const {done,value}=await reader.read();
+      if(done) break;
+      bytes+=value.byteLength;
+      if(bytes>192*MB) throw Error("large");
+      const lines=(pending+decoder.decode(value,{stream:true})).split("\n");
+      pending=lines.pop();
+      if(pending.length>6*MB) throw Error("large");
+      for(const text of lines) if(text.includes('"signalPicture"')) await line(text);
+    }
+    await line(pending+decoder.decode());
+  } finally { await reader.cancel(); }
+  return totals;
+}
+
+async function colourOf(photo) {
+  if(typeof photo?.jpeg!=="string" || photo.jpeg.length>4*MB ||
+     !Number.isInteger(photo.width) || photo.width<128 || photo.width>4096 ||
+     !Number.isInteger(photo.height) || photo.height<40 || photo.height>2048) return null;
+  const bytes=Uint8Array.from(atob(photo.jpeg),c=>c.charCodeAt(0));
+  if(bytes[0]!==255 || bytes[1]!==216) return null;
+  const width=Math.min(photo.width,526),height=Math.round(width*photo.height/photo.width);
+  if(height>320 || height<40) return null;
+  const picture=await createImageBitmap(new Blob([bytes],{type:"image/jpeg"}),{resizeWidth:width,resizeHeight:height});
+  try {
+    const ctx=new OffscreenCanvas(width,height).getContext("2d",{willReadFrequently:true});
+    ctx.drawImage(picture,0,0,width,height);
+    return candidate(ctx.getImageData(0,0,width,height).data,width,height);
+  } finally { picture.close(); }
+}
+
+if(typeof WorkerGlobalScope!=="undefined" && self instanceof WorkerGlobalScope)
+  self.onmessage=async ({data})=>{
+    try { self.postMessage(await review(data)); }
+    catch { self.postMessage(null); }
+  };

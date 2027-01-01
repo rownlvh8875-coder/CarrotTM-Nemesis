@@ -337,3 +337,8 @@
 @media (max-height: 450px) {
   #turnGuide:not([hidden]).is-near ~ #roadLaneStatus [data-lane-position] { display:none; }
 }
+
+.signal-study { width:100%; margin-top: 8px; }
+.signal-study summary { padding: 9px 0; font-weight:600; cursor:pointer; }
+.signal-study .hint { display:block; margin: 4px 0 10px; line-height:1.5; }
+.signal-study .hint:empty { display:none; }
