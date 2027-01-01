@@ -291,6 +291,14 @@ export function overpassFeatures(data,box) {
     for (const member of element.members) if (member.type === 'way') used.add(kind + '/' + member.ref);
   }
   for (const element of data.elements) {
+    if(element.type==="node" && validPoint(element) && element.tags &&
+        (element.tags.traffic_sign || element.tags["traffic_sign:forward"] || element.tags["traffic_sign:backward"])) {
+      const tags=element.tags;
+      const p={kind:"regulatory"};
+      for(const key of ["traffic_sign","traffic_sign:forward","traffic_sign:backward","direction","maxspeed","maxspeed:conditional","access:conditional"])
+        if(tags[key]!=null)p[key]=tags[key];
+      features.push({type:"Feature",geometry:{type:"Point",coordinates:[element.lon,element.lat]},properties:p});
+    }
     if (element.type === 'node' && element.tags?.man_made === 'bridge_pier' && validPoint(element)) {
       features.push({type:'Feature',geometry:{type:'Point',coordinates:[element.lon,element.lat]},properties:{man_made:'bridge_pier'}});
       continue;

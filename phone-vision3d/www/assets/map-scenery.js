@@ -184,6 +184,10 @@ export function parseSceneryMap(input) {
     if (feature?.type !== 'Feature') continue;
     const p = feature.properties || {};
     if (feature.geometry?.type === 'Point') {
+      if(p.kind==="regulatory" && net.signs.size<512 && validPosition(...feature.geometry.coordinates)) {
+        const key=feature.geometry.coordinates.join();
+        net.signs.set(key,net.signs.has(key)?null:p);
+      }
       if (p.man_made === 'bridge_pier' && piers.length < 128 && validPosition(...feature.geometry.coordinates)) piers.push(feature.geometry.coordinates);
       if (signalPoint(p) && validPosition(...feature.geometry.coordinates)) signals.push(feature.geometry.coordinates);
       if (crossingPoint(p) && validPosition(...feature.geometry.coordinates)) crossingPoints.push(feature.geometry.coordinates);

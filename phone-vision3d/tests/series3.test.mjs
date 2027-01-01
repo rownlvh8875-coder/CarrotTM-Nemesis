@@ -194,3 +194,14 @@ test("exit board uses only unambiguous signed destination and branch reference",
  assert.equal(exitBoard({...s,events:[e,{...e,distance:48}]}),null);
  assert.equal(exitBoard({...s,events:[{...e,destination:null}]}),null);
 });
+
+import {signReading} from "../www/assets/road-levels.mjs";
+test("only directed simple sign values on the traversed road are used",()=>{
+ const sign={"traffic_sign:forward":"KR:224[60]"};
+ assert.equal(signReading(sign,1,0).text,"60");
+ assert.equal(signReading(sign,-1,0),null);
+ assert.equal(signReading({...sign,maxspeed:"80"},1,1),null);
+ assert.equal(signReading({...sign,"maxspeed:conditional":"30 @ school"},1,1),null);
+ assert.equal(signReading({traffic_sign:"KR:133"},1,0),null);
+ assert.equal(signReading({traffic_sign:"KR:133"},1,1).kind,"warning");
+});

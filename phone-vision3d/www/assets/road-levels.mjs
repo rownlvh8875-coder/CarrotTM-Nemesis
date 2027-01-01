@@ -73,7 +73,7 @@ export function roadWay(p) {
 }
 
 export class RoadNet {
-  constructor() { this.ways = []; this.nodes = new Map(); this.signals = []; }
+  constructor() { this.ways = []; this.nodes = new Map(); this.signs = new Map(); this.signals = []; }
   add(way, points, keys) {
     if (this.ways.length >= 6000 || points.length < 2) return null;
     const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
@@ -153,6 +153,11 @@ export class RoadGuide {
       const point = way.points[index];
       distance += Math.hypot(point[0] - at[0], point[1] - at[1]) * scale;
       line.push(point);
+      const sign=net.signs?.get(way.keys[index]);
+      if(sign && way.level===0 && !way.deck && net.arms(way.keys[index])<=2){
+        const panel=signReading(sign,step,way.direction);
+        if(panel)events.push({type:"panel",distance,point,panel});
+      }
       const back = way.points[index - step];
       const heading = Math.atan2(point[0] - back[0], point[1] - back[1]);
       at = point;
@@ -532,4 +537,21 @@ export function structureNotice(guide,speed) {
     }
   }
   return over||side;
+}
+
+
+// A sign must be linked to the traversed way with a usable direction.
+export function signReading(p,step,oneWay) {
+  if(p["maxspeed:conditional"] || p["access:conditional"])return null;
+  const direction=step===1?"forward":"backward";
+  const tag=p["traffic_sign:"+direction] || ((p.direction===direction || !p.direction && oneWay===step) ? p.traffic_sign : null);
+  if(typeof tag!=="string")return null;
+  const speed=/^(?:maxspeed|KR:224)(?:\[([1-9]\d{0,2})\])?$/.exec(tag);
+  if(speed){
+    const v=Number(speed[1]??p.maxspeed);
+    if(!(v>=10 && v<=130 && v%5===0) || p.maxspeed!=null && Number(p.maxspeed)!==v)return null;
+    return {kind:"speed",text:String(v)};
+  }
+  const text=new Map([["KR:133","어린이 보호"],["KR:135","공사 주의"],["KR:132","횡단보도"],["KR:125","신호기 주의"],["signal_ahead","신호기 주의"],["KR:130","낙석 주의"]]).get(tag);
+  return text?{kind:"warning",text}:null;
 }

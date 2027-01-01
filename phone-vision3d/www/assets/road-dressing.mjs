@@ -102,7 +102,10 @@ export function exitBoard(state) {
     if(best && Math.abs(best.distance-e.distance)<8) return null;
     if(!best || e.distance<best.distance) best=e;
   }
-  if(!best?.destination) return null;
+  if(!best?.destination) {
+    const near=state.events.find(e=>e.type==="panel" && e.distance>=15 && e.distance<=98);
+    return near ? {point:near.point,dir:1,name:near.panel.text,kind:near.panel.kind,ref:""} : null;
+  }
   const reference=best.refText?.split(";")[0]?.trim();
   return {point:best.point,dir:best.side==="왼쪽"?-1:1,
     name:best.destination.split(";")[0].trim().slice(0,14),
@@ -123,11 +126,28 @@ export class DirectionBoard {
     this.post.visible=false;
     scene.add(this.mesh,this.post);
   }
-  paint({name,dir,fast,ref},theme){
+  paint({name,dir,fast,ref,kind},theme){
     const key=[name,dir,fast,ref,theme].join("/");
     if(key===this.last)return;
     this.last=key;
     const c=this.ctx;
+    c.clearRect(0,0,512,160);
+    this.mesh.scale.set(1,1,1);
+    if(kind){
+      c.textAlign="center";c.textBaseline="middle";
+      if(kind==="speed"){
+        c.fillStyle="#fff";c.strokeStyle="#c32726";c.lineWidth=14;
+        c.beginPath();c.arc(256,80,71,0,Math.PI*2);c.fill();c.stroke();
+        c.fillStyle="#14191d";c.font="bold 76px sans-serif";c.fillText(name,256,84,112);
+      }else{
+        c.fillStyle="#ffcd45";c.fillRect(74,12,364,136);
+        c.strokeStyle="#252319";c.lineWidth=6;c.strokeRect(82,20,348,120);
+        c.font="bold 56px sans-serif";c.fillStyle="#151612";c.fillText(name,256,81,308);
+      }
+      this.map.needsUpdate=true;
+      this.mesh.material.color.setScalar(theme==="dark"?.7:1);
+      return;
+    }
     c.fillStyle=fast?"#006348":"#185696";
     c.fillRect(0,0,512,160);
     c.strokeStyle=c.fillStyle="#fff";
@@ -155,7 +175,7 @@ export class DirectionBoard {
     const s=Math.sin(pose.course), c=Math.cos(pose.course),forward=dx*s+dy*c,side=dx*c-dy*s;
     if(!(forward>17 && forward<116 && Math.abs(side)<forward*.55))return;
     this.paint(b,theme);
-    this.mesh.position.set(side+b.dir*3.5,6.9,-forward);
+    this.mesh.position.set(side+b.dir*(b.kind?Math.max(5,state.way.width/2+1.4):3.5),b.kind?3.2:6.9,-forward);
     this.mesh.material.opacity=Math.min(1,(forward-17)/11,(116-forward)/28);
     const size=b.kind?1.03:1.34;
     this.mesh.scale.set(size,size,1);
