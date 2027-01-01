@@ -997,7 +997,7 @@ export class SceneryMapLayer {
       this.lastScan = now;
     }
     if (this.waiting) {
-      this.buildWaiting();
+      this.buildWaiting(low ? 1.4 : 2.5);
       // Everything stands: now the shade around it, once.
       if (!this.waiting.length) {
         this.waiting = null;

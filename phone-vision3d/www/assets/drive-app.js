@@ -4,7 +4,7 @@ import { SteadyPose } from "./steady-pose.mjs";
 import { themes, pathBand, leadSpot, gradeCue, bendScene, roadLift } from "./fsd-look.mjs";
 import { farHaze, Hills, PathArrows } from "./road-dressing.mjs";
 import { connectKind, pickHost, scanDue, mayOpenPanel, ConnectCard, PhonePanel } from "./connect-flow.mjs";
-import { ApproachCue, LeadPresence, LeadReadout, driveFrame, followView, leadLabel, adaptView, primaryTurn, curvePreview, laneGlance } from "./drive-view.mjs";
+import { ApproachCue, LeadPresence, LeadReadout, driveFrame, followView, leadLabel, adaptView, primaryTurn, curvePreview, laneGlance, sampleRibbon } from "./drive-view.mjs";
 import { bindUpdates, updateAllowed } from './phone-updates.mjs';
 import { SurroundingsPosition } from "./surroundings-position.mjs";
 import { startPhoneDiagnostics } from "./phone-diagnostics.js";
@@ -3392,54 +3392,7 @@ var Z = (() => {
 })();
 var qm = Z.length;
 function Jm(e, t = Z, n = null) {
-  let r = t.length,
-    i = n || {
-      yl: new Float32Array(r),
-      zu: new Float32Array(r),
-      valid: new Uint8Array(r),
-      count: 0,
-    };
-  i.count = 0;
-  let a = e?.xf,
-    o = e?.yl,
-    s = e?.zu;
-  if (!a || a.length < 2) return i.valid.fill(0), i;
-  let c = a.length,
-    l = Math.min(3, c - 1),
-    u = (o[l] - o[0]) / Math.max(0.001, a[l] - a[0]),
-    d = 0;
-  for (let e = 0; e < r; e += 1) {
-    let n = t[e];
-    if (n < a[0]) {
-      (i.yl[e] = o[0] + u * (n - a[0])), (i.zu[e] = s[0]), (i.valid[e] = 1), (i.count = e + 1);
-      continue;
-    }
-    if (n > a[c - 1]) {
-      i.valid[e] = 0;
-      continue;
-    }
-    for (; d < c - 2 && a[d + 1] < n; ) d += 1;
-    let r = a[d],
-      l = a[d + 1],
-      f = Math.max(1e-4, l - r),
-      p = (n - r) / f,
-      m = (e, t) => {
-        let n = Math.max(0, t - 1),
-          r = Math.min(c - 1, t + 1);
-        return (e[r] - e[n]) / Math.max(1e-4, a[r] - a[n]);
-      },
-      h = p * p,
-      g = h * p,
-      _ = 2 * g - 3 * h + 1,
-      v = g - 2 * h + p,
-      y = -2 * g + 3 * h,
-      b = g - h;
-    (i.yl[e] = _ * o[d] + v * f * m(o, d) + y * o[d + 1] + b * f * m(o, d + 1)),
-      (i.zu[e] = s[d] + (s[d + 1] - s[d]) * p),
-      (i.valid[e] = 1),
-      (i.count = e + 1);
-  }
-  return i;
+  return sampleRibbon(e, t, n);
 }
 function Ym(e, t, n) {
   let r = Math.max(0, Math.min(1, (n - e) / (t - e)));
@@ -3451,6 +3404,7 @@ function Xm(e) {
     Ym(-d.LANE_BEHIND_M, -d.LANE_BEHIND_M + 6, e)
   );
 }
+const ribbonFade = Z.map(Xm);
 var Zm = class {
   constructor(e, t) {
     this.count = e;
@@ -3473,8 +3427,7 @@ var Zm = class {
       (i.boundingSphere = new eo(new W(0, 0, -80), 400)),
       (this.geometry = i),
       (this.mesh = new $o(i, t)),
-      (this.mesh.frustumCulled = !1),
-      (this.tmp = new W());
+      (this.mesh.frustumCulled = !1);
   }
   setRibbon(e, t, n, r, i, a, o = null) {
     let s = e * qm * 2,
@@ -3505,10 +3458,10 @@ var Zm = class {
     }
   }
   writeVert(e, t, n, r, i, a) {
-    let o = Xe(t, n, r, this.tmp);
-    (this.pos[e * 3] = o.x),
-      (this.pos[e * 3 + 1] = o.y),
-      (this.pos[e * 3 + 2] = o.z),
+    // Same road-to-scene axes as Xe, directly into the GPU buffer.
+    (this.pos[e * 3] = -n),
+      (this.pos[e * 3 + 1] = r),
+      (this.pos[e * 3 + 2] = -t),
       (this.col[e * 4] = i.r),
       (this.col[e * 4 + 1] = i.g),
       (this.col[e * 4 + 2] = i.b),
@@ -3600,9 +3553,11 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
               [
                 `#include <color_fragment>`,
                 `vec3 flowBase = diffuseColor.rgb;`,
-                `float flowA = gridNoise(vec2(vFlow.x / ${t.cellsM[0].toFixed(1)} + uFlow.x, vFlow.y / ${t.laneM.toFixed(1)}));`,
-                `float flowB = gridNoise(vec2(vFlow.x / ${t.cellsM[1].toFixed(1)} + uFlow.y, vFlow.y / ${(t.laneM * 1.8).toFixed(1)} + 11.0));`,
-                `float flowNear = 1.0 - smoothstep(${t.fadeFromM.toFixed(1)}, ${t.fadeToM.toFixed(1)}, vFlow.x);`,
+                `float flowA = 0., flowB = 0., grain = 0., flowNear = 0.;`,
+                `if (uWet != 0. || any(notEqual(uFlowAmp, vec3(0.)))) {`,
+                `flowA = gridNoise(vec2(vFlow.x / ${t.cellsM[0].toFixed(1)} + uFlow.x, vFlow.y / ${t.laneM.toFixed(1)}));`,
+                `flowB = gridNoise(vec2(vFlow.x / ${t.cellsM[1].toFixed(1)} + uFlow.y, vFlow.y / ${(t.laneM * 1.8).toFixed(1)} + 11.0));`,
+                `flowNear = 1.0 - smoothstep(${t.fadeFromM.toFixed(1)}, ${t.fadeToM.toFixed(1)}, vFlow.x);`,
                 `diffuseColor.rgb *= 1.0 + uFlowAmp.x * ((flowA * 0.6 + flowB * 0.4) - 0.5) * 2.0 * flowNear;`,
                 `float seamD = abs(fract(vFlow.x / ${t.seamM.toFixed(1)} + uFlow.z) - 0.5) * ${t.seamM.toFixed(1)};`,
                 `float seamPx = fwidth(vFlow.x);`,
@@ -3613,7 +3568,8 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
                 `vec2 grainQ = vec2(vFlow.x / uGrain.y + uGrain.z, vFlow.y / ${(t.grainM / t.grainFine).toFixed(3)} + 31.0);`,
                 `float grainFadeP = clamp(1.0 - max(fwidth(grainP.x), fwidth(grainP.y)) * 1.3, 0.0, 1.0);`,
                 `float grainFadeQ = clamp(1.0 - max(fwidth(grainQ.x), fwidth(grainQ.y)) * 1.3, 0.0, 1.0);`,
-                `float grain = (gridNoise(grainP) - 0.5) * 0.6 * grainFadeP + (gridNoise(grainQ) - 0.5) * 0.4 * grainFadeQ;`,
+                `grain = (gridNoise(grainP) - 0.5) * 0.6 * grainFadeP + (gridNoise(grainQ) - 0.5) * 0.4 * grainFadeQ;`,
+                `}`,
                 `float relief = smoothstep(6.,36.,vFlow.x)*(1.-smoothstep(42.,85.,vFlow.x));
                 float shoulder = smoothstep(.84,.99,abs(roadSide));
                 float aggregate = grain * (2.65 + .7*flowB + shoulder*1.2);
@@ -3726,7 +3682,7 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
           i[t] > 0.002
             ? this.lineColor.copy(this.laneColor).lerp(this.centreColor, i[t])
             : this.laneColor;
-      this.lines.setRibbon(t, o, n, n, c, (e, t) => s * Xm(t));
+      this.lines.setRibbon(t, o, n, n, c, e => s * ribbonFade[e]);
     }
     let a = 0,
       o = d.EDGE_WIDTH_M / 2;
@@ -3739,7 +3695,7 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
       a += 1;
       let r = Jm(n, Z, this.rsEdges[t]),
         i = 0.9 * Math.max(0.3, Math.min(1, (2.5 - n.std) / 1.8));
-      this.lines.setRibbon(4 + t, r, o, o, this.edgeColor, (e, x) => i * Xm(x) * (1 - 0.8 * mouthAt(this.mouths, x, t)));
+      this.lines.setRibbon(4 + t, r, o, o, this.edgeColor, (e, x) => i * ribbonFade[e] * (1 - 0.8 * mouthAt(this.mouths, x, t)));
     }
     (this.edgeCount = a), this.lines.commit(), this.updateKerbs(e);
     let s = this.boundary(e, `left`),
@@ -6219,7 +6175,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.29.0";
+const appVersion = "3.30.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

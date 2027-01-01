@@ -205,3 +205,52 @@ export function laneGlance(view,dt,active,dir) {
   view.glance=followView(view.glance||0,target,dt,5,.64);
   return view.glance;
 }
+
+// Both grids run from near to far. Keep slopes local to this frame:
+// a sensor update may reuse its arrays with different lane positions.
+export function sampleRibbon(line, grid, output = null) {
+  const size = grid.length;
+  const out = output || {
+    yl: new Float32Array(size),
+    zu: new Float32Array(size),
+    valid: new Uint8Array(size),
+    count: 0,
+  };
+  out.count = 0;
+  const x = line?.xf, y = line?.yl, z = line?.zu;
+  if (!x || x.length < 2) {
+    out.valid.fill(0);
+    return out;
+  }
+  const last = x.length - 1, start = Math.min(3, last);
+  const behind = (y[start] - y[0]) / Math.max(.001, x[start] - x[0]);
+  let left = 0, cached = -1, slopeA = 0, slopeB = 0, span = 0;
+  for (let i = 0; i < size; i++) {
+    const at = grid[i];
+    if (at > x[last]) {
+      out.valid.fill(0, i);
+      break;
+    }
+    if (at < x[0]) {
+      out.yl[i] = y[0] + behind * (at - x[0]);
+      out.zu[i] = z[0];
+    } else {
+      while (left < last - 1 && x[left + 1] < at) left++;
+      const right = left + 1;
+      if (cached !== left) {
+        const lo = Math.max(0, left - 1), hi = Math.min(last, right + 1);
+        span = Math.max(1e-4, x[right] - x[left]);
+        slopeA = (y[right] - y[lo]) / Math.max(1e-4, x[right] - x[lo]);
+        slopeB = (y[hi] - y[left]) / Math.max(1e-4, x[hi] - x[left]);
+        cached = left;
+      }
+      const t = (at - x[left]) / span, t2 = t*t, t3 = t2*t;
+      out.yl[i] = (2*t3 - 3*t2 + 1)*y[left] + (t3 - 2*t2 + t)*span*slopeA
+        + (-2*t3 + 3*t2)*y[right] + (t3 - t2)*span*slopeB;
+      out.zu[i] = z[left] + (z[right] - z[left])*t;
+    }
+    out.valid[i] = 1;
+    out.count = i + 1;
+  }
+  return out;
+}

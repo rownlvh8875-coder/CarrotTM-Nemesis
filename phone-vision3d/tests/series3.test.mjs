@@ -415,3 +415,34 @@ test("a nearby speed sign is shown before a distant exit",()=>{
  const p={type:"panel",distance:45,point:[0,45],panel:{kind:"speed",text:"60"}};
  assert.equal(exitBoard({level:0,events:[e,p],way:{kind:"trunk"}}).kind,"speed");
 });
+
+import {sampleRibbon} from "../www/assets/drive-view.mjs";
+test("ribbon resampling reuses storage but not old slopes or a stale tail",()=>{
+  const grid=[-1,0,1,2,3,4,5,6,7];
+  const line={xf:[0,2,6], yl:[0,2,0], zu:[1,3,1]};
+  const out=sampleRibbon(line,grid);
+  assert.equal(out.count,8);
+  assert.deepEqual([...out.yl].slice(0,4),[0,0,1.25,2]);
+  assert.equal(out.yl[5],1.25);
+  assert.equal(out.zu[5],2);
+  line.yl[1]=4;
+  assert.equal(sampleRibbon(line,grid,out),out);
+  assert.equal(out.yl[2],2.5);
+  line.xf.pop();
+  sampleRibbon(line,grid,out);
+  assert.equal(out.count,4);
+  assert.deepEqual([...out.valid],[1,1,1,1,0,0,0,0,0]);
+  sampleRibbon(null,grid,out);
+  assert.equal(out.count,0);
+  assert.ok(!out.valid.some(Boolean));
+});
+test("tour retains only local road samples after repeated laps and a restart",()=>{
+  const map=new SimulationMap(s=>.3*Math.sin(s/80),[5.85,-5.85]);
+  for(let s=0;s<1056*8;s+=176){
+    const p=map.pose({s,d:0,vd:0,v:24});
+    assert.ok(Number.isFinite(p.x+p.y+p.course));
+    assert.ok(map.chunks.size<=3 && map.road.length<=450);
+  }
+  map.pose({s:0,d:0,vd:0,v:24});
+  assert.ok(map.chunks.has(0));
+});
