@@ -27,6 +27,7 @@ import { TurnGuide, turnGuide } from "./turn-guide.mjs";
 import { FramePace, ageAt } from "./frame-pace.mjs";
 import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
+import { branchPaint } from './hd-lanes/match.mjs';
 import { mouthAt } from "./street-marks.mjs";
 import { duskLook } from "./dusk.mjs";
 import { bindSignalReview } from "./signal-panel.mjs";
@@ -6177,7 +6178,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.93.0";
+const appVersion = "2.94.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7315,7 +7316,8 @@ function kb(e) {
     changing: changingLanes, guideCount: null,
     arrows: mapScenery.guide.state && !mapScenery.guide.state.unsure && useSceneryMap ? mapScenery.guide.state.arrows : null,
   }, hd);
-  hdPaint.update(hd, Vv);
+  const branch = mapScenery.placed.visible && !mapScenery.underground ? mapScenery.guide.state : null;
+  hdPaint.update(branchPaint(hd,laneObservation?.lanes,branch,changingLanes), Vv);
   if (hdStatus.dataset.status !== hd.status) hdStatus.dataset.status = hd.status;
   const hdExplanation = hd.resolvedByLane ? "정밀차선 · 추정 차로로 후보 확인" : hdLabels[hd.status] || "";
   if (hdStatus.textContent !== hdExplanation) hdStatus.textContent = hdExplanation;

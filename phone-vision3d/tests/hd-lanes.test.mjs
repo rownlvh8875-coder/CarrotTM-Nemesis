@@ -366,3 +366,17 @@ test("GPS paint requires a plausible fix close to the camera frame in time and d
   assert.ok(!alignedGps(fix,900,0));
   assert.ok(!alignedGps(fix,1600,0));
 });
+
+import {branchPaint} from "../www/assets/hd-lanes/match.mjs";
+test("near an exit camera disagreement suppresses only the affected outer stroke",()=>{
+  const guide={events:[{type:"exit",distance:22,side:"오른쪽"}]};
+  const hd={matched:true,error:.2,marks:[{cameraLane:2},{cameraLane:3,x:[2,4,6],y:[-5,-5,-5]}]};
+  const lanes=[null,null,null,{xf:[0,4,8],yl:[-5,-5,-5],prob:.9}];
+  assert.equal(branchPaint(hd,lanes,guide),hd);
+  lanes[3].yl[2]=-6;
+  assert.deepEqual(branchPaint(hd,lanes,guide).marks,[hd.marks[0]]);
+  assert.equal(branchPaint(hd,lanes,null),hd);
+  assert.equal(branchPaint({...hd,error:.4},lanes,guide),null);
+  assert.equal(branchPaint({...hd,resolvedByLane:true},lanes,guide,true),null);
+  assert.equal(hd.marks.length,2);
+});

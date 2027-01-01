@@ -295,3 +295,39 @@ export function fitHdLanes(tile, pose, rawLanes, hint) {
     && Math.abs(other.center.y[2] - winnerLane.center.y[2]) < 1.2)) return unavailable("ambiguous");
   return result(winner, winnerLane, lanes, resolvedByLane);
 }
+
+
+// At mapped tapers, never let a map-only outer stripe cut across an
+// opening. Leave the original camera rendering and estimator untouched.
+export function branchPaint(hd, lines, guide, changing) {
+  if (!hd?.matched) return hd;
+  if (changing && hd.resolvedByLane) return null;
+  if (!guide || guide.unsure) return hd;
+  let left=false,right=false;
+  for (const event of guide.events ?? []) {
+    if (!['exit','merge'].includes(event.type) || !(event.distance>=0 && event.distance<=40)) continue;
+    if (event.side==="왼쪽") left=true;
+    if (event.side==="오른쪽") right=true;
+  }
+  if(!left && !right) return hd;
+  if(!(hd.error<=.35)) return null;
+  const keep=mark=>{
+    const i=mark.cameraLane;
+    if(!(left && i===0 || right && i===3)) return true;
+    const line=lines?.[i];
+    if (!(line?.prob>=.7 && line.xf?.length>1 && line.yl?.length===line.xf.length)) return false;
+    let j=1;
+    for(let k=0;k<mark.x.length;k++) {
+      const x=mark.x[k];
+      while(j<line.xf.length-1 && line.xf[j]<x) j++;
+      const a=line.xf[j-1], b=line.xf[j];
+      if (!(x>=a && x<=b && b>a && b-a<=8)) return false;
+      const y=line.yl[j-1]+(x-a)/(b-a)*(line.yl[j]-line.yl[j-1]);
+      if(!(Math.abs(y-mark.y[k])<=.35)) return false;
+    }
+    return true;
+  };
+  if(hd.marks.every(keep)) return hd;
+  const marks=hd.marks.filter(keep);
+  return marks.length ? {...hd,marks} : null;
+}
