@@ -20,6 +20,7 @@ import { RoadUserFigures } from './road-user-figures.mjs';
 import { carFinish } from "./car-finish.mjs";
 import { LeadBrake, LeadBrakeGlow } from "./lead-brake.mjs";
 import { CutIn, CutInWay } from "./cut-in.mjs";
+import { SmallWindow } from "./small-window.mjs";
 import { NightLights } from "./night-lights.mjs";
 import { Backdrop, headLight, roadHaze } from "./backdrop.mjs";
 import { mouthAt } from "./street-marks.mjs";
@@ -1992,7 +1993,6 @@ var je = class {
     (R(`optTracks`).checked = !!e.tracks),
       (R("optHdLanePaint").checked = e.hdLanePaint === true),
       (R(`optStationary`).checked = !!e.showStationary),
-      (R('smallWindowSetting').hidden = !window.CarrotNative?.supportsSmallWindow?.()),
       (R('optAutomaticCamera').checked = e.automaticCamera !== false),
       (R(`optCentre`).checked = e.centreLine !== !1),
       (R(`optDebug`).checked = !!e.debug),
@@ -6261,7 +6261,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.53.0";
+const appVersion = "2.54.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7366,7 +7366,7 @@ function kb(e) {
       })),
     e - wb > 200)
   ) {
-    (wb = e), yb(m, Number.isFinite(p), e), updateRecord(), checkDrive(hd, p, e);
+    (wb = e), smallWindow.update(Ny !== "live" || Py), yb(m, Number.isFinite(p), e), updateRecord(), checkDrive(hd, p, e);
     if (updateNotice && phonePanel.allowed()) Vy(updateNotice, 8e3), (updateNotice = "");
     if (phonePanel.visible && !phonePanel.allowed()) phonePanel.close();
     let t = vb.visible && !M_(Jy) ? Gy.getBoundingClientRect().top : 0,
@@ -7454,17 +7454,11 @@ document.addEventListener(`visibilitychange`, () => {
   Ab();
 var Nb = new T_.default();
 var Pb = document.getElementById(`toast`);
-window.__cvPipChanged = enabled => {
-  document.documentElement.classList.toggle('is-pip', enabled);
-  if (enabled) {
-    Ry.close();
-    phonePanel.close();
-  }
-};
-window.__cvPipChanged(window.CarrotNative?.isInSmallWindow?.() === true);
-R('openSmallWindow').addEventListener('click', () => {
-  window.CarrotNative?.openSmallWindow?.();
+const smallWindow = new SmallWindow({
+  row: R("smallWindowSetting"), box: R("optSmallWindow"), button: R("openSmallWindow"), root: document.documentElement,
+  onOpen: () => { Ry.close(); phonePanel.close(); },
 });
+window.__cvPipChanged = small => smallWindow.changed(small);
 window.__cvPipRejected = () => {
   R('toastText').textContent = '휴대폰 설정에서 당근 TM의 화면 속 화면을 허용해 주세요.';
   Pb.hidden = false;

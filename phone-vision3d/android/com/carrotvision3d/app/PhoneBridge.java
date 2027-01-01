@@ -60,6 +60,12 @@ public final class PhoneBridge {
   public void openSmallWindow() {
     if (!closed) activity.openSmallWindow(this);
   }
+
+  @JavascriptInterface
+  public void autoSmallWindow(boolean wanted) {
+    if (!closed) activity.autoSmallWindow(this, wanted);
+  }
+
   @JavascriptInterface
   public boolean roadOffer(String host, String id, String device, String sdp) {
     if (closed || !RoadSignal.valid(host, id, device, sdp)

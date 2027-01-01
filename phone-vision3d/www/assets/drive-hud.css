@@ -123,8 +123,6 @@
 :root[data-layout=mini][data-narrow][data-compact] .alert { bottom: calc(8px + var(--safe-b)); }
 :root[data-layout=mini] .hud.has-alert .hud-tools { bottom: calc(16px + var(--alert-h, 60px) + var(--safe-b)); }
 
-.is-pip .lead-card { display: none !important; }
-
 .connect-note { margin: 6px 6px 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); word-break: keep-all; }
 #allSettings > summary { padding: 4px 0; }
 
@@ -282,3 +280,25 @@
   background: radial-gradient(230px 130px at 90px 34px, var(--sky), transparent), radial-gradient(190px 90px at calc(100% - 80px) 32px, var(--sky), transparent);
   opacity: .72;
 }
+
+/* The small window over another app: speed, limit, the car ahead and what must not be missed. */
+.is-pip :is(.chips, .unit, .hud-tools, .hud-tc, .lc-chip, .gears, .parkinfo, .rev-note, .rec-bar, .road-junction, .road-signal, .connect-sub, .found, .connect-host, .connect-actions, .stale-sub, .alert-icon, .alert-glow, #passageStatus, #roadAhead, #simExit, .play-only) { display: none !important; }
+.is-pip .hud .hud-tl { top: 2.5vw !important; left: 3vw !important; }
+.is-pip .hud .speed-row { align-items: center; gap: 2vw; }
+.is-pip .hud .speed { font-size: 15vw !important; line-height: .85; }
+.is-pip .hud .speed-side { padding: 0; margin: 0; min-width: 0; }
+.is-pip .hud .limit { width: 11.5vw !important; height: 11.5vw !important; font-size: 4.2vw !important; line-height: 1 !important; place-content: center; border-width: 1.3vw !important; align-self: center; }
+.is-pip .hud .lead-card { min-height: 0 !important; height: auto; padding: 1vw 2.4vw !important; border-radius: 4vw; }
+.is-pip .hud .lead-value b { font-size: 5.4vw !important; }
+.is-pip .hud .lead-value i { font-size: 3.6vw !important; }
+.is-pip .hud .lead-name { display: none; }
+.is-pip .hud .alert { animation: none; inset: auto 2vw 2vw !important; width: auto; max-width: none; transform: none; }
+.is-pip .hud :is(.alert-card, .stale, .connect-card) { padding: 2vw 3vw; border-radius: 3vw; min-height: 0; }
+.is-pip .hud .alert-card { width: 100%; max-width: none; box-sizing: border-box; text-align: center; justify-content: center; }
+.is-pip .hud :is(.alert-1, .stale-title, .connect-title) { font-size: 6.4vw !important; line-height: 1.2; }
+.is-pip .hud .alert-2 { font-size: 4.8vw !important; line-height: 1.2; }
+.is-pip .hud .sim-bar { right: 2vw; bottom: 2vw; padding: 1vw 2.4vw; min-height: 0; }
+.is-pip .hud .sim-bar #playText { padding: 0; font-size: 4vw; }
+.is-pip .hud.has-alert .sim-bar { display: none; }
+.is-pip #view::after { height: 34vw; background: radial-gradient(46vw 26vw at 14vw 7vw, var(--sky), transparent); }
+#openSmallWindow { display: block; margin-top: 8px; }

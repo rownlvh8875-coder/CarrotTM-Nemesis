@@ -28,6 +28,8 @@ public final class MainActivity extends Activity {
   private static final int OPEN_DOCUMENT = 18;
   private static final String RENDERER_STOPPED = "rendererStopped";
   private boolean rendererStopped;
+  private boolean autoSmall;
+  private boolean ownScreen;
   private boolean started;
   private WebView web;
   private PhoneBridge bridge;
@@ -90,6 +92,7 @@ public final class MainActivity extends Activity {
         Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
         try {
+          openingOwnScreen();
           startActivityForResult(picker, OPEN_DOCUMENT);
         } catch (ActivityNotFoundException unavailable) {
           finishSelection(null);
@@ -119,6 +122,8 @@ public final class MainActivity extends Activity {
     updater = null;
     bridge.close();
     bridge = null;
+    autoSmall = false;
+    applySmallWindow();
     WebView previous = web;
     web = null;
     if (previous.getParent() instanceof ViewGroup) {
@@ -228,13 +233,59 @@ public final class MainActivity extends Activity {
     return getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
   }
 
+  private PictureInPictureParams smallWindow() {
+    PictureInPictureParams.Builder small = new PictureInPictureParams.Builder()
+        .setAspectRatio(new Rational(16, 9));
+    if (Build.VERSION.SDK_INT >= 31) {
+      small.setAutoEnterEnabled(autoSmall && !ownScreen).setSeamlessResizeEnabled(false);
+    }
+    return small.build();
+  }
+
+  private void applySmallWindow() {
+    if (Build.VERSION.SDK_INT < 31 || !supportsSmallWindow()) return;
+    try {
+      setPictureInPictureParams(smallWindow());
+    } catch (IllegalStateException | IllegalArgumentException unavailable) {
+      // The button still opens it.
+    }
+  }
+
+  /** Whether going to another app shrinks the picture instead of hiding it. */
+  void autoSmallWindow(PhoneBridge from, boolean wanted) {
+    runOnUiThread(() -> {
+      if (bridge != from) return;
+      autoSmall = wanted;
+      applySmallWindow();
+    });
+  }
+
+  /** A file picker, the installer or a settings screen of our own is not "another app". */
+  void openingOwnScreen() {
+    ownScreen = true;
+    applySmallWindow();
+  }
+
+  @Override
+  protected void onResume() {
+    super.onResume();
+    ownScreen = false;
+    applySmallWindow();
+  }
+
+  @Override
+  protected void onUserLeaveHint() {
+    super.onUserLeaveHint();
+    // From Android 12 on the system does this by itself.
+    if (Build.VERSION.SDK_INT < 31 && autoSmall && !ownScreen && bridge != null) openSmallWindow(bridge);
+  }
+
   void openSmallWindow(PhoneBridge from) {
     runOnUiThread(() -> {
       if (bridge != from || !started || !supportsSmallWindow() || isInPictureInPictureMode()) return;
       boolean entered;
       try {
-        entered = enterPictureInPictureMode(new PictureInPictureParams.Builder()
-            .setAspectRatio(new Rational(16, 9)).build());
+        entered = enterPictureInPictureMode(smallWindow());
       } catch (IllegalStateException | SecurityException unavailable) {
         entered = false;
       }

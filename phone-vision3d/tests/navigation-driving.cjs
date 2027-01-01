@@ -119,12 +119,20 @@ async function run() {
     await page.locator('#optHdLanePaint').evaluate(button => button.click());
     await page.waitForFunction(() => document.querySelector('#hdLaneTrial').hidden, null, {timeout:8000});
     await page.locator('#btnSettingsBack').click();
-    await page.locator('#allSettings').evaluate(e => { e.open = true; });
-    await page.locator('[data-settings-open="display"]').click();
+    assert.equal(await page.locator('#phonePanel #openSmallWindow').count(), 1, 'the button is in the panel a driver can open');
+    const wide = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
     await page.locator('#openSmallWindow').evaluate(button => button.click());
     assert.ok(await page.locator('html').evaluate(node => node.classList.contains('is-pip')));
     assert.deepEqual(await page.evaluate(() => window.pipRequests), [[]]);
-    assert.equal(await page.locator('.hud').isVisible(), false);
+    await page.setViewportSize({ width: 240, height: 135 });
+    await page.waitForTimeout(300);
+    const small = await page.evaluate(() => {
+      const box = id => { const r = document.getElementById(id).getBoundingClientRect(); return [r.width > 0, r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight]; };
+      return { speed: box('speed'), tools: getComputedStyle(document.querySelector('.hud-tools')).display,
+        sheet: getComputedStyle(document.getElementById('sheet')).display, panel: document.getElementById('phonePanel').hidden };
+    });
+    assert.deepEqual(small, { speed: [true, true], tools: 'none', sheet: 'none', panel: true });
+    await page.setViewportSize(wide);
     assert.equal(await page.locator('#view canvas').first().isVisible(), true);
     await page.evaluate(() => window.__cvPipChanged(false));
     await page.waitForFunction(() => window.__cv.source.position > 9 && !window.__cv.scenery.placed.visible,

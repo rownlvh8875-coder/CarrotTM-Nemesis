@@ -491,10 +491,6 @@
               <button type="button" role="radio" data-theme-opt="light">밝게</button>
             </div>
           </div>
-          <div class="row" id="smallWindowSetting" hidden>
-            <span class="row-label">다른 앱 위에 3D 보기</span>
-            <button class="btn" type="button" id="openSmallWindow">작은 창으로 전환</button>
-          </div>
         </div>
       </section>
     </div>
@@ -540,6 +536,16 @@
             <button type="button" class="btn" id="hdPackRemove" hidden>선택 구간 지우기</button>
           </div>
         </details>
+      </div>
+    </div>
+    <div class="panel-row" id="smallWindowSetting" hidden>
+      <div class="roadside-option">
+        <label class="roadside-switch" for="optSmallWindow">
+          <span class="row-label">작은 창</span>
+          <input id="optSmallWindow" class="switch" type="checkbox" aria-describedby="smallWindowHelp">
+        </label>
+        <span class="hint" id="smallWindowHelp">내비 같은 다른 앱으로 가면 주행 화면이 작은 창으로 따라갑니다.</span>
+        <button class="btn" type="button" id="openSmallWindow">지금 작은 창으로</button>
       </div>
     </div>
     <div class="panel-row" id="driveCheck" hidden>

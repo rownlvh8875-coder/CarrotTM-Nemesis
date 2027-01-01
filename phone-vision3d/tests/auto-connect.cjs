@@ -93,7 +93,7 @@ const cases = {
     await hold(page);
     assert.equal(await page.locator("#phonePanel").isVisible(), true);
     assert.equal(await page.locator("#panelHost").inputValue(), "192.168.43.7");
-    assert.equal(await page.locator("#phonePanel .panel-row").count(), 6);
+    assert.equal(await page.locator("#phonePanel .panel-row").count(), 7);
     // Whether the surveyed lanes are in use has to be visible here: there is no other settings screen.
     assert.equal(await page.locator("#optHdLanePaint").isVisible(), true);
     assert.match(await page.locator("#hdPackStatus").innerText(), /^적용한 지도: 판교JC–조남JC/);

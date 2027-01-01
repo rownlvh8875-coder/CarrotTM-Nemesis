@@ -81,10 +81,10 @@ async function main() {
     assert.equal(weights,0);
     // Recognition is on by itself, with the finer model, whatever was saved before.
     assert.equal(await page.locator('[data-vision-opt="fine"]').getAttribute("aria-checked"),"true");
-    // Outside development the old controls are out of reach and the panel holds five things.
+    // Outside development the old controls are out of reach and the panel holds a few things.
     assert.equal(await page.locator("#btnSettings").isVisible(), false);
     await page.evaluate(() => window.__cv.panel.open());
-    assert.equal(await page.locator("#phonePanel .panel-row").count(), 6);
+    assert.equal(await page.locator("#phonePanel .panel-row").count(), 7);
     await page.locator("#offlinePrefetch").uncheck();
     assert.equal(await page.locator("#offlinePrefetchStatus").textContent(), "");
     await page.locator("#offlinePrefetch").check();

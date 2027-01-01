@@ -203,11 +203,13 @@ final class PhoneUpdater {
       }
       if (!activity.getPackageManager().canRequestPackageInstalls()) {
         show("permission");
+        activity.openingOwnScreen();
         activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
             Uri.parse("package:" + PhoneRelease.APP)));
         return;
       }
       show("ready");
+      activity.openingOwnScreen();
       activity.startActivity(new Intent(Intent.ACTION_VIEW)
           .setDataAndType(UpdateProvider.URI, UpdateProvider.MIME)
           .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
