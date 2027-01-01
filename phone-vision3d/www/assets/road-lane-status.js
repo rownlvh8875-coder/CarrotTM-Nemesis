@@ -67,7 +67,11 @@ export class RoadLaneStatus {
     const seen = total !== null && confidence >= 0.55 ? { count: total, position: index } : null;
     this.estimate = seen;
     const sure = seen && confidence >= positionConfidence ? seen : seen && { ...seen, position: null };
-    const shown = this.steady(sure, now, changing);
+    // A manoeuvre or a strong camera/map disagreement invalidates prior
+    // evidence. Ordinary missing samples still receive the short hold.
+    const invalid = changing || (value !== camera && !seen);
+    if (invalid) this.clearSteady();
+    const shown = invalid ? null : this.steady(sure, now);
     if (shown?.position) this.paint(shown.position + '차로', '편도 ' + shown.count + '차로', shown);
     else if (shown) this.paint('편도 ' + shown.count + '차로', '', shown);
     else this.paint(guideCount === null ? '' : '내비 안내 ' + guideCount + '차로', '');
@@ -75,7 +79,7 @@ export class RoadLaneStatus {
 
   // Lane marks fade in and out many times a minute. Show a count once it has
   // been the same for a while, and keep it through short gaps.
-  steady(seen, now, changing) {
+  steady(seen, now) {
     if (!Number.isFinite(now) || now < this.steadyAt || now - this.steadyAt > 5000) this.clearSteady();
     this.steadyAt = now;
     const key = value => value.count * 10 + (value.position ?? 0);
@@ -88,8 +92,7 @@ export class RoadLaneStatus {
       if (now - this.candidateSince >= showAfterMs) this.held = seen;
       if (this.held && key(this.held) === key(seen)) this.heldAt = now;
     } else if (this.candidate && now - this.candidateAt > 400) this.candidate = null;
-    // After a lane change the old position is wrong at once.
-    if (this.held && (changing && this.held.position || now - this.heldAt > keepMs)) this.held = null;
+    if (this.held && now - this.heldAt > keepMs) this.held = null;
     return this.held;
   }
 

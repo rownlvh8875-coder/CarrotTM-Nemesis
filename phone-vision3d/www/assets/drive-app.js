@@ -7423,11 +7423,13 @@ function kb(e) {
   const hd = hdOverlay.sample(
     $.hdLanePaint === true && roadActive, laneClock, mapScenery.passageState, laneHint);
   if (roadActive && Ny !== "sim") laneTrial.observe(laneFrameRevision, laneHint, hd);
+  const laneGuide = roadActive && useSceneryMap && !changingLanes && mapScenery.placed.visible &&
+    !mapScenery.underground && !mapScenery.guide.state?.unsure ? mapScenery.guide.state : null;
   roadLaneStatus.display({
     now: modelClock, driving: !r && !h && !Ty.reverse && carStateAge < 500 && forwardGear,
     changing: changingLanes, guideCount: null,
-    bus: roadActive && useSceneryMap && !changingLanes && contextGuide && !contextGuide.uncertain ? contextGuide.bus : null,
-    arrows: mapScenery.guide.state && !mapScenery.guide.state.unsure && useSceneryMap ? mapScenery.guide.state.arrows : null,
+    bus: laneGuide?.bus,
+    arrows: laneGuide?.arrows,
   }, hd);
   const branch = mapScenery.placed.visible && !mapScenery.underground ? mapScenery.guide.state : null;
   directionBoard.update(roadActive && !Ty.reverse && !h && carStateAge<500 ? branch : null,

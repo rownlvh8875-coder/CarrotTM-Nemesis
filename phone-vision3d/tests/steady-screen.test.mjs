@@ -134,3 +134,22 @@ test("stable lane labels do not invalidate the HUD every render frame",()=>{
   hud.paint("","");
   assert.equal(element.hidden,true);
 });
+
+for (const interruption of ["change", "conflict"]) test("a lane "+interruption+" invalidates both the held number and pending evidence",()=>{
+  const element={hidden:true,querySelector:()=>({})};
+  const hud=new RoadLaneStatus(element);
+  const camera={total_lanes:3,current_lane:2,confidence:.95};
+  hud.estimator.estimate=(_,changing)=>changing?{...camera,current_lane:null,confidence:.45}:camera;
+  const tick=(now,reason)=>hud.display({now,driving:true,changing:reason==="change",guideCount:null},
+    reason==="conflict"?{matched:true,laneInfo:{total_lanes:3,current_lane:1}}:null);
+  for(let t=0;t<=1600;t+=50)tick(t);
+  assert.equal(element.hidden,false);
+  tick(1650,interruption);
+  assert.equal(element.hidden,true);
+  for(let t=1700;t<3200;t+=50){
+    tick(t);
+    assert.equal(element.hidden,true);
+  }
+  tick(3200);
+  assert.equal(element.hidden,false);
+});
