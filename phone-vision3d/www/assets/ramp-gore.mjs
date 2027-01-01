@@ -22,8 +22,20 @@ export function goreEdges(samples, roadHalf, rampHalf, scale) {
         out.push([tip, tip, 0, 0]);
         before.point = mix(before.point, point);
       }
-      run += Math.hypot(point[0] - before.point[0], point[1] - before.point[1]) * scale;
-      out.push([...edges(at, point, side), run, gap]);
+      const length = Math.hypot(point[0] - before.point[0], point[1] - before.point[1]) * scale;
+      if (!(length > .001)) continue;
+      const prior = out.at(-1), pair = edges(at, point, side);
+      // Interpolate the very last station. Extending a full sample past
+      // the width limit leaves a spur on a sharply diverging exit.
+      const f = Math.min(1, (limits.long-run)/length,
+        gap>limits.wide ? (limits.wide-prior[3])/(gap-prior[3]) : 1);
+      if (f<1) {
+        const edge = k => prior[k].map((v,i)=>v+(pair[k][i]-v)*f);
+        out.push([edge(0),edge(1),run+f*length,prior[3]+(gap-prior[3])*f]);
+        break;
+      }
+      run += length;
+      out.push([...pair,run,gap]);
       if (gap >= limits.wide || run >= limits.long) break;
     } else if (out.length) break;
     before = { point, at, gap };
@@ -75,7 +87,8 @@ export function hatchGeometry(engine, { edges, center }) {
   for (let s = 5; s < end - .8; s += 2.8) {
     const { gap } = place(edges, s, .5);
     if (gap < .6) continue;
-    const back = Math.min(1.6, gap * .5), wide = .75;
+    // Narrow chevrons taper into the painted nose rather than forming a solid bar.
+    const back = Math.min(1.6, gap * .5), wide = Math.min(.75,gap*.42);
     for (const side of [0, 1]) quads.push([at(s, side), at(s + wide, side), at(s - back, .5), at(s - back + wide, .5)]);
   }
   return shape(engine, quads, center, -.004, []);

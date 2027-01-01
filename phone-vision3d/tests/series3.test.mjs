@@ -842,3 +842,15 @@ test("mapped columns are suppressed where a bridge is still climbing",async()=>{
  assignPiers([deck],[[0,0]]);
  assert.equal(deck.piers,undefined);
 });
+
+import {goreEdges as splitEdges} from "../www/assets/ramp-gore.mjs";
+test("a diverging gore ends exactly at either physical limit in both directions",()=>{
+ for(const sign of [1,-1]) for(const slope of [.04,.26]){
+  const points=Array.from({length:40},(_,i)=>({point:[sign*(6+i*3*slope),i*3],
+   at:[0,i*3],out:[sign,0],away:6+i*3*slope}));
+  const edges=splitEdges(points,4,2,1), [a,b,run,width]=edges.at(-1);
+  assert.ok(run<=75.0001 && width<=5.0001);
+  assert.ok(Math.abs((b[0]-a[0])*sign-width)<1e-6);
+  assert.ok(Math.abs(slope>.1 ? width-5 : run-75)<1e-6);
+ }
+});
