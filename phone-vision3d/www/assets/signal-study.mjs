@@ -32,16 +32,33 @@ export function candidate(rgba,w,h) {
     }
     const dx=r-l+1,dy=b-t+1;
     if(count<4 || dx>dy*2 || dy>dx*2 || Math.max(dx,dy)>w*.03 || count<.35*dx*dy) continue;
+    // A patch in a bright surface can pass the colour thresholds.
+    // Require separation from a narrow surround before pairing it.
+    if(l<2 || r>=w-2 || t<2 || b>=h-2) continue;
+    let surround=0,bright=0;
+    const channel=c===3?1:0;
+    for(let k=0;k<count;k++) bright+=rgba[4*stack[k]+channel];
+    for(let x=l;x<=r;x++) {
+      surround+=rgba[4*((t-2)*w+x)+channel]+rgba[4*((b+2)*w+x)+channel];
+    }
+    for(let y=t;y<=b;y++) {
+      surround+=rgba[4*(y*w+l-2)+channel]+rgba[4*(y*w+r+2)+channel];
+    }
+    if(bright/count-surround/(2*(dx+dy))<32) continue;
     spots.push({c,x:(l+r)/2,y:(t+b)/2,size:Math.max(dx,dy)});
     if(spots.length>50) return null;
   }
-  let result=0;
+  let result=0, row=0, diameter=0;
   for(const a of spots) for(const b of spots) {
     const gap=b.x-a.x, size=Math.max(a.size,b.size);
     if(gap<w*.034 || gap>w*.21 || gap<4*size || gap>19*size ||
         Math.abs(a.y-b.y)>Math.max(2,gap*.12) || size>2*Math.min(a.size,b.size) ||
         Math.abs((a.x+b.x)/2-w/2)>w*.18) continue;
     if(a.c!==b.c || (result && result!==a.c)) return null;
+    // Two distinct vertical rows may serve different movements.
+    if (result && Math.abs(row-(a.y+b.y)/2)>2*Math.max(size,diameter)) return null;
+    row=(a.y+b.y)/2;
+    diameter=size;
     result=a.c;
   }
   return [null,"red","amber","green"][result];

@@ -8,6 +8,7 @@ export async function review(file, classify=colourOf) {
   if (magic[0]===31 && magic[1]===139) stream=stream.pipeThrough(new DecompressionStream("gzip"));
   const totals={red:0,amber:0,green:0,unknown:0,photos:0};
   let pending="", bytes=0;
+  let prior=null, consecutive=0;
   const decoder=new TextDecoder();
   async function line(s) {
     if(s.length>6*MB) throw Error("line");
@@ -17,6 +18,23 @@ export async function review(file, classify=colourOf) {
     if(++totals.photos>500) throw Error("count");
     const result=await classify(row.decoded);
     totals[result || "unknown"]++;
+    // Count a run once. Do not link different junctions or repeat a frame.
+    const distance=row.decoded?.junction;
+    if(result && row.decoded?.mapped===true && Number.isFinite(distance) &&
+       distance>=0 && distance<=130 && Number.isFinite(row.t)) {
+      const dt=row.t-prior?.at;
+      const join=prior && prior.colour===result && dt>=.25 && dt<=3.6 &&
+        distance<=prior.distance+3 && prior.distance-distance<=dt*45+3;
+      consecutive=join ? consecutive+1 : 1;
+      if (consecutive===3) {
+        totals.runs ??= {red:0,amber:0,green:0};
+        totals.runs[result]++;
+      }
+      prior={at:row.t,colour:result,distance};
+    } else {
+      prior=null;
+      consecutive=0;
+    }
   }
   const reader=stream.getReader();
   try {

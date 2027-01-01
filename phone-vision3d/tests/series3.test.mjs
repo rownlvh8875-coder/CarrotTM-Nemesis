@@ -74,3 +74,25 @@ test("surface water requires a closed and uncovered footprint",()=>{
  const map=parseSceneryMap({type:"FeatureCollection",features:[feature(ring),feature(ring.slice(0,-1)),feature(ring,{covered:"yes"})]});
  assert.equal(map.objects.length,1);assert.equal(map.objects[0].kind,"water");
 });
+
+import {review} from "../www/assets/signal-review.mjs";
+test("offline signal research counts repeated candidates once and breaks on a new junction",async()=>{
+ const photos=[70,65,60,55,50,100,95,90,85,80,null,50,45];
+ const raw=photos.map((junction,i)=>JSON.stringify({t:i*.5,service:"signalPicture",decoded:{junction,mapped:true}})).join("\n");
+ const result=await review(new Blob([raw]),()=>"green");
+ assert.equal(result.photos,13);
+ assert.deepEqual(result.runs,{red:0,green:2,amber:0});
+});
+
+import {candidate} from "../www/assets/signal-study.mjs";
+test("street reflections and multiple lamp rows cannot assert a colour",()=>{
+ function lamps(background,rows) {
+   const image=new Uint8Array(320*100*4).fill(background);
+   for(const row of rows) for(const x of [136,182])
+     for(let i=0;i<4;i++)for(let j=0;j<4;j++) image.set([225,81,55,255],4*((row+j)*320+x+i));
+   return candidate(image,320,100);
+ }
+ assert.equal(lamps(30,[35]),"red");
+ assert.equal(lamps(217,[35]),null);
+ assert.equal(lamps(15,[31,64]),null);
+});
