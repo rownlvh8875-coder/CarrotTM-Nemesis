@@ -126,3 +126,30 @@ test("low wheel-speed noise cannot advance a locked street between fixes",()=>{
   const later=gps.pose(1100,.1);
   assert.equal(current.y,later.y);
 });
+
+test("a standstill between GNSS fixes invalidates the last movement pair until two new fixes",()=>{
+  const gps=new SurroundingsPosition();
+  const moving=(t,m)=>gps.observe(sample(t,37+m/111320,{speed:10}),t);
+  moving(0,0);
+  moving(200,2);
+  assert.equal(gps.drawingSpeed(210,undefined),10);
+  assert.equal(gps.drawingSpeed(240,0),0);
+  assert.equal(gps.drawingSpeed(260,null),0);
+  gps.observe(sample(200,37,{speed:10}),300);
+  assert.equal(gps.drawingSpeed(310,null),0);
+  moving(400,4);
+  assert.equal(gps.drawingSpeed(410,null),0);
+  moving(600,6);
+  assert.equal(gps.drawingSpeed(610,null),10);
+  assert.equal(gps.drawingSpeed(1250,null),0);
+});
+
+test("a held stop cannot be the starting fix of a GPS-only movement pair",()=>{
+  const gps=new SurroundingsPosition();
+  gps.observe(sample(0,37),0,12);
+  gps.observe(sample(200,37),200,0);
+  gps.observe(sample(400,37+2.4/111320),400);
+  assert.equal(gps.drawingSpeed(410,NaN),0);
+  gps.observe(sample(600,37+4.8/111320),600);
+  assert.equal(gps.drawingSpeed(610,NaN),12);
+});

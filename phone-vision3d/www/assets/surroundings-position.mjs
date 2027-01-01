@@ -25,6 +25,7 @@ export class SurroundingsPosition {
 
   reset() {
     this.motionFix = null;
+    this.motionBarrier = -Infinity;
     this.fix = this.anchor = this.courseOrigin = this.pending = this.stop = null;
     this.accuracy = this.stopAccuracy = Infinity;
     this.heading = this.pendingHeading = null;
@@ -68,6 +69,7 @@ export class SurroundingsPosition {
     this.motionFix=null;
     if (measured && speed<=55 && horizontalAccuracy>0 && horizontalAccuracy<=5 &&
         elapsed>=.08 && elapsed<=1.5 && this.accuracy<=5 && !this.pending &&
+        !this.stop && prior.at>this.motionBarrier &&
         Number.isFinite(this.heading) && turn(this.heading,bearingDeg)<30) {
       const dx=(lon-prior.lon)*111320*Math.cos(lat*Math.PI/180), dy=(lat-prior.lat)*111320;
       const along=dx*Math.sin(bearingDeg*Math.PI/180)+dy*Math.cos(bearingDeg*Math.PI/180);
@@ -122,7 +124,15 @@ export class SurroundingsPosition {
   }
 
   drawingSpeed(now, wheel) {
-    if (Number.isFinite(wheel)) return wheel;
+    if (Number.isFinite(wheel)) {
+      // A standstill can arrive between fixes. A brief wheel dropout
+      // must not revive a pre-stop pair or pair across that stop.
+      if (wheel<.3 && Number.isFinite(now)) {
+        this.motionFix=null;
+        this.motionBarrier=now;
+      }
+      return wheel;
+    }
     const p=this.motionFix;
     return p && !this.pending && !this.stop && now>=p.at && now-p.at<650 ? p.speed : 0;
   }
