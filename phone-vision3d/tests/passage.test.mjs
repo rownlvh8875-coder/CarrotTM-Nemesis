@@ -225,3 +225,27 @@ test('preview tunnel follows a curved simulated road and resets beyond the bridg
   assert.equal(at(900).bridge,0);
   assert.equal(at(1056).tunnel.entry,65);
 });
+
+import {PassageLayer} from '../www/assets/passage-layer.js';
+test('tunnel geometry reuses bounded buffers across repeated portals and quality changes',()=>{
+  const layer=Object.create(PassageLayer.prototype);
+  for (const key of ['coords','tints','positions']) layer[key]=new Attribute(new Float32Array(3600*3),3);
+  layer.mesh=new Mesh(new Geometry(),new BasicMaterial());
+  const profile={center:x=>2*Math.sin(x/40)};
+  const draw=(entry,exit,low)=>{
+    layer.low=low;
+    layer.draw(4,entry,exit,profile);
+    const count=layer.mesh.geometry.drawRange.count;
+    assert.ok(count <= layer.positions.count);
+    for(const attr of [layer.coords,layer.positions,layer.tints]) {
+      assert.equal(attr.updateRanges.length,count?1:0);
+      if(count) assert.equal(attr.updateRanges[0].count,count*3);
+      assert.ok(attr.array.subarray(0,count*3).every(Number.isFinite));
+    }
+    return count;
+  };
+  assert.equal(draw(160,500,false),0);
+  assert.ok(draw(-100,200,true)<draw(-100,200,false));
+  for(let n=0;n<4;n++) for(let x=130;x>-160;x-=5) draw(x,x+130,!!(n%2));
+  assert.equal(draw(-300,-30,false),0);
+});

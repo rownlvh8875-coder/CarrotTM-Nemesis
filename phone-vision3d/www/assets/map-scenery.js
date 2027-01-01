@@ -826,6 +826,10 @@ export class SceneryMapLayer {
       this.hidePose();
       return;
     }
+    if (this.passage.low !== !!low) {
+      this.passage.low = !!low;
+      this.passage.revision = -1;
+    }
     let state = demo && !trackPassage ? this.passage.preview(demo,theme) : this.passage.update(trackPassage, pose, motion, yawRate, now, theme);
     if (this.pendingOfflineMap && !state?.estimated && !state?.recovering) {
       this.use(this.pendingOfflineMap, this.source);

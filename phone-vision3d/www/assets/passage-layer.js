@@ -192,12 +192,15 @@ export class PassageLayer {
     const covered = kind !== passageKinds.cutting;
     const height = covered ? 4.7 : 2.4;
     let i = 0;
+    const steps = kind === passageKinds.tunnel ? (this.low ? 6 : 12) : 1;
+    const vertex = (v, offset, surface, tone) => {
+      this.coords.setXYZ(i, -v[2]-entry, offset, surface);
+      this.tints.setXYZ(i, tone,tone,tone);
+      this.positions.setXYZ(i++, v[0],v[1],v[2]);
+    };
     const writeQuad = (a, b, c, d, tone = 1, surface = 0, lo = 0, hi = 0) => {
-      for (const v of [a, b, c, a, c, d]) {
-        this.coords.setXYZ(i, -v[2]-entry, v===a || v===d ? lo : hi, surface);
-        this.tints.setXYZ(i, tone,tone,tone);
-        this.positions.setXYZ(i++, ...v);
-      }
+      vertex(a,lo,surface,tone); vertex(b,hi,surface,tone); vertex(c,hi,surface,tone);
+      vertex(a,lo,surface,tone); vertex(c,hi,surface,tone); vertex(d,lo,surface,tone);
     };
     const cross = x => {
       const center = profile ? profile.center(x) : -geometry.centerLeft(x);
@@ -220,7 +223,6 @@ export class PassageLayer {
           writeQuad(bed(a[0]),bed(a[3]),bed(b[3]),bed(b[0]),1,-1);
           const roof = (section,u) => [section[0][0]+width*(1+u),
             section[0][1]+crown(kind,width,u),section[0][2]];
-          const steps = kind === passageKinds.tunnel ? 12 : 1;
           let left = a[1], right = b[1];
           for(let j=1;j<=steps;j++){
             const u=2*j/steps-1;
@@ -234,24 +236,35 @@ export class PassageLayer {
       if (covered) for (const x of [entry, exit]) {
         if (x < -24 || x > 126) continue;
         const center = profile ? profile.center(x) : -geometry.centerLeft(x), floor = profile ? 0 : geometry.floorHeight(x);
-        const steps = kind === passageKinds.tunnel ? 12 : 1;
         const depth = Math.min(.85, (exit-entry)/3) * (x === entry ? 1 : -1);
         const rim = (u,outer=0,z=0) => [center + (width+outer)*u, floor+crown(kind,width,u)+outer, -x-z];
+        const crest = floor + crown(kind,width,0) + .96;
+        const topEdge = u => [center+(width+.58)*u,crest,-x];
         for (let j=0;j<steps;j++) {
           const u=2*j/steps-1, v=2*(j+1)/steps-1;
           writeQuad(rim(u),rim(v),rim(v,.58),rim(u,.58),1.45);
+          writeQuad(rim(u,.58),rim(v,.58),topEdge(v),topEdge(u),.94);
           // The continuous ceiling already covers the inside of this lip.
           writeQuad(rim(u,.58),rim(v,.58),rim(v,.58,depth),rim(u,.58,depth),1.8);
         }
         for(const side of [-1,1]) {
           const base=[center+side*width,floor,-x];
           const outer=[base[0]+side*.58,floor,-x];
+          const shoulder = outer[0]+side*1.35;
+          writeQuad(outer,[shoulder+side*.7,floor,-x],[shoulder,crest,-x],topEdge(side),.83);
           writeQuad(base,outer,rim(side,.58),rim(side),1.28);
           writeQuad(outer,[outer[0],floor,-x-depth],rim(side,.58,depth),rim(side,.58),.65);
         }
       }
     }
-    this.coords.needsUpdate = this.tints.needsUpdate = this.positions.needsUpdate = true;
+    // Only the visible prefix changed. Offscreen updates may accumulate before a render.
+    for (const attr of [this.coords,this.tints,this.positions]) {
+      attr.clearUpdateRanges();
+      if (i) {
+        attr.addUpdateRange(0,i*3);
+        attr.needsUpdate = true;
+      }
+    }
     this.mesh.geometry.setDrawRange(0, i);
   }
 }
