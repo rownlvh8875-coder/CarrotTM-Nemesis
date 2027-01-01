@@ -78,3 +78,11 @@ test("building shade closes identically for open and closed outlines",()=>{
   const shade=ring=>shadeGeometry({Geometry,Attribute},[{kind:"building",rings:[ring],height:12}],1);
   assert.deepEqual(shade(points).attributes.position.array,shade([...points,points[0]]).attributes.position.array);
 });
+
+test("building foot has bounded directional shade",()=>{
+ const a=shadeGeometry({Geometry,Attribute},[{kind:"building",height:9,rings:[[[0,0],[8,0],[8,12],[0,12]]]}],1);
+ const c=a.attributes.color, alpha=[];
+ for(let i=0;i<c.count;i++) if(c.getW(i)>0)alpha.push(c.getW(i));
+ assert.ok(Math.min(...alpha)>=.27 && Math.max(...alpha)<=.41);
+ assert.ok(Math.max(...alpha)-Math.min(...alpha)>.04);
+});

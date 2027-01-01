@@ -44,7 +44,7 @@ export const themes = {
 
 /** Height in metres of the hills on the horizon, around the full circle. */
 export function hillHeight(angle) {
-  return Math.max(12, 23 + 9 * Math.sin(angle * 3 + .7) + 6 * Math.sin(angle * 7 + 2.1) + 2.5 * Math.sin(angle * 17));
+  return Math.max(12, 23 + 9 * Math.sin(angle * 3 + .7) + 6 * Math.sin(angle * 7 + 2.1) + 2.5 * Math.sin(angle * 17) + 1.3 * Math.sin(31*angle+.65) + .7*Math.cos(47*angle));
 }
 
 // Arrows along the path: spacing, length, half width and thickness in metres.

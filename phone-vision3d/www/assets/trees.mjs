@@ -120,7 +120,8 @@ export function treeMaterial() {
 		float fine = sin(p.x * 3.1 + p.z) * sin(p.y * 3.7 + p.x) * sin(p.z * 3.3 + p.y);
 		float facing = dot(normalize(vOut), normalize(vEye));
 		if (facing < clear * (.22 + .3 * tuft + .12 * fine)) discard;
-		diffuseColor.rgb *= 1.0 + clear * (.26 * tuft + .16 * fine);
+		float crownLight = smoothstep(-.7,.85,normalize(vOut).y);
+        diffuseColor.rgb *= (.83+.28*crownLight)*(1.0 + clear * (.25 * tuft + .14 * fine));
 	}`);
   };
   return material;

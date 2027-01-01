@@ -6001,7 +6001,9 @@ var wv = class {
       p += 1;
       const shade = Math.min(shadeWidth[r.kind] * r.scale, 2 * (r.back - l.shadow.clearM)) * v;
       this.pos.y = d.GROUND_LIFT_M + 0.01;
-      this.scl.set(shade, 1, shade);
+      this.q.setFromAxisAngle(this.yAxis,0);
+      this.pos.z += .12*shade;
+      this.scl.set(shade*.92, 1, shade*(1+.21*r.tall));
       this.shadows.setMatrixAt(m++, this.m4.compose(this.pos, this.q, this.scl));
     }
     for (const mesh of this.trees) {
@@ -6182,7 +6184,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.97.0";
+const appVersion = "2.98.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

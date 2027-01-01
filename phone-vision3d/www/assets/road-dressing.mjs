@@ -3,7 +3,7 @@
 import { $o as Mesh, co as Geometry, Xa as Attribute, Vo as Basic, J as Color } from "./three-runtime.js";
 import { hillHeight, chevrons, chevronSpots } from "./fsd-look.mjs";
 
-const steps = 160, radius = 370;
+const steps = 240, radius = 370;
 
 /** The colour the ground fades to far away. */
 export const farHaze = look => new Color(look.sky).lerp(new Color(look.ground), .3);

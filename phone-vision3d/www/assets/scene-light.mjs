@@ -56,7 +56,11 @@ export function addWindows(material, night, detail = { value: 1 }) {
 			vec3 sky = mix(vec3(.40, .47, .55), vec3(.74, .84, .93), clamp(at.y * .9 + own * .3 - .1, 0.0, 1.0));
 			// Set back into the wall: shade below the upper edge and beside the left one.
 			sky *= 1.0 - .38 * smoothstep(size.y - .07, size.y, off.y) - .2 * smoothstep(size.x - .05, size.x, -off.x);
-			// Frame between two panes.
+			// Vary blinds per room, fixed to the building and filtered at distance.
+            float blindEdge = .53 + .36*own;
+            float blind = step(.47,own)*smoothstep(blindEdge-blur.y,blindEdge+blur.y,at.y);
+            sky = mix(sky,vec3(.53,.55,.56),blind*.59);
+            // Frame between two panes.
 			float bar = 1.0 - smoothstep(.012, .012 + blur.x, abs(vFacade.z > 1.5 ? abs(off.x) - .22 : off.x));
 			pane = mix(pane, mix(mix(sky, vec3(.95), bar * .7), pane * (1.0 - .3 * bar), windowNight), clear);
 			// A ledge below the window, a joint at every floor and a darker foot.
@@ -99,8 +103,10 @@ export function shadeGeometry(engine, items, scale) {
       for (let i = 0; i < n; i++) {
         const p = normals[(i + n - 1) % n], q = normals[i];
         const f = width / Math.max(.6, 1 + p[0] * q[0] + p[1] * q[1]);
-        inner.push(add(ring[i][0], ring[i][1], .34, -.004));
-        outer.push(add(ring[i][0] + (p[0] + q[0]) * f, ring[i][1] + (p[1] + q[1]) * f, 0, -.004));
+        // A soft ambient foot and a longer penumbra on the shaded side.
+        const shade = Math.max(-1,Math.min(1,(p[0]+q[0])*.35-(p[1]+q[1])*.22));
+        inner.push(add(ring[i][0], ring[i][1], .34 + .06*shade, -.004));
+        outer.push(add(ring[i][0] + (p[0] + q[0]) * f*(1+.4*shade), ring[i][1] + (p[1] + q[1]) * f*(1+.4*shade), 0, -.004));
       }
       for (let i = 0; i < n; i++) quad(inner[i], outer[i], outer[(i + 1) % n], inner[(i + 1) % n]);
     } else if (item.kind === "deck" && item.raise > 0) {
