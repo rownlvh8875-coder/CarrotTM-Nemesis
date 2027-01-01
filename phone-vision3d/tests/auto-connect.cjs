@@ -33,7 +33,9 @@ function standIn(saved) {
       // A real message also resets the silence watchdog and ends a rescue.
       if (source.rescue.active || source.rescue.failed) source.endRescue();
       const t = source.lastMsg = performance.now(), push = (service, decoded) => bus.push({ t: t / 1000, service, decoded }, t);
-      push("carState", { gearShifter: gear, vEgo: speed });
+      if (!window.pauseCar) push("carState", { gearShifter: gear, vEgo: speed,
+        leftBlinker: !!window.testSignals, leftBlindspot: !!window.testSignals });
+      if (window.testSignals && !window.pauseAssist) push("selfdriveState", {enabled:true});
       push("modelV2", { frameId: window.freezeModel ? frame : ++frame, position: line(0), laneLines: [-5.2, -1.7, 1.7, 5.2].map(line),
         laneLineProbs: [.9, .9, .9, .9], laneLineStds: [.1, .1, .1, .1], roadEdges: [-6, 6].map(line), roadEdgeStds: [.2, .2] });
       push("radarState", { leadOne: { status: true, radar: true, dRel: 25, yRel: 0, vRel: 0, vLeadK: speed, radarTrackId: 3, modelProb: .99 },
@@ -222,6 +224,30 @@ const cases = {
     });
     assert.equal(rows[0].meta.format, "carrot-vision3d-recording");
     for (const name of ["carState", "modelV2", "radarState"]) assert.ok(rows.filter(r => r.service === name).length > 10, name);
+    return page;
+  },
+  async "vehicle and assist feeds expire independently and recover without a socket change"(browser) {
+    const page = await open(browser, {host:"192.168.43.7"});
+    await page.evaluate(() => {window.testSignals=true;window.drive(15);});
+    await page.waitForFunction(() => window.__cv.vehicles.lead && document.querySelector("#chipEngaged.on") &&
+      document.querySelector("#sigLeft.bsd-on") && document.querySelector("#speed").textContent==="54");
+    const state = () => page.evaluate(() => ({
+      speed:document.querySelector("#speed").textContent,
+      blind:!!document.querySelector("#sigLeft.bsd-on"),
+      active:!!document.querySelector("#chipEngaged.on"),
+      lead:!!window.__cv.vehicles.lead,
+      stale:!document.querySelector("#stale").hidden
+    }));
+    await page.evaluate(()=>{window.pauseCar=true;});
+    await page.waitForTimeout(1300);
+    // Radar tracking requires a fresh ego speed. Losing assist alone does not.
+    assert.deepEqual(await state(),{speed:"–",blind:false,active:true,lead:false,stale:false});
+    await page.evaluate(()=>{window.pauseCar=false;window.pauseAssist=true;});
+    await page.waitForTimeout(1300);
+    assert.deepEqual(await state(),{speed:"54",blind:true,active:false,lead:true,stale:false});
+    await page.evaluate(()=>{window.pauseAssist=false;});
+    await page.waitForFunction(()=>!!document.querySelector("#chipEngaged.on"));
+    await page.evaluate(()=>clearInterval(window.feed));
     return page;
   },
   async "a frozen model expires despite transport heartbeats and recovers on a new frame"(browser) {

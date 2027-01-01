@@ -7210,6 +7210,8 @@ function kb(e) {
     a = ty.sceneLevel * (1 - i);
   ny.setLevel(a), ry.setLevel(a), hy.setSceneLevel(ty.sceneLevel);
   syncLaneStream();
+  // Keep the camera's parking hysteresis separate from live HUD freshness.
+  if (Ny === "live" && streamAge("carState", e) >= d.SHOWCASE.freshMs) n = null;
   const modelClock = laneClockNow();
   // A live socket can keep resending the same frozen camera model.
   const modelAge = Ny === "live" ? ageAt(modelFrames.frameAt,e) : zv.age("modelV2",e);
@@ -7264,9 +7266,10 @@ function kb(e) {
   let p = modelAge,
     m = My?.connection ?? { state: `idle`, text: `` };
   const laneClock = performance.now();
+  const carStateAge = Ny === "live" ? streamAge("carState", laneClock) : zv.age("carState", laneClock);
   gb(m, e);
   let h = Pv(p, m, My?.recovery, Ny),
-    g = h ? null : at(zv.get(`selfdriveState`));
+    g = h || (Ny === 'live' && streamAge('selfdriveState', e) >= 1000) ? null : at(zv.get(`selfdriveState`));
   __(Wy, "is-fading", !h && quiet > d.STALL.fadeMs && Number.isFinite(quiet));
   const people = Ny === "live" ? vehicleCamera.users.sample(e, n?.vEgo ?? 0, u)
     : Ny === "sim" && Fv.get("people") !== "0" ? demoUsers(e, o) : Ay;
@@ -7330,7 +7333,7 @@ function kb(e) {
     now: laneClock,
     driving: !h && !r && !Ty.reverse && n?.gear !== 'P' && n?.gear !== 'R',
     automatic: $.automaticCamera !== false,
-    car: zv.get('carState'), carAge: zv.age('carState', laneClock),
+    car: zv.get('carState'), carAge: carStateAge,
     model: zv.get('modelV2'), modelAge,
   });
   const passage = mapScenery.passageState;
@@ -7344,7 +7347,7 @@ function kb(e) {
   const contextGuide=mapScenery.placed.visible && !mapScenery.guide.state?.unsure ? mapScenery.guide.state : null;
   const autoView=!waiting && !r && !h && !Ty.reverse && !down && ty.driveOrbit.automatic &&
     !ty.driveOrbit.touching && laneClock>=ty.driveOrbit.manualUntil &&
-    zv.age("carState",laneClock)<500 && laneDisplay.fresh(modelClock);
+    carStateAge<500 && laneDisplay.fresh(modelClock);
   const inChange=autoView && laneChangeActive(laneClock);
   const bend = autoView && eb.count>2 && !inChange ? curvePreview(sb,n?.vEgo,Z[eb.count-1]) : 0;
   laneGlance(ty.contextView,t,inChange,inChange ? ot(zv.get("lateralPlan")).dir : 0);
@@ -7354,7 +7357,6 @@ function kb(e) {
       !ty.driveOrbit.touching && laneClock>=ty.driveOrbit.manualUntil));
   ty.updateCamera(t, ab(tb, 10), ab(tb, d.CAMERA.lookAhead));
   let T = ty.showcase > 0.5;
-  const carStateAge = zv.age("carState", laneClock);
   const forwardGear = ["D", "S", "L", "B", "E", "M"].includes(n?.gear);
   const roadActive =
     o !== null &&
