@@ -340,6 +340,11 @@ export function deckSections(points, scale) {
   return sections;
 }
 
+// Lane widths are not a measure of the physical concrete curb.
+export function railInset(halfWidth) {
+  return Math.min(.14,.32/Math.max(1,halfWidth));
+}
+
 // Slab, underside, tapered parapets and explicitly mapped supports.
 export function deckGeometry(engine, item) {
   const path = item.rings[0], half = item.width / 2, rise = deckHeight * Math.min(3, item.raise);
@@ -350,9 +355,10 @@ export function deckGeometry(engine, item) {
     const p = path[i], top = p[2] * (rise + .9), low = Math.max(0,top-.9);
     const lip = .8*Math.min(1, p[2]*6);
     const radius = half*(p[3] ?? 1);
+    const inner = 1-railInset(radius*(item.way?.scale || 1));
     // Around the section: bottom, outer wall, wall top, inner wall, road.
-    for (const [side, y, tint] of [[-1, low, .5], [-1, top + lip, .92], [-.955, top + lip, 1.5], [-.955, top, .8],
-      [.955, top, .8], [.955, top + lip, 1.5], [1, top + lip, .92], [1, low, .5]]) {
+    for (const [side, y, tint] of [[-1, low, .5], [-1, top + lip, .92], [-inner, top + lip, 1.65], [-inner, top, .69],
+      [inner, top, .69], [inner, top + lip, 1.65], [1, top + lip, .92], [1, low, .5]]) {
       vertices.push(p[0] + nx * radius * side - item.center[0], y, -(p[1] + ny * radius * side - item.center[1]));
       colors.push(tint, tint, tint);
     }
@@ -375,7 +381,14 @@ export function deckGeometry(engine, item) {
       for(let i=0;i<2;i++) indices.push(p+i,q+i,p+i+1,q+i,q+i+1,p+i+1);
     }
   }
+  // Interpolate across the underside, leaving mapped piers outside the pattern.
+  const section = new Float32Array(vertices.length/3);
+  for (let j=0;j<path.length;j++) {
+    for(let k=0;k<8;k++) section[8*j+k] = k<4 ? -1 : 1;
+  }
+  section.fill(1,path.length*8);
   const geometry = new engine.Geometry();
+  geometry.setAttribute("beamSide",new engine.Attribute(section,1));
   geometry.setAttribute("position", new engine.Attribute(new Float32Array(vertices), 3));
   geometry.setAttribute("color", new engine.Attribute(new Float32Array(colors), 3));
   geometry.setIndex(indices);

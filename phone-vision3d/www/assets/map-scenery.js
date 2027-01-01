@@ -587,16 +587,16 @@ export class SceneryMapLayer {
     // Two passes would rebuild both materials in every frame.
     this.deck.forceSinglePass = this.crossing.forceSinglePass = true;
     this.deck.onBeforeCompile = shader => {
-      shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying float vAway, vSide;\nvoid main() {')
+      shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute float beamSide; varying float vBeam; varying float vAway, vSide;\nvoid main() { vBeam=beamSide;')
         .replace('#include <project_vertex>', '#include <project_vertex>\n\tvAway = -mvPosition.z; vSide = mvPosition.x;');
-      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying float vAway, vSide;\nvoid main() {')
-        .replace('#include <color_fragment>', '#include <color_fragment>\n\tdiffuseColor.a *= smoothstep(5.0, 16.0, vAway) * mix(smoothstep(15.0, 36.0, vAway), 1.0, smoothstep(0.20, 0.65, abs(vSide)/max(1.0,vAway)));\n\tif (diffuseColor.a < 0.01) discard;');
+      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying float vBeam; varying float vAway, vSide;\nvoid main() {')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n\tfloat band = 1.-smoothstep(.04,.085,abs(abs(vBeam)-.6)); diffuseColor.rgb *= 1.-.34*band*(1.-smoothstep(.02,.15,fwidth(vBeam)))*(1.-smoothstep(.51,.69,vColor.r)); diffuseColor.a *= smoothstep(5.0, 16.0, vAway) * mix(smoothstep(15.0, 36.0, vAway), 1.0, smoothstep(0.20, 0.65, abs(vSide)/max(1.0,vAway)));\n\tif (diffuseColor.a < 0.01) discard;');
     };
     // Empty and unseen: lets the app prepare every material before the first house, crossing or bridge.
     // The same attributes as the real shapes: the shader depends on them.
-    for (const [material, ...names] of [[this.wall, 'color', 'normal', 'facade'], [this.shade, 'color'], [this.road, 'color', 'lay', 'clear'], [this.sidewalk, 'lay', 'clear'], [this.crossing], [this.deck, 'color']]) {
+    for (const [material, ...names] of [[this.wall, 'color', 'normal', 'facade'], [this.shade, 'color'], [this.road, 'color', 'lay', 'clear'], [this.sidewalk, 'lay', 'clear'], [this.crossing], [this.deck, 'color', 'beamSide']]) {
       const empty = new engine.Geometry();
-      const size = name => name === 'lay' || material === this.shade && name === 'color' ? 4 : name === 'clear' ? 1 : 3;
+      const size = name => name === 'lay' || material === this.shade && name === 'color' ? 4 : name === 'clear' || name === 'beamSide' ? 1 : 3;
       for (const name of ['position', ...names]) empty.setAttribute(name, new engine.Attribute(new Float32Array(3 * size(name)), size(name)));
       const ready = new engine.Mesh(empty, material);
       ready.visible = false;

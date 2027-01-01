@@ -3788,8 +3788,9 @@ vFlow = vec2(-position.z, -position.x);`,
           S = v * p,
           C = Z[d] + x * a,
           w = f.yl[d] + S * a,
-          T = Z[d] + x * o,
-          E = f.yl[d] + S * o;
+          lipWidth = o + (a + .32 - o)*rail,
+          T = Z[d] + x * lipWidth,
+          E = f.yl[d] + S * lipWidth;
         n.writeVert(t, C, w, 0, s, open),
           n.writeVert(t + 1, C, w, top, c, open),
           n.writeVert(r, C, w, top, c, open),
@@ -6198,7 +6199,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.2.0";
+const appVersion = "3.3.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

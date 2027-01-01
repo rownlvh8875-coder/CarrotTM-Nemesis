@@ -22,3 +22,9 @@ test("vary lighting with both tunnel mouths, never with the clipped mesh length"
   l.draw(4,-340,80,{center:()=>0});
   assert.equal(l.portalSpan.value,420);
 });
+
+import { railInset } from "../www/assets/road-levels.mjs";
+test("bridge rail remains narrow even on a wide carriageway",()=>{
+ for (const half of [3,6,12,18]) assert.ok(Math.abs(railInset(half)*half-.32)<1e-6);
+ assert.ok(railInset(1)<=.14);
+});
