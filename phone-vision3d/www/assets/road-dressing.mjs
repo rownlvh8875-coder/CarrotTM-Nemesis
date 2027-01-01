@@ -102,13 +102,16 @@ export function exitBoard(state) {
     if(best && Math.abs(best.distance-e.distance)<8) return null;
     if(!best || e.distance<best.distance) best=e;
   }
-  if(!best?.destination) {
-    const near=state.events.find(e=>e.type==="panel" && e.distance>=15 && e.distance<=98);
+  // A nearby mapped sign should not disappear behind a distant exit board.
+  let near=null;
+  for (const e of state.events) if(e.type==="panel" && e.distance>=18 && e.distance<=98 &&
+    (!near || e.distance<near.distance)) near=e;
+  if(!best?.destination || (near && near.distance+28<best.distance)) {
     return near ? {point:near.point,dir:1,name:near.panel.text,kind:near.panel.kind,ref:""} : null;
   }
   const reference=best.refText?.split(";")[0]?.trim();
   return {point:best.point,dir:best.side==="왼쪽"?-1:1,
-    name:best.destination.split(";")[0].trim().slice(0,14),
+    name:compactDestination(best.destination),
     ref:reference && reference.length<=8 ? reference : "",
     fast:/^(motorway|trunk)/.test(state.way.kind)};
 }
@@ -154,7 +157,7 @@ export class DirectionBoard {
     c.lineWidth=4;c.strokeRect(7,7,498,146);
     const x=dir>0?437:75;
     c.textAlign="center";c.textBaseline="middle";
-    c.font="bold 71px sans-serif";c.fillText(name,256-dir*51,64,348);
+    c.font="bold "+(name.length>6 ? 51 : 71)+"px sans-serif";c.fillText(name,256-dir*51,64,348);
     c.font="bold 32px sans-serif";c.fillText((ref?ref+"   ":"")+"진출",256-dir*51,121,345);
     c.lineWidth=12;c.lineJoin="round";c.lineCap="round";
     c.beginPath();c.moveTo(x-dir*25,116);c.lineTo(x+dir*26,44);c.lineTo(x-dir*18,49);
@@ -203,4 +206,9 @@ export function markingWear(shader, flow, amplitude, grid) {
       float clarity=1.-smoothstep(.025,.22,fwidth(stripeXY.x));
       diffuseColor.rgb *= 1.-min(.12,paintAmp.x*1.2)*clarity*mottled;
     `);
+}
+
+export function compactDestination(raw){
+  const name=raw.split(";")[0].trim();
+  return name.length<=8 ? name : name.slice(0,5)+"…"+name.slice(-2);
 }

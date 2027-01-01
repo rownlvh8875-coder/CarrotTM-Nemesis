@@ -398,3 +398,20 @@ test("a radar cut-in pauses body updates and a clear view resumes the same track
   assert.equal(tick(1000,[van])[0].id,8);
   assert.equal(f.evidence.get(8).at,1000);
 });
+
+import {roundedRamp} from "../www/assets/surface-roads.mjs";
+import {compactDestination} from "../www/assets/road-dressing.mjs";
+test("ramp rounding is confined to the drawn bend and protects junctions",()=>{
+ const path=[[0,0],[10,0],[20,4]];
+ const result=roundedRamp(path,1);
+ assert.equal(result.length,5);assert.equal(result[0],path[0]);assert.equal(result[4],path[2]);
+ assert.ok(Math.hypot(result[2][0]-10,result[2][1])<=.201);
+ assert.deepEqual(roundedRamp(path,1,[{point:path[1]}]),path);
+ assert.deepEqual(roundedRamp([[0,0],[0,0],[1,2]],1),[[0,0],[0,0],[1,2]]);
+ assert.equal(compactDestination("서울특별시외곽도로IC;동쪽"),"서울특별시…IC");
+});
+test("a nearby speed sign is shown before a distant exit",()=>{
+ const e={type:"exit",major:true,distance:106,destination:"분기",point:[0,106]};
+ const p={type:"panel",distance:45,point:[0,45],panel:{kind:"speed",text:"60"}};
+ assert.equal(exitBoard({level:0,events:[e,p],way:{kind:"trunk"}}).kind,"speed");
+});

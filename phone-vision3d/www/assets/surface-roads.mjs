@@ -65,7 +65,8 @@ export function roadSections(points,scale) {
 export function roadGeometry(engine,item,scale=item.way?.scale ?? 1) {
   const way=item.way,reach=item.radius+item.width+30/scale;
   const joints=(way?.joints ?? []).filter(({point,arms}) => arms && Math.hypot(point[0]-item.center[0],point[1]-item.center[1])<reach);
-  const path=finePath(item.rings[0],joints,scale),half=item.width*.5;
+  const centerline=way?.link ? roundedRamp(item.rings[0],scale,way.joints) : item.rings[0];
+  const path=finePath(centerline,joints,scale),half=item.width*.5;
   // A street of lower rank lies a little deeper, so that two lines never fight for one place.
   const ground=way?.link ? -.015 : way?.minor ? -.0125 : -.010, code=laneCode(way);
   const vertices=[], colors=[], indices=[], lay=[], clear=[];
@@ -211,4 +212,25 @@ export function edgeRelief(std) {
   if (!Number.isFinite(std) || std<0 || std>=.85) return 0;
   const t=Math.min(1,(.85-std)/.50);
   return t*t*(3-2*t);
+}
+
+// Smooth the rendered ribbon only. Leave the actual graph, junctions,
+// tangent at either end and sharp surveyed corners unchanged.
+export function roundedRamp(path,scale,joints=[]){
+  if(!(scale>0) || path.length<3 || path.length>256)return path;
+  const out=[path[0]];
+  for(let i=1;i<path.length-1;i++){
+    const a=path[i-1],b=path[i],c=path[i+1];
+    const x=b[0]-a[0],y=b[1]-a[1],u=c[0]-b[0],v=c[1]-b[1];
+    const l=Math.hypot(x,y),r=Math.hypot(u,v),dot=(x*u+y*v)/(l*r);
+    if(!(dot>.72 && dot<.9998 && Math.min(l,r)*scale>1) ||
+       joints.some(j=>j.point && Math.hypot(b[0]-j.point[0],b[1]-j.point[1])*scale<6)){
+      out.push(b);continue;
+    }
+    const d=Math.min(.28*l,.28*r,2.7/scale,.8/(scale*Math.sqrt(2-2*dot)));
+    const A=[b[0]-x*d/l,b[1]-y*d/l],C=[b[0]+u*d/r,b[1]+v*d/r];
+    out.push(A,[(A[0]+2*b[0]+C[0])*.25,(A[1]+2*b[1]+C[1])*.25],C);
+  }
+  out.push(path.at(-1));
+  return out;
 }
