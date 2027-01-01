@@ -7355,14 +7355,17 @@ function kb(e) {
     !ty.driveOrbit.touching && Math.abs(ty.driveOrbit.yaw)<35 ? Math.min(1,Math.max(0,(75-passage.entry)/42)) : 0;
   ty.insideView += (down-ty.insideView)*(1-Math.exp(-Math.min(.1,t)*4));
   const contextGuide=mapScenery.placed.visible && !mapScenery.guide.state?.unsure ? mapScenery.guide.state : null;
+  // The display fallback of zero must not trigger stop-and-go zoom
+  // while the vehicle speed is missing from a live packet.
+  const viewSpeed=n?.speedKnown && carStateAge>=0 && carStateAge<500 ? n.vEgo : NaN;
   const autoView=!waiting && !r && !h && !Ty.reverse && !down && ty.driveOrbit.automatic &&
     !ty.driveOrbit.touching && laneClock>=ty.driveOrbit.manualUntil &&
-    carStateAge<500 && laneDisplay.fresh(modelClock);
+    Number.isFinite(viewSpeed) && laneDisplay.fresh(modelClock);
   const inChange=autoView && laneChangeActive(laneClock);
-  const bend = autoView && eb.count>2 && !inChange ? curvePreview(sb,n?.vEgo,Z[eb.count-1]) : 0;
+  const bend = autoView && eb.count>2 && !inChange ? curvePreview(sb,viewSpeed,Z[eb.count-1]) : 0;
   laneGlance(ty.contextView,t,inChange,inChange ? ot(zv.get("lateralPlan")).dir : 0);
-  adaptView(ty.contextView,t,n?.vEgo,bend,contextGuide?.events,autoView);
-  roadFraming(ty.contextView,t,n?.vEgo,inChange,down,ty.height>ty.width,
+  adaptView(ty.contextView,t,viewSpeed,bend,contextGuide?.events,autoView);
+  roadFraming(ty.contextView,t,viewSpeed,inChange,down,ty.height>ty.width,
     autoView || (down>0 && !waiting && !h && !r && ty.driveOrbit.automatic &&
       !ty.driveOrbit.touching && laneClock>=ty.driveOrbit.manualUntil));
   ty.updateCamera(t, ab(tb, 10), ab(tb, d.CAMERA.lookAhead));

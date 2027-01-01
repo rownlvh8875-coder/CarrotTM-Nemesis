@@ -242,6 +242,11 @@ const cases = {
     await page.waitForTimeout(1300);
     assert.deepEqual(await state(),{speed:"–",blind:true,active:true,lead:false,stale:false});
     assert.equal(await page.evaluate(()=>window.__cv.camera.moving),true);
+    // A live null speed is unknown, not a stop. A straight road at
+    // 15 m/s has neutral framing; losing speed must not trigger a zoom.
+    const frame = await page.evaluate(()=>window.__cv.world.contextView);
+    assert.ok(Math.abs(frame.width)<.01 && Math.abs(frame.range)<.01,
+      "unexpected slow-speed framing "+JSON.stringify(frame));
     await page.evaluate(()=>{window.noSpeed=false;window.pauseCar=true;});
     await page.waitForTimeout(1300);
     // Radar tracking requires a fresh ego speed. Losing assist alone does not.
