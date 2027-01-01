@@ -6,6 +6,8 @@ const enough = 1.6;       // views needed before a first name
 const lead = .12, turn = .16;  // margin to take a name, and to change it
 const second = .2;      // say of the older classifiers
 const keep = 12000;       // ms a name lasts on a track without a new clear view
+// Two-wheelers: ordinary vehicles stay below .01 on this score, riders above .05.
+const cycleHalf = 3000, cycleViews = 2.5, cycleOn = .06, cycleOff = .025;
 
 const say = .8;          // most the measured size can add
 // Roof above the camera's horizon line, in metres: usual value and spread.
@@ -30,9 +32,27 @@ export function sizeScores(box, xf, width, height) {
 }
 
 export class TypeMemory {
-  constructor() { this.cars = new Map(); }
-  clear() { this.cars.clear(); }
-  forget(id) { this.cars.delete(id); }
+  constructor() { this.cars = new Map(); this.riders = new Map(); }
+  clear() { this.cars.clear(); this.riders.clear(); }
+  forget(id) { this.cars.delete(id); this.riders.delete(id); }
+
+  /** How much of a bicycle or motorcycle the picture shows where the radar holds this target. */
+  rider(id, cycle, at) {
+    if (!(cycle>=0 && cycle<=1)) return;
+    const e = this.riders.get(id) || {sum:0,n:0,at,on:false};
+    if (at<=e.at && e.n) return;
+    const fade = Math.pow(.5,(at-e.at)/cycleHalf);
+    e.sum = e.sum*fade+Math.min(.4,cycle);
+    e.n = e.n*fade+1;
+    e.at = at;
+    const mean = e.sum/e.n;
+    e.on = e.on ? mean>=cycleOff : e.n>=cycleViews && mean>=cycleOn;
+    this.riders.set(id,e);
+  }
+  riding(id, now) {
+    const e = this.riders.get(id);
+    return Boolean(e?.on && now>=e.at && now-e.at<=2500);
+  }
 
   /** The radar saw it but the camera found no vehicle there: a rider, a post, or a hidden car. */
   miss(id, at) {

@@ -223,7 +223,7 @@ export class CameraFusion {
     return aligned;
   }
 
-  observe(targets,boxes,width,height,at,now) {
+  observe(targets,boxes,width,height,at,now,riders) {
     if (![at,now].every(Number.isFinite) || at<=this.last || at>now || now-at>700) return [];
     this.last=at;
     // A completed camera job can outlive the last sample of its sensor
@@ -436,6 +436,13 @@ export class CameraFusion {
       this.evidence.set(c.id,entry);
     }
     for (const c of targets) if (c.xf<20 && !byId.has(c.id)) this.memory.miss(c.id,at);
+    for (const hint of riders || []) {
+      // Tail lamps at night can look faintly like a motorcycle. A clear box as
+      // wide as a car on the same target outweighs anything but a strong sign.
+      const box=byId.get(hint.id)?.box, xf=targets.find(c=>c.id===hint.id)?.xf;
+      const solid=box && box.id!==3 && box.score>=.6 && (box.r-box.x)*(xf+1.5)/(width*.77)>=1.5;
+      this.memory.rider(hint.id,solid && hint.cycle<.25 ? 0 : hint.cycle,at);
+    }
     for (const m of matches) if (!m.bridge && m.box.look)
       this.memory.add(m.id,m.box,width,at,sizeScores(m.box,targets.find(c=>c.id===m.id)?.xf,width,height));
     // A bridge may maintain a previously confirmed mesh, never cast
@@ -484,8 +491,10 @@ export class CameraFusion {
       if (!c.vehicleType && e?.confirmed && e.streak>=3 && e.lastNamed===e.confirmed &&
           now>=e.at && now-e.at<=700 && now-e.namedAt<=1500 && now-e.confirmedAt<=1500)
         c.vehicleType=e.confirmed;
-      // Riders and very large lorries are told apart by the older rules.
-      if (!["bike","heavy"].includes(c.vehicleType))
+      // Very large lorries are told apart by the older rules, and riders first
+      // of all by the two-wheeler seen exactly where the radar holds the target.
+      if (this.memory.riding(c.id,now)) c.vehicleType="bike";
+      else if (!["bike","heavy"].includes(c.vehicleType))
         c.vehicleType=this.memory.value(c.id,now) || c.vehicleType;
     }
   }

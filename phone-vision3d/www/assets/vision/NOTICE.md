@@ -119,3 +119,9 @@ are computed in float32 as before.
 A five-way readout (bus, car, SUV, truck, van) was added to the unchanged PaddleClas features. It was fitted on hand-checked crops from two local drives. Only fitted parameters are distributed.
 
     f02a3b3eef8bac98d2e92a8b5f26cbfc2d9cfbe62507e8a3f31b7ca9716eeb3f  type.onnx
+
+## Vehicle kinds, 2.61
+
+The same five-way readout was refitted on hand-checked crops from more local drives in dry weather, in rain and at night. Only fitted parameters are distributed.
+
+    a7290183e2c215bab0e94c67767196cc26d518c6742c632e9bcd214204d0f313  type.onnx

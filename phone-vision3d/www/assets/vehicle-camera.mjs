@@ -302,7 +302,7 @@ export class VehicleCamera {
     this.nextFrame=0;
   }
 
-  receive({boxes,users,elapsed}) {
+  receive({boxes,users,riders,elapsed}) {
     const job=this.pending;
     this.pending=null;
     if (!job) return;
@@ -348,7 +348,7 @@ export class VehicleCamera {
       this.recovery=now-at<470 ? this.recovery+1 : 0;
       if (this.recovery>=3) this.baseOnly=false;
     }
-    const matches=this.fusion.observe(cars,boxes,width,height,at,now);
+    const matches=this.fusion.observe(cars,boxes,width,height,at,now,riders);
     if (this.users && users) {
       const radar=new Map(cars.filter(c=>c.radar).map(c=>[c.id,c]));
       this.horizon.observe(matches.filter(m=>radar.has(m.id)).map(m=>({xf:radar.get(m.id).xf,box:m.box})),width,height);
