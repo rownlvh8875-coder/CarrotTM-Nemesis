@@ -368,7 +368,7 @@ export function deckGeometry(engine, item) {
       for(const h of [0,rise-.9,rise]){
         const radius=(h===rise?1.5:.74)/item.way.scale;
         vertices.push(x-item.center[0]+radius*Math.cos(a),h,item.center[1]-y+radius*Math.sin(a));
-        const light=(.72+.2*Math.cos(a))*(h===rise?.55:1);
+        const light=(.73+.24*Math.cos(a))*(h===rise ? .50 : h===0 ? .74 : 1);
         colors.push(light,light,light);
       }
       const p=base+k*3,q=base+(k+1)%8*3;

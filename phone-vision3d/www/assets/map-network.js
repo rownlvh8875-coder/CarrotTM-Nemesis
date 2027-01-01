@@ -290,6 +290,16 @@ export function overpassFeatures(data) {
       continue;
     }
     if (element.type !== 'way') continue;
+    const tags=element.tags ?? {};
+    if (tags.barrier==='retaining_wall' || tags.barrier==='noise_barrier' ||
+        (tags.barrier==='wall' && tags.wall==='noise_barrier')) {
+      const points=osmPoints(element.geometry);
+      if (points.length>=2 && points.length===element.geometry.length && !tags.bridge && !tags.tunnel &&
+          !tags.indoor && (tags.layer==null || String(tags.layer)==='0'))
+        features.push({type:'Feature',geometry:{type:'LineString',coordinates:points},properties:{
+          barrier:tags.barrier==='retaining_wall'?'retaining_wall':'noise_barrier',height:tags.height}});
+      continue;
+    }
     const passage = passageTags(element.tags);
     const deck = !passage && elevatedRoad(element.tags);
     if (passage || deck || surfaceRoad(element.tags) || markedCrossing(element.tags)) {

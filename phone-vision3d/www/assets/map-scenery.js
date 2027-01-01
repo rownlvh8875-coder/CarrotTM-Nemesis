@@ -176,7 +176,7 @@ export function parseSceneryMap(input) {
   const net = new RoadNet(), crossingPoints = [], signals = [], piers = [];
   let roadPoints=0;
   let origin = null;
-  let passagePoints = 0;
+  let passagePoints = 0, wallSections = 0;
   for (const feature of data.features) {
     if (feature?.type !== 'Feature') continue;
     const p = feature.properties || {};
@@ -214,6 +214,31 @@ export function parseSceneryMap(input) {
         origin ??= mercator(...points[0]);
         passages.push({...passage, points});
         count.passage++;
+      }
+      continue;
+    }
+    if ((p.barrier==='retaining_wall'||p.barrier==='noise_barrier') && feature.geometry?.type==='LineString') {
+      const path=pathCoordinates(feature.geometry.coordinates,false);
+      if(!path || path.length>512 || p.bridge || p.tunnel || Number(p.layer ?? 0)!==0) continue;
+      origin ??= mercator(...path[0]);
+      const scale=Math.cos(path[0][1]*radians);
+      const retaining=p.barrier==='retaining_wall';
+      const height=Math.min(4,Math.max(.6,metres(p.height) ?? (retaining?1.6:2.7)));
+      for(let j=1;j<path.length && wallSections<240 && objects.length<maxObjects;j++) {
+        const [x,y]=mercator(...path[j-1]), [u,v]=mercator(...path[j]);
+        const length=Math.hypot(u-x,v-y);
+        if(length*scale<.4 || length*scale>500) continue;
+        const dx=(v-y)*.13/(length*scale), dy=(x-u)*.13/(length*scale);
+        const point=(t,k)=>[x-origin[0]+(u-x)*t+k*dx,y-origin[1]+(v-y)*t+k*dy];
+        const n=Math.ceil(length*scale/32);
+        for(let k=0;k<n && wallSections<240 && objects.length<maxObjects;k++){
+          const a=k/n,b=(k+1)/n;
+          const wall=sceneryObject('building',true,[[point(a,1),point(b,1),point(b,-1),point(a,-1)]],height,.26);
+          if(wall) {
+            objects.push({...wall,barrier:p.barrier,facade:'plain',shade:retaining ? .85:.16});
+            wallSections++;
+          }
+        }
       }
       continue;
     }
@@ -663,6 +688,7 @@ export class SceneryMapLayer {
   }
 
   levelOf(item) {
+    if (item.barrier && (this.underground || this.aloft || !this.guide.state || this.guide.state.unsure)) return null;
     if (item.kind === 'deck') return this.underground ? null : this.guide.mode(item.way);
     // Paint on a bridge is there for who drives on it, never for the road below.
     if (item.edges && item.way.level > 0) return !this.underground && this.guide.mode(item.way) === 'flat' ? 'flat' : null;
@@ -707,11 +733,18 @@ export class SceneryMapLayer {
         if (this.meshes.has(item) && item.raise !== raise) this.removeMeshes(new Set([...this.meshes.keys()].filter(k => k !== item)));
         item.raise = raise;
       }
+      if (item.barrier) {
+        const side=(item.center[0]-x0)*cos-(item.center[1]-y0)*sin;
+        if (distance>95 || item.rings[0].some(([x,y])=>{
+          const offset=(x-x0)*cos-(y-y0)*sin;
+          return side*offset<=0 || Math.abs(offset)*pose.scale<5;
+        })) continue;
+      }
       if (item.kind==="building" && distance<42 && conflictsWithLane(item,lane,2.15/pose.scale)) continue;
       budget[item.kind]--;
       keep.add(item);
     }
-    this.city = cityShare(candidates.filter(({ distance }) => distance < 100).map(({ item }) => item), pose.scale);
+    this.city = cityShare(candidates.filter(({ distance, item }) => !item.barrier && distance < 100).map(({ item }) => item), pose.scale);
     this.removeMeshes(keep);
     this.ownWays = (this.map.net?.ways ?? []).filter(way => way.joints?.length && this.guide.own(way) && !(way.level > 0 && this.guide.state?.unsure));
     // Other mapped roads near the car: no tree may stand on them.

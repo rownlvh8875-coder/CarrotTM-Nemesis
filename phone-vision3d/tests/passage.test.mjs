@@ -249,3 +249,40 @@ test('tunnel geometry reuses bounded buffers across repeated portals and quality
   for(let n=0;n<4;n++) for(let x=130;x>-160;x-=5) draw(x,x+130,!!(n%2));
   assert.equal(draw(-300,-30,false),0);
 });
+
+test("mapped roadside barriers use bounded ground sections, never deck or tunnel walls",()=>{
+ const way=(id,tags)=>({id,type:'way',tags,geometry:[0,80].map(n=>({lat:lat0+n/mLat,lon:lon0}))});
+ const data=overpassFeatures({elements:[
+   way(1,{barrier:"wall",wall:"noise_barrier",height:"9"}),
+   way(2,{barrier:"retaining_wall",layer:"1"}),
+   way(3,{barrier:"retaining_wall",tunnel:"yes"}),
+   way(4,{barrier:"wall"})]});
+ const map=parseSceneryMap(data);
+ assert.equal(map.objects.length,3);
+ assert.ok(map.objects.every(p=>p.barrier==="noise_barrier" && p.height<=4 && p.facade==="plain"));
+});
+
+test('render only offset ground barriers and do not count them as urban buildings',()=>{
+ const badges=new Map();
+ globalThis.document={getElementById(id){
+   if(!badges.has(id)) badges.set(id,{dataset:{},hidden:true});
+   return badges.get(id);
+ }};
+ try {
+  const way=(id,e,tags)=>({id,type:"way",tags,geometry:[-50,5,35,75].map(n=>({lat:lat0+n/mLat,lon:lon0+e/mLon}))});
+  const map=parseSceneryMap(overpassFeatures({elements:[
+    way(1,0,{highway:"primary",oneway:"yes",lanes:"2"}),
+    way(2,9,{barrier:"retaining_wall"}),way(3,1,{barrier:"noise_barrier"})
+  ]}));
+  const view=new SceneryMapLayer(engine,new Group());
+  view.use(map,'offline');
+  const pose=mapPose({connected:true,vehicle:{longitude:lon0,latitude:lat0,headingDeg:0,present:true}},0,null,Infinity,15);
+  for(let now=0;now<600;now+=50) view.update({enabled:true,pose,now,dt:.05,low:false,theme:"light",speed:15});
+  const walls=[...view.meshes.keys()].filter(w=>w.barrier);
+  assert.ok(walls.length);
+  assert.ok(walls.every(w=>w.barrier==="retaining_wall"));
+  assert.equal(view.city,0);
+  view.underground=true;
+  assert.equal(view.levelOf(walls[0]),null);
+ } finally {delete globalThis.document;}
+});

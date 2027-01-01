@@ -98,6 +98,8 @@ public final class MapGateway {
     return "[out:json][timeout:15];(" + road + bounds + ";" +
         "node[\"highway\"~\"^(crossing|traffic_signals)$\"]" + bounds + ";" +
         "node[\"man_made\"=\"bridge_pier\"]" + bounds + ";" +
+        "way[\"barrier\"~\"^(retaining_wall|noise_barrier)$\"]" + bounds + ";" +
+        "way[\"barrier\"=\"wall\"][\"wall\"=\"noise_barrier\"]" + bounds + ";" +
         "way[\"building\"]" + bounds + ";" +
         "relation[\"building\"][\"type\"=\"multipolygon\"]" + bounds + ";" +
         "way[\"footway\"~\"^(sidewalk|crossing)$\"]" + bounds + ";" +

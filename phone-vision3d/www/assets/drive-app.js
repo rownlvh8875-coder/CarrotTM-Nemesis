@@ -6182,7 +6182,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.96.0";
+const appVersion = "2.97.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7241,6 +7241,10 @@ function kb(e) {
     model: zv.get('modelV2'), modelAge: zv.age('modelV2', laneClock),
   });
   const passage = mapScenery.passageState;
+  // Distant scenery, never a measured hillside or an obstruction.
+  const relief = passage?.kind===4 && !passage.held && passage.entry<210 && passage.exit>0
+    ? Math.min(1,Math.max(0,(210-passage.entry)/140)) : 0;
+  ty.hills.mesh.scale.y += (1+relief*.65-ty.hills.mesh.scale.y)*(1-Math.exp(-t*1.5));
   const down = passage && (passage.kind === 4 || passage.kind === 5) && passage.exit > -20 &&
     !ty.driveOrbit.touching && Math.abs(ty.driveOrbit.yaw)<35 ? Math.min(1,Math.max(0,(75-passage.entry)/42)) : 0;
   ty.insideView += (down-ty.insideView)*(1-Math.exp(-Math.min(.1,t)*4));
