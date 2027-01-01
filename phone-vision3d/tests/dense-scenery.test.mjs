@@ -32,3 +32,37 @@ test("equal distances retain input order across a cell boundary, including a rep
   assert.deepEqual(scan([...filler,a,b],0,1),[a,b]);
   assert.deepEqual(scan([...filler,b,a],0,1),[b,a]);
 });
+
+test("changing the map origin removes old ground shadows before the new mesh queue runs",async()=>{
+  const {aa:Group,$o:Mesh,co:Geometry,qa:Attribute,Fc:Path,Ic:Shape,xl:ShapeGeometry,
+    Pl:StandardMaterial,Vo:BasicMaterial}=await import("../www/assets/three-runtime.js");
+  const previous=globalThis.document;
+  globalThis.document={getElementById:()=>({dataset:{},hidden:true})};
+  try {
+    const layer=new SceneryMapLayer({Group,Mesh,Geometry,Attribute,Path,Shape,ShapeGeometry,StandardMaterial,BasicMaterial},new Group());
+    const house={kind:"building",rings:[[[5,10],[10,10],[10,20],[5,20]]]};
+    const first={origin:[0,0],objects:[house]};
+    layer.use(first,"offline");
+    layer.meshes.set(house,new Mesh(new Geometry(),layer.wall));
+    layer.updateShade(1);
+    const shade=layer.shadeMesh;
+    let disposed=0;
+    shade.geometry.addEventListener("dispose",()=>disposed++);
+    layer.waiting=[house];
+    layer.use(first,"offline");
+    assert.equal(disposed,0);
+    layer.use({origin:[200,0],objects:[]},"offline");
+    assert.equal(disposed,1);
+    assert.equal(shade.parent,null);
+    assert.equal(layer.shadeMesh,null);
+    assert.ok(!layer.waiting?.length);
+    assert.ok(!layer.shaded?.length);
+    const modes=layer.guide.modes;
+    for(let i=0;i<120;i++)layer.update({enabled:false});
+    assert.equal(layer.guide.modes,modes);
+    assert.equal(disposed,1);
+  } finally {
+    if(previous===undefined)delete globalThis.document;
+    else globalThis.document=previous;
+  }
+});

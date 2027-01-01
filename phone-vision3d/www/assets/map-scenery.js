@@ -732,6 +732,10 @@ export class SceneryMapLayer {
     this.source = source;
     this.resetPose();
     this.removeMeshes();
+    // The replacement can take several frames to build. Do not reproject
+    // the old tile's shadow mesh or queued objects at the new origin.
+    this.clearShade();
+    this.waiting = this.houses = this.ownWays = this.streets = this.treeExclusions = null;
   }
 
   get passageState() { return this.passage.state; }
@@ -742,24 +746,28 @@ export class SceneryMapLayer {
   }
 
   hidePose() {
+    if (this.pose || this.guide.net) this.guide.reset();
     this.lastScan = -Infinity;
     this.pose = null;
     this.placed.visible = false;
     if (!this.badge.hidden) this.badge.hidden = true;
-    this.guide.reset();
     if (!this.notice.hidden) this.notice.hidden = true;
+  }
+
+  clearShade() {
+    this.shaded = null;
+    if (!this.shadeMesh) return;
+    this.origin.remove(this.shadeMesh);
+    this.shadeMesh.geometry.dispose();
+    this.shadeMesh = null;
   }
 
   // Rebuilt only when a house or a bridge came or went.
   updateShade(scale) {
     const items = [...this.meshes.keys()].filter(item => item.kind === 'building' || item.kind === 'deck' && item.raise > 0);
     if (this.shaded?.length === items.length && items.every((item, i) => item === this.shaded[i])) return;
+    this.clearShade();
     this.shaded = items;
-    if (this.shadeMesh) {
-      this.origin.remove(this.shadeMesh);
-      this.shadeMesh.geometry.dispose();
-      this.shadeMesh = null;
-    }
     if (!items.length) return;
     this.shadeMesh = new this.engine.Mesh(shadeGeometry(this.engine, items, scale), this.shade);
     this.shadeMesh.name = 'surroundings-shade';
