@@ -62,12 +62,19 @@ export function placeUser(box, w, h, horizon=0) {
 /** Cars at a distance known from the radar show how far the camera is tilted. */
 export class HorizonTrim {
   constructor() { this.clear(); }
-  clear() { this.samples = []; this.value = 0; }
-  observe(pairs, w, h) {
+  clear() { this.samples = []; this.value = 0; this.lastPair = -Infinity; }
+  recent(at) {
+    if(!Number.isFinite(at) || at<this.lastPair || at-this.lastPair>1200) this.clear();
+    if(this.samples.length<5 || this.samples.filter(v=>Math.abs(v-this.value)<.012).length<this.samples.length*.7) return 0;
+    return Math.max(-.03,Math.min(.03,this.value));
+  }
+  observe(pairs, w, h, at) {
+    if(Number.isFinite(at)) this.recent(at);
     for (const {xf,box} of pairs) {
       if (!(xf >= 8 && xf <= 40)) continue;
       const off = (box.b-1.4*.77*w/(xf+1.5))/h-.445;
       if (!(Math.abs(off) < .046)) continue;
+      if(Number.isFinite(at)) this.lastPair=at;
       this.samples.push(off);
       if (this.samples.length > 21) this.samples.shift();
     }

@@ -22,8 +22,12 @@ export function frameTime(when,meta) {
     meta.captureTime>=received-2000 ? meta.captureTime : received;
 }
 
-export function matchCamera(targets,boxes,width,height) {
-  return associate(targets,boxes,width,height,true);
+export function matchCamera(targets,boxes,width,height,trim=0,limit=1.28) {
+  const nominal=associate(targets,boxes,width,height,true,limit);
+  if (!(Math.abs(trim)>=.006 && Math.abs(trim)<=.03) || !nominal.length) return nominal;
+  // A measured horizon can veto a disputed type but cannot acquire a new target.
+  const check=associate(targets,boxes,width,height,true,limit,trim);
+  return nominal.filter(m=>check.some(c=>c.id===m.id && c.box===m.box));
 }
 
 function exposed(car,boxes,width,height) {
@@ -224,7 +228,7 @@ export class CameraFusion {
     return aligned;
   }
 
-  observe(targets,boxes,width,height,at,now,riders) {
+  observe(targets,boxes,width,height,at,now,riders,trim=0) {
     if (![at,now].every(Number.isFinite) || at<=this.last || at>now || now-at>700) return [];
     this.last=at;
     // A completed camera job can outlive the last sample of its sensor
@@ -236,12 +240,12 @@ export class CameraFusion {
     });
     if (submitted && !targets.length) return [];
     const linked=this.optical.update(boxes,width,height,at);
-    const matches=matchCamera(targets,boxes,width,height);
+    const matches=matchCamera(targets,boxes,width,height,trim);
     // A small change in pitch can briefly push an established pair
     // outside the nominal projection. Never widen acquisition. Inspect
     // surrounding alternatives before allowing a single bridge.
     if (matches.length<targets.length && matches.length<boxes.length) {
-      const wide=associate(targets,boxes,width,height,true,1.85);
+      const wide=matchCamera(targets,boxes,width,height,trim,1.85);
       for(const m of wide) {
         if (!(m.cost>1.28 && m.cost<=1.60) || m.box.score<.62 ||
             !["car","van","suv"].includes(m.type)) continue;

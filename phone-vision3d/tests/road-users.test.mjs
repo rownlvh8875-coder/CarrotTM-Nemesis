@@ -134,3 +134,16 @@ test("a step keeps both feet near the ground and swings legs and arms apart",()=
   assert.equal(walkPose(1.25*.5),8);
   assert.ok(walkPose(-.1)>=0 && walkPose(-.1)<16);
 });
+
+import {matchCamera} from "../www/assets/camera-fusion.mjs";
+test("recent radar horizon vetoes a disputed pairing without creating a car",()=>{
+  const h=new HorizonTrim(), xf=18.5, f=640*.77/20;
+  const box={x:304,r:349,b:360*.445+1.4*f-25,y:135,type:"car",score:.92};
+  for(let i=0;i<5;i++) h.observe([{xf,box:{b:360*.474+1.4*f}}],640,360,100*i);
+  const trim=h.recent(500), radar=[{xf,yl:0,id:1}];
+  assert.ok(trim>.028);
+  assert.equal(matchCamera(radar,[box],640,360).length,1);
+  assert.equal(matchCamera(radar,[box],640,360,trim).length,0);
+  assert.equal(matchCamera([],[box],640,360,trim).length,0);
+  assert.equal(h.recent(1700),0);
+});

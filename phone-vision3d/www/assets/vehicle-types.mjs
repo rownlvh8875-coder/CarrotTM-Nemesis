@@ -77,7 +77,7 @@ export function needsCrop(box,targets,width,height) {
   });
 }
 
-export function associate(cars, boxes, width, height, allowPresence = false, maxCost = 1.28) {
+export function associate(cars, boxes, width, height, allowPresence = false, maxCost = 1.28, trim = 0) {
   const ratio = width / height;
   if (!(ratio >= 1.48 && ratio <= 1.82 && width > 0)) return [];
   const focal = width*.77;
@@ -85,7 +85,7 @@ export function associate(cars, boxes, width, height, allowPresence = false, max
   for (const car of cars) {
     const scale = focal/(car.xf + 1.5);
     const cx = width*.51 - car.yl*scale;
-    const cy = height*.445 + 1.40*scale;
+    const cy = height*(.445+trim) + 1.40*scale;
     if (cx < 0 || cx > width) continue;
     for (const box of boxes) {
       const typed = !!names[box.type];
