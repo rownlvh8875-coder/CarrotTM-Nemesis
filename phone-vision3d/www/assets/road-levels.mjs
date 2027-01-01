@@ -281,7 +281,7 @@ export class RoadGuide {
 
 // The mapped bridge, and up to 45 m of the road joined to each end, coming down.
 export function deckPath(net, way, scale) {
-  let points = way.points.map(p => [p[0], p[1], 1]);
+  let points = way.points.map(p => [p[0], p[1], 1, 1]);
   for (const end of [0, way.points.length - 1]) {
     const inward = end ? -1 : 1, heading = net.heading(way, end, inward) + Math.PI;
     const joined = net.nodes.get(way.keys[end]).filter(({ way: w }) => w !== way);
@@ -291,15 +291,27 @@ export function deckPath(net, way, scale) {
     if (next.length !== 1) continue;
     const { w, step } = next[0], tail = [];
     let { index } = next[0], run = 0, at = way.points[end];
-    while (run < 45 && w.points[index + step]) {
+    // Follow just the unique arm up to the next junction. A short approach
+    // must not leave the last cross-section suspended in the air.
+    const reach = w.link || way.link ? 75 : 45;
+    let lengthAhead=0;
+    for (let i=index; w.points[i+step] && lengthAhead<reach; i+=step) {
+      const a=w.points[i], b=w.points[i+step];
+      lengthAhead += Math.hypot(b[0]-a[0],b[1]-a[1])*scale;
+      if (net.arms(w.keys[i+step])>2) break;
+    }
+    const span=Math.min(reach,lengthAhead);
+    if (span<5) continue;
+    const ratio = w.measured && way.measured ? Math.max(.45,Math.min(1.5,w.width/way.width)) : 1;
+    while (run < span-1e-6 && w.points[index + step]) {
       const to = w.points[index += step], length = Math.hypot(to[0] - at[0], to[1] - at[1]) * scale;
       if (!length) continue;
-      const parts = Math.max(1, Math.ceil(length / 9));
-      for (let k = 1; k <= parts && run < 45; k++) {
-        const along = Math.min(k / parts, (45 - run) / length + (k - 1) / parts);
-        run = Math.min(45, run + length / parts);
-        const f = Math.max(0, 1 - run / 45);
-        tail.push([at[0] + (to[0] - at[0]) * along, at[1] + (to[1] - at[1]) * along, f * f * (3 - 2 * f)]);
+      const parts = Math.max(2, Math.ceil(length / 5));
+      for (let k = 1; k <= parts && run < span-1e-6; k++) {
+        const along = Math.min(k / parts, (span - run) / length + (k - 1) / parts);
+        run = Math.min(span, run + length / parts);
+        const f = Math.max(0, 1 - run / span), level=f*f*(3-2*f);
+        tail.push([at[0] + (to[0] - at[0]) * along, at[1] + (to[1] - at[1]) * along, level, level+(1-level)*ratio]);
       }
       at = to;
     }
@@ -325,18 +337,20 @@ export function deckSections(points, scale) {
   return sections;
 }
 
-// Slab, underside and low walls. No pillars: the map does not say where they stand.
+// Slab, underside, tapered parapets and explicitly mapped supports.
 export function deckGeometry(engine, item) {
   const path = item.rings[0], half = item.width / 2, rise = deckHeight * Math.min(3, item.raise);
   const vertices = [], colors = [], indices = [];
   for (let i = 0; i < path.length; i++) {
     const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)];
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / length, ny = (b[0] - a[0]) / length;
-    const p = path[i], low = p[2] >= .999 ? rise : 0, top = p[2] * (rise + .9);
+    const p = path[i], top = p[2] * (rise + .9), low = Math.max(0,top-.9);
+    const lip = .8*Math.min(1, p[2]*6);
+    const radius = half*(p[3] ?? 1);
     // Around the section: bottom, outer wall, wall top, inner wall, road.
-    for (const [side, y, tint] of [[-1, low, .5], [-1, top + .8, .92], [-.955, top + .8, 1.5], [-.955, top, .8],
-      [.955, top, .8], [.955, top + .8, 1.5], [1, top + .8, .92], [1, low, .5]]) {
-      vertices.push(p[0] + nx * half * side - item.center[0], y, -(p[1] + ny * half * side - item.center[1]));
+    for (const [side, y, tint] of [[-1, low, .5], [-1, top + lip, .92], [-.955, top + lip, 1.5], [-.955, top, .8],
+      [.955, top, .8], [.955, top + lip, 1.5], [1, top + lip, .92], [1, low, .5]]) {
+      vertices.push(p[0] + nx * radius * side - item.center[0], y, -(p[1] + ny * radius * side - item.center[1]));
       colors.push(tint, tint, tint);
     }
     if (i) for (let k = 0; k < 8; k++) {

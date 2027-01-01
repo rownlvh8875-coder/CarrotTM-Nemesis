@@ -164,3 +164,15 @@ test("mapped piers attach only beneath one unambiguous deck",async()=>{
   assert.equal(geo.attributes.position.count,40);
   assert.ok(geo.attributes.position.array.every(Number.isFinite));
 });
+
+test("a short mapped ramp tapers smoothly and reaches ground at a branch",()=>{
+  const n=net([[{...main,id:"deck",bridge:"yes",layer:"1"},[[0,-60],[0,0]]],
+    [{highway:"motorway_link",lanes:"1"},[[0,0],[0,21],[0,120]]],
+    [{highway:"secondary"},[[0,21],[80,21]]]]);
+  const p=deckPath(n,by(n,"deck"),1);
+  assert.ok(p.length>=6);
+  assert.ok(Math.abs(p.at(-1)[1]-21)<1e-6);
+  assert.equal(p.at(-1)[2],0);
+  assert.ok(p.at(-1)[3]<1);
+  assert.ok(p.every((q,i)=>!i||q[2]<=p[i-1][2]));
+});
