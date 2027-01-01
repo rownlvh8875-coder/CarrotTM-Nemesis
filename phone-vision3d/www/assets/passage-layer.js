@@ -55,10 +55,14 @@ export class PassageLayer {
     shape.setAttribute('color', this.tints);
     this.coords = new engine.Attribute(new Float32Array(this.positions.array.length), 3);
     shape.setAttribute('lining', this.coords);
+    this.portalSpan = {value:0};
+    this.daylight = {value:0};
     this.material.onBeforeCompile = shader => {
+      shader.uniforms.portalSpan = this.portalSpan;
+      shader.uniforms.portalDay = this.daylight;
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 lining; varying vec3 vLining;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLining = lining;');
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLining;')
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float portalSpan, portalDay; varying vec3 vLining;')
         .replace('#include <color_fragment>', `#include <color_fragment>
         // Sheet normals point out of the tunnel. Never show the outer skin
         // between a high orbit camera and the vehicles it is looking at.
@@ -67,16 +71,27 @@ export class PassageLayer {
         if (vLining.z > .5) {
           float station = abs(fract(vLining.x / 9.0)-.5);
           float edge = abs(vLining.y);
+          float mouth = min(vLining.x,portalSpan-vLining.x);
+          float daylight = portalDay*(1.-smoothstep(0.,28.,max(0.,mouth)));
+          float pool = 1.-smoothstep(.0,.46,station);
           float stripe = 1.0-smoothstep(.10,.14,abs(edge-1.05));
           float lamp = (1.0-smoothstep(.13,.16,station))*(1.0-smoothstep(.023,.04,abs(edge-.54)));
           if (vLining.z > 1.5) {
             diffuseColor.rgb *= .28 + .5*edge + .18*(1.0-station*2.0);
+            diffuseColor.rgb += vec3(.068,.062,.043)*pool*(1.-smoothstep(.04,.34,abs(edge-.54)));
             diffuseColor.rgb += vec3(.92,.89,.74)*lamp + vec3(.08,.075,.06)*lamp*(1.0-edge);
           } else {
             diffuseColor.rgb *= (.42 + .58*smoothstep(.0,1.6,edge))*(1.06-.5*station);
+            vec2 tile = vec2(vLining.x/1.5,edge/.55);
+            vec2 grid = abs(fract(tile+.5)-.5);
+            vec2 aa = max(fwidth(tile),vec2(.001));
+            vec2 seam = (1.-smoothstep(vec2(.012),vec2(.014)+aa,grid))*(1.-smoothstep(vec2(.025),vec2(.23),aa));
+            diffuseColor.rgb *= 1.-.23*max(seam.x,seam.y);
+            diffuseColor.rgb += vec3(.034,.031,.021)*pool*smoothstep(1.,4.,edge);
             diffuseColor.rgb += stripe * vec3(.17,.19,.20);
             diffuseColor.rgb += stripe * (1.0-smoothstep(.02,.04,station))*vec3(.78,.55,.18);
           }
+          diffuseColor.rgb += daylight*vec3(.21,.23,.24);
         }`);
     };
     shape.setAttribute('position', this.positions);
@@ -152,6 +167,7 @@ export class PassageLayer {
       confirmedInside, lat: geometry.passageLat(), lon: geometry.passageLon(), heading: geometry.passageHeading(),
       alpha: geometry.passageAlpha(), lossStart};
     this.state = state;
+    if(this.daylight) this.daylight.value = theme==='light' ? 1 : .08;
     const revision = geometry.sceneRevision();
     if (revision !== this.revision) {
       this.draw(kind, entry, exit);
@@ -175,6 +191,7 @@ export class PassageLayer {
   preview(profile,theme) {
     const {entry,exit} = profile;
     this.active = true;
+    if(this.daylight) this.daylight.value = theme==='light' ? 1 : .08;
     this.draw(passageKinds.tunnel,entry,exit,profile);
     this.material.color.set(theme === 'light' ? '#7f888b' : '#577081');
     this.material.opacity = 1;
@@ -186,6 +203,7 @@ export class PassageLayer {
   }
 
   draw(kind, entry, exit, profile=null) {
+    if(this.portalSpan) this.portalSpan.value = Math.max(0,exit-entry);
     const start = Math.max(-24, entry);
     const end = Math.min(126, exit);
     const width = profile ? 6.8 : geometry.widthMetres() / 2;

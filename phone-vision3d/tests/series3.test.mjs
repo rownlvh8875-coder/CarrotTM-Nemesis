@@ -13,3 +13,12 @@ test("camera-relative road rise is bounded and rejects conflicting lane slopes",
   m.laneLines[2]={...l,z:[1,1,1,1,1]};
   assert.equal(gradeCue(m),0);
 });
+
+import { PassageLayer } from "../www/assets/passage-layer.js";
+test("vary lighting with both tunnel mouths, never with the clipped mesh length",()=>{
+  const l=Object.create(PassageLayer.prototype);
+  Object.assign(l,{portalSpan:{},mesh:{geometry:{setDrawRange(){}}}});
+  for(const k of ["coords","positions","tints"])l[k]={setXYZ(){},clearUpdateRanges(){},addUpdateRange(){}};
+  l.draw(4,-340,80,{center:()=>0});
+  assert.equal(l.portalSpan.value,420);
+});
