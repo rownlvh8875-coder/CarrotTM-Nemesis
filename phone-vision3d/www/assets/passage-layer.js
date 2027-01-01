@@ -82,6 +82,7 @@ export class PassageLayer {
           float edge = abs(vLining.y);
           float mouth = min(vLining.x,portalSpan-vLining.x);
           float daylight = portalDay*(1.-smoothstep(0.,28.,max(0.,mouth)));
+          float skylight=portalDay*(1.-smoothstep(0.,9.,max(0.,mouth)));
           float spread = clamp(fwidth(vLining.x)/9.,.001,.45);
           float clarity = 1.-smoothstep(.12,.45,spread);
           float pool = mix(.46,1.-smoothstep(.0,.46,station),clarity);
@@ -111,9 +112,12 @@ export class PassageLayer {
             diffuseColor.rgb += vec3(.056,.05,.038)*pool*smoothstep(1.,4.,edge);
             diffuseColor.rgb += vec3(.040,.045,.048)*sheen*sheen*(.3+pool)*(1.-daylight);
             diffuseColor.rgb += stripe * vec3(.17,.19,.20);
-            diffuseColor.rgb += stripe * (1.0-smoothstep(.02,.04,station))*vec3(.78,.55,.18);
+            diffuseColor.rgb += stripe * mix(.055,1.0-smoothstep(.02,.04+spread*.4,station),clarity)*vec3(.78,.55,.18);
           }
-          diffuseColor.rgb += daylight*vec3(.21,.23,.24);
+          // A broad bounce at the bottom of each fixture, merging at distance.
+          float bounce = mix(.48,pool,clarity)*(1.-daylight);
+          diffuseColor.rgb += bounce*vec3(.036,.032,.024)*smoothstep(.42,1.5,edge);
+          diffuseColor.rgb += daylight*vec3(.16,.18,.19)+skylight*vec3(.064,.069,.08);
         }`);
     };
     shape.setAttribute('position', this.positions);
@@ -369,4 +373,13 @@ export function structureLabel(kind,name){
 export function portalExposure(remaining) {
   const x=Math.max(0,Math.min(1,remaining/18));
   return x*x*(3-2*x);
+}
+
+// The eye starts adapting earlier at speed. Do not brighten an estimated
+// exit until the tunnel interior has actually been confirmed.
+export function portalAdapt(eye,passage,speed){
+ if(!passage?.confirmedInside || passage.estimated || passage.recovering ||
+    !Number.isFinite(passage.exit) || !(speed>12))return eye;
+ const advance=Math.min(18,(speed-12)*.9);
+ return eye*(.55+.45*portalExposure(passage.exit*18/(18+advance)));
 }

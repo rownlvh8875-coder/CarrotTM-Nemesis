@@ -672,3 +672,12 @@ test("shadow follows a fixed map direction even if the deck way is reversed",()=
  assert.ok(projectedShade(.8,0)>projectedShade(-.8,0));
  assert.equal(projectedShade(1,.4),0);assert.equal(projectedShade(-1,.4),0);
 });
+
+import {portalAdapt} from "../www/assets/passage-layer.js";
+test("fast exit begins exposure transition sooner only at a confirmed exit",()=>{
+ const p={exit:18,confirmedInside:true};
+ assert.equal(portalAdapt(1,p,8),1);
+ assert.ok(portalAdapt(1,p,30)<.9);
+ assert.equal(portalAdapt(1,{...p,estimated:true},30),1);
+ assert.equal(portalAdapt(.7,{...p,exit:42},30),.7);
+});

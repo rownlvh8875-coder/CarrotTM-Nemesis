@@ -86,7 +86,7 @@ import {
   fh,
 } from "./three-runtime.js";
 import { T_ } from "./wake-runtime.js";
-import { PassageMotion, passageYawRate, portalLight } from "./passage-layer.js";
+import { PassageMotion, passageYawRate, portalLight, portalAdapt } from "./passage-layer.js";
 import { SimulationMap, nextExit, structurePreview, structureZone, onTownStreet } from "./simulation-map.js";
 import { FirstDraw } from "./first-draw.mjs";
 import { edgeRelief } from "./surface-roads.mjs";
@@ -6194,7 +6194,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.44.0";
+const appVersion = "3.45.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7249,7 +7249,9 @@ function kb(e) {
   ty.backdrop.setCity(mapScenery.placed.visible ? mapScenery.city : Ny === "live" ? 0 : null, t);
   const exposureBias = liveRoad ? vehicleCamera.exposure?.bias(mapScenery.passageState,e) ?? 0 : 0;
   const eye = Math.max(0,Math.min(1,portalLight(ny.portals.value,mapScenery.passageState,t)+exposureBias));
-  ny.tunnelShade.value += (eye-ny.tunnelShade.value)*(1-Math.exp(-Math.min(t,.1)*3));
+  const adapted = portalAdapt(eye,mapScenery.passageState,n?.vEgo);
+  const rate = adapted<ny.tunnelShade.value ? 4.8 : 2.8;
+  ny.tunnelShade.value += (adapted-ny.tunnelShade.value)*(1-Math.exp(-Math.min(t,.1)*rate));
   ny.mouths = mapScenery.mouths();
   const rainNow = falling.update(overhead, {
     shown: h || mapScenery.passageState?.confirmedInside ? 0 : a, speed: n?.vEgo ?? 0,
