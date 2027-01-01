@@ -181,3 +181,16 @@ test("tunnel crown joins the walls and leaves underpasses flat",async()=>{
   assert.ok(crown(4,6,0)>6);
   assert.equal(crown(5,6,0),4.7);
 });
+
+test("lighting adapts before the exit and releases without a GPS fix",async()=>{
+  const {portalLight}=await import("../www/assets/passage-layer.js");
+  const v={x:0,y:0,z:0}, p={kind:4,entry:-80,exit:50,confirmedInside:true};
+  assert.equal(portalLight(v,p,.05),1);
+  assert.ok(v.z>0 && v.z<1);
+  assert.equal(portalLight(v,{...p,exit:9},.05),.5);
+  assert.equal(v.y,9);
+  for(let j=0;j<60;j++)portalLight(v,null,.05);
+  assert.equal(v.z,0);
+  portalLight(v,{...p,kind:6},.05);
+  assert.equal(v.z,0);
+});

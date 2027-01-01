@@ -56,6 +56,9 @@ export class PassageLayer {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLining = lining;');
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLining;')
         .replace('#include <color_fragment>', `#include <color_fragment>
+        // Sheet normals point out of the tunnel. Never show the outer skin
+        // between a high orbit camera and the vehicles it is looking at.
+        if (vLining.z > 1.5 && gl_FrontFacing) discard;
         if (vLining.z > .5) {
           float station = abs(fract(vLining.x / 9.0)-.5);
           float edge = abs(vLining.y);
@@ -218,4 +221,20 @@ export class PassageLayer {
     this.coords.needsUpdate = this.tints.needsUpdate = this.positions.needsUpdate = true;
     this.mesh.geometry.setDrawRange(0, i);
   }
+}
+
+// x/y are road-relative coordinates of the portals. Maintain a separate
+// envelope for the eye adapting and the shadow cast on the road itself.
+export function portalLight(window, passage, dt) {
+  const valid = passage && passage.kind !== passageKinds.cutting &&
+    Number.isFinite(passage.entry) && Number.isFinite(passage.exit) &&
+    passage.exit > passage.entry && passage.entry < 150 && passage.exit > -25;
+  const mix = 1-Math.exp(-Math.min(.1,Math.max(0,dt))*5);
+  if (valid) {
+    window.x=passage.entry;
+    window.y=passage.exit;
+  }
+  window.z+=((valid ? Math.min(1,Math.max(0,passage.alpha ?? 1)) : 0)-window.z)*mix;
+  if (window.z < .001 && !valid) window.z=0;
+  return valid && passage.confirmedInside ? Math.min(1,Math.max(0,passage.exit/18)) : 0;
 }

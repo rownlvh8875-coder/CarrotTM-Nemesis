@@ -82,7 +82,7 @@ import {
   fh,
 } from "./three-runtime.js";
 import { T_ } from "./wake-runtime.js";
-import { PassageMotion, passageYawRate } from "./passage-layer.js";
+import { PassageMotion, passageYawRate, portalLight } from "./passage-layer.js";
 import { SimulationMap, nextExit } from "./simulation-map.js";
 import { FirstDraw } from "./first-draw.mjs";
 import { edgeRelief } from "./surface-roads.mjs";
@@ -2954,6 +2954,7 @@ var Lm = class {
     (this.camera = new Pu(n.fov, 1, 0.5, 420)),
       (this.egoCenterZ = d.EGO_DIMS.length / 2),
       (this.camX = 0),
+      (this.insideView = 0),
       (this.lookX = 0),
       (this.lookTarget = new W(0, 0, -n.lookAhead)),
       (this.tmp = new W()),
@@ -3177,6 +3178,17 @@ var Lm = class {
     const share = (1 - t.b) * (1 - Am(this.rev));
     if (share !== this.driveShare) (this.driveShare = share), this.frame();
     this.driveOrbit.apply(t, e, this.camera.fov);
+    if (this.insideView > .001 && !this.reverse && !this.parked) {
+      const share = this.insideView * (1-t.b);
+      const distance = Math.max(1, t.pz - e.centerZ);
+      const drop = Math.max(0,t.py-3.55) * share;
+      // Lower the camera and keep the ego at the same screen height.
+      const angle = Math.atan2(t.py-.72,distance) - Math.atan2(t.py-.72-drop,distance);
+      const reach = Math.max(1,t.pz-t.tz);
+      const tilt = Math.atan2(t.py-t.ty,reach);
+      t.py -= drop;
+      t.ty = t.py - reach*Math.tan(tilt-angle);
+    }
     this.rev > 0 && Mm(t, jm(e, this.revPose), Am(this.rev)),
       this.camera.position.set(t.px, t.py, t.pz),
       this.lookTarget.set(t.tx, t.ty, t.tz),
@@ -3521,6 +3533,7 @@ var Qm = class {
       (this.wet = { value: 0 }),
       (this.wetSky = { value: new J() }),
       (this.tunnelShade = { value: 0 }),
+      (this.portals = { value: new W(0,0,0) }),
       (this.flowOn = !0),
       (this.flowTheme = [0, 0, 0]),
       (this.surfaceMat.onBeforeCompile = (e) => {
@@ -3530,6 +3543,7 @@ var Qm = class {
           (e.uniforms.uGrain = this.grain),
           (e.uniforms.uWet = this.wet),
           (e.uniforms.tunnelShade = this.tunnelShade),
+          (e.uniforms.portals = this.portals),
           (e.uniforms.uWetSky = this.wetSky),
           Object.assign(e.uniforms, { roadGrid: { value: gridTexture() }, ownLamp: ty.backdrop.ground.ownLamp, groundHaze: ty.backdrop.ground.groundHaze }),
           (e.vertexShader = e.vertexShader
@@ -3553,7 +3567,7 @@ vFlow = vec2(-position.z, -position.x);`,
                 `uniform vec3 uFlowAmp;`,
                 `uniform vec3 uGrain;`,
                 `uniform float uWet, tunnelShade;`,
-                `uniform vec3 uWetSky, groundHaze;`,
+                `uniform vec3 uWetSky, groundHaze, portals;`,
                 headLight,
                 `uniform sampler2D roadGrid;`,
                 `float gridNoise(vec2 p) { vec2 i = floor(p), u = fract(p); return texture2D(roadGrid, (i + u * u * (3.0 - 2.0 * u) + .5) / 256.0).r; }`,
@@ -3587,7 +3601,8 @@ vFlow = vec2(-position.z, -position.x);`,
                 `#ifdef USE_COLOR_ALPHA`,
                 `diffuseColor.rgb = mix(flowBase, diffuseColor.rgb, vColor.a);`,
                 `#endif`,
-                `diffuseColor.rgb = headLight(diffuseColor.rgb * (1.0-.35*tunnelShade), vFlow);`,
+                `float tunnel = portals.z * smoothstep(-3.,7.,vFlow.x-portals.x) * smoothstep(-3.,14.,portals.y-vFlow.x);
+                diffuseColor.rgb = headLight(diffuseColor.rgb * (1.0-.42*tunnel-.08*tunnelShade), vFlow);`,
               ].join(`
 `),
             )
@@ -6154,7 +6169,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.82.0";
+const appVersion = "2.83.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7167,7 +7182,8 @@ function kb(e) {
   // Without an answer of the weather service some fair weather clouds are only scenery.
   ty.backdrop.setting({ cover: overhead === dry ? .32 : overhead.cloud, night: Zv !== "light", tunnelLight, low: thermalEffects === d.QUALITY.levels.low }, t);
   ty.backdrop.setCity(mapScenery.placed.visible ? mapScenery.city : Ny === "live" ? 0 : null, t);
-  ny.tunnelShade.value += (Number(tunnelLight)-ny.tunnelShade.value)*(1-Math.exp(-t*3));
+  const eye = portalLight(ny.portals.value,mapScenery.passageState,t);
+  ny.tunnelShade.value += (eye-ny.tunnelShade.value)*(1-Math.exp(-Math.min(t,.1)*3));
   ny.mouths = mapScenery.mouths();
   ny.wet.value = falling.update(fallingHere(), {
     shown: h || mapScenery.passageState?.confirmedInside ? 0 : a, speed: n?.vEgo ?? 0,
@@ -7193,6 +7209,10 @@ function kb(e) {
     car: zv.get('carState'), carAge: zv.age('carState', laneClock),
     model: zv.get('modelV2'), modelAge: zv.age('modelV2', laneClock),
   });
+  const passage = mapScenery.passageState;
+  const down = passage && (passage.kind === 4 || passage.kind === 5) && passage.exit > -20 &&
+    !ty.driveOrbit.touching && Math.abs(ty.driveOrbit.yaw)<35 ? Math.min(1,Math.max(0,(75-passage.entry)/42)) : 0;
+  ty.insideView += (down-ty.insideView)*(1-Math.exp(-Math.min(.1,t)*4));
   ty.updateCamera(t, ab(tb, 10), ab(tb, d.CAMERA.lookAhead));
   let T = ty.showcase > 0.5;
   const carStateAge = zv.age("carState", laneClock);
