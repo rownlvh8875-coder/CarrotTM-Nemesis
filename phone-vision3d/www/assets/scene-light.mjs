@@ -38,7 +38,8 @@ export function addWindows(material, night, detail = { value: 1 }) {
 		totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(0.0), .8 * max(sign, glass));
 		totalEmissiveRadiance += lights * (glass * (1.0 - .6 * bar) * mix(vec3(.36, .25, .13), vec3(.24, .26, .27), step(.7, own.w)) * (.45 + .75 * at.y) + sign * board3 * .34);
 	} else if (vFacade.z > .5) {
-		vec2 size = vFacade.z > 1.5 ? vec2(.43, .33) : vec2(.24, .26);
+		bool apartment = vFacade.z>1.4 && vFacade.z<1.5;
+        vec2 size = vFacade.z > 1.5 ? vec2(.43, .33) : (apartment ? vec2(.39,.32) : vec2(.24,.26));
 		vec2 blur = max(fwidth(vFacade.xy), vec2(.0001));
 		vec2 edge = 1.0 - smoothstep(size - blur * .5, size + blur * .5, abs(fract(vFacade.xy) - .5));
 		// Far away single windows would flicker: only their average is left.
@@ -69,7 +70,20 @@ export function addWindows(material, night, detail = { value: 1 }) {
 			float foot = 1.0 - smoothstep(.13, .13 + blur.y, vFacade.y);
 			diffuseColor.rgb *= 1.0 - clear * (.2 * sill.x * sill.y + .12 * joint + .2 * foot);
 		}
-		diffuseColor.rgb *= mix(vec3(1.0), pane, glass);
+		if (apartment && clear>.01) {
+            // Shaded balcony slab and vertical bay divisions, fixed to the footprint.
+            float floorY = fract(vFacade.y);
+            float slab = 1.-smoothstep(.034,.034+blur.y,abs(floorY-.14));
+            float shade = smoothstep(.7,.96,floorY);
+            float bay = 1.-smoothstep(.018,.018+blur.x,abs(fract(vFacade.x*.5)-.5));
+            diffuseColor.rgb *= 1.+clear*(.13*slab-.25*shade-.14*bay);
+            pane *= mix(vec3(1.),vec3(.79,.9,.96),clear*.7);
+        } else if (vFacade.z>1.5) {
+            float mullion = 1.-smoothstep(.018,.018+blur.x,abs(fract(vFacade.x)-.5));
+            diffuseColor.rgb *= 1.-clear*mullion*.16;
+            pane *= mix(vec3(1.),vec3(.76,.90,1.),clear*.65);
+        }
+        diffuseColor.rgb *= mix(vec3(1.0), pane, glass);
 		// Warm and cool rooms; far away the average of all of them, so that a town keeps its lights.
 		float room = fract(sin(dot(floor(vFacade.xy), vec2(63.7264, 10.873))) * 31415.926);
 		float far = smoothstep(.25, .7, max(blur.x, blur.y));
@@ -127,4 +141,11 @@ export function shadeGeometry(engine, items, scale) {
   geometry.setAttribute("color", new engine.Attribute(new Float32Array(colors), 4));
   geometry.setIndex(indices);
   return geometry;
+}
+
+// Distinct fractional codes preserve the existing storefront and roof masks.
+export function frontageCode(type, shops, floors, count) {
+  if (!type || count<2) return type;
+  if (shops) return type+.25;
+  return type===1 && floors>=5 && count>=3 ? 1.45 : type;
 }

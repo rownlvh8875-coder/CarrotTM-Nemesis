@@ -94,6 +94,7 @@ export class SimulationMap {
   // The sidewalk ends at the corner of a street and leaves room for a ramp.
   paved(station, sign) {
     const at = ((station % circuit) + circuit) % circuit;
+    if (this.structures && at>=675 && at<=886) return false;
     return Math.abs(at - places.junction) > 15 && !(sign < 0 && (at > places.exit - 4 && at < places.exit + 150 || at > places.merge - 150 && at < places.merge + 4));
   }
 
@@ -117,6 +118,17 @@ export class SimulationMap {
     };
     const main = [], mainKeys = [], joints = new Map();
     for (let loop = Math.floor(from / circuit) - 1; loop <= Math.ceil(to / circuit); loop++) {
+      // The demonstration route alone has a synthetic river crossing.
+      const bank = loop*circuit+705;
+      if(this.structures && bank>=from && bank+144<to) {
+        const ring=[];
+        for(const side of [1,-1]) for(let k=0;k<=12;k++) {
+          const t=side>0?k:12-k;
+          ring.push(this.point(bank+t*12,side*(112+5*Math.sin(.6*t))));
+        }
+        const river=sceneryObject('water',true,[ring],0,0);
+        if (river) objects.push(river);
+      }
       for (const [name, at] of Object.entries(places)) {
         const s = loop * circuit + at;
         if (s < from + 170 && name === 'merge' || s < from + 30 || s > to - 190) continue;

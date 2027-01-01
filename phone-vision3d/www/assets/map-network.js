@@ -291,6 +291,13 @@ export function overpassFeatures(data) {
     }
     if (element.type !== 'way') continue;
     const tags=element.tags ?? {};
+    if (tags.natural==='water' && !tags.tunnel && !tags.indoor && !tags.covered &&
+        !tags.intermittent && String(tags.layer??0)==='0') {
+      const points=osmPoints(element.geometry);
+      if (points.length<=512 && points.length>=4 && points.length===element.geometry.length && closed(points))
+        features.push({type:'Feature',geometry:{type:'Polygon',coordinates:[points]},properties:{kind:'water'}});
+      continue;
+    }
     if (tags.road_marking==='stop_line') {
       const points=osmPoints(element.geometry);
       if (points.length>=2 && points.length===element.geometry.length && !tags.bridge && !tags.tunnel &&

@@ -58,3 +58,19 @@ test("mapped stop lines are continuous, two-line crossings have two borders",()=
  assert.equal(crossingGeometry(engine,{...line,linesOnly:true}).i.length,24);
  assert.ok(crossingGeometry(engine,line).i.length>24);
 });
+
+import { frontageCode } from "../www/assets/scene-light.mjs";
+test("balconies leave blank walls, narrow faces and shops intact",()=>{
+ assert.equal(frontageCode(0,true,12,8),0);
+ assert.equal(frontageCode(1,false,6,2),1);
+ assert.equal(frontageCode(1,false,6,8),1.45);
+ assert.equal(frontageCode(2,true,8,4),2.25);
+});
+
+import {parseSceneryMap} from "../www/assets/map-scenery.js";
+test("surface water requires a closed and uncovered footprint",()=>{
+ const ring=[[127,37],[127.001,37],[127.001,37.001],[127,37]];
+ const feature=(coordinates,properties={})=>({type:"Feature",geometry:{type:"Polygon",coordinates:[coordinates]},properties:{natural:"water",...properties}});
+ const map=parseSceneryMap({type:"FeatureCollection",features:[feature(ring),feature(ring.slice(0,-1)),feature(ring,{covered:"yes"})]});
+ assert.equal(map.objects.length,1);assert.equal(map.objects[0].kind,"water");
+});
