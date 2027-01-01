@@ -930,3 +930,33 @@ test("close exits suppress uncertain place names regardless of map ordering",()=
  assert.equal(guide([good,other]),"· 구리 방면");
  assert.equal(guide([good,at(280,"서울")]),"");
 });
+
+test("a rear hidden from the sampled list cannot inherit a pending crop on reappearance",()=>{
+ const f=new TintFusion(), car={id:7,sensorId:"r7",xf:12,yl:0,lead:1,radar:true};
+ const tick=at=>{
+  car.observation={at,last:at,xf:12,yl:0,vx:0,vy:0,radar:true};
+  f.remember([car],at);
+  f.apply([car],at);
+ };
+ const see=(at,now=at+10)=>{
+  const box={x:292,r:360,y:154,b:211,id:2,type:"car",score:.95,swatch:{paint:123,pair:at===1?0:10,flash:0}};
+  f.observe([car],[box],640,360,at,now);
+  f.apply([car],now);
+ };
+ for(const at of [1,201,401]){tick(at);see(at);}
+ assert.equal(car.cameraPaint,123);
+ assert.equal(car.lampRise,true);
+ f.remember([car],420);
+ f.apply([car],420);
+ assert.equal(car.cameraPaint,123);
+ f.remember([],480);
+ tick(550);
+ assert.equal(car.cameraPaint,undefined);
+ assert.ok(!car.lampRise);
+ assert.equal(car.vehicleType,"car");
+ see(440,560);
+ for(const at of [601,801,1001]){
+   tick(at);see(at);
+   assert.equal(car.cameraPaint,at===1001?123:undefined);
+ }
+});

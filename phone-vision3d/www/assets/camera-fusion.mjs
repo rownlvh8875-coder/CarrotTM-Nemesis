@@ -153,6 +153,7 @@ export class CameraFusion {
   remember(cars,now) {
     if (!Number.isFinite(now)) return;
     if (now<this.tick || now-this.tick>1000) this.clear();
+    const previousTick=this.tick;
     this.tick=now;
     for (const car of cars) {
       const s=car.observation;
@@ -163,7 +164,12 @@ export class CameraFusion {
       // A radar slot can change without a position jump. Preserve the
       // body class, but require fresh colour and lamp evidence on that slot.
       const switched=ring.length && ring.sensorId!==car.sensorId && s?.at>ring.at(-1).at;
-      if (blocked || switched) {
+      // Overlap suppression can remove a rear from the sampled list
+      // without retiring its radar ID. Count display ticks, not packets:
+      // repeated draws of a visible car must keep their evidence.
+      const returned=ring.length && ring.lastShown!==previousTick;
+      ring.lastShown=now;
+      if (blocked || switched || returned) {
         ring.swatchSince=Infinity;
         const old=this.evidence.get(car.id);
         if (old) old.swatch=null;
@@ -199,7 +205,7 @@ export class CameraFusion {
       if (!ring.length || ring.sensorId!==car.sensorId || !s.radar) ring.slotSince=s.at;
       // Tint and lamp evidence need an uninterrupted measured rear. Do
       // not invalidate the independent vehicle type or range history.
-      if (!blocked && ring.swatchSince===Infinity) ring.swatchSince=s.at;
+      if (!blocked && ring.swatchSince===Infinity) ring.swatchSince=returned ? Math.max(now,s.at) : s.at;
       ring.sensorId=car.sensorId;
       if (s.radar) ring.supported=true;
       ring.push(car.rangeOnly || car.fadingEstimate ? {...s, estimateOnly:true} : s);
