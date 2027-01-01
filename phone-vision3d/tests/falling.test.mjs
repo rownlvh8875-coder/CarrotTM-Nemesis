@@ -39,3 +39,16 @@ test("it starts and ends softly, one kind after the other, never in a tunnel", (
 test("the simulated drive has dry road, rain and snow", () => {
   assert.deepEqual([10, 78, 95, 108, 118].map(t => fallingDemo(t).kind), [null, "rain", null, "snow", null]);
 });
+
+import {weatherHaze} from "../www/assets/falling.mjs";
+test("mist does not create rain, and the distance haze releases under cover",()=>{
+ for(const code of [45,48]){
+   const fog=fallingNow({weather_code:code});
+   assert.equal(fog.kind,null);
+   let amount=0;
+   for(let i=0;i<60;i++) amount=weatherHaze(fog,false,amount,.05);
+   assert.ok(amount>.95 && amount<1);
+   assert.ok(weatherHaze(fog,true,amount,.1)<weatherHaze(dry,false,amount,.1));
+   assert.equal(weatherHaze(dry,false,0,.1),0);
+ }
+});

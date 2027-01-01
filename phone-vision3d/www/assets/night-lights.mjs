@@ -18,6 +18,13 @@ export class NightLights {
     const plane = new Plane(1, 1);
     plane.rotateX(-Math.PI / 2);
     this.mesh = new Instances(plane, new Basic({ map, color: 0xffffff, blending: 2, transparent: true, depthWrite: false }), most);
+    this.wet = {value:0};
+    this.mesh.material.onBeforeCompile = shader=>{
+      shader.uniforms.reflectionWet=this.wet;
+      shader.fragmentShader=shader.fragmentShader
+        .replace("#include <common>","#include <common>\nuniform float reflectionWet;")
+        .replace("#include <map_fragment>","#include <map_fragment>\n#ifdef USE_MAP\nfloat side=abs(vMapUv.x-.5); float strip=1.-smoothstep(.018,.17,abs(side-.17)); diffuseColor.a *= mix(1.,.38+.98*strip,reflectionWet);\n#endif");
+    };
     this.mesh.setColorAt(0, new Color(0, 0, 0));
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
@@ -32,6 +39,7 @@ export class NightLights {
     wet=Number.isFinite(wet) ? Math.max(0,Math.min(1,wet)) : 0;
     this.level += ((night ? 1 : 0) - this.level) * Math.min(1, dt * 3);
     let n = 0;
+    this.wet.value=Math.max(0,Math.min(1,wet || 0));
     if (this.level > .02) for (const car of cars) {
       const light = n < most && carLight(car);
       if (!light) continue;

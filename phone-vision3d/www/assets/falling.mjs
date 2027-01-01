@@ -12,6 +12,7 @@ export const dry = Object.freeze({ kind: null, amount: 0, cloud: 0 });
 export function fallingNow(current) {
   const code = current?.weather_code, cloud = clamp((Number(current?.cloud_cover) || 0) / 100, 0, 1);
   const kind = wet.has(code) ? "rain" : white.has(code) ? "snow" : null;
+  if (code===45 || code===48) return {kind:null, amount:0, cloud, mist:true};
   if (!kind) return { kind: null, amount: 0, cloud };
   // The sum of a quarter of an hour: 1.5 mm is heavy rain, 1 cm heavy snow.
   const sum = Number(kind === "rain" ? current.precipitation : current.snowfall) || 0;
@@ -103,4 +104,11 @@ diffuseColor.a *= vFall.z * mix(1.0 - vFall.x * vFall.x, 1.0 - smoothstep(.45, 1
     this.geometry.setDrawRange(0, 6 * Math.round(most * (counts[quality] ?? 1) * (.25 + .75 * this.level)));
     return snow ? this.level * .35 : Math.min(1, .45 + this.level * .55) * Math.min(1, this.level * 4);
   }
+}
+
+// Keep the near fade unchanged; this is regional weather, not measured visibility.
+export function weatherHaze(weather, inside, previous, dt) {
+  const target = inside ? 0 : weather?.mist ? 1 :
+    weather?.kind ? .48*clamp(Number(weather.amount)||0,0,1) : 0;
+  return previous+(target-previous)*(1-Math.exp(-clamp(dt,0,.1)*(inside?4:1.25)));
 }

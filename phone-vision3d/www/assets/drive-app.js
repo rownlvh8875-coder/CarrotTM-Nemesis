@@ -32,7 +32,7 @@ import { mouthAt } from "./street-marks.mjs";
 import { duskLook } from "./dusk.mjs";
 import { bindSignalReview } from "./signal-panel.mjs";
 import { pictureService, SignalPictures } from "./signal-pictures.mjs";
-import { dry, Falling, fallingDemo, fallingNow, greyShare, greySky } from "./falling.mjs";
+import { dry, Falling, fallingDemo, fallingNow, weatherHaze, greyShare, greySky } from "./falling.mjs";
 import { LeadAway, Chime } from "./lead-away.mjs";
 import { DriveCheck, driveLines, driveNote } from "./drive-check.mjs";
 import { postedLimit, LimitSign } from "./speed-limit.mjs";
@@ -3602,7 +3602,8 @@ vFlow = vec2(-position.z, -position.x);`,
                 diffuseColor.rgb *= 1. + uFlowAmp.z * aggregate + .125*uGrade*relief;`,
                 `diffuseColor.rgb *= 1.0 + 0.34 * smoothstep(6.0, 70.0, vFlow.x);`,
                 // A wet road is darker and, seen at a flat angle, has the sky in it.
-                `float puddle = .72 + .5 * flowA;`,
+                `float ripple = clamp(.77 + .42 * flowA + grain*.55, .48, 1.24);
+                float puddle = ripple * (1.0 - .16 * flowB);`,
                 `diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - .3 * uWet), uWetSky, uWet * puddle * (.14 + .42 * smoothstep(4.0, 55.0, vFlow.x)));`,
                 `#ifdef USE_COLOR_ALPHA`,
                 `diffuseColor.rgb = mix(flowBase, diffuseColor.rgb, vColor.a);`,
@@ -6184,7 +6185,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.98.0";
+const appVersion = "2.99.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7211,6 +7212,8 @@ function kb(e) {
         ty.hills.turn((n.vEgo * t * Math.tan((n.steerDeg / (Oy.steerRatio || 15)) * Math.PI / 180)) / santaFe.wheelbase));
   ty.backdrop.move(h || !n ? 0 : n.vEgo * t, h || !Number.isFinite(n?.steerDeg) ? 0 : (n.vEgo * t * Math.tan((n.steerDeg / (Oy.steerRatio || 15)) * Math.PI / 180)) / santaFe.wheelbase, t);
   const overhead = fallingHere();
+  ty.mist = weatherHaze(overhead,tunnelLight || h,ty.mist ?? 0,t);
+  ty.scene.fog.far = d.FOG_FAR - ty.mist*30;
   // Without an answer of the weather service some fair weather clouds are only scenery.
   ty.backdrop.setting({ cover: overhead === dry ? .32 : overhead.cloud, night: Zv !== "light", tunnelLight, low: thermalEffects === d.QUALITY.levels.low }, t);
   ty.backdrop.setCity(mapScenery.placed.visible ? mapScenery.city : Ny === "live" ? 0 : null, t);
@@ -7218,7 +7221,7 @@ function kb(e) {
   const eye = Math.max(0,Math.min(1,portalLight(ny.portals.value,mapScenery.passageState,t)+exposureBias));
   ny.tunnelShade.value += (eye-ny.tunnelShade.value)*(1-Math.exp(-Math.min(t,.1)*3));
   ny.mouths = mapScenery.mouths();
-  ny.wet.value = falling.update(fallingHere(), {
+  ny.wet.value = falling.update(overhead, {
     shown: h || mapScenery.passageState?.confirmedInside ? 0 : a, speed: n?.vEgo ?? 0,
     quality: thermalEffects === d.QUALITY.levels.low ? "low" : thermalEffects === d.QUALITY.levels.medium ? "medium" : "high", light: Zv === "light",
   }, t);
