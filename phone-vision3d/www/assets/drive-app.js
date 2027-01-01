@@ -1,3 +1,4 @@
+import { markingWear } from "./road-dressing.mjs";
 import { DirectionBoard } from "./road-dressing.mjs";
 import { SteadyPose } from "./steady-pose.mjs";
 import { themes, pathBand, leadSpot, gradeCue, bendScene, roadLift } from "./fsd-look.mjs";
@@ -3570,19 +3571,19 @@ var Qm = class {
             .replace(
               `#include <common>`,
               `#include <common>
-varying vec2 vFlow; varying float railY;`,
+varying vec2 vFlow; varying float railY, roadSide;`,
             )
             .replace(
               `#include <begin_vertex>`,
               `#include <begin_vertex>
-vFlow = vec2(-position.z, -position.x); railY=position.y;`,
+vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID % 2 == 0) ? -1. : 1.;`,
             )),
           (e.fragmentShader = e.fragmentShader
             .replace(
               `#include <common>`,
               [
                 `#include <common>`,
-                `varying vec2 vFlow; varying float railY;`,
+                `varying vec2 vFlow; varying float railY, roadSide;`,
                 `uniform vec4 uFlow;`,
                 `uniform vec3 uFlowAmp;`,
                 `uniform vec3 uGrain;`,
@@ -3614,7 +3615,10 @@ vFlow = vec2(-position.z, -position.x); railY=position.y;`,
                 `float grainFadeQ = clamp(1.0 - max(fwidth(grainQ.x), fwidth(grainQ.y)) * 1.3, 0.0, 1.0);`,
                 `float grain = (gridNoise(grainP) - 0.5) * 0.6 * grainFadeP + (gridNoise(grainQ) - 0.5) * 0.4 * grainFadeQ;`,
                 `float relief = smoothstep(6.,36.,vFlow.x)*(1.-smoothstep(42.,85.,vFlow.x));
-                float aggregate = grain * (2.65 + .7*flowB);
+                float shoulder = smoothstep(.84,.99,abs(roadSide));
+                float aggregate = grain * (2.65 + .7*flowB + shoulder*1.2);
+                float patches = smoothstep(.42,.72,flowA*.7 + flowB*.3);
+                diffuseColor.rgb *= 1.+uFlowAmp.x*flowNear*(patches*.48 - shoulder*.92);
                 diffuseColor.rgb *= 1. + uFlowAmp.z * aggregate + .125*uGrade*relief;`,
                 `diffuseColor.rgb *= 1.0 + 0.34 * smoothstep(6.0, 70.0, vFlow.x);`,
                 // A wet road is darker and, seen at a flat angle, has the sky in it.
@@ -3645,6 +3649,7 @@ vFlow = vec2(-position.z, -position.x); railY=position.y;`,
       (this.surface.mesh.renderOrder = -5),
       e.scene.add(this.surface.mesh),
       (this.lineMat = new Vo({ vertexColors: !0, transparent: !0, depthWrite: !1, side: 2, forceSinglePass: !0 })),
+      (this.lineMat.onBeforeCompile = shader => markingWear(shader, this.flow, this.flowAmp, gridTexture())),
       (this.lines = new Zm(6, this.lineMat)),
       (this.lines.mesh.renderOrder = 1),
       e.scene.add(this.lines.mesh),
@@ -6214,7 +6219,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.25.0";
+const appVersion = "3.26.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

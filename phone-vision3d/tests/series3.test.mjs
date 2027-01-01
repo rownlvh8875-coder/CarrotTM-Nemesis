@@ -354,3 +354,12 @@ test("lead brake reflection stretches only on wet pavement with a bounded length
  assert.equal(reflectionLength(NaN),1);assert.equal(reflectionLength(-1),1);
  assert.equal(reflectionLength(1),1.42);assert.equal(reflectionLength(3),1.42);
 });
+
+import {markingWear} from "../www/assets/road-dressing.mjs";
+test("marking grain reuses road travel without changing alpha or edges",()=>{
+ const shader={uniforms:{},vertexShader:"#include <begin_vertex>",fragmentShader:"#include <color_fragment>"};
+ const flow={},amp={};
+ markingWear(shader,flow,amp,{});
+ assert.equal(shader.uniforms.paintFlow,flow);assert.equal(shader.uniforms.paintAmp,amp);
+ assert.match(shader.fragmentShader,/fwidth/);assert.doesNotMatch(shader.fragmentShader,/discard|diffuseColor\.a/);
+});
