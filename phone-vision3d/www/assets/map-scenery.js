@@ -141,6 +141,7 @@ export function addRoadLevels(net, objects, count, crossingPoints = []) {
     if (lines.some(item => Math.hypot(item.center[0] - x, item.center[1] - y) * scale < item.radius * scale + 4)) continue;
     const cross = sceneryObject('crossing', false, [across], 0, 3.4 / scale);
     if (!cross) continue;
+    lines.push(cross);
     objects.push({...cross, step: .86 / scale, way: at.way});
     count.crossing++;
   }

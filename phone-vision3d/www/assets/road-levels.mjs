@@ -296,9 +296,10 @@ export function deckPath(net, way, scale) {
       if (!length) continue;
       const parts = Math.max(1, Math.ceil(length / 9));
       for (let k = 1; k <= parts && run < 45; k++) {
-        run += length / parts;
+        const along = Math.min(k / parts, (45 - run) / length + (k - 1) / parts);
+        run = Math.min(45, run + length / parts);
         const f = Math.max(0, 1 - run / 45);
-        tail.push([at[0] + (to[0] - at[0]) * k / parts, at[1] + (to[1] - at[1]) * k / parts, f * f * (3 - 2 * f)]);
+        tail.push([at[0] + (to[0] - at[0]) * along, at[1] + (to[1] - at[1]) * along, f * f * (3 - 2 * f)]);
       }
       at = to;
     }
@@ -368,8 +369,26 @@ export function junctionPatches(net) {
 // A crossing marked as one point on a street: the street gives direction and extent.
 export function crossingAcross(net, key, scale) {
   const list = net.nodes.get(key) ?? [];
-  if (list.length !== 1) return null;
+  if (!list.length || list.length > 2 || !(scale > 0)) return null;
   const { way, index } = list[0];
+  // A street may be split at a crossing. Only stitch matching surface segments
+  // with two opposed arms, never a branch or a split between levels.
+  if (list.length === 2) {
+    if (list.some(({way:w,index:i}) => w.deck || w.level !== 0 || w.link ||
+        w.kind !== way.kind || Math.abs(w.width-way.width) > .1 ||
+        (i !== 0 && i !== w.points.length-1))) return null;
+    const [px,py] = way.points[index];
+    const arms = list.map(({way:w,index:i}) => {
+      const [x,y] = w.points[i === 0 ? 1 : i-1];
+      const len = Math.hypot(x-px,y-py);
+      return [(x-px)/len,(y-py)/len];
+    });
+    const [[a,b],[c,d]] = arms;
+    if (!(a*c+b*d < -.94)) return null;
+    const radius = way.width / (2*scale*Math.hypot(a-c,b-d));
+    const dx = (b-d)*radius, dy = (c-a)*radius;
+    return [[px-dx,py-dy],[px+dx,py+dy]];
+  }
   // As wide as the street is drawn, also where the map gives no number of lanes.
   if (way.level !== 0 || way.deck) return null;
   const a = way.points[Math.max(0, index - 1)], b = way.points[Math.min(way.points.length - 1, index + 1)];

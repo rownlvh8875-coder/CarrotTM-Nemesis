@@ -124,3 +124,19 @@ test("the simulated road has every kind of place, and its own road is never over
   assert.ok(over);
   for (const type of ["junction", "exit", "merge"]) assert.ok(seen.has(type), type);
 });
+
+test("split crossings join aligned streets only, excluding ramps and elevated roads",()=>{
+  const street={highway:"primary",lanes:"2"};
+  const pair=(tags,end)=>crossingAcross(net([[street,[[0,-20],[0,0]]],[tags,[[0,0],end]]]),"0,0",1);
+  const line=pair(street,[0,90]);
+  assert.ok(line && Math.abs(line[0][0]-line[1][0])>5 && line[0][1]===0);
+  assert.equal(pair(street,[70,0]),null);
+  for(const extra of [{bridge:"yes"},{lanes:"4"},{highway:"primary_link"}])
+    assert.equal(pair({...street,...extra},[0,90]),null);
+});
+test("bridge descent ends at 45 metres even on an unevenly sampled ramp",()=>{
+  const n=net([[{...main,id:"deck",bridge:"yes",layer:"1"},[[0,-60],[0,0]]],[main,[[0,0],[0,82]]]]);
+  const tip=deckPath(n,by(n,"deck"),1).at(-1);
+  assert.ok(Math.abs(tip[1]-45)<1e-6);
+  assert.equal(tip[2],0);
+});
