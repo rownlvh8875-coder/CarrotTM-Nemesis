@@ -355,6 +355,7 @@ export function railInset(halfWidth) {
 }
 
 // Slab, underside, tapered parapets and explicitly mapped supports.
+const beamProfile=[-1,-1,-1,-1,1,1,1,1,.74,.68,.47,.41,-.41,-.47,-.68,-.74];
 export function deckGeometry(engine, item) {
   const path = item.rings[0], half = item.width / 2, rise = deckHeight * Math.min(3, item.raise);
   const vertices = [], colors = [], indices = [];
@@ -365,25 +366,29 @@ export function deckGeometry(engine, item) {
     const lip = .8*Math.min(1, p[2]*6);
     const radius = half*(p[3] ?? 1);
     const inner = 1-railInset(radius*(item.way?.scale || 1));
-    // Around the section: bottom, outer wall, wall top, inner wall, road.
-    for (const [side, y, tint] of [[-1, low, .5], [-1, top + lip, .92], [-inner, top + lip, 1.65], [-inner, top, .69],
-      [inner, top, .69], [inner, top + lip, 1.65], [1, top + lip, .92], [1, low, .5]]) {
+    // Recess the underside into the original slab. Preserve its lowest
+    // edge, ramp landing, cap height and all mapped pier attachments.
+    const soffit = low + (top-low)*.46;
+    for (const [side, y, tint] of [[-1, soffit, .57], [-1, top + lip, .92], [-inner, top + lip, 1.65], [-inner, top, .69],
+      [inner, top, .69], [inner, top + lip, 1.65], [1, top + lip, .92], [1, soffit, .57],
+      [.74,soffit,.27],[.68,low,.58],[.47,low,.54],[.41,soffit,.22],
+      [-.41,soffit,.22],[-.47,low,.54],[-.68,low,.58],[-.74,soffit,.27]]) {
       vertices.push(p[0] + nx * radius * side - item.center[0], y, -(p[1] + ny * radius * side - item.center[1]));
       colors.push(tint, tint, tint);
     }
-    if (i) for (let k = 0; k < 8; k++) {
-      const q = (i - 1) * 8 + k, r = (i - 1) * 8 + (k + 1) % 8;
-      indices.push(q, r, q + 8, r, r + 8, q + 8);
+    if (i) for (let k = 0; k < 16; k++) {
+      const q = (i - 1) * 16 + k, r = (i - 1) * 16 + (k + 1) % 16;
+      indices.push(q, r, q + 16, r, r + 16, q + 16);
     }
   }
   if (item.raise === 1) for (const [x,y] of item.piers ?? []) {
     const base=vertices.length/3;
     for(let k=0;k<8;k++){
       const a=k*Math.PI/4;
-      for(const h of [0,rise-.9,rise]){
-        const radius=(h===rise?1.5:.74)/item.way.scale;
+      for(const h of [0,rise-.9,rise+.42]){
+        const radius=(h>=rise?1.5:.74)/item.way.scale;
         vertices.push(x-item.center[0]+radius*Math.cos(a),h,item.center[1]-y+radius*Math.sin(a));
-        const light=(.73+.24*Math.cos(a))*(h===rise ? .50 : h===0 ? .74 : 1);
+        const light=(.73+.24*Math.cos(a))*(h>=rise ? .50 : h===0 ? .74 : 1);
         colors.push(light,light,light);
       }
       const p=base+k*3,q=base+(k+1)%8*3;
@@ -393,9 +398,9 @@ export function deckGeometry(engine, item) {
   // Interpolate across the underside, leaving mapped piers outside the pattern.
   const section = new Float32Array(vertices.length/3);
   for (let j=0;j<path.length;j++) {
-    for(let k=0;k<8;k++) section[8*j+k] = k<4 ? -1 : 1;
+    section.set(beamProfile,16*j);
   }
-  section.fill(1,path.length*8);
+  section.fill(1,path.length*16);
   const geometry = new engine.Geometry();
   geometry.setAttribute("beamSide",new engine.Attribute(section,1));
   geometry.setAttribute("position", new engine.Attribute(new Float32Array(vertices), 3));

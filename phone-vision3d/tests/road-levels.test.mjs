@@ -161,7 +161,9 @@ test("mapped piers attach only beneath one unambiguous deck",async()=>{
   assignPiers([d],[[0,0],[2,17]]);
   assert.deepEqual(d.piers,[[0,0]]);
   const geo=deckGeometry({Geometry,Attribute},d);
-  assert.equal(geo.attributes.position.count,40);
+  const bare=deckGeometry({Geometry,Attribute},{...d,piers:[]});
+  assert.equal(bare.attributes.position.count,32);
+  assert.equal(geo.attributes.position.count-bare.attributes.position.count,24);
   assert.ok(geo.attributes.position.array.every(Number.isFinite));
 });
 

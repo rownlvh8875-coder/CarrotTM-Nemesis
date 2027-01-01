@@ -532,3 +532,15 @@ test("the landscape above a portal is restricted to the simulation",()=>{
  layer.draw(4,20,120,{center:()=>0});
  assert.ok(hill>0);
 });
+
+test("raised double girders preserve clearance and taper to the pavement",async()=>{
+ const {deckGeometry,deckHeight}=await import("../www/assets/road-levels.mjs");
+ class Geometry{attributes={}; setAttribute(k,v){this.attributes[k]=v} getAttribute(k){return this.attributes[k]} setIndex(array){this.index={array}}}
+ class Attribute{constructor(data,k){this.count=data.length/k;this.getY=i=>data[i*k+1]}}
+ const g=deckGeometry({Geometry,Attribute},{rings:[[[0,0,0],[0,20,1]]],width:9,raise:1,center:[0,0]});
+ const p=g.getAttribute("position");
+ assert.equal(p.count,g.getAttribute("beamSide").count);
+ assert.equal(p.getY(9),0);
+ assert.ok(Math.abs(p.getY(25)-deckHeight)<.001 && p.getY(27)>p.getY(25));
+ assert.ok(g.index.array.every(i=>i<p.count));
+});
