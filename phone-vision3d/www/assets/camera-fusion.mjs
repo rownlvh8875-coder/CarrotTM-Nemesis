@@ -155,10 +155,18 @@ export class CameraFusion {
     this.tick=now;
     for (const car of cars) {
       const s=car.observation;
+      const ring=this.samples.get(car.id)||[];
+      // Display state can change between radar packets. Block late crops
+      // until a new measured rear is available, even on a repeated tick.
+      const blocked=s?.lost || car.handoff || car.oncoming || car.rangeOnly || car.fadingEstimate || !s?.radar;
+      if (blocked) {
+        ring.swatchSince=Infinity;
+        const old=this.evidence.get(car.id);
+        if (old) old.swatch=null;
+      }
       if (!s || s.lost || !Number.isFinite(s.at) || !Number.isFinite(s.last) ||
           !Number.isFinite(s.xf) || !Number.isFinite(s.yl) ||
           !Number.isFinite(s.vx) || !Number.isFinite(s.vy)) continue;
-      const ring=this.samples.get(car.id)||[];
       if (!ring.length) ring.splitAt=s.at;
       if (ring.length && s.at<=ring.at(-1).at) continue;
       // Never reuse the old body or interpolate across a discontinuous
@@ -187,12 +195,7 @@ export class CameraFusion {
       if (!ring.length || ring.sensorId!==car.sensorId || !s.radar) ring.slotSince=s.at;
       // Tint and lamp evidence need an uninterrupted measured rear. Do
       // not invalidate the independent vehicle type or range history.
-      if (car.rangeOnly || car.fadingEstimate || !s.radar || prev?.estimateOnly ||
-          (prev && !prev.radar)) {
-        ring.swatchSince=s.at;
-        const old=this.evidence.get(car.id);
-        if(old)old.swatch=null;
-      }
+      if (!blocked && ring.swatchSince===Infinity) ring.swatchSince=s.at;
       ring.sensorId=car.sensorId;
       if (s.radar) ring.supported=true;
       ring.push(car.rangeOnly || car.fadingEstimate ? {...s, estimateOnly:true} : s);
