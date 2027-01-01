@@ -131,6 +131,18 @@ export function crossingPoint(p) {
 export function crossingGeometry(engine,item) {
   const path=item.rings[0],half=item.width*.5, positions=[], indices=[];
   const step=item.step;
+  // Intersect offset lines at each survey vertex. Use the same join on
+  // both adjacent segments and cap the miter on folded or malformed ways.
+  const normal=(a,b)=>{
+    const x=b[0]-a[0],y=b[1]-a[1],d=Math.hypot(x,y);
+    return d>0?[-y/d,x/d]:null;
+  };
+  const joins=path.map((p,i)=>{
+    const a=i?normal(path[i-1],p):null,b=i+1<path.length?normal(p,path[i+1]):null;
+    if(!a||!b)return a||b;
+    const k=Math.max(.8,1+a[0]*b[0]+a[1]*b[1]);
+    return [(a[0]+b[0])/k,(a[1]+b[1])/k];
+  });
   // Keep both halves of stripes crossing intermediate survey vertices.
   let distance=step*.5;
   const reach=step*.236;
@@ -139,12 +151,16 @@ export function crossingGeometry(engine,item) {
     const len=Math.hypot(dx,dy);
     if(!len)continue;
     const u=dx/len,v=dy/len;
+    const vertex=(at,w)=>{
+      const n=at===0?joins[i-1]:at===len?joins[i]:null;
+      positions.push(x+u*at+(n?n[0]:-v)*w-item.center[0],.012,-(y+v*at+(n?n[1]:u)*w-item.center[1]));
+    };
     if (item.stopLine || item.linesOnly || item.ladder) {
       const band=item.stopLine ? half : .11*step;
       for(const shift of item.stopLine ? [0] : [band-half,half-band]){
         const idx=positions.length/3;
         for(const at of [0,len]) for(const w of [shift-band,shift+band])
-          positions.push(x+u*at-v*w-item.center[0],.012,-(y+v*at+u*w-item.center[1]));
+          vertex(at,w);
         indices.push(idx,idx+1,idx+2,idx+1,idx+3,idx+2);
       }
       if (!item.ladder || item.stopLine) continue;
@@ -154,7 +170,7 @@ export function crossingGeometry(engine,item) {
       const idx=positions.length/3;
       for(const [w,offset] of [[-half,-1],[half,-1],[-half,1],[half,1]]) {
         const at=Math.max(0,Math.min(len,distance+offset*reach));
-        positions.push(x+u*at-v*w-item.center[0],.012,-(y+v*at+u*w-item.center[1]));
+        vertex(at,w);
       }
       indices.push(idx,idx+1,idx+2,idx+1,idx+3,idx+2);
     }

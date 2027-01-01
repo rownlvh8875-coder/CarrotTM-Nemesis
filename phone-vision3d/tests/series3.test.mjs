@@ -681,3 +681,9 @@ test("fast exit begins exposure transition sooner only at a confirmed exit",()=>
  assert.equal(portalAdapt(1,{...p,estimated:true},30),1);
  assert.equal(portalAdapt(.7,{...p,exit:42},30),.7);
 });
+
+test("stop line halves share both endpoints on a bent survey line",()=>{
+ const engine={Attribute:class{constructor(data){this.data=data}},Geometry:class{setAttribute(k,v){this[k]=v} setIndex(){}}};
+ const p=crossingGeometry(engine,{rings:[[[0,0],[4,0],[7,2]]],center:[0,0],step:1,width:.38,stopLine:true}).position.data;
+ assert.deepEqual(p.slice(6,12),p.slice(12,18));
+});

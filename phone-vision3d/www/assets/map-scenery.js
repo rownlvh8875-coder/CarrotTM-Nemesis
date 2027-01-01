@@ -1245,7 +1245,11 @@ export function furnitureGeometry(engine,item,scale) {
     const at=(i,y)=>[item.rings[0][i][0]-item.center[0],y,item.center[1]-item.rings[0][i][1]];
     const rail=item.barrier==="guard_rail";
     for(const [i,j] of [[0,1],[2,3],[1,2],[3,0]])
-      quad(at(i,rail?h*.55:0),at(j,rail?h*.55:0),at(j,h),at(i,h),rail?cap:steel);
+    {
+      const base=rail?h*.55:0, ridge=rail?h*.74:h*.23;
+      quad(at(i,base),at(j,base),at(j,ridge),at(i,ridge),[.17,.19,.2]);
+      quad(at(i,ridge),at(j,ridge),at(j,h),at(i,h),rail?cap:steel);
+    }
     quad(at(0,h),at(1,h),at(2,h),at(3,h),cap);
     if(rail)for(const [i,j] of [[0,3],[1,2]])quad(at(i,0),at(j,0),at(j,h),at(i,h),steel);
   }
