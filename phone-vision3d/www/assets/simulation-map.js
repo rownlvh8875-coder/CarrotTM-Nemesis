@@ -143,6 +143,7 @@ export class SimulationMap {
         for (let s=250; s<=370; s+=30) {
           objects.push({...sceneryObject('lamp',false,[[pt(s,9)]],6,0),barrier:'lamp',lit:true});
         }
+        objects.push({...sceneryObject("stop",false,[[pt(314,-8.4)]],3.1,.72),barrier:"stop"});
         net.signs.set('m'+(base+308),{traffic_sign:'KR:133'});
       }
       // The demonstration route alone has a synthetic river crossing.
@@ -188,7 +189,7 @@ export class SimulationMap {
     add({id: 'main', highway: 'trunk', oneway: 'yes', lanes: '3'}, main, mainKeys);
     addRoadLevels(net, objects, { bridge: 0, crossing: 0 });
     if(piers.length) assignPiers(objects,piers);
-    for (const line of crossings) objects.push({...sceneryObject('crossing', false, [line], 0, 3.4), step: .86});
+    for (const line of crossings) objects.push({...sceneryObject('crossing', false, [line], 0, 3.4), ladder:true, step: .86});
     this.map.net = net;
     return objects.filter(item => item.kind !== 'patch');
   }

@@ -50,7 +50,8 @@ export class RoadLaneStatus {
     this.paint('', '');
   }
 
-  display({ now, driving, changing, guideCount, arrows = null }, map) {
+  display({ now, driving, changing, guideCount, arrows = null, bus = null }, map) {
+    this.bus = bus;
     this.arrows = arrows;
     if (!driving) {
       this.reset();
@@ -99,13 +100,18 @@ export class RoadLaneStatus {
 
   paint(total, position, lanes = null) {
     const arrows = lanes && this.arrows?.length === lanes.count ? this.arrows : null;
-    const key = lanes ? lanes.count + '/' + (lanes.position ?? 0) + (arrows ? '/' + arrows.join('|') : '') : '';
+    const bus = lanes && this.bus?.length === lanes.count ? this.bus : null;
+    const key = lanes ? (bus?.join('') || '') + ':' + lanes.count + '/' + (lanes.position ?? 0) + (arrows ? '/' + arrows.join('|') : '') : '';
     if (this.bars?.replaceChildren && this.key !== key) {
       this.key = key;
       this.bars.replaceChildren(...Array.from({ length: lanes?.count ?? 0 }, (_, i) => {
         const bar = document.createElement('i');
         bar.classList.toggle('on', i + 1 === lanes.position);
-        if (arrows) {
+        if (bus?.[i]) {
+          bar.classList.add('bus');
+          bar.setAttribute('aria-label','지도상 버스 지정 차로');
+          bar.textContent='B';
+        } else if (arrows) {
           bar.classList.add('arrow');
           bar.append(arrowIcon(arrows[i]));
         }

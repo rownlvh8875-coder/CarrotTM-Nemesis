@@ -379,3 +379,7 @@
   font-size: .83em; font-weight: 500; opacity: .88;
   box-shadow: inset 3px 0 #8594a4;
 }
+
+#roadLaneStatus .lane-bars i.bus { width:15px; height:17px; font:700 12px/17px sans-serif; text-align:center; color:white; background:#1960a4; opacity:1 }
+#roadLaneStatus .lane-bars i.bus.on { outline:2px solid currentColor; outline-offset:0 }
+:root[data-theme=light] #roadLaneStatus .lane-bars i.bus.on { outline-color:#17283f }

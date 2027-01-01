@@ -107,7 +107,7 @@ public final class MapGateway {
         "way[\"landuse\"=\"reservoir\"]" + bounds + ";" +
         "way[\"natural\"=\"coastline\"]" + bounds + ";" +
         "node[~\"^traffic_sign(:(forward|backward))?$\"~\".\"]" + bounds + ";" +
-        "node[\"highway\"=\"street_lamp\"]" + bounds + ";" +
+        "node[\"highway\"~\"^(street_lamp|bus_stop)$\"]" + bounds + ";" +
         "way[\"barrier\"~\"^(guard_rail|jersey_barrier)$\"]" + bounds + ";" +
         "way[\"railway\"~\"^(rail|light_rail|tram)$\"]" + bounds + ";" +
         "way[\"man_made\"=\"embankment\"]" + bounds + ";" +

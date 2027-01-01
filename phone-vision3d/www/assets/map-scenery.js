@@ -184,6 +184,15 @@ export function parseSceneryMap(input) {
     if (feature?.type !== 'Feature') continue;
     const p = feature.properties || {};
     if (feature.geometry?.type === 'Point') {
+      if(p.kind==="stop" && validPosition(...feature.geometry.coordinates) && (count.stop||0)<64) {
+        const pos=mercator(...feature.geometry.coordinates);
+        origin??=pos;
+        const stop=sceneryObject("stop",false,[[[pos[0]-origin[0],pos[1]-origin[1]]]],3.1,.72);
+        if(stop) {
+          objects.push({...stop,barrier:"stop"});
+          count.stop=(count.stop||0)+1;
+        }
+      }
       if(p.kind==="lamp" && validPosition(...feature.geometry.coordinates) && (count.lamp||0)<200) {
         const pos=mercator(...feature.geometry.coordinates);
         origin??=pos;
@@ -316,7 +325,7 @@ export function parseSceneryMap(input) {
         const cross=sceneryObject('crossing',false,[path],0,span/scale);
         if(cross) {
           if (objects.length>=maxObjects) throw new Error('지도 구역을 줄여 주세요.');
-          objects.push({...cross,step:.86/scale,stopLine,linesOnly:tag('crossing:markings')==='lines'});
+          objects.push({...cross,step:.86/scale,stopLine,ladder:tag('crossing:markings')==='ladder',linesOnly:tag('crossing:markings')==='lines'});
           if(!stopLine) count.crossing++;
         }
         continue;
@@ -796,7 +805,7 @@ export class SceneryMapLayer {
       if (forward + radius >= -18 && distance <= range) candidates.push({ item, distance, order });
     }
     candidates.sort((a, b) => a.distance - b.distance || a.order - b.order);
-    const budget = { track:low?3:7, bank:low?2:6, island:low?3:7, lamp:low?5:14, rail:low?6:16, water:low?2:6, gore:low?1:3, hatch:low?1:3, deck:low?8:16, patch:low?8:16, crossing:low?6:12, road: low ? 24 : 48, building: low ? 24 : 45, sidewalk: low ? 18 : 32 };
+    const budget = { track:low?3:7, bank:low?2:6, island:low?3:7, stop:low?2:6, lamp:low?5:14, rail:low?6:16, water:low?2:6, gore:low?1:3, hatch:low?1:3, deck:low?8:16, patch:low?8:16, crossing:low?6:12, road: low ? 24 : 48, building: low ? 24 : 45, sidewalk: low ? 18 : 32 };
     const keep = new Set();
     for (const { item, distance } of candidates) {
       if (budget[item.kind] <= 0) continue;
@@ -863,7 +872,7 @@ export class SceneryMapLayer {
         this.origin.add(mesh);this.meshes.set(item,mesh);
         continue;
       }
-      if(item.kind==="lamp"||item.kind==="rail"){
+      if(item.kind==="lamp"||item.kind==="rail"||item.kind==="stop"){
         const mesh=new this.engine.Mesh(furnitureGeometry(this.engine,item,pose.scale),this.furniture);
         mesh.position.set(item.center[0],0,-item.center[1]);
         this.origin.add(mesh);
@@ -1180,7 +1189,21 @@ export function furnitureGeometry(engine,item,scale) {
     indices.push(base,base+1,base+2,base,base+2,base+3);
   }
   const h=item.height, steel=[.23,.26,.3], cap=[.61,.65,.68];
-  if(item.kind==="lamp"){
+  if(item.kind==="stop"){
+    // A small two-sided bus pictogram at the mapped post, never a stop line.
+    for(const [x,z] of [[1/scale,0],[0,1/scale]]){
+      const face=(w,a,b,off,c)=>{
+        const p=(u,v)=>[x*u-z*off,v,z*u+x*off];
+        quad(p(-w,a),p(w,a),p(w,b),p(-w,b),c);
+      };
+      face(.058,0,2.34,0,steel);
+      face(.39,2.33,3.10,0,[.025,.19,.51]);
+      for(const s of [-1,1]){
+        face(.23,2.48,2.95,s*.015,[.96,.97,.98]);
+        face(.18,2.65,2.88,s*.03,[.04,.13,.23]);
+      }
+    }
+  }else if(item.kind==="lamp"){
     const w=.085/scale,l=.46/scale;
     for(const [x,z] of [[w,0],[0,w]])
       quad([-x,0,-z],[x,0,z],[x,h,z],[-x,h,-z],steel);

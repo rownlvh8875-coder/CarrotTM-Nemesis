@@ -65,6 +65,7 @@ export function roadWay(p) {
     name: deck?.name ?? (under ? covered.name : ""), width: roadWidth(p), measured: get("lanes") != null || get("width") != null,
     lanes: Number.isInteger(lanes) && lanes >= 1 && lanes <= 10 ? lanes : null,
     direction: oneway === "-1" ? -1 : ["yes", "1", "true"].includes(oneway) || kind === "motorway" ? 1 : 0,
+    busLanes: busLayout(p),
     arrows: { "1": laneArrows(get("turn:lanes:forward") ?? (oneway && oneway !== "no" ? get("turn:lanes") : null)),
       "-1": laneArrows(get("turn:lanes:backward")) },
     routeRef: roadLabel([get("ref")]), targetRef:roadLabel([get("destination:ref")]),
@@ -224,7 +225,7 @@ export class RoadGuide {
       if (this.way) this.trail = [this.way, ...this.trail.filter(w => w !== best.way)].slice(0, 4);
       this.way = best.way;
     }
-    this.state = { arrows: best.way.arrows[best.step], way: best.way, level: best.way.level, course, uncertain, unsure, ...ahead, x, y, scale };
+    this.state = { bus: best.way.busLanes?.[best.step], arrows: best.way.arrows[best.step], way: best.way, level: best.way.level, course, uncertain, unsure, ...ahead, x, y, scale };
     return this.state;
   }
 
@@ -555,4 +556,22 @@ export function signReading(p,step,oneWay) {
   }
   const text=new Map([["KR:133","어린이 보호"],["KR:135","공사 주의"],["KR:132","횡단보도"],["KR:125","신호기 주의"],["signal_ahead","신호기 주의"],["KR:130","낙석 주의"]]).get(tag);
   return text?{kind:"warning",text}:null;
+}
+
+// Only explicit bus designation. No operating hours inferred from tags.
+export function busLayout(p) {
+  const get=tagOf(p), one=String(get("oneway"));
+  if (get("bus:lanes:conditional") || get("bus:lanes:forward:conditional") ||
+      get("bus:lanes:backward:conditional")) return null;
+  const parse=(side,explicit)=>{
+    const text=get("bus:lanes:"+side) ?? (explicit ? get("bus:lanes") : null);
+    if(typeof text!=="string" || text.length>128)return null;
+    const list=text.split("|").map(v=>v.trim());
+    const count=Number(get("lanes:"+side) ?? (explicit ? get("lanes") : undefined));
+    if(!list.includes("designated") || list.length>7 || count!==list.length ||
+       list.some(v=>!["","yes","no","designated"].includes(v))) return null;
+    return list.map(v=>v==="designated");
+  };
+  const forward=parse("forward",["yes","1","true"].includes(one)),back=parse("backward",one==="-1");
+  return forward || back ? {1:forward,"-1":back} : null;
 }

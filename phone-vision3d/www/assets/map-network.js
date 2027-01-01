@@ -300,10 +300,10 @@ export function overpassFeatures(data,box) {
         if(tags[key]!=null)p[key]=tags[key];
       features.push({type:"Feature",geometry:{type:"Point",coordinates:[element.lon,element.lat]},properties:p});
     }
-    if(element.type==="node" && element.tags?.highway==="street_lamp" && validPoint(element) &&
+    if(element.type==="node" && ["street_lamp","bus_stop"].includes(element.tags?.highway) && validPoint(element) &&
         !element.tags.tunnel && !element.tags.bridge && Number(element.tags.layer??0)===0){
       features.push({type:"Feature",geometry:{type:"Point",coordinates:[element.lon,element.lat]},
-        properties:{kind:"lamp",height:element.tags.height,lit:element.tags.lit}});
+        properties:{kind:element.tags.highway==="bus_stop" ? "stop" : "lamp",height:element.tags.height,lit:element.tags.lit}});
       continue;
     }
     if (element.type === 'node' && element.tags?.man_made === 'bridge_pier' && validPoint(element)) {
@@ -374,6 +374,8 @@ export function overpassFeatures(data,box) {
           ? ['highway', 'tunnel', 'cutting', 'tunnel:name:ko', 'tunnel:name', 'name:ko', 'name', 'width', 'lanes', 'layer', 'oneway']
           : markedCrossing(element.tags) ? ['footway','crossing','crossing:markings','width']
           : ['highway','width','lanes','oneway','lanes:forward','lanes:backward','lanes:both_ways',
+            'bus:lanes','bus:lanes:forward','bus:lanes:backward','bus:lanes:conditional',
+            'bus:lanes:forward:conditional','bus:lanes:backward:conditional',
             'ref','destination:ref','turn:lanes','turn:lanes:forward','turn:lanes:backward',
             ...(deck ? ['bridge','layer','bridge:name:ko','bridge:name','name:ko','name'] : []),
             ...(element.tags.highway.endsWith('_link') ? ['destination:ko','destination'] : [])];

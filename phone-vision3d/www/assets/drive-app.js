@@ -6190,7 +6190,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.33.0";
+const appVersion = "3.34.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7359,6 +7359,7 @@ function kb(e) {
   roadLaneStatus.display({
     now: modelClock, driving: !r && !h && !Ty.reverse && carStateAge < 500 && forwardGear,
     changing: changingLanes, guideCount: null,
+    bus: roadActive && useSceneryMap && !changingLanes && contextGuide && !contextGuide.uncertain ? contextGuide.bus : null,
     arrows: mapScenery.guide.state && !mapScenery.guide.state.unsure && useSceneryMap ? mapScenery.guide.state.arrows : null,
   }, hd);
   const branch = mapScenery.placed.visible && !mapScenery.underground ? mapScenery.guide.state : null;

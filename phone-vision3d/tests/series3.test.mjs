@@ -488,3 +488,20 @@ test("truck rotation damps more than sedan rotation and never sweeps across a di
  for(let i=0;i<100;i++) angle=trafficYaw(angle,-.13,.02,10);
  assert.ok(Math.abs(angle+.13)<.001);
 });
+
+import {busLayout} from "../www/assets/road-levels.mjs";
+test("bus lanes require explicit designation, correct direction, known count and no schedule",()=>{
+ const p={"bus:lanes":"designated||yes",lanes:3,oneway:"yes"};
+ assert.deepEqual(busLayout(p)[1],[true,false,false]);
+ assert.equal(busLayout({...p,lanes:2}),null);
+ assert.equal(busLayout({...p,oneway:"no"}),null);
+ assert.equal(busLayout({...p,"bus:lanes:conditional":"Mo-Fr"}),null);
+ assert.equal(busLayout({...p,oneway:"-1"})[1],null);
+});
+
+test("only mapped ground bus stops have a roadside post",()=>{
+ const node={type:"node",lat:37,lon:127,tags:{highway:"bus_stop"}};
+ const map=parseSceneryMap(overpassFeatures({elements:[node,{...node,tags:{...node.tags,layer:"1"}},
+ mapLine({highway:"primary"},[[127.001,37],[127.001,37.0007]])]}));
+ assert.equal(map.objects.filter(o=>o.barrier==="stop").length,1);
+});

@@ -139,7 +139,7 @@ export function crossingGeometry(engine,item) {
     const len=Math.hypot(dx,dy);
     if(!len)continue;
     const u=dx/len,v=dy/len;
-    if (item.stopLine || item.linesOnly) {
+    if (item.stopLine || item.linesOnly || item.ladder) {
       const band=item.stopLine ? half : .11*step;
       for(const shift of item.stopLine ? [0] : [band-half,half-band]){
         const idx=positions.length/3;
@@ -147,7 +147,7 @@ export function crossingGeometry(engine,item) {
           positions.push(x+u*at-v*w-item.center[0],.012,-(y+v*at+u*w-item.center[1]));
         indices.push(idx,idx+1,idx+2,idx+1,idx+3,idx+2);
       }
-      continue;
+      if (!item.ladder || item.stopLine) continue;
     }
     for(;distance-reach<len;distance+=step){
       if (distance+reach<=0) continue;
