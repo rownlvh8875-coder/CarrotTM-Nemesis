@@ -74,3 +74,9 @@ test("the sign turns red above the limit without flickering around it", () => {
   over(95); sign.update(null, 95);
   assert.deepEqual([root.hidden, classes.has("over")], [true, false]);
 });
+
+test("repainting one radar observation cannot confirm braking",()=>{
+  const b=new LeadBrake();
+  for(let t=0;t<=380;t+=10) assert.equal(b.update(lead(-2),t,1000+t),0);
+  assert.equal(b.update(lead(-2),0,1400),0);
+});

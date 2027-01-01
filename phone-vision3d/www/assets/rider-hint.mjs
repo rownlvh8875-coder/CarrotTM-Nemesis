@@ -6,7 +6,7 @@ import {detectionLevels} from "./detector-layout.mjs";
 /** The strongest person or two-wheeler score standing where each radar target stands. */
 export function riderHints(raw, width, height, rows, targets, light=255) {
   if (!Array.isArray(targets)) return [];
-  const spots = targets.filter(car => car.xf>=2.5 && car.xf<=16 && !car.weak).map(car => {
+  const spots = targets.filter(car => car.xf>=2.5 && car.xf<=16 && !car.weak && car.radar!==false).map(car => {
     const scale = width*.77/(car.xf+1.5);
     return {id:car.id, person:0, cycle:0, scale, middle:width*.51-car.yl*scale, foot:height*.445+1.55*scale};
   });
@@ -29,4 +29,9 @@ export function riderHints(raw, width, height, rows, targets, light=255) {
   // Tail lamps in the dark look faintly like a motorcycle; a real one is far clearer.
   const dark = light<45 ? .25 : 0;
   return spots.map(({id,person,cycle}) => ({id,person,cycle:Math.max(0,cycle-dark)}));
+}
+
+// The worker may filter or reorder targets. Preserve the sensor track key.
+export function cameraTargets(cars, lead) {
+  return cars.map(({id,xf,yl,weak,radar}) => ({id,xf,yl,weak,radar,primary:id===lead?.id}));
 }

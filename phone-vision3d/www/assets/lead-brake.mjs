@@ -36,12 +36,14 @@ export class LeadBrake {
       const level = this.gap(now);
       if (this.last) return level;
     }
-    this.last = { now, dRel: lead.dRel };
+    const received = now - age;
+    if (!last || received-last.received>180 || received<last.received) this.since=null;
+    this.last = { now, received, dRel: lead.dRel };
     const changes = this.lit ? a > off.above : a < on.below;
     if (!changes) this.since = null;
     else {
-      this.since ??= now;
-      if (now - this.since >= (this.lit ? off.ms : on.ms)) this.lit = !this.lit, this.since = null;
+      this.since ??= received;
+      if (received - this.since >= (this.lit ? off.ms : on.ms)) this.lit = !this.lit, this.since = null;
     }
     const step = Math.max(0, Math.min(100, dt)) / (this.lit ? 110 : 190);
     this.level = this.lit ? Math.min(1, this.level + step) : Math.max(0, this.level - step);

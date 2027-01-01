@@ -439,7 +439,9 @@ export class CameraFusion {
     for (const hint of riders || []) {
       // Tail lamps at night can look faintly like a motorcycle. A clear box as
       // wide as a car on the same target outweighs anything but a strong sign.
-      const box=byId.get(hint.id)?.box, xf=targets.find(c=>c.id===hint.id)?.xf;
+      const target=targets.find(c=>c.id===hint.id);
+      if (!target || target.weak || target.radar===false) continue;
+      const box=byId.get(hint.id)?.box, xf=target.xf;
       const solid=box && box.id!==3 && box.score>=.6 && (box.r-box.x)*(xf+1.5)/(width*.77)>=1.5;
       this.memory.rider(hint.id,solid && hint.cycle<.25 ? 0 : hint.cycle,at);
     }

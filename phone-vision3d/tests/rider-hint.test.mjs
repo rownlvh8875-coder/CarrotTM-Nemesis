@@ -79,3 +79,22 @@ test("faint signs on a clear car-sized box do not make a rider", async () => {
   assert.equal(run(box(1.9),.08),false);
   assert.equal(run(null,.12),true);
 });
+
+test("one initial flash is insufficient",()=>{
+  const m=new TypeMemory();
+  [0.4,0,0].forEach((v,i)=>m.rider("v2",v,i*250));
+  assert.equal(m.riding("v2",500),false);
+});
+test("worker hints follow the actual track across changing target order",async()=>{
+  const {cameraTargets}=await import("../www/assets/rider-hint.mjs");
+  const {CameraFusion}=await import("../www/assets/camera-fusion.mjs");
+  const f=new CameraFusion(), bike={...at(6,0,"v17"),radar:true}, car={...at(6,3,"v7"),radar:true};
+  for(let t=250;t<=1500;t+=250){
+    const cars=t%500?[bike,car]:[car,bike];
+    const hints=riderHints(raw(6,0,3,.2),W,H,rows,cameraTargets(cars,bike));
+    f.observe(cars,[],W,H,t,t+100,hints);
+  }
+  f.apply([bike,car],1600);
+  assert.equal(bike.vehicleType,"bike");
+  assert.notEqual(car.vehicleType,"bike");
+});

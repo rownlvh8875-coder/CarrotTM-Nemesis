@@ -39,14 +39,16 @@ export class TypeMemory {
   /** How much of a bicycle or motorcycle the picture shows where the radar holds this target. */
   rider(id, cycle, at) {
     if (!(cycle>=0 && cycle<=1)) return;
-    const e = this.riders.get(id) || {sum:0,n:0,at,on:false};
+    let e = this.riders.get(id);
+    if (!e || at-e.at>2500) e={sum:0,n:0,at,on:false,hits:0};
     if (at<=e.at && e.n) return;
     const fade = Math.pow(.5,(at-e.at)/cycleHalf);
+    e.hits = ((e.hits<<1) | Number(cycle>=.04)) & 7;
     e.sum = e.sum*fade+Math.min(.4,cycle);
     e.n = e.n*fade+1;
     e.at = at;
     const mean = e.sum/e.n;
-    e.on = e.on ? mean>=cycleOff : e.n>=cycleViews && mean>=cycleOn;
+    e.on = e.on ? mean>=cycleOff : e.n>=cycleViews && mean>=cycleOn && (e.hits & (e.hits-1))!==0;
     this.riders.set(id,e);
   }
   riding(id, now) {
