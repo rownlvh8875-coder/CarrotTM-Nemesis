@@ -166,3 +166,14 @@ test("HD paint follows camera/map conflict and lane change suppression, then res
   assert.equal(hud.display(frame,hd),hd);
   assert.equal(hud.display({...frame,driving:false},hd),null);
 });
+
+test("a stop during a suspended map does not freeze the pre-gap moving pose", () => {
+  for (const delay of [0, 300]) {
+    const s = new SteadyPose();
+    s.update([at("gps", 0, 0)], 19, 100);
+    if (delay) assert.equal(s.update([], 0, 3100), null);
+    const stop = at("gps", 0, 42.5);
+    assert.equal(s.update([stop], 0, 3100 + delay), stop);
+    assert.equal(s.update([at("gps", 2, 44)], 0, 6400), stop);
+  }
+});

@@ -15,6 +15,7 @@ export class SteadyPose {
 
   reset() {
     this.shown = null;
+    this.wasMoving = false;
     this.source = null;
     this.at = this.freshAt = -Infinity;
     this.otherSince = null;
@@ -24,7 +25,10 @@ export class SteadyPose {
   update(candidates, speed, now) {
     if (!Number.isFinite(now)) return null;
     const dt = Math.min(.25, Math.max(0, (now - this.at) / 1000));
-    if (now < this.at || now - this.at > 5000) this.reset();
+    // Rendering can pause while the vehicle still travels. A later stop
+    // must not pin the last moving position beyond the prediction window.
+    if (now < this.at || now - this.at > (this.wasMoving ? STEADY.bridgeMs : 5000)) this.reset();
+    this.wasMoving = Number.isFinite(speed) && Math.abs(speed) >= STEADY.stopMps;
     this.at = now;
     const usable = candidates.filter(Boolean);
     const moving = !(Math.abs(speed) < STEADY.stopMps);
