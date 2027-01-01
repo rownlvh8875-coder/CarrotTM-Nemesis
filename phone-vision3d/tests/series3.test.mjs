@@ -634,3 +634,14 @@ test("water composites in the ground pass and never writes depth over traffic",(
  assert.equal(m.depthTest,false);
  assert.equal(m.blending,5);
 });
+
+import {queueLateral} from "../www/assets/traffic-tracker.mjs";
+test("queue jitter stays within 35mm and releases on movement or lost radar",()=>{
+ const t={py:2,stationary:true,measuredRadar:true,vAbs:0,pvy:0};
+ assert.equal(queueLateral(t),2);
+ t.py=1.98;assert.equal(queueLateral(t),2);
+ t.py=2.08;assert.ok(Math.abs(queueLateral(t)-t.py)<.036);
+ t.pvy=.3;assert.equal(queueLateral(t),2.08);
+ t.pvy=0;t.py=2.5;assert.equal(queueLateral(t),2.5);
+ t.measuredRadar=false;t.py=2.49;assert.equal(queueLateral(t),2.49);
+});

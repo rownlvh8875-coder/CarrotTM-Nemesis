@@ -738,7 +738,7 @@ export class TrafficTracker {
         show && !handoff && t.lead===1 && now-t.lastRx<=150
         ? 1-clamp((now-t.stoppedLead.at-cfg.COAST_MS)/180,0,1) : 0;
       const car={
-        id: t.id, sensorId: t.sensorId, xf: t.px, yl: t.py, vyl: t.turnV, vAbs: t.vAbs,
+        id: t.id, sensorId: t.sensorId, xf: t.px, yl: queueLateral(t), vyl: t.turnV, vAbs: t.vAbs,
         opacity: t.opacity, leadBlend: t.leadBlend, bodyBlend: t.bodyBlend, lead: t.lead,
         source: t.source, marker: t.marker, rangeOnly, handoff,
         oncoming: t.direction < 0,
@@ -772,4 +772,19 @@ export class TrafficTracker {
     }
     return cars;
   }
+}
+
+// A small, bounded dead zone for stopped bodies only. Never pin moving
+// traffic, and never feed the display coordinate back into the association.
+export function queueLateral(t) {
+  const y=t.py;
+  if (!Number.isFinite(y) || !t.stationary || Math.abs(t.vAbs)>.45 ||
+      Math.abs(t.pvy)>.16 || t.lost || t.marker || !t.measuredRadar) {
+    t.restY=undefined;
+    return y;
+  }
+  const delta=y-t.restY;
+  if (!Number.isFinite(delta) || Math.abs(delta)>.12) t.restY=y;
+  else if(Math.abs(delta)>.035) t.restY=y-Math.sign(delta)*.035;
+  return t.restY;
 }

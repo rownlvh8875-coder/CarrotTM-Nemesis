@@ -62,6 +62,8 @@ export function trafficYaw(previous,target,dt,length) {
   const delta=target-previous;
   if(Math.abs(delta)>.43) return target;
   const heavy=length>6;
+  // Follow decisive cut-ins promptly, still suppress tiny heading changes.
+  const turn=Math.min(1,Math.abs(delta)/.09);
   const limit=(heavy ? .68:1.12)*dt;
-  return previous + Math.max(-limit,Math.min(limit,delta*(1-Math.exp(-(heavy?9:14)*dt))));
+  return previous + Math.max(-limit,Math.min(limit,delta*(1-Math.exp(-((heavy?8:11)+turn*6)*dt))));
 }
