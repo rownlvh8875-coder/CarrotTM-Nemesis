@@ -59,6 +59,7 @@ export class PassageLayer {
         // Sheet normals point out of the tunnel. Never show the outer skin
         // between a high orbit camera and the vehicles it is looking at.
         if (vLining.z > 1.5 && gl_FrontFacing) discard;
+        if (vLining.z < -.5) diffuseColor.rgb *= .46;
         if (vLining.z > .5) {
           float station = abs(fract(vLining.x / 9.0)-.5);
           float edge = abs(vLining.y);
@@ -185,6 +186,10 @@ export class PassageLayer {
         writeQuad(a[0], a[1], b[1], b[0],1,wall,0,height);
         writeQuad(a[3], a[2], b[2], b[3],1,wall,0,height);
         if (covered) {
+          // Below measured asphalt but above the landscape, including the
+          // short stretch behind the vehicle visible in a tall viewport.
+          const bed = point => [point[0],-.012,point[2]];
+          writeQuad(bed(a[0]),bed(a[3]),bed(b[3]),bed(b[0]),1,-1);
           const roof = (section,u) => [section[0][0]+width*(1+u),
             section[0][1]+crown(kind,width,u),section[0][2]];
           const steps = kind === passageKinds.tunnel ? 12 : 1;

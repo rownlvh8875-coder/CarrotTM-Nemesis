@@ -398,3 +398,15 @@ export function crossingAcross(net, key, scale) {
   const [px, py] = way.points[index];
   return [[px - x, py - y], [px + x, py + y]];
 }
+
+// The map identifies the span; only measured road edges carry a low parapet.
+export function ownSpan(state) {
+  if (!state || state.unsure || !state.way?.deck || state.way.vague || state.level <= 0) return 0;
+  const bridge = state.events.find(event => event.type === "bridge" && event.distance === 0);
+  return Math.max(0,Math.min(120,bridge?.ref?.end ?? state.length ?? 0));
+}
+export function parapet(span,x,reliability) {
+  const edge = Math.min(1,Math.max(0,(reliability-.5)*2));
+  const end = Math.min(1,Math.max(0,(span-x)/7));
+  return span>0 ? edge*end : 0;
+}

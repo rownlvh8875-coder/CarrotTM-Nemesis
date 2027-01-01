@@ -26,6 +26,7 @@ import { NightLights } from "./night-lights.mjs";
 import { TurnGuide, turnGuide } from "./turn-guide.mjs";
 import { FramePace, ageAt } from "./frame-pace.mjs";
 import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
+import { ownSpan, parapet } from "./road-levels.mjs";
 import { mouthAt } from "./street-marks.mjs";
 import { duskLook } from "./dusk.mjs";
 import { bindSignalReview } from "./signal-panel.mjs";
@@ -3619,6 +3620,8 @@ vFlow = vec2(-position.z, -position.x);`,
       (this.vergeColor = new J()),
       (this.kerbStep = new J()),
       (this.kerbTop = new J()),
+      (this.railTop = new J()),
+      (this.bridgeAmount = 0),
       (this.kerbsOn = !0),
       (this.edgeCount = 0),
       this.setTheme(t);
@@ -3710,13 +3713,15 @@ vFlow = vec2(-position.z, -position.x);`,
         (e.valid[t] = s.valid[t] && c.valid[t] ? 1 : 0),
           (e.yl[t] = (s.yl[t] + c.yl[t]) / 2),
           (e.zu[t] = Math.min(s.zu[t], c.zu[t]) - d.GROUND_LIFT_M);
-      this.surfaceColor.copy(this.groundColor).lerp(this.roadColor, this.level),
+      this.surfaceColor.copy(this.groundColor).lerp(this.roadColor, this.level).multiplyScalar(1+.08*this.bridgeAmount),
         this.surfaceStrip(e, s, c),
         this.surface.commit(),
         this.level <= 0.01 && (this.surface.mesh.visible = !1);
     } else this.surface.mesh.visible = !1;
   }
   updateKerbs(e) {
+    const span = this.bridgeSpan || 0;
+    const cap = this.railTop.copy(this.kerbColor).multiplyScalar(1.55);
     let t = d.KERB,
       n = this.surface,
       r = this.level,
@@ -3740,8 +3745,11 @@ vFlow = vec2(-position.z, -position.x);`,
       const side = t, shut = top, stone = this.kerbOpen ??= new J(), plain = s, upper = c;
       for (let e = 0; e < qm; e += 1) {
         // A street or a ramp joins here: asphalt instead of a kerb.
-        const open = m < 1 ? 0 : mouthAt(this.mouths, Z[Math.min(e, m)], side), top = shut * (1 - open);
-        const s = open ? stone.copy(plain).lerp(this.roadColor, open) : plain, c = open ? (this.vergeOpen ??= new J()).copy(upper).lerp(this.roadColor, open) : upper;
+        const distance = Z[Math.min(e,m)];
+        const rail = m<1 ? 0 : this.bridgeAmount * parapet(span,distance,confidence);
+        const open = m < 1 ? 0 : mouthAt(this.mouths, distance, side), top = (shut + .63*rail) * (1 - open);
+        const s = open ? stone.copy(plain).lerp(this.roadColor, open) : plain;
+        const c = open || rail ? (this.vergeOpen ??= new J()).copy(upper).lerp(cap,rail).lerp(this.roadColor,open) : upper;
         let t = h + e * 2,
           r = t + l,
           u = r + l;
@@ -6169,7 +6177,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.83.0";
+const appVersion = "2.84.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7112,6 +7120,9 @@ function kb(e) {
   cb(o),
     (ny.kerbsOn = thermalEffects.scenery !== "off"),
     (ny.centreOn = $.centreLine !== !1);
+  ny.bridgeSpan = !h && mapScenery.placed.visible && !mapScenery.passageState?.confirmedInside
+    ? ownSpan(mapScenery.guide.state) : 0;
+  ny.bridgeAmount += (Number(ny.bridgeSpan>0)-ny.bridgeAmount)*(1-Math.exp(-Math.min(.1,t)*5));
   let s = Bv.traffic(tb.count > 1 ? ob : null);
   (ny.traffic = ny.centreOn ? s : null), ny.update(painted, t, laneObservation);
   let c = Bv.sample(e, tb.count > 1 ? ob : null, Ob(o));

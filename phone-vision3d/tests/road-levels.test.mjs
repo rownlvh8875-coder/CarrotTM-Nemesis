@@ -140,3 +140,15 @@ test("bridge descent ends at 45 metres even on an unevenly sampled ramp",()=>{
   assert.ok(Math.abs(tip[1]-45)<1e-6);
   assert.equal(tip[2],0);
 });
+
+test("parapets stay off uncertain decks and fade at a measured end", async()=>{
+  const {ownSpan,parapet}=await import("../www/assets/road-levels.mjs");
+  const n=net([[{...main,id:"over",bridge:"yes",layer:"1"},[[0,-40],[0,70]]]]);
+  const state=go(n).state;
+  assert.equal(ownSpan(state),70);
+  assert.equal(ownSpan({...state,unsure:true}),0);
+  assert.equal(parapet(70,10,.4),0);
+  assert.equal(parapet(70,10,1),1);
+  assert.equal(parapet(70,67,1),3/7);
+  assert.equal(parapet(0,-8,1),0);
+});

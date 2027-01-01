@@ -146,7 +146,8 @@ test('Three scene submits portal and walls, keeps nearby scenery on tracking los
     assert.ok(drawn > 0 && drawn <= view.passage.positions.count);
     const coords = view.passage.coords;
     assert.ok(coords.array.slice(0,3*drawn).every(Number.isFinite));
-    assert.equal(coords.getZ(12),2);
+    assert.equal(coords.getZ(12),-1);
+    assert.equal(coords.getZ(18),2);
     close(coords.getX(0),70-24);
     close(coords.getX(2)-coords.getX(0),5);
     for (let ms=16; ms<=960; ms+=16) tick(ms,null,15*ms/1000);
