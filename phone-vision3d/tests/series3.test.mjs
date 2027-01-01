@@ -235,3 +235,16 @@ test("only surface tracks, embankments and closed islands enter the layer",()=>{
  assert.equal(g.i.length,18);
  assert.ok(g.position.array.every(Number.isFinite));
 });
+
+import {signShapes} from "../www/assets/signal-study.mjs";
+test("offline shapes reject solid lamps and plain boards",()=>{
+ const data=new Uint8Array(320*120*4);
+ for(let y=0;y<120;y++)for(let x=0;x<320;x++){
+  if(Math.hypot(x-30,y-30)<=16)data.set([220,25,28,255],4*(320*y+x));
+  if(x>80&&x<180&&y>20&&y<56)data.set([12,109,72,255],4*(320*y+x));
+ }
+ assert.deepEqual(signShapes(data,320,120),{round:false,board:false});
+ for(let y=0;y<120;y++)for(let x=0;x<320;x++)
+   if(Math.hypot(x-30,y-30)<12 || x>100&&x<155&&y>30&&y<42)data.set([231,231,231,255],4*(320*y+x));
+ assert.deepEqual(signShapes(data,320,120),{round:true,board:true});
+});

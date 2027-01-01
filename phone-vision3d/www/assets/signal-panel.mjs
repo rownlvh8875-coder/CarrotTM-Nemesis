@@ -21,7 +21,7 @@ export function bindSignalReview(panel, input, status, recording) {
       worker.onmessage=({data:r})=>{
         if(job!==worker) return;
         if(!r) return failed();
-        finish(r.photos ? "사진 "+r.photos+"장 · 적색 후보 "+r.red+" · 황색 "+r.amber+" · 녹색 "+r.green+" · 미판정 "+r.unknown + (r.runs ? " · 지도 교차로 3장 연속 후보(건) 적색 "+r.runs.red+" · 황색 "+r.runs.amber+" · 녹색 "+r.runs.green : " · 지도 교차로 3장 연속 후보 없음") : "신호등 사진이 없는 파일입니다.");
+        finish(r.photos ? "사진 "+r.photos+"장 · 적색 후보 "+r.red+" · 황색 "+r.amber+" · 녹색 "+r.green+" · 미판정 "+r.unknown + (r.runs ? " · 지도 교차로 3장 연속 후보(건) 적색 "+r.runs.red+" · 황색 "+r.runs.amber+" · 녹색 "+r.runs.green : " · 지도 교차로 3장 연속 후보 없음") + (r.shapes ? " · 표지 모양 후보(사진) 원형 "+r.shapes.round+"장 · 방향판 "+r.shapes.board+"장" : "") : "신호등 사진이 없는 파일입니다.");
       };
       worker.onerror=failed;
       timer=setTimeout(failed,60000);

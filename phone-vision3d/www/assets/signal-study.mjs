@@ -63,3 +63,55 @@ export function candidate(rgba,w,h) {
   }
   return [null,"red","amber","green"][result];
 }
+
+
+// Offline only. Count photos with a red rim around a pale interior, or a
+// blue/green rectangle containing light glyphs. No speed or direction inference.
+export function signShapes(data,w,h) {
+  const found={round:false,board:false};
+  if(!(w>=128 && h>=40 && w<=640 && h<=320 && data?.length===4*w*h))return found;
+  const mask=new Uint8Array(w*h),work=new Int32Array(w*h);
+  for(let i=0;i<mask.length;i++){
+    const r=data[4*i],g=data[4*i+1],b=data[4*i+2];
+    mask[i]=r>122 && r>g*1.47 && r>b*1.45 ? 1 :
+      (g>62 && g>r*1.45 && g>b*1.08 || b>94 && b>r*1.6 && b>g*1.12) ? 2 : 0;
+  }
+  let budget=w*h*2;
+  for(let i=0;i<mask.length;i++) {
+    const k=mask[i]; if(!k)continue;
+    let n=1,left=w,right=0,top=h,bottom=0;
+    work[0]=i;mask[i]=0;
+    for(let j=0;j<n;j++){
+      const p=work[j],x=p%w,y=(p/w)|0;
+      left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+      for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){
+        if(x+a<0||x+a>=w)continue;
+        const q=p+a+b*w;
+        if(mask[q]===k){mask[q]=0;work[n++]=q;}
+      }
+    }
+    const dx=right-left+1,dy=bottom-top+1,ratio=dx/dy,fill=n/(dx*dy);
+    if(left<=0 || right>=w-1 || top<=0 || bottom>=h-1 || dy<10 || dy>h*.55)continue;
+    if(k===1 ? ratio<.82||ratio>1.22||fill<.13||fill>.56 :
+        ratio<1.45||ratio>5.8||fill<.55||fill>.95)continue;
+    if((budget-=dx*dy)<0)break;
+    let white=0,inside=0,rim=0;
+    for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++){
+      const rad=((x-left+.5)/dx-.5)**2+((y-top+.5)/dy-.5)**2;
+      if(k===1 && rad>.09)continue;
+      inside++;
+      const z=4*(y*w+x);
+      if(Math.min(data[z],data[z+1],data[z+2])>150)white++;
+    }
+    if(k===1){
+      for(let j=0;j<n;j++){
+        const p=work[j],x=p%w,y=(p/w)|0;
+        const r=((x-left+.5)/dx-.5)**2+((y-top+.5)/dy-.5)**2;
+        if(r>.095&&r<.29)rim++;
+      }
+      if(rim>.8*n && white>.37*inside)found.round=true;
+    }else if(white>.035*inside && white<.39*inside)found.board=true;
+    if(found.round&&found.board)break;
+  }
+  return found;
+}

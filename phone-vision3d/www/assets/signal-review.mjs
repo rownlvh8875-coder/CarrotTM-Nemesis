@@ -1,5 +1,5 @@
 // Analyze only a file the user picks. Never run in the drive renderer.
-import {candidate} from "./signal-study.mjs";
+import {candidate,signShapes} from "./signal-study.mjs";
 const MB=1024*1024;
 export async function review(file, classify=colourOf) {
   if (!file?.size || file.size>192*MB) throw Error("size");
@@ -16,7 +16,13 @@ export async function review(file, classify=colourOf) {
     const row=JSON.parse(s);
     if(row.service!=="signalPicture") return;
     if(++totals.photos>500) throw Error("count");
-    const result=await classify(row.decoded);
+    const observation=await classify(row.decoded);
+    const result=typeof observation==="object" ? observation?.colour : observation;
+    if(observation?.shapes){
+      totals.shapes??={round:0,board:0};
+      if(observation.shapes.round) totals.shapes.round++;
+      if(observation.shapes.board) totals.shapes.board++;
+    }
     totals[result || "unknown"]++;
     // Count a run once. Do not link different junctions or repeat a frame.
     const distance=row.decoded?.junction;
@@ -65,7 +71,8 @@ async function colourOf(photo) {
   try {
     const ctx=new OffscreenCanvas(width,height).getContext("2d",{willReadFrequently:true});
     ctx.drawImage(picture,0,0,width,height);
-    return candidate(ctx.getImageData(0,0,width,height).data,width,height);
+    const rgba=ctx.getImageData(0,0,width,height).data;
+    return {colour:candidate(rgba,width,height),shapes:signShapes(rgba,width,height)};
   } finally { picture.close(); }
 }
 
