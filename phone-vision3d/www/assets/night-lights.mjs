@@ -1,0 +1,52 @@
+// Cars drive with their lights on at night: a weak red shine behind those ahead, a warm one before
+// those that come towards us. Only on cars that are seen; it says nothing about their brakes.
+import { Ts as Instances, bl as Plane, Vo as Basic, q as Matrix, ui as Quaternion, W as Vector, J as Color } from "./three-runtime.js";
+
+const most = 16;
+
+/** Light on the road beside one car: colour and strength, or null. */
+export function carLight(car) {
+  if (car.rangeOnly || car.handoff || car.observation?.lost || !(car.opacity > .02)) return null;
+  const coming = car.oncoming ?? car.vAbs < -2;
+  // A parked car is dark.
+  if (!coming && !car.lead && !(Math.abs(car.vAbs) > 1)) return null;
+  return { coming, strength: car.opacity * (coming ? .34 : .2) };
+}
+
+export class NightLights {
+  constructor(scene, map, place) {
+    const plane = new Plane(1, 1);
+    plane.rotateX(-Math.PI / 2);
+    this.mesh = new Instances(plane, new Basic({ map, color: 0xffffff, blending: 2, transparent: true, depthWrite: false }), most);
+    this.mesh.setColorAt(0, new Color(0, 0, 0));
+    this.mesh.count = 0;
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 2.5;
+    scene.add(this.mesh);
+    this.place = place;
+    this.level = 0;
+    this.parts = [new Matrix(), new Vector(), new Quaternion(), new Vector(), new Vector(0, 1, 0), new Color()];
+  }
+
+  update(cars, night, dt) {
+    this.level += ((night ? 1 : 0) - this.level) * Math.min(1, dt * 3);
+    let n = 0;
+    if (this.level > .02) for (const car of cars) {
+      const light = n < most && carLight(car);
+      if (!light) continue;
+      const [matrix, at, turn, size, up, colour] = this.parts, long = light.coming ? 11 : 5.5;
+      turn.setFromAxisAngle(up, car.yaw || 0);
+      // On our side of the near bumper.
+      at.set(0, 0, long * .36).applyQuaternion(turn);
+      const x = at.x, z = at.z;
+      this.place(car.xf, car.yl, at);
+      at.x += x; at.z += z; at.y = .033;
+      this.mesh.setMatrixAt(n, matrix.compose(at, turn, size.set(light.coming ? 4.6 : 3.4, 1, long)));
+      colour.setRGB(1, light.coming ? .86 : .07, light.coming ? .62 : .04).multiplyScalar(light.strength * this.level);
+      this.mesh.setColorAt(n++, colour);
+    }
+    this.mesh.count = n;
+    if (!n) return;
+    this.mesh.instanceMatrix.needsUpdate = this.mesh.instanceColor.needsUpdate = true;
+  }
+}

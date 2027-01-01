@@ -372,6 +372,21 @@ function buildingGeometry(engine, item, scale) {
   return geometry;
 }
 
+/** How much this looks like a town, 0 to 1: the part of the ground ahead that has houses on it. */
+export function cityShare(items, scale) {
+  let area = 0;
+  for (const item of items) {
+    if (item.kind !== 'building') continue;
+    if (item.area === undefined) {
+      const ring = item.rings[0];
+      item.area = Math.abs(ring.reduce((sum, a, i) => { const b = ring[(i + 1) % ring.length]; return sum + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
+    }
+    area += item.area * scale * scale;
+  }
+  const share = Math.max(0, Math.min(1, (area / (Math.PI * 100 * 100) - .045) / .035));
+  return share * share * (3 - 2 * share);
+}
+
 // Quiet paints of Korean houses: cream, white, beige, pale blue, light brick.
 const wallTones = [[1.03, .99, .90], [1.02, 1.02, 1.01], [1, .93, .82], [.90, .96, 1.03], [.99, .87, .78]];
 
@@ -469,6 +484,7 @@ export class SceneryMapLayer {
     this.sidewalk = new engine.BasicMaterial({color: '#626b75', side: 2});
     this.wet = { value: 0 };
     this.wetSky = { value: [.6, .65, .7] };
+    this.ground = engine.ground ?? { ownLamp: { value: 0 }, groundHaze: { value: [.8, .85, .9] } };
     addStreetLook(this.road, this);
     addStreetLook(this.sidewalk, this, { paving: true });
     // A road overhead clears away before it comes between the camera and the car.
@@ -620,6 +636,7 @@ export class SceneryMapLayer {
       budget[item.kind]--;
       keep.add(item);
     }
+    this.city = cityShare(candidates.filter(({ distance }) => distance < 100).map(({ item }) => item), pose.scale);
     this.removeMeshes(keep);
     this.ownWays = (this.map.net?.ways ?? []).filter(way => way.joints?.length && this.guide.own(way));
     // Other mapped roads near the car: no tree may stand on them.
@@ -761,7 +778,7 @@ export class SceneryMapLayer {
       this.night.value = theme === 'light' ? 0 : 1;
       this.shadeLevel = theme === 'light' ? .8 : 1;
       // Part of the light is even, so no side turns into a dark block.
-      this.wall.emissive.set(palette.building).multiplyScalar(theme === 'light' ? 0.24 : 0.12);
+      this.wall.emissive.set(palette.building).multiplyScalar(theme === 'light' ? 0.24 : 0.2);
       this.sidewalk.color.set(palette.sidewalk);
       this.crossing.color.set(palette.crossing);
     }

@@ -79,7 +79,7 @@ test("the kerb opens at streets on the right side and place, and along a ramp", 
 });
 
 test("the two street looks find their places and do not share a program", () => {
-  const shared = { night: { value: 0 }, wet: { value: 0 }, wetSky: { value: [0, 0, 0] } }, keys = new Set();
+  const shared = { night: { value: 0 }, wet: { value: 0 }, wetSky: { value: [0, 0, 0] }, ground: { ownLamp: { value: 0 }, groundHaze: { value: [0, 0, 0] } } }, keys = new Set();
   for (const paving of [false, true]) {
     const material = {}, shader = { uniforms: {}, vertexShader: "void main() {\n#include <project_vertex>\n}", fragmentShader: "void main() {\n#include <color_fragment>\n}" };
     addStreetLook(material, shared, { paving });

@@ -20,7 +20,8 @@ import { RoadUserFigures } from './road-user-figures.mjs';
 import { carFinish } from "./car-finish.mjs";
 import { LeadBrake, LeadBrakeGlow } from "./lead-brake.mjs";
 import { CutIn, CutInWay } from "./cut-in.mjs";
-import { Backdrop } from "./backdrop.mjs";
+import { NightLights } from "./night-lights.mjs";
+import { Backdrop, headLight, roadHaze } from "./backdrop.mjs";
 import { mouthAt } from "./street-marks.mjs";
 import { duskLook } from "./dusk.mjs";
 import { junctionAhead, pictureService, SignalPictures } from "./signal-pictures.mjs";
@@ -3014,7 +3015,7 @@ var Lm = class {
       o.copy(t).lerp(r, Math.max(0, Math.min(1, s / n.topDeg)) ** n.curve),
         a.setXYZ(e, o.r, o.g, o.b);
     }
-    (a.needsUpdate = !0), this.hemi.groundColor.set(e.ground), this.hills?.setTheme({ ...look, ground: e.ground }), this.backdrop?.setHaze(farHaze({ ...look, ground: e.ground }));
+    (a.needsUpdate = !0), this.hemi.groundColor.set(e.ground), this.hills?.setTheme({ ...look, ground: e.ground }), this.backdrop?.setHaze(farHaze({ ...look, ground: e.ground }), farHaze({ ...look, ground: e.paving }), e.paving);
     let s = e === d.THEMES.light;
     (this.hemi.intensity = s ? 0.45 : 0.35), (this.scene.environmentIntensity = s ? 0.36 : 0.3);
   }
@@ -3518,6 +3519,7 @@ var Qm = class {
           (e.uniforms.uGrain = this.grain),
           (e.uniforms.uWet = this.wet),
           (e.uniforms.uWetSky = this.wetSky),
+          Object.assign(e.uniforms, { ownLamp: ty.backdrop.ground.ownLamp, groundHaze: ty.backdrop.ground.groundHaze }),
           (e.vertexShader = e.vertexShader
             .replace(
               `#include <common>`,
@@ -3539,7 +3541,8 @@ vFlow = vec2(-position.z, -position.x);`,
                 `uniform vec3 uFlowAmp;`,
                 `uniform vec3 uGrain;`,
                 `uniform float uWet;`,
-                `uniform vec3 uWetSky;`,
+                `uniform vec3 uWetSky, groundHaze;`,
+                headLight,
                 `float grainHash(vec2 p) { p = mod(p, ${t.grainWrap.toFixed(1)}); return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`,
                 `float grainNoise(vec2 p) {`,
                 `  vec2 i = floor(p); vec2 u = fract(p); u = u * u * (3.0 - 2.0 * u);`,
@@ -3580,9 +3583,11 @@ vFlow = vec2(-position.z, -position.x);`,
                 `#ifdef USE_COLOR_ALPHA`,
                 `diffuseColor.rgb = mix(flowBase, diffuseColor.rgb, vColor.a);`,
                 `#endif`,
+                `diffuseColor.rgb = headLight(diffuseColor.rgb, vFlow);`,
               ].join(`
 `),
-            ));
+            )
+            .replace(`#include <fog_fragment>`, roadHaze));
       }),
       (this.surface = new Zm(7, this.surfaceMat)),
       (this.surface.mesh.renderOrder = -5),
@@ -6256,7 +6261,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.52.0";
+const appVersion = "2.53.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6351,6 +6356,7 @@ const cutIn = new CutIn(), cutInWay = new CutInWay(ty.scene, ey().zone);
 const leadAway = new LeadAway(), chime = new Chime(), driveCheck = new DriveCheck();
 const awayNote = { alertStatus: 0, alertText1: "앞차가 출발했습니다", alertText2: "주변을 확인하세요" };
 let awayShown = false;
+const nightLights = new NightLights(ty.scene, Bg(), (xf, yl, at) => Xe(xf, yl, 0, at));
 const leadBrake = new LeadBrake(), leadBrakeGlow = new LeadBrakeGlow(ty.scene, Bg());
 const gy = { car: "loading", ego: "loading" };
 ty.setEgoLength(santaFe.length);
@@ -6467,6 +6473,7 @@ function syncLaneStream(receivedAt = performance.now()) {
 
 const mapScenery = new SceneryMapLayer(
   {
+    ground: ty.backdrop.ground,
     Group: aa,
     Mesh: $o,
     Geometry: co,
@@ -7183,6 +7190,7 @@ function kb(e) {
   // Only on the drawing of the very car that was measured.
   leadBrakeGlow.update(f?.lead === 1 && Math.abs(f.xf - leadBrake.distance) < 4 ? braking : 0, f, f && my.tailShape(f),
     Zv === "dark", at => Xe(f.xf, f.yl, 0, at));
+  nightLights.update(u, Zv === "dark", t);
   const ownSignal = !!(n?.leftBlinker || n?.rightBlinker) || (Ny === "live" ? laneChangeActive(e) : ot(zv.get("lateralPlan")).state >= 2);
   const joining = cutIn.update(u, tb.count > 1 ? ob : null, { speed: n?.vEgo ?? 0, steady: !Ty.reverse && !ownSignal }, e);
   cutInWay.update(joining && u.find(car => car.id === joining.id), tb.count > 1 ? ob : null, n?.vEgo ?? 0, t, (xf, yl, at) => Xe(xf, yl, d.GROUND_LIFT_M + .012, at));
@@ -7225,6 +7233,7 @@ function kb(e) {
   const overhead = fallingHere();
   // Without an answer of the weather service some fair weather clouds are only scenery.
   ty.backdrop.setting({ cover: overhead === dry ? .32 : overhead.cloud, night: Zv !== "light", low: thermalEffects === d.QUALITY.levels.low }, t);
+  ty.backdrop.setCity(mapScenery.placed.visible ? mapScenery.city : Ny === "live" ? 0 : null, t);
   ny.mouths = mapScenery.mouths();
   mapScenery.wet.value = ny.wet.value;
   mapScenery.wetSky.value = ny.wetSky.value;
@@ -7490,7 +7499,7 @@ document.getElementById(`toastOk`).addEventListener(`click`, () => {
     bus: zv,
     tracker: Bv,
     scenery: mapScenery,
-    signalPictures, falling, fallingHere, cutIn, cutInWay, leadBrakeGlow, leadBrake, leadAway, driveCheck,
+    nightLights, signalPictures, falling, fallingHere, cutIn, cutInWay, leadBrakeGlow, leadBrake, leadAway, driveCheck,
     world: ty,
     geoBuf: Uv,
     get source() {

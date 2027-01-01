@@ -68,21 +68,25 @@ export class SimulationMap {
         const sidewalk = pavement.length > 1 && sceneryObject('sidewalk', false, [pavement], 0, 2);
         if (sidewalk) features.push(sidewalk);
 
+        // A town around the junction, scattered houses elsewhere.
+        const town = this.town(station);
         const setback = edge + sign * (10.5 + 2.7 * variation(block, sign, 1));
-        const farEdge = setback + sign * (8.5 + 7 * variation(block, sign, 2));
-        const front = station + 7 + 4 * variation(block, sign, 3);
-        const back = front + 13 + 11 * variation(block, sign, 4);
-        const height = 4.5 + 8 * variation(block, sign, 5);
+        const farEdge = setback + sign * ((town ? 15 : 8.5) + 7 * variation(block, sign, 2));
+        const front = station + (town ? 2 : 7) + 4 * variation(block, sign, 3);
+        const back = front + (town ? 30 : 13) + (town ? 7 : 11) * variation(block, sign, 4);
+        const height = town ? 11 + 26 * variation(block, sign, 5) : 4.5 + 8 * variation(block, sign, 5);
         const ring = [
           this.point(front, setback), this.point(back, setback),
           this.point(back, farEdge), this.point(front, farEdge),
         ];
         const building = !taken && sceneryObject('building', true, [ring], height, 0);
-        if (building) features.push({...building, shade: variation(block, sign, 6)});
+        if (building) features.push({...building, shade: variation(block, sign, 6), facade: town && variation(block, sign, 7) > .5 ? 'office' : 'home'});
       }
     }
     return features;
   }
+
+  town(station) { return ((station % circuit) + circuit) % circuit < 360; }
 
   // The sidewalk ends at the corner of a street and leaves room for a ramp.
   paved(station, sign) {

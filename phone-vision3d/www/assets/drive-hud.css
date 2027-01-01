@@ -275,3 +275,10 @@
 .sim-bar:not([data-kind=replay]) .play-only { display: none; }
 .sim-bar[data-kind=replay] { gap: 5px; padding-left: 4px; white-space: nowrap; }
 .sim-bar[data-kind=replay] button { padding: 0 10px; }
+
+/* Lit windows or a white wall can stand behind the numbers: a soft shade of the sky keeps them readable. */
+#view::after {
+  content: ""; position: absolute; inset: 0 0 auto; height: 150px; pointer-events: none;
+  background: radial-gradient(230px 130px at 90px 34px, var(--sky), transparent), radial-gradient(190px 90px at calc(100% - 80px) 32px, var(--sky), transparent);
+  opacity: .72;
+}

@@ -23,7 +23,7 @@ export function addWindows(material, night, detail = { value: 1 }) {
 		vec2 edge = 1.0 - smoothstep(size - blur * .5, size + blur * .5, abs(fract(vFacade.xy) - .5));
 		// Far away single windows would flicker: only their average is left.
 		float glass = mix(edge.x * edge.y, 4.0 * size.x * size.y, smoothstep(.25, .7, max(blur.x, blur.y)));
-		float lit = step(.8, fract(sin(dot(floor(vFacade.xy), vec2(12.9898, 78.233))) * 43758.5453));
+		float lit = step(.58, fract(sin(dot(floor(vFacade.xy), vec2(12.9898, 78.233))) * 43758.5453));
 		vec3 pane = mix(vec3(.62, .69, .76), vec3(.55, .6, .68), windowNight);
 		float clear = wallDetail * (1.0 - smoothstep(.12, .4, max(blur.x, blur.y)));
 		if (clear > .01) {
@@ -43,7 +43,11 @@ export function addWindows(material, night, detail = { value: 1 }) {
 			diffuseColor.rgb *= 1.0 - clear * (.2 * sill.x * sill.y + .12 * joint + .2 * foot);
 		}
 		diffuseColor.rgb *= mix(vec3(1.0), pane, glass);
-		totalEmissiveRadiance += vec3(.27, .2, .11) * lit * windowNight * edge.x * edge.y * (1.0 - smoothstep(.25, .7, max(blur.x, blur.y)));
+		// Warm and cool rooms; far away the average of all of them, so that a town keeps its lights.
+		float room = fract(sin(dot(floor(vFacade.xy), vec2(63.7264, 10.873))) * 31415.926);
+		float far = smoothstep(.25, .7, max(blur.x, blur.y));
+		vec3 lamp = mix(mix(vec3(.44, .29, .12), vec3(.24, .27, .30), step(.72, room)) * (.55 + .75 * room), vec3(.42, .32, .19), far);
+		totalEmissiveRadiance += lamp * windowNight * mix(lit * edge.x * edge.y, .42 * glass, far);
 	}`);
   };
 }

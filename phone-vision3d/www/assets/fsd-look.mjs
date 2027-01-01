@@ -8,7 +8,7 @@ const shared = {
 export const themes = {
   dark: {
     ...shared,
-    sky: "#25364A", skyTop: "#0A1122", ground: "#17241C", hill: "#1A2738",
+    sky: "#25364A", skyTop: "#0A1122", ground: "#17241C", paving: "#262A2F", hill: "#1A2738",
     road: "#262C34", kerb: "#101419", verge: "#1B211F",
     lane: "#F3F6F9", edge: "#8793A0",
     roadFlow: .10, roadGrain: .16,
@@ -26,7 +26,7 @@ export const themes = {
   },
   light: {
     ...shared,
-    sky: "#DDEBF6", skyTop: "#74B0E8", ground: "#93B56C", hill: "#7C9FBC",
+    sky: "#DDEBF6", skyTop: "#74B0E8", ground: "#93B56C", paving: "#C9C2B2", hill: "#7C9FBC",
     road: "#4C5056", kerb: "#BFC3BE", verge: "#A3B38A",
     lane: "#FFFFFF", edge: "#D3D8DD",
     roadFlow: .08, roadGrain: .15,

@@ -1,8 +1,21 @@
 // What fills the sky and the ground: clouds, the glow of the sun, stars and grass that is not
 // one flat colour. A backdrop only. With the weather of the place the clouds follow its cloud cover.
-import { ec as Texture } from "./three-runtime.js";
+import { ec as Texture, J as Color } from "./three-runtime.js";
 
 const size = 256;
+
+/** The own headlights on whatever lies on the ground. `p`: metres ahead and to the side. */
+export const headLight = `
+uniform float ownLamp;
+vec3 headLight(vec3 colour, vec2 p) {
+  float wide = 2.6 + .16 * max(0.0, p.x);
+  float cone = smoothstep(-1.0, 9.0, p.x) * (1.0 - smoothstep(14.0, 75.0, p.x)) * (1.0 - smoothstep(wide * .45, wide * 1.5, abs(p.y)));
+  return colour * (1.0 + 2.8 * ownLamp * cone) + vec3(.016, .0145, .011) * ownLamp * cone;
+}`;
+/** A road far away: it keeps a little of its tone in the haze and only then ends in the ground. */
+export const roadHaze = `
+float roadFog = smoothstep(fogNear, fogFar, vFogDepth);
+gl_FragColor.rgb = mix(mix(gl_FragColor.rgb, mix(groundHaze, gl_FragColor.rgb, .35), roadFog), groundHaze, smoothstep(fogFar * .86, fogFar * 1.04, vFogDepth));`;
 
 /** Soft noise that repeats without a seam, 0 to 1. */
 export function softNoise(edge = size, octaves = 5, seed = 7) {
@@ -46,7 +59,9 @@ export class Backdrop {
     const noise = { value: noiseTexture() };
     this.sky = { backNoise: noise, skyTurn: { value: 0 }, skyDrift: { value: 0 }, skyCover: { value: .3 }, skyNight: { value: 0 },
       skyDetail: { value: 1 }, skyGlow: { value: [1, .9, .68] } };
-    this.ground = { backNoise: noise, groundAt: { value: [0, 0, 0] }, groundDetail: { value: 1 }, groundHaze: { value: [.8, .85, .9] } };
+    this.ground = { backNoise: noise, groundAt: { value: [0, 0, 0] }, groundDetail: { value: 1 }, groundHaze: { value: [.8, .85, .9] },
+      cityShare: { value: 0 }, cityTone: { value: new Color() }, ownLamp: { value: 0 } };
+    this.hazes = [[.8, .85, .9], [.8, .85, .9]];
     sky.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, this.sky);
       shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vSky;")
@@ -83,21 +98,34 @@ if (look.y > .0) {
     };
     ground.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, this.ground);
-      shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform vec3 groundAt;\nvarying vec2 vGround;")
+      shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform vec3 groundAt;\nvarying vec2 vGround, vSpot;")
         .replace("#include <begin_vertex>", `#include <begin_vertex>
 vec2 spot = (modelMatrix * vec4(position, 1.0)).xz;
+vSpot = vec2(-spot.y, spot.x);
 float gs = sin(groundAt.z), gc = cos(groundAt.z);
 vGround = vec2(gc * spot.x + gs * spot.y, gc * spot.y - gs * spot.x) + groundAt.xy;`);
       shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>
-varying vec2 vGround;
+varying vec2 vGround, vSpot;
 uniform sampler2D backNoise;
-uniform float groundDetail;
+uniform float groundDetail, cityShare;
+uniform vec3 cityTone;${headLight}
 uniform vec3 groundHaze;`).replace("#include <fog_fragment>", "gl_FragColor.rgb = mix(gl_FragColor.rgb, groundHaze, smoothstep(fogNear, fogFar, vFogDepth));").replace("#include <color_fragment>", `#include <color_fragment>
 if (groundDetail > .5) {
   float wide = texture2D(backNoise, vGround / 128.0).r - .5, fine = texture2D(backNoise, vGround / 16.0).r - .5;
   diffuseColor.rgb *= 1.0 + .42 * wide + .2 * fine;
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.13, 1.03, .8), clamp(wide * 1.7, 0.0, 1.0));
-}`);
+  if (cityShare > .01) {
+    // Between houses the ground is paved; some green stays.
+    vec2 slab = vGround / 2.0, line = abs(fract(slab) - .5), px = fwidth(slab);
+    float near = 1.0 - smoothstep(.06, .3, max(px.x, px.y));
+    float joint = max(smoothstep(.485 - px.x, .49, line.x), smoothstep(.485 - px.y, .49, line.y));
+    float tone = fract(sin(dot(floor(slab), vec2(12.9898, 78.233))) * 43758.5453) - .5;
+    vec3 paved = cityTone * (1.0 + .16 * wide + .1 * fine + near * (.07 * tone - .13 * joint));
+    float green = smoothstep(.13, .16, wide + .12 * fine);
+    diffuseColor.rgb = mix(diffuseColor.rgb, paved, cityShare * (1.0 - green));
+  }
+} else diffuseColor.rgb = mix(diffuseColor.rgb, cityTone, cityShare);
+diffuseColor.rgb = headLight(diffuseColor.rgb, vSpot);`);
     };
   }
 
@@ -113,9 +141,23 @@ if (groundDetail > .5) {
   }
 
   /** Far grass keeps some of its green; the same colour is at the foot of the hills. */
-  setHaze(colour) {
-    const c = colour.clone().convertLinearToSRGB();
-    this.ground.groundHaze.value = [c.r, c.g, c.b];
+  setHaze(colour, city, paving) {
+    this.hazes = [colour, city].map(each => { const c = each.clone().convertLinearToSRGB(); return [c.r, c.g, c.b]; });
+    this.ground.cityTone.value.set(paving);
+    this.mixHaze();
+  }
+  mixHaze() {
+    const share = this.ground.cityShare.value, [a, b] = this.hazes;
+    this.ground.groundHaze.value = a.map((v, i) => v + (b[i] - v) * share);
+  }
+
+  /** How much of a town is around, 0 to 1; the first answer counts at once. */
+  setCity(goal, dt) {
+    const now = this.ground.cityShare;
+    if (goal == null || now.value === goal) return;
+    now.value = this.cityKnown ? now.value + Math.max(-dt * .25, Math.min(dt * .25, goal - now.value)) : goal;
+    this.cityKnown = true;
+    this.mixHaze();
   }
 
   /** Clouds come and go slowly. `low`: nothing but the plain colours. */
@@ -123,6 +165,7 @@ if (groundDetail > .5) {
     const now = this.sky.skyCover;
     now.value += Math.max(-dt * .12, Math.min(dt * .12, Math.max(0, Math.min(1, cover)) - now.value));
     this.sky.skyNight.value = night ? 1 : 0;
+    this.ground.ownLamp.value += ((night ? 1 : 0) - this.ground.ownLamp.value) * Math.min(1, dt * 4);
     this.sky.skyDetail.value = this.ground.groundDetail.value = low ? 0 : 1;
   }
 }

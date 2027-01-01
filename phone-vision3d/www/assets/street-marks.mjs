@@ -1,3 +1,5 @@
+import { headLight, roadHaze } from "./backdrop.mjs";
+
 // Streets beside the own road: asphalt, lane lines and rounded corners. Lines follow the lanes and
 // the direction registered in the map. Without them a street stays plain asphalt.
 const cornerOf = way => way.minor ? 4 : 8;
@@ -179,15 +181,18 @@ export function mouthAt(mouths, ahead, side) {
 }
 
 /** Asphalt with lines, or paving, painted by the `lay` attribute: across, along, half width, code. */
-export function addStreetLook(material, { night, wet, wetSky }, { lines = true, paving = false } = {}) {
+export function addStreetLook(material, { night, wet, wetSky, ground }, { lines = true, paving = false } = {}) {
   material.onBeforeCompile = shader => {
     shader.uniforms.streetNight = night;
+    Object.assign(shader.uniforms, { ownLamp: ground.ownLamp, groundHaze: ground.groundHaze });
     shader.uniforms.streetWet = wet;
     shader.uniforms.streetSky = wetSky;
-    shader.vertexShader = shader.vertexShader.replace("void main() {", "attribute vec4 lay;\nattribute float clear;\nvarying vec4 vLay;\nvarying float vClear, vFar;\nvoid main() {\n\tvLay = lay; vClear = clear;")
-      .replace("#include <project_vertex>", "#include <project_vertex>\n\tvFar = -mvPosition.z;");
+    shader.vertexShader = shader.vertexShader.replace("void main() {", "attribute vec4 lay;\nattribute float clear;\nvarying vec4 vLay;\nvarying float vClear, vFar;\nvarying vec2 vSpot;\nvoid main() {\n\tvLay = lay; vClear = clear;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\n\tvFar = -mvPosition.z;\n\tvec4 spot = modelMatrix * vec4(position, 1.0);\n\tvSpot = vec2(-spot.z, spot.x);");
     shader.fragmentShader = shader.fragmentShader.replace("void main() {", `varying vec4 vLay;
 varying float vClear, vFar;
+varying vec2 vSpot;
+uniform vec3 groundHaze;${headLight}
 uniform float streetNight, streetWet;
 uniform vec3 streetSky;
 float stripe(float off, float wide) {
@@ -195,7 +200,7 @@ float stripe(float off, float wide) {
 	float px = max(fwidth(off), .0001);
 	return (1.0 - smoothstep(wide - px * .5, wide + px * .5, abs(off))) * min(1.0, wide * 2.0 / px);
 }
-void main() {`).replace("#include <color_fragment>", `#include <color_fragment>
+void main() {`).replace("#include <fog_fragment>", roadHaze).replace("#include <color_fragment>", `#include <color_fragment>
 	diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - .28 * streetWet), streetSky, streetWet * (.03 + .3 * smoothstep(4.0, 60.0, vFar)));
 	${paving ? `if (vLay.w < -.5) {
 		float px = max(fwidth(vLay.x), fwidth(vLay.y)), near = 1.0 - smoothstep(.05, .22, px);
@@ -223,7 +228,8 @@ void main() {`).replace("#include <color_fragment>", `#include <color_fragment>
 		float shown = vClear * (1.0 - .55 * streetNight);
 		diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.9, .91, .92), white * shown);
 		diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .50, .06), yellow * shown);
-	}` : ""}`}`);
+	}` : ""}`}
+	diffuseColor.rgb = headLight(diffuseColor.rgb, vSpot);`);
   };
   // The looks differ in their code, not in any setting: they must not share one program.
   material.customProgramCacheKey = () => `street-${lines}-${paving}`;
