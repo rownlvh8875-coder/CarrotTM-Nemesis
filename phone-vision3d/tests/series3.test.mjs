@@ -750,3 +750,26 @@ test("concrete verge only inside a visible passage, with soft transitions",()=>{
  assert.equal(enclosedVerge({...p,z:0},8),0);
  assert.equal(enclosedVerge({...p,z:.45},8),.45);
 });
+
+test("an estimate gap separates paint and lamp evidence even when the same radar ID returns",()=>{
+ const f=new TintFusion();
+ const c={id:2,xf:12,yl:0,lead:1,radar:true};
+ const tick=(at,rangeOnly=false)=>{
+  c.rangeOnly=rangeOnly;
+  c.observation={at,last:at,xf:12,yl:0,vx:0,vy:0,radar:true};
+  f.remember([c],at);
+ };
+ const observe=(at,now=at+10)=>{
+  const box={x:292,r:360,y:154,b:211,id:2,type:"car",score:.95,swatch:{paint:123,pair:at===1?0:10,flash:0}};
+  f.observe([c],[box],640,360,at,now);f.apply([c],now);
+ };
+ for(const at of [1,201,401]){tick(at);observe(at);}
+ assert.equal(c.cameraPaint,123);assert.equal(c.lampRise,true);
+ tick(501,true); f.apply([c],510);
+ assert.equal(c.cameraPaint,undefined);assert.ok(!c.lampRise);
+ tick(601);observe(451,610);
+ assert.equal(c.cameraPaint,undefined);assert.ok(!c.lampRise);
+ for(const at of [701,901,1101]){
+  tick(at);observe(at);assert.equal(c.cameraPaint,at===1101?123:undefined);
+ }
+});

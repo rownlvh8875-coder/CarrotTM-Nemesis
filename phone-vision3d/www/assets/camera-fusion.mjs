@@ -185,6 +185,14 @@ export class CameraFusion {
       // Keep a gap in camera association even if the worker returns after
       // the lead has recovered. Never interpolate through a fading estimate.
       if (!ring.length || ring.sensorId!==car.sensorId || !s.radar) ring.slotSince=s.at;
+      // Tint and lamp evidence need an uninterrupted measured rear. Do
+      // not invalidate the independent vehicle type or range history.
+      if (car.rangeOnly || car.fadingEstimate || !s.radar || prev?.estimateOnly ||
+          (prev && !prev.radar)) {
+        ring.swatchSince=s.at;
+        const old=this.evidence.get(car.id);
+        if(old)old.swatch=null;
+      }
       ring.sensorId=car.sensorId;
       if (s.radar) ring.supported=true;
       ring.push(car.rangeOnly || car.fadingEstimate ? {...s, estimateOnly:true} : s);
@@ -321,7 +329,8 @@ export class CameraFusion {
       entry.bridged=!!match?.bridge;
       const clipped=track?.partial || obscured.has(c.id);
       const sample=match?.box.swatch;
-      entry.swatch=sample && c.radar && !c.weak && !clipped && !match.bridge && track &&
+      entry.swatch=sample && at>=(this.samples.get(c.id)?.swatchSince??-Infinity) &&
+        c.radar && !c.weak && !clipped && !match.bridge && track &&
         match.cost<=.72 && now-at<=450 && Math.abs(c.yl)<5 && c.xf>=4 && c.xf<=32
           ? rearTrend(entry.swatch,sample,at,track) : null;
       const profile=bodyProfile(entry,c,clipped ? null : match,width,at);
@@ -496,6 +505,8 @@ export class CameraFusion {
 
   apply(cars,now) {
     for (const c of cars) {
+      if(c.cameraPaint!=null)c.cameraPaint=c.paintMix=undefined;
+      if(c.lampRise)c.lampRise=false;
       if (c.marker || c.rangeOnly) continue;
       const e=this.evidence.get(c.id);
       const s=c.observation;
@@ -524,10 +535,8 @@ export class CameraFusion {
       if (this.memory.riding(c.id,now)) c.vehicleType="bike";
       else if (!["bike","heavy"].includes(c.vehicleType))
         c.vehicleType=this.memory.value(c.id,now) || c.vehicleType;
-      if(c.cameraPaint!=null)c.cameraPaint=c.paintMix=undefined;
-      if(c.lampRise)c.lampRise=false;
       const v=e?.swatch;
-      if(v && s?.radar && !s.lost && !c.handoff && !c.oncoming &&
+      if(v && s?.radar && !s.lost && !c.handoff && !c.fadingEstimate && !c.oncoming &&
          now>=v.at && now-v.at<550 && v.at>= (this.samples.get(c.id)?.splitAt??0) &&
          ["car","suv","van"].includes(c.vehicleType)){
         if(v.streak>=3 && v.paint){
