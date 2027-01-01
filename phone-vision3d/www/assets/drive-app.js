@@ -2473,7 +2473,8 @@ function it(e) {
     i = tt[rt(e.gearShifter, tt)];
   return {
     vEgo: t,
-    speedKph: Math.max(0, n * 3.6),
+    speedKnown: z(e.vEgo),
+    speedKph: z(e.vEgo) || n > 0 ? Math.max(0, n * 3.6) : null,
     cruiseKph: z(r) && r > 0 && r < 250 ? r : null,
     steerDeg: Je(e.steeringAngleDeg),
     gear: nt[i] ?? ``,
@@ -5232,7 +5233,7 @@ var y_ = class {
     let c = this.el,
       l = c_(e?.gear),
       u = s === `parked` && e?.gear === `P`;
-    h_(c.speed, u ? `P` : e ? String(Math.round(e.speedKph)) : `–`),
+    h_(c.speed, u ? `P` : z(e?.speedKph) ? String(Math.round(e.speedKph)) : `–`),
       c.limit.update(e && !i && s === `driving` && l && ![`P`, `R`, `N`].includes(l.current) ? limit : null, Math.round(e?.speedKph ?? 0)),
       __(c.speedRow, `is-gear`, u),
       g_(c.gears, !l),
@@ -6566,7 +6567,7 @@ zv.on((e, t) => {
   } else if (e.service === `radarState`) {
     laneRadar = null;
     let n = it(zv.get(`carState`));
-    if (!n || streamAge("carState", t) >= 500) return;
+    if (!n?.speedKnown || streamAge("carState", t) >= 500) return;
     let r = n.vEgo,
       i = streamAge("liveTracks", t),
       a = $.tracks && i < d.TRACKS_MAX_AGE_MS,
@@ -7070,7 +7071,7 @@ function showMapNotice() {
 function noteDeparture(ego, now) {
   const age = zv.age("carState", now);
   const show = leadAway.update({
-    speed: ego?.vEgo, ready: !!ego && age >= 0 && age < 500 && ego.gear && !["P", "R", "N"].includes(ego.gear),
+    speed: ego?.vEgo, ready: !!ego?.speedKnown && age >= 0 && age < 500 && ego.gear && !["P", "R", "N"].includes(ego.gear),
     lead: zv.get("radarState")?.leadOne, age: zv.age("radarState", now),
   }, now);
   if (show && !awayShown) chime.play();
@@ -7236,16 +7237,15 @@ function kb(e) {
   (ny.traffic = ny.centreOn ? s : null), ny.update(painted, t, laneObservation);
   let c = Bv.sample(e, tb.count > 1 ? ob : null, Ob(o));
   const liveRoad = Ny === "live" && My?.state === "live" && !My.paused;
+  // A missing speed sample cannot establish a standstill for video trials.
+  const stopped = liveRoad && n?.speedKnown && Math.abs(n.vEgo) <= .25 && streamAge("carState", e) < 500;
   vehicleCamera.update(c, liveRoad ? My.host : "",
     thermalEffects === d.QUALITY.levels.low ? "low" : thermalEffects === d.QUALITY.levels.medium ? "medium" : "high",
-    Ny === "live" && Math.abs(n?.vEgo ?? 0) > .25, n?.vEgo ?? 0);
-  signalPictures.update(liveRoad ? vehicleCamera.video : null, { recording: Wv.active, speed: Math.abs(n?.vEgo ?? 0),
+    Ny === "live" && !stopped, n?.vEgo ?? 0);
+  signalPictures.update(liveRoad && n?.speedKnown ? vehicleCamera.video : null, { recording: Wv.active, speed: Math.abs(n?.vEgo ?? 0),
     road: mapScenery.guide.state, frame: vehicleCamera.frameStamp }, (row, at) => Wv.active && Wv.add(row, at), e);
   if (Ny === 'sim' && My instanceof ge) My.styleDemo(c);
   if (trafficPlan.active) {
-    const speed = zv.get("carState")?.vEgo;
-    const stopped = liveRoad && Number.isFinite(speed) && Math.abs(speed) <= .25 &&
-      streamAge("carState", e) < 500;
     trafficPlan.update(e, Ny, stopped, c, my.limit, d.MAX_RANGE_M, o, Mt);
   }
   let l = ty.vehicleLevel * (1 - i),

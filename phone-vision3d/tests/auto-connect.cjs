@@ -33,7 +33,7 @@ function standIn(saved) {
       // A real message also resets the silence watchdog and ends a rescue.
       if (source.rescue.active || source.rescue.failed) source.endRescue();
       const t = source.lastMsg = performance.now(), push = (service, decoded) => bus.push({ t: t / 1000, service, decoded }, t);
-      if (!window.pauseCar) push("carState", { gearShifter: gear, vEgo: speed,
+      if (!window.pauseCar) push("carState", { gearShifter: gear, vEgo: window.noSpeed ? null : speed,
         leftBlinker: !!window.testSignals, leftBlindspot: !!window.testSignals });
       if (window.testSignals && !window.pauseAssist) push("selfdriveState", {enabled:true});
       push("modelV2", { frameId: window.freezeModel ? frame : ++frame, position: line(0), laneLines: [-5.2, -1.7, 1.7, 5.2].map(line),
@@ -238,10 +238,15 @@ const cases = {
       lead:!!window.__cv.vehicles.lead,
       stale:!document.querySelector("#stale").hidden
     }));
-    await page.evaluate(()=>{window.pauseCar=true;});
+    await page.evaluate(()=>{window.noSpeed=true;});
+    await page.waitForTimeout(1300);
+    assert.deepEqual(await state(),{speed:"–",blind:true,active:true,lead:false,stale:false});
+    assert.equal(await page.evaluate(()=>window.__cv.camera.moving),true);
+    await page.evaluate(()=>{window.noSpeed=false;window.pauseCar=true;});
     await page.waitForTimeout(1300);
     // Radar tracking requires a fresh ego speed. Losing assist alone does not.
     assert.deepEqual(await state(),{speed:"–",blind:false,active:true,lead:false,stale:false});
+    assert.equal(await page.evaluate(()=>window.__cv.camera.moving),true);
     await page.evaluate(()=>{window.pauseCar=false;window.pauseAssist=true;});
     await page.waitForTimeout(1300);
     assert.deepEqual(await state(),{speed:"54",blind:true,active:false,lead:true,stale:false});
