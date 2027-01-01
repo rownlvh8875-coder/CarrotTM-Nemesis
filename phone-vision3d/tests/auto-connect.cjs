@@ -66,11 +66,23 @@ async function hold(page, x = 200, y = 300) {
   await page.mouse.up();
 }
 
+async function holdNotice(page, selector, opens = true) {
+  const [x, y] = await page.evaluate(selector => {
+    const box = document.querySelector(selector).getBoundingClientRect();
+    return [box.left + box.width / 2, box.top + box.height / 2];
+  }, selector);
+  await hold(page, x, y);
+  assert.equal(await page.locator("#phonePanel").isVisible(), opens, "hold on " + selector);
+  if (!opens) return;
+  await page.evaluate(() => window.__cvBack());
+}
+
 const cases = {
   async "first start"(browser) {
     const page = await open(browser, null);
     assert.equal(await host(page), "");
     await page.locator("#connect[data-kind=searching]").waitFor();
+    await holdNotice(page, "#connectTitle");
     // Without a comma the simulation is one tap away, and so is the way back.
     assert.equal(await page.locator("#simBar").isVisible(), false);
     await page.locator("#connectSim").click();
@@ -128,6 +140,7 @@ const cases = {
     await page.locator("#connect[data-kind=many]").waitFor();
     assert.equal(await page.locator("#connectList button").count(), 2);
     await shot(page, "many");
+    await holdNotice(page, "#connectTitle");
     assert.equal(await page.locator("#toast").isVisible(), false, "nothing covers the choice");
     await page.locator("#connectList button:last-child").click();
     await page.locator("#toast").waitFor(); // the notice comes back
@@ -198,6 +211,7 @@ const cases = {
     await page.waitForFunction(() => window.__cv.vehicles.lead && !document.querySelector("#leadTag").hidden);
     await hold(page);
     assert.equal(await page.locator("#phonePanel").isVisible(), false, "never while driving");
+    assert.match(await page.locator("#toastText").textContent(), /정차 후/);
     const seen = await page.evaluate(() => new Promise(done => {
       clearInterval(window.feed);
       const socket = window.__cv.source.ws;
@@ -219,6 +233,7 @@ const cases = {
     assert.ok(seen.lost >= 1350 && seen.lost < 2000, "says so " + seen.lost);
     assert.ok(seen.cleared < 2000, "cars go " + seen.cleared);
     assert.equal(seen.title, "신호 끊김");
+    await holdNotice(page, "#staleTitle");
     await page.waitForFunction(() => window.searches.length > 1, null, { timeout: 9000 });
     return page;
   },
@@ -229,7 +244,9 @@ const cases = {
     assert.ok(await page.evaluate(() => performance.now()) > 19000);
     await page.waitForTimeout(400);
     await shot(page, "manual");
+    await holdNotice(page, "#connectSub");
     assert.ok(await page.evaluate(() => window.searches.length) >= 2, "keeps searching");
+    await holdNotice(page, "#connectIp", false);
     await page.locator("#connectIp").fill("nonsense!");
     await page.locator("#connectGo").click();
     assert.equal(await page.locator("#connectErr").isVisible(), true);

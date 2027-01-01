@@ -229,6 +229,8 @@
 .view.connecting .scene-canvas { filter: none; }
 .view.is-fading :is(.scene-canvas, .hud) { opacity: .6; }
 .scene-canvas, .hud { transition: opacity .3s; }
+.connect .connect-card { -webkit-user-select: none; user-select: none; }
+.connect .connect-card input { -webkit-user-select: text; user-select: text; }
 .connect .spinner {
   flex: none; width: 20px; height: 20px; border-radius: 50%; animation: spin 1s linear infinite;
   border: 2.5px solid var(--track); border-top-color: currentColor;

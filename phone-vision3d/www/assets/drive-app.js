@@ -6154,7 +6154,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.70.0";
+const appVersion = "2.71.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6937,6 +6937,7 @@ const phonePanel = new PhonePanel({
   onSim: toggleSim,
   simulating: () => Ny === "sim",
   lastDrive: () => driveLines(driveCheck.drive),
+  onBlocked: () => Vy("정차 후 길게 누르면 설정이 열립니다.", 2500),
   allowed: () => mayOpenPanel(Ny, zv.get("carState")?.vEgo, zv.age("carState", performance.now())),
 });
 const checkSignalReview = bindSignalReview(phonePanel, document.getElementById("reviewFile"),

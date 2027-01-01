@@ -30,7 +30,7 @@ export function longPress(surface, open, timer = { set: f => setTimeout(f, 600),
   const cancel = () => { timer.clear(id); start = null; };
   surface.addEventListener("pointerdown", event => {
     cancel();
-    if (!event.isPrimary || event.button !== 0 || event.target.closest("button, input, a, label, .glass")) return;
+    if (!event.isPrimary || event.button !== 0 || event.target.closest("button, input, a, label, select, textarea, [role=button]")) return;
     start = { x: event.clientX, y: event.clientY };
     id = timer.set(() => { if (start) open(); start = null; });
   }, { capture: true });
@@ -100,7 +100,7 @@ export class ConnectCard {
 }
 
 export class PhonePanel {
-  constructor({ parse, onHost, allowed, host, onSim, simulating, onRecord, recording, lastDrive = () => [] }) {
+  constructor({ parse, onHost, allowed, onBlocked, host, onSim, simulating, onRecord, recording, lastDrive = () => [] }) {
     this.root = get("phonePanel");
     this.backdrop = get("panelBackdrop");
     this.host = host;
@@ -118,7 +118,7 @@ export class PhonePanel {
       if (performance.now() - this.openedAt > 400) this.close();
     });
     document.addEventListener("keydown", event => { if (event.key === "Escape") this.close(); });
-    longPress(get("view"), () => { if (allowed()) this.open(); });
+    longPress(get("view"), () => { if (allowed()) this.open(); else onBlocked?.(); });
   }
 
   get visible() { return !this.root.hidden; }
