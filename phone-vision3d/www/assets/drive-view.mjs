@@ -254,3 +254,15 @@ export function sampleRibbon(line, grid, output = null) {
   }
   return out;
 }
+
+// Change the look angle, not the tunnel camera height: keep clear of the ceiling.
+export function roadFraming(view,dt,speed,changing,portal,tall,active) {
+  const on=active && Number.isFinite(speed) && speed>=0;
+  const slow=on ? 1-smooth(clamp01((speed-2)/9)) : 0;
+  const fast=on ? smooth(clamp01((speed-18)/13)) : 0;
+  const inside=on ? smooth(clamp01(portal)) : 0;
+  const pitch=(slow*.012-fast*.006)*(1-inside)+inside*(tall ? .043:.018);
+  const width=on ? Math.max(.084*slow,.038*fast,changing ? .086:0) : 0;
+  view.pitch=followView(view.pitch||0,pitch,dt,3.1,.045);
+  view.width=followView(view.width||0,width,dt,3.2,.09);
+}

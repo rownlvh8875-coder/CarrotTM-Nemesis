@@ -446,3 +446,19 @@ test("tour retains only local road samples after repeated laps and a restart",()
   map.pose({s:0,d:0,vd:0,v:24});
   assert.ok(map.chunks.has(0));
 });
+
+import {roadFraming} from "../www/assets/drive-view.mjs";
+test("approach a portal without a pitch jump and widen at low speeds or during a lane change",()=>{
+ const v={};
+ const settle=(speed,change,inside,on=true)=>{
+   for(let i=0;i<210;i++) roadFraming(v,.025,speed,change,inside,true,on);
+   return {...v};
+ };
+ const slow=settle(2,false,0),fast=settle(31,false,0);
+ assert.ok(slow.width>fast.width && fast.pitch<0);
+ assert.ok(settle(24,true,0).width>.08);
+ roadFraming(v,1,26,false,1,true,true);
+ assert.ok(v.pitch<.006);
+ assert.ok(settle(26,false,1).pitch>.04);
+ assert.ok(settle(0,false,1,false).pitch<.001);
+});
