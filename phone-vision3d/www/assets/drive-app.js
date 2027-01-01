@@ -4,7 +4,7 @@ import { SteadyPose } from "./steady-pose.mjs";
 import { themes, pathBand, leadSpot, gradeCue, GradeWindow, bendScene, roadLift } from "./fsd-look.mjs";
 import { farHaze, Hills, PathArrows } from "./road-dressing.mjs";
 import { connectKind, pickHost, scanDue, mayOpenPanel, ConnectCard, PhonePanel } from "./connect-flow.mjs";
-import { ApproachCue, LeadPresence, LeadReadout, driveFrame, followView, leadLabel, adaptView, primaryTurn, curvePreview, laneGlance, sampleRibbon, roadFraming } from "./drive-view.mjs";
+import { ApproachCue, LeadPresence, LeadReadout, driveFrame, followView, leadLabel, retainedLabel, adaptView, primaryTurn, curvePreview, laneGlance, sampleRibbon, roadFraming } from "./drive-view.mjs";
 import { bindUpdates, updateAllowed } from './phone-updates.mjs';
 import { SurroundingsPosition } from "./surroundings-position.mjs";
 import { startPhoneDiagnostics } from "./phone-diagnostics.js";
@@ -5283,16 +5283,16 @@ var y_ = class {
     const { leadTag: card, leadType, leadValue } = this.el;
     const now = performance.now();
     const lead = this.presence.update(t == null || n < 0.05 ? null : { t, n, rangeOnly, type }, now);
-    if (lead) ({ t, rangeOnly, type } = lead), (n = lead.held ? 1 : n), (e = lead.held ? null : e);
+    if (lead) ({ t, rangeOnly, type } = lead), (n = lead.held ? Math.min(n,retainedLabel(now-this.presence.seenAt)) : n), (e = lead.held ? null : e);
     else t = null;
     if (t == null || n < 0.05) {
       g_(card, !0), this.lead.reset(), (this.leadText = ``);
       return;
     }
-    const name = vehicleNames[type] ?? ``, label = leadLabel(t, rangeOnly, name);
+    const name = vehicleNames[type] ?? ``, label = (lead.held ? `이전 ` : ``)+leadLabel(t, rangeOnly, name);
     if (label !== this.leadText) {
       (this.leadText = label), card.setAttribute(`aria-label`, `앞차 ${label}`);
-      h_(leadType, rangeOnly ? `추정` : name), h_(leadValue, this.lead.value(t));
+      h_(leadType, lead.held ? `이전 추정` : rangeOnly ? `추정` : name), h_(leadValue, this.lead.value(t));
       __(card, `is-range`, rangeOnly);
     }
     const tone = level === 2 ? `now` : level === 1 ? `soon` : ``;
@@ -6196,7 +6196,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.48.0";
+const appVersion = "3.49.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

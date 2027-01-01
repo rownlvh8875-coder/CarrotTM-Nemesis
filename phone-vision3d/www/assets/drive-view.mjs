@@ -266,3 +266,8 @@ export function roadFraming(view,dt,speed,changing,portal,tall,active) {
   view.pitch=followView(view.pitch||0,pitch,dt,3.1,.045);
   view.width=followView(view.width||0,width,dt,3.2,.09);
 }
+
+// A label retained between observations is not a fresh distance.
+export function retainedLabel(age){
+ return Number.isFinite(age)? .75*clamp01(1-age/360):0;
+}

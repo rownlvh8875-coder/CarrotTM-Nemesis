@@ -726,3 +726,10 @@ test("only a repeated fresh radar match can tint a body",()=>{
  }
  f.apply([car],1100);assert.equal(car.cameraPaint,undefined);
 });
+
+import {retainedLabel} from "../www/assets/drive-view.mjs";
+test("old estimates dim immediately and do not appear as a fresh range",()=>{
+ assert.equal(retainedLabel(0),.75);
+ assert.ok(retainedLabel(220)<retainedLabel(120));
+ assert.equal(retainedLabel(360),0);assert.equal(retainedLabel(Infinity),0);
+});

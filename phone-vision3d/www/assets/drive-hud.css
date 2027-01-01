@@ -383,3 +383,12 @@
 #roadLaneStatus .lane-bars i.bus { width:15px; height:17px; font:700 12px/17px sans-serif; text-align:center; color:white; background:#1960a4; opacity:1 }
 #roadLaneStatus .lane-bars i.bus.on { outline:2px solid currentColor; outline-offset:0 }
 :root[data-theme=light] #roadLaneStatus .lane-bars i.bus.on { outline-color:#17283f }
+
+/* In short windows, keep the current lane and distance, fold the
+   redundant total while an immediate turn or a portal is on screen. */
+@media (max-height: 480px), (max-width: 380px) {
+  #hud :is(#turnGuide.is-near,#passageStatus):not([hidden]) ~ #roadLaneStatus [data-lane-position] { display:none; }
+  #hud #leadTag:not(.is-range)[data-approach=""] { padding-inline:6px; }
+}
+#leadTag.is-range .lead-name { white-space:nowrap; }
+#leadTag[data-approach=now]:not(.is-range) { outline:1px solid #ffefed; outline-offset:-1px; }
