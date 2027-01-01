@@ -23,7 +23,8 @@ import { CutIn, CutInWay } from "./cut-in.mjs";
 import { kinds, shadeWidth, treeGeometry, paintTree, treeMaterial } from "./trees.mjs";
 import { SmallWindow } from "./small-window.mjs";
 import { NightLights } from "./night-lights.mjs";
-import { Backdrop, headLight, roadHaze } from "./backdrop.mjs";
+import { FramePace, ageAt } from "./frame-pace.mjs";
+import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { mouthAt } from "./street-marks.mjs";
 import { duskLook } from "./dusk.mjs";
 import { junctionAhead, pictureService, SignalPictures } from "./signal-pictures.mjs";
@@ -259,7 +260,7 @@ var d = {
     seamWidthM: 0.14,
     fadeFromM: 60,
     fadeToM: 140,
-    wrapCells: 64,
+    wrapCells: 256,
     grainM: 0.3,
     grainFine: 2.7,
     grainWrap: 1024,
@@ -390,7 +391,7 @@ var d = {
     default: `high`,
     levels: {
       high: {
-        maxDpr: 2.5,
+        maxDpr: 2.25,
         fps: 0,
         lodNear: 34,
         lodFar: 42,
@@ -508,7 +509,7 @@ var _ = class {
   }
   age(e, t = performance.now()) {
     let n = this.services.get(e);
-    return n && n.rx ? t - n.rx : 1 / 0;
+    return ageAt(n?.rx, t);
   }
   hz(e, t = performance.now()) {
     let n = this.services.get(e);
@@ -3517,7 +3518,7 @@ var Qm = class {
           (e.uniforms.uGrain = this.grain),
           (e.uniforms.uWet = this.wet),
           (e.uniforms.uWetSky = this.wetSky),
-          Object.assign(e.uniforms, { ownLamp: ty.backdrop.ground.ownLamp, groundHaze: ty.backdrop.ground.groundHaze }),
+          Object.assign(e.uniforms, { roadGrid: { value: gridTexture() }, ownLamp: ty.backdrop.ground.ownLamp, groundHaze: ty.backdrop.ground.groundHaze }),
           (e.vertexShader = e.vertexShader
             .replace(
               `#include <common>`,
@@ -3541,16 +3542,8 @@ vFlow = vec2(-position.z, -position.x);`,
                 `uniform float uWet;`,
                 `uniform vec3 uWetSky, groundHaze;`,
                 headLight,
-                `float grainHash(vec2 p) { p = mod(p, ${t.grainWrap.toFixed(1)}); return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`,
-                `float grainNoise(vec2 p) {`,
-                `  vec2 i = floor(p); vec2 u = fract(p); u = u * u * (3.0 - 2.0 * u);`,
-                `  return mix(mix(grainHash(i), grainHash(i + vec2(1.0, 0.0)), u.x), mix(grainHash(i + vec2(0.0, 1.0)), grainHash(i + vec2(1.0, 1.0)), u.x), u.y);`,
-                `}`,
-                `float flowHash(vec2 p) { p.x = mod(p.x, ${t.wrapCells.toFixed(1)}); return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`,
-                `float flowNoise(vec2 p) {`,
-                `  vec2 i = floor(p); vec2 u = fract(p); u = u * u * (3.0 - 2.0 * u);`,
-                `  return mix(mix(flowHash(i), flowHash(i + vec2(1.0, 0.0)), u.x), mix(flowHash(i + vec2(0.0, 1.0)), flowHash(i + vec2(1.0, 1.0)), u.x), u.y);`,
-                `}`,
+                `uniform sampler2D roadGrid;`,
+                `float gridNoise(vec2 p) { vec2 i = floor(p), u = fract(p); return texture2D(roadGrid, (i + u * u * (3.0 - 2.0 * u) + .5) / 256.0).r; }`,
               ].join(`
 `),
             )
@@ -3559,8 +3552,8 @@ vFlow = vec2(-position.z, -position.x);`,
               [
                 `#include <color_fragment>`,
                 `vec3 flowBase = diffuseColor.rgb;`,
-                `float flowA = flowNoise(vec2(vFlow.x / ${t.cellsM[0].toFixed(1)} + uFlow.x, vFlow.y / ${t.laneM.toFixed(1)}));`,
-                `float flowB = flowNoise(vec2(vFlow.x / ${t.cellsM[1].toFixed(1)} + uFlow.y, vFlow.y / ${(t.laneM * 1.8).toFixed(1)} + 11.0));`,
+                `float flowA = gridNoise(vec2(vFlow.x / ${t.cellsM[0].toFixed(1)} + uFlow.x, vFlow.y / ${t.laneM.toFixed(1)}));`,
+                `float flowB = gridNoise(vec2(vFlow.x / ${t.cellsM[1].toFixed(1)} + uFlow.y, vFlow.y / ${(t.laneM * 1.8).toFixed(1)} + 11.0));`,
                 `float flowNear = 1.0 - smoothstep(${t.fadeFromM.toFixed(1)}, ${t.fadeToM.toFixed(1)}, vFlow.x);`,
                 `diffuseColor.rgb *= 1.0 + uFlowAmp.x * ((flowA * 0.6 + flowB * 0.4) - 0.5) * 2.0 * flowNear;`,
                 `float seamD = abs(fract(vFlow.x / ${t.seamM.toFixed(1)} + uFlow.z) - 0.5) * ${t.seamM.toFixed(1)};`,
@@ -3572,7 +3565,7 @@ vFlow = vec2(-position.z, -position.x);`,
                 `vec2 grainQ = vec2(vFlow.x / uGrain.y + uGrain.z, vFlow.y / ${(t.grainM / t.grainFine).toFixed(3)} + 31.0);`,
                 `float grainFadeP = clamp(1.0 - max(fwidth(grainP.x), fwidth(grainP.y)) * 1.3, 0.0, 1.0);`,
                 `float grainFadeQ = clamp(1.0 - max(fwidth(grainQ.x), fwidth(grainQ.y)) * 1.3, 0.0, 1.0);`,
-                `float grain = (grainNoise(grainP) - 0.5) * 0.6 * grainFadeP + (grainNoise(grainQ) - 0.5) * 0.4 * grainFadeQ;`,
+                `float grain = (gridNoise(grainP) - 0.5) * 0.6 * grainFadeP + (gridNoise(grainQ) - 0.5) * 0.4 * grainFadeQ;`,
                 `diffuseColor.rgb *= 1.0 + uFlowAmp.z * 2.0 * grain;`,
                 `diffuseColor.rgb *= 1.0 + 0.34 * smoothstep(6.0, 70.0, vFlow.x);`,
                 // A wet road is darker and, seen at a flat angle, has the sky in it.
@@ -6144,7 +6137,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.55.0";
+const appVersion = "2.56.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6952,8 +6945,12 @@ var Cb = 0;
 var wb = 0;
 var Tb = 0;
 var Eb = 0;
+const pace = new FramePace();
+for (const name of ["pointerdown", "pointermove"]) Wy.addEventListener(name, () => pace.touch(performance.now()), { passive: true });
+// Standing in P, nothing connected yet, or a small window over another app.
+const littleMoves = () => smallWindow.small || Ny !== "sim" && (!!wy.parkedView || vb.visible);
 function Db(e) {
-  if (xb && ((bb = requestAnimationFrame(Db)), !(iy > 0 && e - Eb < 1e3 / iy - 3))) {
+  if (xb && ((bb = requestAnimationFrame(Db)), pace.due(e, { limit: iy, quiet: littleMoves() }))) {
     Eb = e;
     try {
       kb(e), (Tb = 0);
@@ -7214,7 +7211,8 @@ function kb(e) {
   if (hdStatus.textContent !== hdExplanation) hdStatus.textContent = hdExplanation;
   if (
     (T !== wy.parkedView && ((wy.parkedView = T), Wy.classList.toggle(`is-parked`, T)),
-    ty.adaptResolution(t, e),
+    // Drawing less on purpose is no sign of a slow phone.
+    pace.relaxed || ty.adaptResolution(t, e),
     ty.render() && (phoneDiagnostics.frame(), Ny === "live" && driveCheck.frame(e)),
     f
       ? (Xe(f.xf, f.yl, 0, nb),

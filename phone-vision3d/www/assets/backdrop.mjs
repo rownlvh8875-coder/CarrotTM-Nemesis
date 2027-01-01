@@ -54,6 +54,25 @@ function noiseTexture() {
   return shared;
 }
 
+let grid = null;
+/** Single random values, 256 by 256: read between them, this is noise for the price of one look. */
+export function gridTexture() {
+  if (grid) return grid;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d"), image = ctx.createImageData(size, size);
+  let v = 20261123;
+  for (let i = 0; i < size * size; i++) {
+    v = Math.imul(v ^ (v >>> 15), 0x2c1b3c6d) + 0x9e3779b9 | 0;
+    image.data.fill((v ^ (v >>> 13)) >>> 8 & 255, 4 * i, 4 * i + 3);
+    image.data[4 * i + 3] = 255;
+  }
+  ctx.putImageData(image, 0, 0);
+  grid = new Texture(canvas);
+  grid.wrapS = grid.wrapT = 1000;
+  return grid;
+}
+
 export class Backdrop {
   constructor(sky, ground) {
     const noise = { value: noiseTexture() };

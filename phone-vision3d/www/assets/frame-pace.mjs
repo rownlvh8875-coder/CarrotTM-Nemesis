@@ -1,0 +1,45 @@
+// How often the picture is drawn. Many phones show 120 pictures a second: drawing them all makes
+// the phone hot and looks no smoother than 60 for a road. Where little moves, 30 are enough.
+const full = 60, calm = 30;
+
+/**
+ * How old data is for a picture. The clock of a picture stands at its start, so data that came in
+ * since then would be "from the future": it is new, not invalid.
+ */
+export const ageAt = (arrived, now) => arrived ? Math.max(0, now - arrived) : Infinity;
+
+export class FramePace {
+  constructor() {
+    this.gaps = [];
+    this.period = 1000 / 60;
+    this.last = null;
+    this.drawn = null;
+    this.touched = -Infinity;
+  }
+
+  /** A finger on the screen turns the view: never calm then. */
+  touch(now) { this.touched = now; }
+
+  // The refresh of the display is its shortest usual gap: a busy moment only makes some longer.
+  measure(now) {
+    const gap = now - this.last;
+    this.last = now;
+    if (!(gap > 4 && gap < 60)) return;
+    this.gaps.push(gap);
+    if (this.gaps.length < 40) return;
+    this.period = this.gaps.sort((a, b) => a - b)[10];
+    this.gaps = [];
+  }
+
+  /** limit: pictures a second the quality allows, 0 for no limit. */
+  due(now, { limit = 0, quiet = false } = {}) {
+    this.measure(now);
+    const wanted = quiet && now - this.touched > 1500 ? calm : limit || full;
+    // Whole steps of the display only, so that every picture stays equally long.
+    const steps = Math.max(1, Math.floor(1000 / this.period / wanted + .15));
+    this.relaxed = 1000 / this.period / steps < 50;
+    if (this.drawn !== null && now > this.drawn && now - this.drawn < (steps - .35) * this.period) return false;
+    this.drawn = now;
+    return true;
+  }
+}

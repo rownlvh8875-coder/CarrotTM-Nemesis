@@ -1,5 +1,7 @@
 // Presentation only. Keep a newly selected, closer radar distance readable
 // independently of the two fades (body visibility and accent) in the scene.
+import { ageAt } from "./frame-pace.mjs";
+
 export class LeadCue {
   reset() {
     this.previous = null;
@@ -15,7 +17,7 @@ export class LeadCue {
     }
     const prior = this.previous;
     const obs = car.observation;
-    const age = now - obs?.last;
+    const age = ageAt(obs?.last, now);
     const fresh = obs?.radar && !obs.raw && !obs.roadside && age >= 0 && age <= 150;
     if (!prior || now < prior.at || now - prior.at > 160 || !fresh) {
       this.since = null;

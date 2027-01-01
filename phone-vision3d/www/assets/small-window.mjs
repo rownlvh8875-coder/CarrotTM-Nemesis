@@ -26,6 +26,7 @@ export class SmallWindow {
   }
 
   changed(small) {
+    this.small = small;
     this.root.classList.toggle("is-pip", small);
     if (small) this.onOpen();
   }
