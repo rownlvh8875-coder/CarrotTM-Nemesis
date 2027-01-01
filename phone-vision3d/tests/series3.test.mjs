@@ -653,3 +653,14 @@ test("a single bad rise cannot reverse a crest and gaps discard old grades",()=>
  assert.equal(w.sample(.4,600),.4);
  w.reset();assert.equal(w.sample(-.4,650),-.4);
 });
+
+import {carFinish as shellLight} from "../www/assets/car-finish.mjs";
+test("glass and paint reflections stay on their own material without a new sampler",()=>{
+ for(const kind of ["paint","glass"]){
+  const s={uniforms:{},vertexShader:"",fragmentShader:"#include <emissivemap_fragment>"};
+  shellLight(s,kind,{});
+  assert.equal(s.fragmentShader.includes("upperTint"),kind==="glass");
+  assert.equal(s.fragmentShader.includes("sillGlint"),kind==="paint");
+  assert.doesNotMatch(s.fragmentShader,/sampler|texture2D/);
+ }
+});

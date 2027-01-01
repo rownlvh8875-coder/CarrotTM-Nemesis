@@ -125,6 +125,10 @@ export function passengerShell(van) {
     skin("Body",[[belt+.139,.113,mirror-.061,mirror+.091,.051,.062],
       [belt+.193,.082,mirror-.048,mirror+.055,.039,.045]],true,side*(h+.088));
     block("Glass",side*(h+.088),belt+.147,mirror-.067,.153,.071,.017);
+    // Extend the rear roof edge over the glass, with a dark lower lip.
+    const lip=van ? .14 : .24;
+    block("Body",side*(roof-.04)*.5,H-.038,backRoof-.25*lip,roof-.04,.052,lip);
+    block("Trim",side*(roof-.04)*.5,H-.072,backRoof-.32*lip,roof-.04,.017,lip*.8);
     block("Trim",side*(roof-.12),H+.014,(frontRoof+backRoof)/2,.053,.036,frontRoof-backRoof-.29);
     for(const z of [backRoof+.239,frontRoof-.23])block("Trim",side*(roof-.12),H-.018,z,.057,.061,.175);
     block("Taillight",side*width*.325,.45,-.029,.23,.043,.012);
@@ -169,8 +173,8 @@ export function passengerShell(van) {
       disk("Rim",radius*.064,h+.087,.007,10);
       const pt=(r,a,x)=>[side*x,radius+Math.cos(a)*r,z+Math.sin(a)*r];
       for(let i=0;i<10;i++){
-        const a=i*Math.PI/5+(i%2 ? -.103 : .103);
-        const sweep=i%2 ? .054 : -.054;
+        const a=i*Math.PI/5+(van?0:(i%2 ? -.103 : .103));
+        const sweep=van ? side*.085 : (i%2 ? .054 : -.054);
         panel("Rim",pt(.046,a-.185,h+.068),pt(.046,a+.185,h+.068),
           pt(radius*.648,a+sweep+.085,h+.061),pt(radius*.648,a+sweep-.085,h+.061));
       }
