@@ -23,8 +23,8 @@ export function addWindows(material, night, detail = { value: 1 }) {
 		vec2 at = vec2(fract(vFacade.x / wide), vFacade.y), px = max(fwidth(vec2(vFacade.x / wide, vFacade.y)), vec2(.0001));
 		float far = smoothstep(.2, .6, max(px.x, px.y));
 		vec4 own = fract(sin(shop * vec4(12.9898, 39.346, 63.726, 7.331) + 1.7) * 43758.5453);
-		vec2 board = smoothstep(vec2(.47, .125) + px * .5, vec2(.47, .125) - px * .5, abs(at - vec2(.5, .82)));
-		vec2 open = smoothstep(vec2(.455, .31) + px * .5, vec2(.455, .31) - px * .5, abs(at - vec2(.5, .35)));
+		vec2 board = 1. - smoothstep(vec2(.47, .125) - px * .5, vec2(.47, .125) + px * .5, abs(at - vec2(.5, .82)));
+		vec2 open = 1. - smoothstep(vec2(.455, .31) - px * .5, vec2(.455, .31) + px * .5, abs(at - vec2(.5, .35)));
 		float sign = mix(board.x * board.y, .23, far), glass = mix(open.x * open.y, .56, far);
 		vec3 paint = own.x < .2 ? vec3(.16, .38, .30) : own.x < .4 ? vec3(.17, .27, .45) : own.x < .55 ? vec3(.62, .23, .18) : own.x < .7 ? vec3(.80, .60, .26) : own.x < .85 ? vec3(.25, .26, .28) : vec3(.88, .87, .84);
 		// Something written, too small to read.
@@ -83,11 +83,25 @@ export function addWindows(material, night, detail = { value: 1 }) {
             float shade = smoothstep(.7,.96,floorY);
             float bay = 1.-smoothstep(.018,.018+blur.x,abs(fract(vFacade.x*.5)-.5));
             diffuseColor.rgb *= 1.+clear*(.13*slab-.25*shade-.14*bay);
+            float railing = 1.-smoothstep(.013,.013+blur.y,abs(floorY-.36));
+            float picket = 1.-smoothstep(.012,.012+blur.x,abs(fract(vFacade.x*4.)-.5)*.25);
+            float front = smoothstep(.12,.19,floorY)*(1.-smoothstep(.34,.39,floorY));
+            float gate = clear*(1.-smoothstep(.025,.13,blur.x))*step(1.,vFacade.y);
             pane *= mix(vec3(1.),vec3(.79,.9,.96),clear*.7);
+            pane = mix(pane,vec3(.41,.46,.49),gate*max(railing,.65*picket*front));
+            glass *= 1.-gate*.52*railing;
+        } else if(abs(vFacade.z-1.1)<.02 && clear>.01) {
+            vec2 tile=vFacade.xy*vec2(7.,12.);
+            tile.x+=.5*mod(floor(tile.y),2.);
+            vec2 mortar=abs(fract(tile)-.5);
+            float closeUp=1.-smoothstep(.012,.05,max(blur.x,blur.y));
+            float jointLine=smoothstep(.38,.49,max(mortar.x,mortar.y));
+            diffuseColor.rgb*=mix(vec3(1.),vec3(.92,.72,.62)+jointLine*.12,clear*(.43+.57*closeUp));
         } else if (vFacade.z>1.5) {
             float mullion = 1.-smoothstep(.018,.018+blur.x,abs(fract(vFacade.x)-.5));
             diffuseColor.rgb *= 1.-clear*mullion*.16;
-            pane *= mix(vec3(1.),vec3(.76,.90,1.),clear*.65);
+            float skyBand = smoothstep(.26,.92,fract(vFacade.y*.18+.07*vFacade.x));
+            pane *= mix(vec3(1.),vec3(.64,.82,.96)+skyBand*.18,clear*(.8-.56*windowNight));
         }
         diffuseColor.rgb *= mix(vec3(1.0), pane, glass);
 		// Warm and cool rooms; far away the average of all of them, so that a town keeps its lights.
@@ -163,5 +177,6 @@ export function shadeGeometry(engine, items, scale) {
 export function frontageCode(type, shops, floors, count) {
   if (!type || count<2) return type;
   if (shops) return type+.25;
+  if (type===1 && floors>=1 && floors<=3) return 1.1;
   return type===1 && floors>=5 && count>=3 ? 1.45 : type;
 }

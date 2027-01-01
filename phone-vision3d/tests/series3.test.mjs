@@ -554,3 +554,11 @@ test("water motion wraps continuously and never fast-forwards on resume",()=>{
  assert.ok(Math.abs(run(30)-run(90))<1e-9);
  assert.ok(wavePhase(loop-.01,.05)<.03);
 });
+
+test("low houses get a separate finish without decorating anonymous warehouses or shops",()=>{
+ assert.equal(frontageCode(1,false,2,4),1.1);
+ assert.equal(frontageCode(1,false,0,4),1);
+ assert.equal(frontageCode(0,false,3,4),0);
+ assert.equal(frontageCode(1,true,3,4),1.25);
+ assert.equal(frontageCode(2,false,10,3),2);
+});
