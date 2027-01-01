@@ -2,7 +2,7 @@ import { surfaceRoad, markedCrossing, crossingPoint } from './surface-roads.mjs'
 import { elevatedRoad, signalPoint } from './road-levels.mjs';
 import { passageTags } from './passage-tags.js';
 import { parseSceneryMap, buildingFacade } from './map-scenery.js';
-import { areaMetadata, listAreas, readArea, saveArea, visitArea, deleteArea } from './map-store.js';
+import { sceneRank, areaMetadata, listAreas, readArea, saveArea, visitArea, deleteArea } from './map-store.js';
 
 const settingsKey = 'carrot-tm.map-network';
 const initialCenter = { lat: 37.5655, lon: 126.9774 };
@@ -76,12 +76,12 @@ function areaAt(downloads, current, fix) {
   const longitudeScale = 111320 * Math.cos(fix.lat * Math.PI / 180);
   const currentDepth = areaDepth(current, fix, longitudeScale);
   // A cached pre-road area stays usable until a new one covers this fix.
-  if (currentDepth >= savedAreaEdge && (current?.roadLevels || !current?.autoFetched)) return current;
+  if (currentDepth >= savedAreaEdge && (sceneRank(current) === 2 || !current?.autoFetched)) return current;
   let next = null;
   let bestDepth = -Infinity;
   for (const area of downloads) {
     const depth = areaDepth(area, fix, longitudeScale);
-    if (area.roadLevels && depth>=savedAreaEdge && current?.autoFetched && !current.roadLevels) return area;
+    if (depth >= savedAreaEdge && current?.autoFetched && sceneRank(area) > sceneRank(current)) return area;
     if (depth >= 0 && depth > bestDepth) {
       bestDepth = depth;
       next = area;
@@ -287,7 +287,8 @@ export function overpassFeatures(data,box) {
     if(kind==="water" && [...outer,...inner].reduce((n,r)=>n+r.length-1,0)!==
         element.members.reduce((n,m)=>n+m.geometry.length-1,0)) continue;
     const polygons = outer.map(ring => [ring, ...inner.filter(hole => contains(ring, hole[0]))]);
-    features.push(osmFeature(kind, element.tags, 'MultiPolygon', polygons));
+    const visible = kind==="water" && box ? polygons.map(p=>localWater(p,box)).filter(Boolean) : polygons;
+    if (visible.length) features.push(osmFeature(kind, element.tags, 'MultiPolygon', visible));
     for (const member of element.members) if (member.type === 'way') used.add(kind + '/' + member.ref);
   }
   for (const element of data.elements) {
@@ -394,9 +395,9 @@ export function overpassFeatures(data,box) {
   }
   const result = pack(features, '© OpenStreetMap contributors');
   result.surfaceRoads=true;
-  const sea=coastPolygon(coast,box);
-  if(sea) features.push({type:"Feature",properties:{kind:"water",marine:true},geometry:{type:"Polygon",coordinates:[sea]}});
+  for (const sea of coastPolygon(coast,box,true) ?? []) features.push({type:"Feature",properties:{kind:"water",marine:true},geometry:{type:"Polygon",coordinates:[sea]}});
   result.roadLevels=2;
+  result.sceneRevision=1;
   const base = data.osm3s?.timestamp_osm_base;
   if (typeof base === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(base) && Number.isFinite(Date.parse(base))) {
     result.osmBase = new Date(base).toISOString();
@@ -757,7 +758,7 @@ class NetworkMaps {
   }
 
   prefetchCenter(fix, speedMps) {
-    const available=this.downloads.filter(a=>a.roadLevels || !a.autoFetched);
+    const available=this.downloads.filter(a => sceneRank(a) === 2 || !a.autoFetched);
     const current = areaAt(available, null, fix);
     if (!this.direction) return current ? null : snapPosition(fix);
     const ahead = distance => offsetPosition(fix, this.direction.east * distance, this.direction.north * distance);
@@ -1046,9 +1047,9 @@ export function connectNetworkMaps(onMap) {
 }
 
 
-// OSM coastline has water on its right. Close one unambiguous directed
-// shoreline along the clockwise edges of the requested map, never across land.
-export function coastPolygon(lines,box) {
+// OSM coastline has water on its right. Close unambiguous directed
+// shorelines along the clockwise edges of the requested map, never across land.
+export function coastPolygon(lines,box,all=false) {
   if (!lines.length || lines.length>128 || !box?.every(Number.isFinite)) return null;
   const [w,s,e,n]=box;
   if (!(w<e && s<n)) return null;
@@ -1077,22 +1078,80 @@ export function coastPolygon(lines,box) {
     }
   }
   if(!parts.length)return null;
-  const path=parts.pop();
+  const chains=[];
   while(parts.length){
-    const i=parts.findIndex(p=>same(p[0],path.at(-1))||same(p.at(-1),path[0]));
-    if(i<0)return null;
-    const next=parts.splice(i,1)[0];
-    if(same(next[0],path.at(-1))) path.push(...next.slice(1));
-    else path.unshift(...next.slice(0,-1));
+    const path=parts.pop();
+    for(;;){
+      const i=parts.findIndex(p=>same(p[0],path.at(-1))||same(p.at(-1),path[0]));
+      if(i<0)break;
+      const next=parts.splice(i,1)[0];
+      if(same(next[0],path.at(-1))) path.push(...next.slice(1));
+      else path.unshift(...next.slice(0,-1));
+    }
+    if(path.length>2040||same(path[0],path.at(-1)))return null;
+    chains.push(path);
   }
   const perimeter=([x,y])=>{
     const u=(x-w)/(e-w),v=(y-s)/(n-s);
     return v>1-1e-8?u:u>1-1e-8?2-v:v<1e-8?3-u:u<1e-8?3+v:NaN;
   };
-  const from=perimeter(path.at(-1)), to=perimeter(path[0]);
-  if(!Number.isFinite(from+to)||same(path[0],path.at(-1))||path.length>2040)return null;
-  const corners=[[w,n],[e,n],[e,s],[w,s]];
-  for(let j=Math.floor(from)+1;j<(to<from?to+4:to);j++)path.push(corners[j%4]);
-  path.push(path[0]);
-  return path.length>=4 ? path : null;
+  // Each outgoing shoreline must meet an incoming shoreline clockwise.
+  // Multiple independent bays can enter the same tile.
+  const ends=chains.flatMap(path=>[
+    {path,start:true,d:perimeter(path[0])},{path,start:false,d:perimeter(path.at(-1))}
+  ]).sort((a,b)=>a.d-b.d);
+  const next=new Map();
+  for(let i=0;i<ends.length;i++){
+    const a=ends[i],b=ends[(i+1)%ends.length];
+    if(!Number.isFinite(a.d)||a.start===b.start||(b.d-a.d+4)%4<1e-8)return null;
+    if(!a.start)next.set(a.path,b.path);
+  }
+  const polygons=[],corners=[[w,n],[e,n],[e,s],[w,s]];
+  while(next.size){
+    const first=next.keys().next().value,ring=[];
+    let path=first;
+    do{
+      ring.push(...path);
+      const after=next.get(path);
+      next.delete(path);
+      const from=perimeter(path.at(-1)),to=perimeter(after[0]);
+      for(let j=Math.floor(from)+1;j<(to<from?to+4:to);j++)ring.push(corners[j%4]);
+      path=after;
+    }while(path!==first);
+    if(ring.length<3 || ring.length>2047)return null;
+    ring.push(ring[0]);
+    polygons.push(ring);
+  }
+  return all?polygons:polygons.length===1?polygons[0]:null;
+}
+
+// Clip large river relations before saving the automatic area. Apply the
+// same rectangle to island holes and leave the original survey unchanged.
+export function localWater(rings,box){
+  const [w,s,e,n]=box;
+  if(!(w<e&&s<n))return null;
+  function clip(ring){
+    let points=ring.slice(0,-1);
+    for(const [axis,edge,sign] of [[0,w,1],[0,e,-1],[1,s,1],[1,n,-1]]){
+      if(points.length<3)return null;
+      const out=[];
+      let a=points.at(-1);
+      for(const b of points){
+        const u=(a[axis]-edge)*sign,v=(b[axis]-edge)*sign;
+        if((u<0&&v>0)||(u>0&&v<0)){
+          const j=1-axis,hit=[];
+          hit[axis]=edge;
+          hit[j]=a[j]+(b[j]-a[j])*u/(u-v);
+          out.push(hit);
+        }
+        if(v>=0)out.push(b);
+        a=b;
+      }
+      points=out;
+    }
+    return points.length>=3?[...points,points[0]]:null;
+  }
+  const outer=clip(rings[0]);
+  if(!outer)return null;
+  return [outer,...rings.slice(1).map(clip).filter(Boolean)];
 }

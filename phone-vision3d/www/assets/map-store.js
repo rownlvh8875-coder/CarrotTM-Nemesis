@@ -9,6 +9,7 @@ export function areaMetadata(entry) {
     id: entry.id, name: entry.name, saved: entry.saved, autoFetched: !!entry.autoFetched,
     bytes: new Blob([JSON.stringify(entry.data)]).size,
     roadLevels: entry.data?.roadLevels===2,
+    sceneRevision: entry.data?.sceneRevision===1,
     osmBase: entry.data?.osmBase, visits: 0, lastVisit: 0,
   };
 }
@@ -144,7 +145,7 @@ export function saveArea(entry, metadata, signal, protectedIds = () => []) {
       const prior=request.result.find(row=>row.id===entry.id);
       // Replace only an older automatic area, atomically, after all data
       // arrived. Keep an offline copy and never overwrite a manual download.
-      if(prior && (!prior.autoFetched || prior.roadLevels || !metadata.roadLevels)) return;
+      if (prior && (!prior.autoFetched || sceneRank(prior) >= sceneRank(metadata))) return;
       if(prior) {
         metadata.visits=prior.visits;
         metadata.lastVisit=prior.lastVisit;
@@ -165,4 +166,9 @@ export function saveArea(entry, metadata, signal, protectedIds = () => []) {
     };
     return result;
   }, signal);
+}
+
+// Metadata from earlier releases lacks sceneRevision. Keep it readable offline.
+export function sceneRank(area) {
+  return !area?.roadLevels ? 0 : area.sceneRevision ? 2 : 1;
 }

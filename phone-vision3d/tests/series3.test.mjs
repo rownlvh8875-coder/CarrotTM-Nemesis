@@ -248,3 +248,51 @@ test("offline shapes reject solid lamps and plain boards",()=>{
    if(Math.hypot(x-30,y-30)<12 || x>100&&x<155&&y>30&&y<42)data.set([231,231,231,255],4*(320*y+x));
  assert.deepEqual(signShapes(data,320,120),{round:true,board:true});
 });
+
+import { areaMetadata, sceneRank } from "../www/assets/map-store.js";
+test("automatic scenery upgrades only to a richer schema",()=>{
+  const data=overpassFeatures({elements:[mapLine({highway:"primary"},[[127,37],[127,37.002]])]});
+  const meta=areaMetadata({autoFetched:true,data});
+  assert.equal(sceneRank(meta),2);
+  assert.equal(sceneRank({roadLevels:true}),1);
+  assert.equal(sceneRank({sceneRevision:true}),0);
+  assert.equal(sceneRank(null),0);
+});
+test("nearby structure index skips ordinary roads and holds original references",()=>{
+ const net=new RoadNet();
+ for(let i=0;i<500;i++)net.add(roadWay({highway:"primary"}),[[i,0],[i,50]],["a"+i,"b"+i]);
+ const bridge=net.add(roadWay({highway:"primary",bridge:"yes",layer:"1"}),[[0,25],[500,25]],["x","y"]);
+ assert.equal(net.structures.length,1);
+ assert.equal(net.structures[0],bridge);
+});
+
+import {treeExclusions} from "../www/assets/map-scenery.js";
+test("decorative trees stay off the river including half its surveyed width",()=>{
+ const boxes=treeExclusions([{kind:"water",width:44,rings:[[[-32,0],[-32,90]]]}],1);
+ assert.deepEqual(boxes,[[-56,-24,-8,114]]);
+ const rail=treeExclusions([{kind:"track",rings:[Array.from({length:2048},(_,i)=>[10,i])]}],1);
+ assert.equal(rail.length,8);
+ assert.equal(rail.at(-1)[3],2050.5);
+});
+
+import {localWater} from "../www/assets/map-network.js";
+test("river cropping retains islands inside a tile and discards remote holes",()=>{
+ const box=[1,1,3,3];
+ const rect=(x,y,d)=>[[x,y],[x+d,y],[x+d,y+d],[x,y+d],[x,y]];
+ const island=rect(1.5,1.5,.5);
+ const original=[rect(0,0,9),island,rect(7,7,1)];
+ const cropped=localWater(original,box);
+ assert.deepEqual(cropped[1],island);
+ assert.equal(cropped.length,2);
+ assert.equal(cropped[0].length,5);
+ assert.ok(cropped[0].every(([x,y])=>[1,3].includes(x)&&[1,3].includes(y)));
+ assert.equal(localWater([original[2]],box),null);
+ assert.deepEqual(original[0],rect(0,0,9));
+});
+test("a winding coastline can form two distinct bays in one tile",()=>{
+ const path=[[0,2.7],[1.5,2.6],[0,2.4],[0,0],[2,0],[2,1.4],[4,1.4]];
+ const polygons=coastPolygon([path.map(([lon,lat])=>({lon,lat}))],[1,1,3,3],true);
+ assert.equal(polygons.length,2);
+ assert.ok(polygons.some(poly=>poly.every(([x,y])=>y>2)));
+ assert.ok(polygons.some(poly=>poly.every(([x,y])=>x>=2 && y<=1.4)));
+});

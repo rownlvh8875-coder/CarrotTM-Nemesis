@@ -825,6 +825,7 @@ export class SceneryMapLayer {
     this.removeMeshes(keep);
     this.ownWays = (this.map.net?.ways ?? []).filter(way => way.joints?.length && this.guide.own(way) && !(way.level > 0 && this.guide.state?.unsure));
     // Other mapped roads near the car: no tree may stand on them.
+    this.treeExclusions = treeExclusions(keep, pose.scale);
     this.streets = [];
     for (const item of keep) {
       if (item.kind === 'gore') item.edges.slice(1).forEach((b, i) => {
@@ -915,9 +916,14 @@ export class SceneryMapLayer {
   // Is this place, in metres forward and left of the car, on another mapped road?
   onStreet(forward, left, margin = 2.4) {
     const pose = this.pose;
-    if (!this.placed.visible || !pose || !this.streets?.length) return false;
+    if (!this.placed.visible || !pose || (!this.streets?.length && !this.treeExclusions?.length)) return false;
     const sin = Math.sin(pose.course) / pose.scale, cos = Math.cos(pose.course) / pose.scale;
     const x = pose.x - this.map.origin[0] + sin * forward - cos * left, y = pose.y - this.map.origin[1] + cos * forward + sin * left;
+    if (this.treeExclusions) {
+      for (const box of this.treeExclusions) {
+        if (x>=box[0] && x<=box[2] && y>=box[1] && y<=box[3]) return true;
+      }
+    }
     for (const [ax, ay, bx, by, half] of this.streets) {
       const dx = bx - ax, dy = by - ay, reach = half + margin / pose.scale;
       const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
@@ -1229,4 +1235,27 @@ export function groundDetail(engine,item,scale) {
   shape.setAttribute("position",new engine.Attribute(new Float32Array(vertices),3));
   shape.setAttribute("color",new engine.Attribute(new Float32Array(colors),3));
   shape.setIndex(indices);return shape;
+}
+
+// Decorative trees are optional. Conservatively omit them around water and
+// tracks, including islands within a water polygon. Bound per-frame work even
+// for a coastline with thousands of vertices by preparing boxes on selection.
+export function treeExclusions(items, scale) {
+  const boxes=[];
+  for (const item of items) {
+    if (item.kind!=="water" && item.kind!=="track") continue;
+    const line=item.rings[0];
+    const pad=(item.kind==="track" ? 3.5 : 2)/scale + (item.closed ? 0 : (item.width || 0)*.5);
+    const stride=item.closed ? line.length : Math.max(4,Math.ceil(line.length/8));
+    for(let start=0;start<line.length-1;start+=stride) {
+      let west=Infinity,south=Infinity,east=-Infinity,north=-Infinity;
+      for(let i=start;i<line.length && i<=start+stride;i++) {
+        const [x,y]=line[i];
+        west=Math.min(west,x);east=Math.max(east,x);
+        south=Math.min(south,y);north=Math.max(north,y);
+      }
+      boxes.push([west-pad,south-pad,east+pad,north+pad]);
+    }
+  }
+  return boxes;
 }

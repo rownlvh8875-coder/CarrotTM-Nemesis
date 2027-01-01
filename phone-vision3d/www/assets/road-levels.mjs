@@ -73,12 +73,13 @@ export function roadWay(p) {
 }
 
 export class RoadNet {
-  constructor() { this.ways = []; this.nodes = new Map(); this.signs = new Map(); this.signals = []; }
+  constructor() { this.ways = []; this.structures = []; this.nodes = new Map(); this.signs = new Map(); this.signals = []; }
   add(way, points, keys) {
     if (this.ways.length >= 6000 || points.length < 2) return null;
     const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
     Object.assign(way, { points, keys, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
     this.ways.push(way);
+    if (way.structure && !way.vague) this.structures.push(way);
     keys.forEach((key, index) => {
       const list = this.nodes.get(key);
       if (list) list.push({ way, index }); else this.nodes.set(key, [{ way, index }]);
@@ -502,7 +503,7 @@ export function structureNotice(guide,speed) {
   const sin=Math.sin(s.course),cos=Math.cos(s.course), radius=135/s.scale;
   let side=null,closest=135, over=null, ahead=180;
   let budget=2400;
-  for (const w of guide.net.ways) {
+  for (const w of guide.net.structures ?? guide.net.ways) {
     if (!w.structure || w.vague || guide.own(w)) continue;
     const [x,y,X,Y]=w.box;
     if(x>s.x+radius||X<s.x-radius||y>s.y+radius||Y<s.y-radius)continue;

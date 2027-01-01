@@ -6,7 +6,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 async function main() {
-  const www = path.resolve(__dirname, '../www');
+  const www = process.env.RELEASE_WWW || path.resolve(__dirname, '../www');
   const server = http.createServer(async (req, res) => {
     try {
       const file = req.url === '/' ? 'index.html' : req.url.slice(1);
@@ -188,6 +188,13 @@ async function checkStorage() {
   same((await readArea(upgraded.id)).data.roadLevels, 2, '도로 포함 내용 저장');
   same((await upgrade(upgraded)).inserted, false, '동일 지도 반복 다운로드 방지');
   same((await upgrade({...upgraded, id:'legacy'})).inserted, false, '수동 지도 보존');
+  const detailed = {...upgraded, data:{...upgraded.data, sceneRevision:1}};
+  same((await upgrade(detailed)).inserted, true, '시설 포함 자동 지도 갱신');
+  same((await upgrade(detailed)).inserted, false, '같은 시설 지도 유지');
+  same((await upgrade(upgraded)).inserted, false, '이전 도로 지도로 회귀 방지');
+  same((await upgrade({...detailed, id:'legacy'})).inserted, false, '시설 갱신 시 수동 지도 보존');
+  same((await readArea(detailed.id)).data.sceneRevision, 1, '시설 포함 내용 저장');
+  same((await readArea('legacy')).data, geometry, '이전 수동 지도 유지');
   const before = await listAreas();
   const controller = new AbortController();
   const original = IDBObjectStore.prototype.add;
