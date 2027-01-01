@@ -10,8 +10,10 @@ import {detectorHeight,detectionLevels} from "./detector-layout.mjs";
 import {resizePlanar} from "./camera-resize.mjs";
 import {classify, iou, needsCrop, uncertainNightCar} from "./vehicle-types.mjs";
 import {cropContext} from "./personal-types.mjs";
+import {lookScores} from "./crop-review.mjs";
 import {cropScores,backgroundCrop,combineScores,reviewType,bodyScores,refineBody,sceneBackground,uncertainScene,disputedTruck} from "./crop-review.mjs";
 import {collectUsers} from "./road-users.mjs";
+import {trimReflections} from "./wet-road.mjs";
 import {acceptDetection,presenceScore,radarOnly,cropOrder} from "./detector-rules.mjs";
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.proxy = false;
@@ -95,6 +97,7 @@ async function run({pixels,width,height,cropLimit=4,targets,singleModel=false}) 
   users=collectUsers(result.output.data,width,height,rows,light);
   const boxes=decode(result.output.data,width,height,result.tmPresence?.data,result.tmGeometry?.data,
     result.tmReference?.data,result.tmRefGeometry?.data,rows);
+  trimReflections(boxes,targets,width,height);
   let remaining = cropLimit===1 || cropLimit===2 ? cropLimit : 4;
   for (const box of cropOrder(boxes,width,height,remaining,targets)) {
     const {id,x,y,r,b,z}=box;
@@ -113,6 +116,7 @@ async function run({pixels,width,height,cropLimit=4,targets,singleModel=false}) 
       body=bodyScores(box,width,attrs.tmBodyImage?.data,attrs.tmBodyBox?.data,5);
       focus=bodyScores(box,width,attrs.tmSparseImage?.data,attrs.tmSparseBox?.data,5);
       track=bodyScores(box,width,attrs.tmTrackImage?.data,attrs.tmTrackBox?.data,5);
+      box.look=lookScores(box,width,height,attrs.tmLook?.data,attrs.tmLookBox?.data);
       if (backgroundCrop(box,z,pp) || sceneBackground(box,z,pp,body) || veto(box,z,pp,body,track)) {
         box.rejected=true;
         continue;

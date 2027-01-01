@@ -5,6 +5,7 @@ import {departingVan} from "./carrier-continuity.mjs";
 import {passengerSequence} from "./passenger-support.mjs";
 import {rearDecision} from "./rear-pair.mjs";
 import {CameraTracks,consensus} from "./camera-tracks.mjs";
+import {TypeMemory,sizeScores} from "./type-memory.mjs";
 import {associate,targetsAtFrame,TypeHistory} from "./vehicle-types.mjs";
 
 export function cropBudget(current,latency,fastFrames) {
@@ -127,6 +128,7 @@ function checkCarrier(entry,car,box,width,at) {
 export class CameraFusion {
   constructor() {
     this.history=new TypeHistory();
+    this.memory=new TypeMemory();
     this.optical=new CameraTracks();
     this.samples=new Map();
     this.evidence=new Map();
@@ -134,6 +136,7 @@ export class CameraFusion {
   }
   clear() {
     this.history.clear();
+    this.memory.clear();
     this.optical.clear();
     this.samples.clear();
     this.evidence.clear();
@@ -168,6 +171,7 @@ export class CameraFusion {
           ring.supported=false;
           this.evidence.delete(car.id);
           this.history.forget(car.id);
+          this.memory.forget(car.id);
         }
       }
       // Keep a gap in camera association even if the worker returns after
@@ -183,6 +187,7 @@ export class CameraFusion {
       this.samples.delete(id);
       this.evidence.delete(id);
       this.history.forget(id);
+      this.memory.forget(id);
     }
     for (const [id,e] of this.evidence) if (now-e.at>1500) this.evidence.delete(id);
   }
@@ -430,6 +435,9 @@ export class CameraFusion {
       if (!miss) entry.scale=1;
       this.evidence.set(c.id,entry);
     }
+    for (const c of targets) if (c.xf<20 && !byId.has(c.id)) this.memory.miss(c.id,at);
+    for (const m of matches) if (!m.bridge && m.box.look)
+      this.memory.add(m.id,m.box,width,at,sizeScores(m.box,targets.find(c=>c.id===m.id)?.xf,width,height));
     // A bridge may maintain a previously confirmed mesh, never cast
     // the deciding vote for a different class.
     this.history.observe(matches.filter(m=>m.type && m.box.score>=.42 &&
@@ -476,6 +484,9 @@ export class CameraFusion {
       if (!c.vehicleType && e?.confirmed && e.streak>=3 && e.lastNamed===e.confirmed &&
           now>=e.at && now-e.at<=700 && now-e.namedAt<=1500 && now-e.confirmedAt<=1500)
         c.vehicleType=e.confirmed;
+      // Riders and very large lorries are told apart by the older rules.
+      if (!["bike","heavy"].includes(c.vehicleType))
+        c.vehicleType=this.memory.value(c.id,now) || c.vehicleType;
     }
   }
 }

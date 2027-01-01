@@ -13,6 +13,16 @@ export function cropScores(box,width,visual,prior) {
   return valid(scores,6) ? scores : null;
 }
 
+/** Scores of the 2.60 classifier: bus, car, SUV, truck, van. Shape and size of the box are added here. */
+export function lookScores(box,width,height,image,shape) {
+  if (!valid(image,5) || !valid(shape,35)) return null;
+  const w=(box.r-box.x)/width, h=(box.b-box.y)/height, ratio=Math.log(h/w);
+  const off=Math.abs((box.r+box.x)/width-1);
+  const parts=[ratio,Math.min(.35,Math.max(-.6,ratio)),ratio*off,off,off*off,w,h];
+  const scores=Array.from(image,(v,j)=>parts.reduce((sum,p,i)=>sum+p*shape[i*5+j],v));
+  return valid(scores,5) ? scores : null;
+}
+
 // Reject a crop only when the visual verifier and weak detection evidence
 // agree. Never discard the underlying radar observation.
 export function backgroundCrop(box,z,pp) {

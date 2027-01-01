@@ -113,3 +113,9 @@ are computed in float32 as before.
     b1dedbb6fcbfad18493fb707e9bc97f1291212971ba6ddc7ff58a66c8b80aeaa  yolox_tiny.onnx
     c567b44021785058df8c5bbd283358221b007b00f6485881f256b4c4c86d7972  type.onnx
     2a84034aec2d87e820152d74e5b4ce24a5458979f4f08c005c4f16d344fb543a  adapted.onnx
+
+## Vehicle kinds, 2.60
+
+A five-way readout (bus, car, SUV, truck, van) was added to the unchanged PaddleClas features. It was fitted on hand-checked crops from two local drives. Only fitted parameters are distributed.
+
+    f02a3b3eef8bac98d2e92a8b5f26cbfc2d9cfbe62507e8a3f31b7ca9716eeb3f  type.onnx
