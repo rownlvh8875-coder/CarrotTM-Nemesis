@@ -164,9 +164,13 @@ export class PassageLayer {
     if (fixed && (this.state?.estimated || this.state?.held) && fixGap(this.state,pose)>40) {
       const last=this.returnFix;
       if (!last || now < last.at || fixGap(last,pose)>55) {
-        this.returnFix={lat:pose.lat,lon:pose.lon,at:now};
+        this.returnFix={lat:pose.lat,lon:pose.lon,at:now,receipt:pose.receipt};
         fixed=false;
-      } else if(now-last.at<300) fixed=false;
+      } else if (now-last.at<300 || (Number.isFinite(last.receipt) &&
+          pose.source==="gpsLocationExternal" && !(pose.receipt>last.receipt))) {
+        // Extrapolating one GPS sample for several frames is not a second fix.
+        fixed=false;
+      }
     }
     if (fixed || !pose) this.returnFix=null;
     const kind = geometry.updatePassage(fixed, pose?.lat ?? NaN, pose?.lon ?? NaN,

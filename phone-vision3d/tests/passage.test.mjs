@@ -309,3 +309,41 @@ test('estimated exit clears indoor lighting without dropping the GPS recovery tr
     layer.reset();
   } finally {delete globalThis.document;}
 });
+
+test('a reflected GNSS sample repeated by the renderer cannot end tunnel recovery',async()=>{
+  const {PassageLayer}=await import('../www/assets/passage-layer.js');
+  const {SurroundingsPosition}=await import('../www/assets/surroundings-position.mjs');
+  globalThis.document={getElementById:()=>({})};
+  const gps=new SurroundingsPosition();
+  const fix=(x,y,at)=>{
+    const [longitude,latitude]=ll(x,y);
+    gps.observe({hasFix:true,longitude,latitude,speed:12,bearingDeg:0,
+      bearingAccuracyDeg:1,horizontalAccuracy:2,unixTimestampMillis:10000+at},at);
+  };
+  try{
+    const layer=new PassageLayer(engine,new Group());
+    layer.use([{kind:"tunnel",name:"터널",width:13,lanes:3,points:[ll(0,-120),ll(0,300)]}]);
+    const tick=(ms,pose=gps.pose(ms,12))=>layer.update(true,pose,
+      {speed:12,epoch:1,metres:ms*.012},NaN,ms,"light");
+    fix(0,0,0);
+    assert.equal(tick(0).confirmedInside,true);
+    for(let i=1;i<=5;i++)assert.equal(tick(i*1000,null).estimated,true);
+    gps.reset();
+    fix(96,62,5100);
+    assert.ok(gps.pose(5100,12));
+    for(const ms of [5100,5350,5500,5900]){
+      const r=tick(ms);
+      assert.equal(r?.estimated,true);
+      assert.equal(r.recovering,false);
+      assert.equal(r.held,false);
+    }
+    close(layer.state.exit,300-5.9*12);
+    gps.reset();
+    fix(0,72,6000);
+    assert.equal(tick(6000)?.recovering,true);
+    fix(0,79,6600);
+    assert.equal(tick(6600)?.confirmedInside,true);
+    assert.equal(layer.state.estimated,false);
+    layer.reset();
+  }finally{delete globalThis.document;}
+});

@@ -133,6 +133,6 @@ export class SurroundingsPosition {
     const pose=mapPose(null, Infinity, {
       xPosLon:p.lon,xPosLat:p.lat,xPosAngle:this.heading
     }, now-p.at,this.stop && speed<.3 ? 0 : speed);
-    return pose && {...pose,source:"gpsLocationExternal"};
+    return pose && {...pose,source:"gpsLocationExternal",receipt:p.at};
   }
 }
