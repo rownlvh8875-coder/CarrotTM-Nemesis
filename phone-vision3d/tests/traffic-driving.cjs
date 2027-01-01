@@ -122,6 +122,7 @@ async function main() {
         return point.z < -5 ? {x:innerWidth-1,y:200} : project.call(this,point,out);
       };
       for(let i=0;i<4;i++)await frame();
+      const visibleSample=tracker.sample;
       tracker.sample=()=>[];
       const start=performance.now(), samples=[];
       while(performance.now()-start<650){
@@ -130,10 +131,26 @@ async function main() {
         if(tag.textContent.includes("이전 추정"))
           samples.push([Number(tag.style.opacity),tag.getBoundingClientRect().right-innerWidth]);
       }
-      world.project=project;bus.age=age;
-      return {samples,hidden:tag.hidden};
+      const hidden=tag.hidden;
+      world.project=project;
+      tracker.sample=visibleSample;
+      const camera=world.driveOrbit, yaw=camera.yaw, until=camera.manualUntil;
+      camera.manualUntil=performance.now()+2000;
+      for(let i=0;i<4;i++)await frame();
+      const seen=!tag.hidden;
+      tracker.sample=()=>[];
+      while(!tag.hidden && !tag.textContent.includes("이전 추정"))await frame();
+      const heldBeforeTurn=!tag.hidden;
+      const rendered=world.info.frame;
+      camera.yaw=180;
+      while(world.info.frame<rendered+2)await frame();
+      const turnedHidden=tag.hidden;
+      camera.yaw=yaw;camera.manualUntil=until;bus.age=age;
+      return {samples,hidden,seen,heldBeforeTurn,turnedHidden};
     });
     assert.ok(held.hidden,JSON.stringify(held.samples.slice(-2)));
+    assert.ok(held.seen && held.heldBeforeTurn);
+    assert.ok(held.turnedHidden,"held estimate must not stick to the screen on a rear view");
     assert.ok(held.samples.length>0 && held.samples.every(([a])=>a<=.75));
     assert.ok(held.samples.slice(1).every(([,overflow])=>overflow<=0));
     // Exercise the actual 3D mesh and label after a close passenger

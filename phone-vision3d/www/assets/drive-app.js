@@ -5303,12 +5303,18 @@ var y_ = class {
   placeLeadTag(e, t, n, rangeOnly = false, type = null, level = 0, frame = null) {
     const { leadTag: card, leadType, leadValue } = this.el;
     const now = performance.now();
-    const lead = this.presence.update(t == null || n < 0.05 ? null : { id: frame?.trackId, t, n, rangeOnly, type }, now);
+    const lead = this.presence.update(t == null || n < 0.05 ? null : { id: frame?.trackId, yl:frame?.yl, t, n, rangeOnly, type }, now);
     if (lead) ({ t, rangeOnly, type } = lead), (n = lead.held ? Math.min(lead.n,retainedLabel(now-this.presence.seenAt)) : n), (e = lead.held ? null : e);
     else t = null;
     // Keep the observation history while orbiting, but never reuse a
     // projected anchor after the target leaves the view frustum.
-    const visible = lead?.held ? !!this.leadAnchor : e && e.x>=0 && e.x<=frame?.viewWidth &&
+    if (lead?.held && this.leadAnchor && n>=.05) {
+      // The estimate is historical. Reproject that same point when the
+      // camera turns, without predicting a new vehicle position.
+      frame = this.leadAnchor.frame;
+      e = projectHeldLead(lead,frame);
+    }
+    const visible = e && e.x>=0 && e.x<=frame?.viewWidth &&
       e.y>=0 && e.y<=frame.viewHeight;
     if (t == null || n < 0.05 || !visible) {
       this.leadAnchor=null;
@@ -7181,6 +7187,13 @@ function updateWeatherLine(now) {
   const text = at?.label ? `날씨: ${at.label} ${Math.round(at.tempC)}°C · ${at.timeText} 기준 · Open-Meteo.com (CC BY 4.0)` : "";
   if (weatherLine.textContent !== text) weatherLine.textContent = text;
 }
+function projectHeldLead(lead,frame) {
+  frame.viewWidth=ty.width;
+  frame.viewHeight=ty.height;
+  frame.egoTop=ty.egoTop(hy.dims);
+  Xe(lead.t,lead.yl,0,nb);
+  return ty.project(nb,rb);
+}
 function kb(e) {
   let t = Sb ? Math.min(0.1, (e - Sb) / 1e3) : 1 / 60;
   Sb = e;
@@ -7437,7 +7450,7 @@ function kb(e) {
             // Colour only a distance the radar has just measured, never an estimate.
             measured: !h && !f.rangeOnly && !f.handoff && !!f.observation?.radar && !f.observation.lost &&
               e - f.observation.last < 300,
-          }, e), { trackId:f.id, viewWidth: ty.width, viewHeight:ty.height, egoTop: ty.egoTop(hy.dims) }))
+          }, e), { trackId:f.id, yl:f.yl, viewWidth: ty.width, viewHeight:ty.height, egoTop: ty.egoTop(hy.dims) }))
       : (xy.approach.reset(), h || T || Ty.reverse ? xy.presence.reset() : 0, xy.placeLeadTag(null)),
     e - Cb > 50 &&
       ((Cb = e),
