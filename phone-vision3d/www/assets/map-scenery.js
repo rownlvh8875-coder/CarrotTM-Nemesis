@@ -614,6 +614,8 @@ function nearbyIndices(objects,x,y,radius) {
   return result;
 }
 
+const belowSurface = state => !!(state?.confirmedInside || state?.estimated || state?.held);
+
 export class SceneryMapLayer {
   constructor(engine, scene) {
     this.engine = engine;
@@ -778,7 +780,7 @@ export class SceneryMapLayer {
   // The place on the net, the line about the road ahead, and what belongs to which height.
   locate(pose, x, y, speed) {
     const state = this.passage.state;
-    const covered = state?.confirmedInside || state?.estimated || state?.held;
+    const covered = belowSurface(state);
     this.guide.update(covered ? null : this.map.net ?? null, x, y, pose.course, pose.scale);
     const notice = this.passage.badge.hidden ? this.guide.notice(speed) ?? structureNotice(this.guide,speed) : null;
     if (notice && this.notice.textContent !== notice.text) this.notice.textContent = notice.text;
@@ -791,14 +793,15 @@ export class SceneryMapLayer {
   }
 
   levelOf(item) {
-    if(["bank","track","island"].includes(item.kind))
-      return this.underground||this.aloft||!this.guide.state||this.guide.state.unsure?null:"flat";
-    if(item.kind==='water') return this.underground ? null : 'flat';
-    if(item.stopLine && (this.underground || this.aloft || !this.guide.state || this.guide.state.unsure)) return null;
-    if (item.barrier && (this.underground || this.aloft || !this.guide.state || this.guide.state.unsure)) return null;
-    if (item.kind === 'deck') return this.underground ? null : this.guide.mode(item.way);
+    // Surface markings must not cross the floor of a tunnel. Retain the
+    // surrounding skyline for the open cross-section and the exit view.
+    if (this.underground) return item.kind === 'building' && !item.barrier ? 'flat' : null;
+    if (["bank","track","island"].includes(item.kind) || item.stopLine || item.barrier)
+      return this.aloft || !this.guide.state || this.guide.state.unsure ? null : 'flat';
+    if (item.kind === 'water') return 'flat';
+    if (item.kind === 'deck') return this.guide.mode(item.way);
     // Paint on a bridge is there for who drives on it, never for the road below.
-    if (item.edges && item.way.level > 0) return !this.underground && this.guide.mode(item.way) === 'flat' ? 'flat' : null;
+    if (item.edges && item.way.level > 0) return this.guide.mode(item.way) === 'flat' ? 'flat' : null;
     if (!this.aloft) return 'flat';
     if (item.kind === 'road' || item.kind === 'gore' || item.kind === 'hatch') return this.guide.mode(item.way);
     return item.kind === 'building' ? 'flat' : null;
@@ -1027,7 +1030,7 @@ export class SceneryMapLayer {
     }
     const local = this.pose;
     const narrow=low && viewCone>0 && viewCone<1;
-    if (now - this.lastScan > 320 || (this.narrow && !narrow)) {
+    if (now - this.lastScan > 320 || (this.narrow && !narrow) || belowSurface(state) !== !!this.underground) {
       this.narrow=narrow;
       this.scan(local, low, observedLeft, speed,viewCone);
       this.lastScan = now;

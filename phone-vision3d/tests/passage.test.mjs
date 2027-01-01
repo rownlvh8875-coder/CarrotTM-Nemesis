@@ -406,3 +406,42 @@ test('confirmed exits clear the badge between a short underpass and the next tun
     }
   }finally{delete globalThis.document;}
 });
+
+test("a portal immediately removes surface roads and markings and restores them on exit",()=>{
+  const badges=new Map();
+  globalThis.document={getElementById(id){
+    if(!badges.has(id))badges.set(id,{dataset:{},hidden:true});
+    return badges.get(id);
+  }};
+  try{
+    const feature=(properties,points)=>({type:"Feature",properties,
+      geometry:{type:"LineString",coordinates:points.map(([x,y])=>ll(x,y))}});
+    const map=parseSceneryMap({type:"FeatureCollection",features:[
+      feature(tags,[[0,0],[0,40]]),
+      feature({highway:"primary"},[[-50,20],[50,20]])
+    ]});
+    const view=new SceneryMapLayer(engine,new Group());
+    view.use(map,"offline");
+    const tick=(now,n)=>{
+      const [longitude,latitude]=ll(0,n);
+      const pose=mapPose({connected:true,vehicle:{longitude,latitude,headingDeg:0,present:true}},0,null,Infinity,20);
+      view.update({enabled:true,trackPassage:true,pose,now,dt:.05,low:false,theme:"light",speed:20,
+        motion:{speed:20,epoch:1,metres:n+1},yawRate:NaN});
+    };
+    const roadVisible=()=>[...view.meshes.keys()].some(item=>item.kind==="road");
+    tick(0,-1);
+    assert.ok(roadVisible());
+    tick(100,1);
+    assert.equal(view.passageState.confirmedInside,true);
+    assert.equal(view.underground,true);
+    assert.equal(roadVisible(),false);
+    for(const kind of ["crossing","gore","hatch","lamp","rail","stop","patch","sidewalk"])
+      assert.equal(view.levelOf({kind}),null,kind);
+    tick(2000,39);
+    assert.equal(roadVisible(),false);
+    tick(2100,41);
+    assert.equal(view.underground,false);
+    assert.ok(roadVisible());
+    view.resetPose();
+  }finally{delete globalThis.document;}
+});
