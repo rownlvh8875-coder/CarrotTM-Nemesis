@@ -86,7 +86,10 @@ export class PassageLayer {
           float spread = clamp(fwidth(vLining.x)/9.,.001,.45);
           float clarity = 1.-smoothstep(.12,.45,spread);
           float pool = mix(.46,1.-smoothstep(.0,.46,station),clarity);
-          float stripe = 1.0-smoothstep(.10,.14,abs(edge-1.05));
+          float bandAA=min(.18,.5*fwidth(edge));
+          float stripe = (1.-smoothstep(.10-bandAA,.14+bandAA,abs(edge-1.05)))*(1.-smoothstep(.08,.18,bandAA));
+          // Conserve average illumination when a pixel spans several fixtures.
+          float phase=mix(.25,station,clarity);
           float lamps = mix(.29,1.-smoothstep(.13-.4*spread,.16+.4*spread,station),clarity);
           float lamp = lamps*(1.-smoothstep(.023,.04+min(.04,fwidth(edge)),abs(edge-.54)));
           if (vLining.z > 1.5) {
@@ -98,18 +101,18 @@ export class PassageLayer {
             // Two recessed conduits bracket the light rows. Fade at subpixel size.
             float groove = (1.-smoothstep(.009,.018+fwidth(edge),abs(edge-.76)))*clarity;
             diffuseColor.rgb *= 1.-.32*groove;
-            diffuseColor.rgb *= .28 + .5*edge + .18*(1.0-station*2.0);
-            diffuseColor.rgb += vec3(.068,.062,.043)*pool*(1.-smoothstep(.04,.34,abs(edge-.54)));
+            diffuseColor.rgb *= .28 + .5*edge + .18*(1.0-phase*2.0);
+            diffuseColor.rgb += vec3(.094,.086,.065)*pool*(1.-.55*daylight)*(1.-smoothstep(.04,.34,abs(edge-.54)));
             diffuseColor.rgb += vec3(.92,.89,.74)*lamp + vec3(.08,.075,.06)*lamp*(1.0-edge);
           } else {
-            diffuseColor.rgb *= (.42 + .58*smoothstep(.0,1.6,edge))*(1.06-.5*station);
+            diffuseColor.rgb *= (.42 + .58*smoothstep(.0,1.6,edge))*(1.06-.5*phase);
             vec2 tile = vec2(vLining.x/1.5,edge/.55);
             vec2 grid = abs(fract(tile+.5)-.5);
             vec2 aa = max(fwidth(tile),vec2(.001));
             vec2 seam = (1.-smoothstep(vec2(.012),vec2(.014)+aa,grid))*(1.-smoothstep(vec2(.025),vec2(.23),aa));
             diffuseColor.rgb *= 1.-.23*max(seam.x,seam.y);
             float sheen = max(0.,1.-abs(edge-2.65)*.51);
-            diffuseColor.rgb += vec3(.056,.05,.038)*pool*smoothstep(1.,4.,edge);
+            diffuseColor.rgb += vec3(.076,.066,.047)*pool*(1.-.55*daylight)*smoothstep(1.,4.,edge);
             diffuseColor.rgb += vec3(.040,.045,.048)*sheen*sheen*(.3+pool)*(1.-daylight);
             diffuseColor.rgb += stripe * vec3(.17,.19,.20);
             diffuseColor.rgb += stripe * mix(.055,1.0-smoothstep(.02,.04+spread*.4,station),clarity)*vec3(.78,.55,.18);
@@ -389,6 +392,12 @@ export function portalExposure(remaining) {
 // The eye starts adapting earlier at speed. Do not brighten an estimated
 // exit until the tunnel interior has actually been confirmed.
 export function portalAdapt(eye,passage,speed){
+ // A daytime entry opens gradually over the first few metres. Never
+ // brighten an unconfirmed or dead-reckoned entrance.
+ if (passage?.confirmedInside && !passage.estimated && !passage.recovering &&
+     Number.isFinite(passage.entry) && passage.entry<=0 && passage.entry>-10) {
+   eye*=.68+.32*portalExposure(-passage.entry*1.8);
+ }
  if(!passage?.confirmedInside || passage.estimated || passage.recovering ||
     !Number.isFinite(passage.exit) || !(speed>12))return eye;
  const advance=Math.min(18,(speed-12)*.9);

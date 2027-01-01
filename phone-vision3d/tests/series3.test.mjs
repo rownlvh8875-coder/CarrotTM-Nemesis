@@ -826,3 +826,12 @@ test("map motion can follow two coherent GNSS fixes during missing wheel speed o
   observe(1100,4,12);
   assert.equal(gps.drawingSpeed(1110,null),0);
 });
+
+test("entry shade grows monotonically and leaves uncertain portals alone",()=>{
+ const p={confirmedInside:true,entry:0,exit:240};
+ const at=d=>portalAdapt(1,{...p,entry:-d},15);
+ assert.ok(at(0)<at(5) && at(5)<at(10));
+ assert.equal(at(10),1);
+ assert.equal(portalAdapt(1,{...p,recovering:true},15),1);
+ assert.equal(portalAdapt(1,{...p,estimated:true},15),1);
+});
