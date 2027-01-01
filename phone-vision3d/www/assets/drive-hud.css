@@ -349,3 +349,24 @@
 .speed, .lead-value b, #cruise { font-variant-numeric: tabular-nums; }
 #leadTag[data-approach=now] { transition: none; }
 #leadTag[data-approach=now] .lead-value b { font-weight: 750; }
+
+
+/* Group the road guidance by priority. Keep the view free of blurred panels. */
+.hud .hud-tl { gap: 5px; }
+.hud .hud-tl .road-lane-status {
+  border: 0; border-radius: 10px; box-shadow: none; backdrop-filter: none;
+  background: rgba(14,24,38,.85); color: #f1f5fa; font-weight: 600;
+}
+:root[data-theme=light] .hud .hud-tl .road-lane-status {
+  background: rgba(251,253,255,.91); color: #182332;
+}
+.hud #passageStatus { box-shadow: inset 3px 0 #28aabd; }
+.hud #turnGuide:not(.is-near) { box-shadow: inset 3px 0 #4b91eb; }
+.hud #roadLaneStatus { border-radius: 7px; }
+.hud #roadLaneStatus [data-lane-position] { font-size: .87em; opacity:.92; }
+.hud #turnGuide.is-near { color: white; background: #105cca; }
+.hud #leadTag { font-weight: 680; }
+.hud #speed { font-weight: 580; letter-spacing: -.05em; }
+@media (max-height:450px) {
+  #turnGuide:not([hidden]).is-near ~ #passageStatus:not([hidden]) ~ #roadLaneStatus {display:none;}
+}

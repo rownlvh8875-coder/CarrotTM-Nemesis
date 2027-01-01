@@ -161,3 +161,30 @@ export function followView(current, target, dt, rate, maxRate) {
   const limit=maxRate*seconds;
   return current+Math.max(-limit,Math.min(limit,delta));
 }
+
+
+// Changes only the rendered camera. A junction without a measured turn
+// widens the view but never points the driver down a particular branch.
+export function adaptView(view,dt,speed,bend,events,enabled) {
+  const active=enabled && Number.isFinite(speed) && speed>=0;
+  const tight=active && Number.isFinite(bend) ? smooth(clamp01((Math.abs(bend)-.048)/.18)) : 0;
+  const fast=active ? smooth(clamp01((speed-20)/11)) : 0;
+  const slow=active ? 1-smooth(clamp01((speed-2)/8)) : 0;
+  let crossing=0;
+  if(active && events) for(const e of events) {
+    if(e.type!=="junction" || !(e.distance>=0)) continue;
+    const reach=Math.max(50,Math.min(105,speed*5));
+    crossing=Math.max(crossing,smooth(clamp01(1-e.distance/reach)));
+  }
+  const wide=Math.max(.115*crossing,.068*tight,.046*fast);
+  const bias=wide-.034*slow*(1-crossing);
+  const seconds=Math.min(.1,Math.max(0,dt));
+  view.range=followView(view.range,bias,seconds,4.6,.10);
+  view.bend=followView(view.bend,Math.sign(bend||0)*tight*.65,seconds,3.6,.94);
+  return view;
+}
+
+export function primaryTurn(turn,passage) {
+  if (!turn || turn.near || !passage || passage.kind===6 || passage.held || passage.recovering) return turn;
+  return passage.confirmedInside || (passage.entry>=0 && passage.entry<=90) ? null : turn;
+}

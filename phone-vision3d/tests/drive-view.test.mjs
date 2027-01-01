@@ -127,3 +127,26 @@ test("chase view filters lane noise and bounds a jump at all refresh rates",asyn
     assert.ok(Number.isFinite(step(x,NaN)));
   }
 });
+
+import {adaptView,primaryTurn} from "../www/assets/drive-view.mjs";
+test("speed and verified junctions widen the camera gradually, bends follow model direction",()=>{
+ const at=(speed,bend,events)=>{
+  const v={range:0,bend:0};
+  for(let i=0;i<250;i++) adaptView(v,.03,speed,bend,events,true);
+  return v;
+ };
+ assert.ok(at(32,0).range>0 && at(1,0).range<0);
+ assert.ok(at(16,.24).bend>0 && at(16,-.24).bend<0);
+ assert.equal(at(13,.03,[{type:'exit',distance:8}]).range,0);
+ const v=at(12,0,[{type:'junction',distance:5}]);
+ assert.ok(v.range>.1 && v.range<=.115 && v.bend===0);
+ for(let i=0;i<300;i++) adaptView(v,.03,12,0,[],false);
+ assert.ok(v.range<.001);
+});
+test("a tunnel removes distant turn reminders but never an imminent turn",()=>{
+ const tunnel={kind:4,entry:-30,confirmedInside:true};
+ assert.equal(primaryTurn({near:false},tunnel),null);
+ const now={near:true};
+ assert.equal(primaryTurn(now,tunnel),now);
+ assert.ok(primaryTurn({near:false},{...tunnel,held:true}));
+});

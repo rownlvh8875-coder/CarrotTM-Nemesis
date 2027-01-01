@@ -2,7 +2,7 @@ import { SteadyPose } from "./steady-pose.mjs";
 import { themes, pathBand, leadSpot, gradeCue } from "./fsd-look.mjs";
 import { farHaze, Hills, PathArrows } from "./road-dressing.mjs";
 import { connectKind, pickHost, scanDue, mayOpenPanel, ConnectCard, PhonePanel } from "./connect-flow.mjs";
-import { ApproachCue, LeadPresence, LeadReadout, driveFrame, followView, leadLabel } from "./drive-view.mjs";
+import { ApproachCue, LeadPresence, LeadReadout, driveFrame, followView, leadLabel, adaptView, primaryTurn } from "./drive-view.mjs";
 import { bindUpdates, updateAllowed } from './phone-updates.mjs';
 import { SurroundingsPosition } from "./surroundings-position.mjs";
 import { startPhoneDiagnostics } from "./phone-diagnostics.js";
@@ -2956,6 +2956,7 @@ var Lm = class {
     (this.camera = new Pu(n.fov, 1, 0.5, 420)),
       (this.egoCenterZ = d.EGO_DIMS.length / 2),
       (this.camX = 0),
+      (this.contextView = {range:0,bend:0}),
       (this.insideView = 0),
       (this.lookX = 0),
       (this.lookTarget = new W(0, 0, -n.lookAhead)),
@@ -3180,6 +3181,14 @@ var Lm = class {
     const share = (1 - t.b) * (1 - Am(this.rev));
     if (share !== this.driveShare) (this.driveShare = share), this.frame();
     this.driveOrbit.apply(t, e, this.camera.fov);
+    if (!this.parked && !this.reverse && this.contextView) {
+      const amount=(1-t.b)*(1-this.insideView);
+      const k=this.contextView.range*amount;
+      // Dolly around the same bumper pivot without sliding the ego across the screen.
+      const dx=(t.px-e.camX)*k, dy=(t.py-.72)*k, dz=(t.pz-e.centerZ)*k;
+      t.px+=dx; t.py+=dy; t.pz+=dz;
+      t.tx+=dx-this.contextView.bend*amount; t.ty+=dy; t.tz+=dz;
+    }
     if (this.insideView > .001 && !this.reverse && !this.parked) {
       const share = this.insideView * (1-t.b);
       const distance = Math.max(1, t.pz - e.centerZ);
@@ -6185,7 +6194,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.99.0";
+const appVersion = "3.0.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6547,6 +6556,7 @@ function Iy(e, t = {}) {
   trafficPlan.reset();
   My?.stop(), resetLaneScene(), modelFrames.reset(), surroundings.reset(), steadyPose.reset();
   ty.driveOrbit.reset(performance.now());
+  ty.contextView.range=ty.contextView.bend=0;
   replayScenery = t.mapDemo ?? null;
   simulatedScenery = e === "sim" ? new SimulationMap(te, w) : null;
   if (simulatedScenery) simulatedScenery.structures = !!t.structures;
@@ -7253,6 +7263,12 @@ function kb(e) {
   const down = passage && (passage.kind === 4 || passage.kind === 5) && passage.exit > -20 &&
     !ty.driveOrbit.touching && Math.abs(ty.driveOrbit.yaw)<35 ? Math.min(1,Math.max(0,(75-passage.entry)/42)) : 0;
   ty.insideView += (down-ty.insideView)*(1-Math.exp(-Math.min(.1,t)*4));
+  const contextGuide=mapScenery.placed.visible && !mapScenery.guide.state?.unsure ? mapScenery.guide.state : null;
+  const autoView=!waiting && !r && !h && !Ty.reverse && !down && ty.driveOrbit.automatic &&
+    !ty.driveOrbit.touching && laneClock>=ty.driveOrbit.manualUntil &&
+    zv.age("carState",laneClock)<500 && laneDisplay.fresh(modelClock);
+  const bend = autoView && tb.count>2 && !laneChangeActive(laneClock) ? sb(26)-sb(6) : 0;
+  adaptView(ty.contextView,t,n?.vEgo,bend,contextGuide?.events,autoView);
   ty.updateCamera(t, ab(tb, 10), ab(tb, d.CAMERA.lookAhead));
   let T = ty.showcase > 0.5;
   const carStateAge = zv.age("carState", laneClock);
@@ -7318,7 +7334,7 @@ function kb(e) {
     observedLeft: observedLaneCenter,
   });
   turnLine.show(forwardGear && !h && !Ty.reverse && !T && carStateAge < 1500
-    ? turnGuide(vehicle, vehicleAge, n.vEgo, mapScenery.placed.visible && !mapScenery.guide.state?.unsure ? mapScenery.guide.state?.events : []) : null);
+    ? primaryTurn(turnGuide(vehicle, vehicleAge, n.vEgo, mapScenery.placed.visible && !mapScenery.guide.state?.unsure ? mapScenery.guide.state?.events : []), mapScenery.passageState) : null);
   if (standing && mapScenery.placed.visible) parkedMap.seenAt = laneClock;
   parkedMap.on = standing && laneClock - parkedMap.seenAt < 3000;
   const changingLanes = laneChangeActive(laneClock);
