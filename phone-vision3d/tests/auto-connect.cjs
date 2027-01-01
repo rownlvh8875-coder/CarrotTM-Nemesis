@@ -149,11 +149,28 @@ const cases = {
   },
   async "an older comma refuses optional data"(browser) {
     const page = await open(browser, { host: "192.168.43.7" });
+    await page.evaluate(() => {
+      const s = window.__cv.source, last = s.lastMsg;
+      const decoder = s.decoder;
+      try {
+        s.decoder = { decodeFrames: () => [] };
+        s.onMessage({ data: "{}" });
+        s.onMessage({ data: new ArrayBuffer(0) });
+        if (s.lastMsg !== last || s.gotData) throw Error("false heartbeat");
+        const original = s.ws;
+        s.startRescue();
+        s.stepRescue(performance.now() + 5000);
+        if (!s.rescue.ws) throw Error("no rescue socket");
+        s.rescue.ws.onmessage({ data: new ArrayBuffer(0) });
+        if (!s.rescue.active || s.ws !== original) throw Error("empty rescue replaced socket");
+        s.endRescue();
+      } finally { s.decoder = decoder; }
+    });
     const asked = i => page.evaluate(i => decodeURIComponent(window.sockets.at(i).url), i);
     assert.match(await asked(-1), /liveTracks/);
     const refuse = () => page.evaluate(async () => {
       const n = window.sockets.length;
-      window.sockets.at(-1).onclose({ code: 1008 });
+      window.__cv.source.ws.onclose({ code: 1008 });
       while (window.sockets.length === n) await new Promise(r => setTimeout(r, 50));
     });
     await refuse();

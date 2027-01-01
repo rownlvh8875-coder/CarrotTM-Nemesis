@@ -2217,31 +2217,34 @@ var Ke = class {
             (t && !this.rescue.failed ? this.startRescue() : this.scheduleReconnect());
       });
   }
-  onMessage(e) {
+  onMessage(e, frames) {
     let t = performance.now();
-    if (((this.lastMsg = t), typeof e.data == `string`)) {
+    if (typeof e.data == `string`) {
       try {
         this.hello = JSON.parse(e.data);
       } catch {}
       return;
     }
+    const n = frames ?? this.decodeLive(e.data);
+    if (!n?.length) return;
+    this.lastMsg = t;
     (this.gotData = !0),
       (this.quiet = !1),
       (this.rescue.active || this.rescue.failed) && this.endRescue();
-    let n;
-    try {
-      n = this.decoder.decodeFrames(e.data);
-    } catch (e) {
-      (this.decodeErrors += 1),
-        this.decodeErrors < 5 && console.warn(`[live] decode error`, e);
-      return;
-    }
     this.state !== `live` &&
       ((this.state = `live`),
       (this.attempt = 0),
       this.drop && !this.optionalProbed && this.probeOptional());
     let r = (t - this.t0) / 1e3;
     for (let e of n) this.bus.push({ t: r, service: e.service, decoded: e.decoded }, t);
+  }
+  // A greeting or a broken packet is not evidence that driving data resumed.
+  decodeLive(data) {
+    try {
+      return this.decoder.decodeFrames(data);
+    } catch (error) {
+      if (++this.decodeErrors < 5) console.warn("[live] decode error", error);
+    }
   }
   checkSilence() {
     let e = performance.now();
@@ -2300,6 +2303,8 @@ var Ke = class {
           } catch {}
           return;
         }
+        const frames = this.decodeLive(e.data);
+        if (!frames?.length) return;
         let t = this.ws;
         if (((n.ws = null), t)) {
           this.detach(t);
@@ -2313,7 +2318,7 @@ var Ke = class {
           (this.rescues += 1),
           (this.connectStarted = performance.now()),
           n.hello && (this.hello = n.hello),
-          this.onMessage(e);
+          this.onMessage(e, frames);
       }),
       (r.onerror = () => {}),
       (r.onclose = () => {
@@ -6154,7 +6159,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.71.0";
+const appVersion = "2.72.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
