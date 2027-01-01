@@ -70,9 +70,9 @@ export class CutIn {
 }
 
 /** The way from beside into the own lane: 0 at the car, 1 where it will have arrived. */
-export function mergeLine(car, middle, part, length) {
+export function mergeLine(car, middle, part, length, offset = car.yl - middle(car.xf)) {
   const x = car.xf + part * length, s = part * part * (3 - 2 * part);
-  return [x, car.yl + (middle(x) - car.yl) * s];
+  return [x, part === 0 ? car.yl : middle(x) + offset * (1 - s)];
 }
 
 const steps = 18;
@@ -108,13 +108,19 @@ export class CutInWay {
 
   /** `place(forward, left, target)` puts a point of the road into the scene. */
   update(car, middle, speed, dt, place) {
-    const goal = car ? car.opacity : 0;
+    // Never leave a frozen path behind a lost track or transfer its opacity to a new one.
+    if (!car || !middle || this.lastId !== car.id) this.material.opacity = 0;
+    this.lastId = car?.id;
+    const goal = car && middle ? car.opacity : 0;
     this.material.opacity += clamp(goal - this.material.opacity, -dt * 3.5, dt * 5);
     this.mesh.visible = this.material.opacity > .01;
     if (!car || !this.mesh.visible || !middle) return;
-    const length = clamp(speed * 1.6, 14, 34), nose = { xf: car.xf + 4.2, yl: car.yl };
+    const length = clamp(speed * 1.6, 14, 34);
+    const offset = car.yl - middle(car.xf);
+    const nose = { xf: car.xf + 4.2, yl: middle(car.xf + 4.2) + offset };
     for (let i = 0; i <= steps; i++) {
-      const [x, y] = mergeLine(nose, middle, i / steps, length);
+      const [x, y] = mergeLine(nose, middle, i / steps, length, offset);
+      if (!Number.isFinite(y)) { this.mesh.visible = false; return; }
       for (let k = 0; k < 2; k++) {
         const p = place(x, y + (k ? -.85 : .85), this.at);
         const offset=(2*i+k)*3;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CutIn, mergeLine } from "../www/assets/cut-in.mjs";
+import { CutIn, CutInWay, mergeLine } from "../www/assets/cut-in.mjs";
 import { duskAmount, duskLook } from "../www/assets/dusk.mjs";
 import { themes } from "../www/assets/fsd-look.mjs";
 
@@ -69,4 +69,18 @@ test("evening light comes only with a low sun and leaves the theme alone", () =>
   assert.equal(noon.sky.toUpperCase(), themes.light.sky);
   assert.notEqual(late.sky, noon.sky);
   assert.equal(JSON.stringify(themes), before);
+});
+
+test("merge ribbon follows a bend and vanishes with the track", () => {
+  const bend = x => x * x / 200, car = { id: 1, xf: 20, yl: 5, opacity: 1 };
+  const [x,y] = mergeLine(car,bend,.5,20);
+  assert.equal(y-bend(x),1.5);
+  const ribbon = new CutInWay({add(){}}, 0xff0000);
+  const place = (x,y,v) => v.set(x,0,y);
+  ribbon.update(car,bend,15,.1,place);
+  assert.ok(ribbon.mesh.visible);
+  ribbon.update(null,bend,15,.016,place);
+  assert.equal(ribbon.mesh.visible,false);
+  ribbon.update(car,x=>x>30?NaN:bend(x),15,.1,place);
+  assert.equal(ribbon.mesh.visible,false);
 });

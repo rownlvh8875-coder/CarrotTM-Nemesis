@@ -287,8 +287,11 @@ function interpolate(hist, at, cfg) {
   if (at >= last.t) {
     const dt = Math.min(at - last.t, cfg.COAST_MS) / 1000;
     const max = cfg.NOISE.coastMaxM;
-    return { x: last.x + clamp(last.vx * dt, -max, max), y: last.y + last.vy * dt,
-      vx: Math.abs(last.vx * dt) < max ? last.vx : 0, vy: last.vy };
+    // Keep normal 20 Hz motion intact. Ease lateral coasting to rest if observations stop.
+    const tail = Math.max(0, dt - .1);
+    const fraction = tail / Math.max(.001, cfg.COAST_MS / 1000 - .1);
+    return { x: last.x + clamp(last.vx * dt, -max, max), y: last.y + last.vy * (dt - tail * fraction / 2),
+      vx: Math.abs(last.vx * dt) < max ? last.vx : 0, vy: last.vy * (1 - fraction) };
   }
   let i = hist.length - 2;
   while (i > 0 && hist[i].t > at) i--;
