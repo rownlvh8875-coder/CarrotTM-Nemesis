@@ -1,16 +1,18 @@
 # 당근 TM · 안드로이드 휴대폰용
 
-> **당근 TM 2.92.0 정식판** · [APK 다운로드](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/download/phone-v2.92.0/CarrotTM-2.92.0.apk) · [바뀐 주행 화면과 확인한 범위](phone-vision3d/docs/fsd-view-2920.md) · [빌드와 서명](phone-vision3d/BUILD.md)
+> **당근 TM 2.93.0 정식판** · [APK 다운로드](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/download/phone-v2.93.0/CarrotTM-2.93.0.apk) · [바뀐 주행 화면과 확인한 범위](phone-vision3d/docs/fsd-view-2930.md) · [빌드와 서명](phone-vision3d/BUILD.md)
 >
-> 2.32~2.91.0 정식판에서 바로 업데이트할 수 있습니다. 정차 후 **화면을 길게 눌러 → 업데이트 확인**을 누르세요(2.36.12 이하는 **설정 → 업데이트 확인**). 2.21과 시험판 사용자는 정식 APK를 별도로 설치합니다.
+> 2.32~2.92.0 정식판에서 바로 업데이트할 수 있습니다. 정차 후 **화면을 길게 눌러 → 업데이트 확인**을 누르세요(2.36.12 이하는 **설정 → 업데이트 확인**). 2.21과 시험판 사용자는 정식 APK를 별도로 설치합니다.
 
 갤럭시 등 Android 8.0 이상 휴대폰을 2021년식 더 뉴 싼타페 TM의 3D 주행 화면으로 사용합니다. 휴대폰이 콤마에서 차선과 차량 관측값을 직접 받고, 주변 도로와 건물 정보를 내려받아 표시합니다. 이때 현재 구역 좌표를 100 m 단위로 지도 서버에 보내며, 정차 중 화면을 길게 눌러 끌 수 있습니다.
 
-**[2.92.0 정식판과 SHA-256](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.92.0)** · [설치·콤마 연결·지도 설정](docs/phone-vision3d.md)
+**[2.93.0 정식판과 SHA-256](https://github.com/rownlvh8875-coder/CarrotTM-Nemesis/releases/tag/phone-v2.93.0)** · [설치·콤마 연결·지도 설정](docs/phone-vision3d.md)
 
 앱을 열고 **시뮬레이션 보기**를 누르면 차에 가지 않아도 화면을 확인할 수 있습니다. 실시간 주행에서는 휴대폰 핫스팟에 콤마를 연결하면 앱이 자동으로 찾아 연결합니다.
 
 ## 개발
+
+**[2.93.0 카메라와 레이더 차종 대조 강화](phone-vision3d/docs/fsd-view-2930.md)** · 최근 레이더와 영상이 함께 확인한 수평선을 이용해 애매한 차종 연결을 보류합니다. 실제 휴대폰과 콤마에서는 확인하지 않았습니다.
 
 **[2.92.0 추월 차량과 합류 차량의 이동 보간](phone-vision3d/docs/fsd-view-2920.md)** · 옆 차가 지나가거나 차로를 바꿀 때 거리와 속도가 일치하는 구간에서 앞뒤 움직임을 부드럽게 잇습니다. 실제 휴대폰과 콤마에서는 확인하지 않았습니다.
 
