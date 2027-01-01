@@ -59,6 +59,8 @@ function geometryKind(properties) {
   const tag = key => p[key] ?? p.tags?.[key];
   const type = tag('kind');
   if (buildingFacade(p)) return 'building';
+  if (tag('road_marking')==='stop_line') return !tag('bridge') && !tag('tunnel') &&
+      !tag('indoor') && tag('area')!=='yes' && String(tag('layer')??0)==='0' ? 'crossing' : null;
   if (markedCrossing(p)) return 'crossing';
   if (surfaceRoad(p)) return 'road';
   if (type === 'sidewalk' || tag('footway') === 'sidewalk') return 'sidewalk';
@@ -131,7 +133,7 @@ export function addRoadLevels(net, objects, count, crossingPoints = []) {
     const ring = [...gore.map(e => e[0]), ...gore.map(e => e[1]).reverse()];
     for (const kind of ['gore', 'hatch']) objects.push({ ...sceneryObject(kind, true, [ring], 0, 0), edges: gore, way: ramp });
   }
-  const lines = objects.filter(item => item.kind === 'crossing');
+  const lines = objects.filter(item => item.kind === 'crossing' && !item.stopLine);
   for (const point of crossingPoints) {
     const at = net.nodes.get(point.join())?.[0];
     const across = at && crossingAcross(net, point.join(), at.way.scale);
@@ -266,12 +268,14 @@ export function parseSceneryMap(input) {
         let length=0;
         for(let i=1;i<path.length;i++) length+=Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1])*scale;
         if (length<1.6 || length>65) continue;
-        const span=Math.min(7,Math.max(1.6,metres(tag('width'))??3.4));
+        const stopLine=tag('road_marking')==='stop_line';
+        if (stopLine && (length>35 || Math.hypot(path[0][0]-path.at(-1)[0],path[0][1]-path.at(-1)[1])*scale<length*.85)) continue;
+        const span=stopLine ? .38 : Math.min(7,Math.max(1.6,metres(tag('width'))??3.4));
         const cross=sceneryObject('crossing',false,[path],0,span/scale);
         if(cross) {
           if (objects.length>=maxObjects) throw new Error('지도 구역을 줄여 주세요.');
-          objects.push({...cross,step:.86/scale});
-          count.crossing++;
+          objects.push({...cross,step:.86/scale,stopLine,linesOnly:tag('crossing:markings')==='lines'});
+          if(!stopLine) count.crossing++;
         }
         continue;
       }
@@ -688,6 +692,7 @@ export class SceneryMapLayer {
   }
 
   levelOf(item) {
+    if(item.stopLine && (this.underground || this.aloft || !this.guide.state || this.guide.state.unsure)) return null;
     if (item.barrier && (this.underground || this.aloft || !this.guide.state || this.guide.state.unsure)) return null;
     if (item.kind === 'deck') return this.underground ? null : this.guide.mode(item.way);
     // Paint on a bridge is there for who drives on it, never for the road below.

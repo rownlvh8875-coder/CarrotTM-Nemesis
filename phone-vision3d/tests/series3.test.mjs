@@ -47,3 +47,14 @@ test("near cut-in with strong range evidence vetoes rear size only",()=>{
  near.bridge=false;targets[1].xf=22;assert.deepEqual(blocked(),[]);
  targets[1].xf=11;near.box.x=99;assert.deepEqual(blocked(),[]);
 });
+
+import { crossingGeometry } from "../www/assets/surface-roads.mjs";
+test("mapped stop lines are continuous, two-line crossings have two borders",()=>{
+ const engine={Attribute:class{constructor(data){this.data=data}},Geometry:class{setAttribute(k,v){this[k]=v} setIndex(i){this.i=i}}};
+ const line={rings:[[[0,0],[5,0],[10,0]]],center:[5,0],step:.86,width:3};
+ const stop=crossingGeometry(engine,{...line,width:.38,stopLine:true});
+ assert.equal(stop.i.length,12);
+ assert.ok(stop.position.data.every(Number.isFinite));
+ assert.equal(crossingGeometry(engine,{...line,linesOnly:true}).i.length,24);
+ assert.ok(crossingGeometry(engine,line).i.length>24);
+});

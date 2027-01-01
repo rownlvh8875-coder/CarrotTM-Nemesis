@@ -291,6 +291,14 @@ export function overpassFeatures(data) {
     }
     if (element.type !== 'way') continue;
     const tags=element.tags ?? {};
+    if (tags.road_marking==='stop_line') {
+      const points=osmPoints(element.geometry);
+      if (points.length>=2 && points.length===element.geometry.length && !tags.bridge && !tags.tunnel &&
+          !tags.indoor && tags.area!=='yes' && String(tags.layer??0)==='0')
+        features.push({type:'Feature',geometry:{type:'LineString',coordinates:points},
+          properties:{road_marking:'stop_line'}});
+      continue;
+    }
     if (tags.barrier==='retaining_wall' || tags.barrier==='noise_barrier' ||
         (tags.barrier==='wall' && tags.wall==='noise_barrier')) {
       const points=osmPoints(element.geometry);

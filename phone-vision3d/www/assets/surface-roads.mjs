@@ -138,6 +138,16 @@ export function crossingGeometry(engine,item) {
     const len=Math.hypot(dx,dy);
     if(!len)continue;
     const u=dx/len,v=dy/len;
+    if (item.stopLine || item.linesOnly) {
+      const band=item.stopLine ? half : .11*step;
+      for(const shift of item.stopLine ? [0] : [band-half,half-band]){
+        const idx=positions.length/3;
+        for(const at of [0,len]) for(const w of [shift-band,shift+band])
+          positions.push(x+u*at-v*w-item.center[0],.012,-(y+v*at+u*w-item.center[1]));
+        indices.push(idx,idx+1,idx+2,idx+1,idx+3,idx+2);
+      }
+      continue;
+    }
     for(;distance-reach<len;distance+=step){
       if (distance+reach<=0) continue;
       const idx=positions.length/3;
