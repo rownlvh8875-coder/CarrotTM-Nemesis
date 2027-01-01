@@ -318,3 +318,22 @@
 .is-pip .hud.has-alert .sim-bar { display: none; }
 .is-pip #view::after { height: 34vw; background: radial-gradient(46vw 26vw at 14vw 7vw, var(--sky), transparent); }
 #openSmallWindow { display: block; margin-top: 8px; }
+
+/* Stable numerals and contrast on both sky and asphalt. */
+#leadTag, #turnGuide, #roadLaneStatus, #passageStatus, #roadAhead { font-variant-numeric: tabular-nums; }
+#leadTag { text-shadow: none; backdrop-filter: none; }
+#leadTag[data-approach=""] { background: rgb(17 26 40 / 88%); }
+#leadTag[data-approach=""] .lead-value i { color: #d5e3f5; }
+#leadTag .lead-value b { font-weight: 700; }
+#leadTag.is-range { outline: 1px dashed #fff9; outline-offset: -1px; }
+#turnGuide:not(.is-near) svg { stroke: #86c3ff; }
+:root[data-theme=light] #turnGuide:not(.is-near) svg { stroke: #074ab1; }
+#turnGuide.is-near { background: #1358c6; }
+#roadLaneStatus .lane-bars i.on { background: #70b8ff; }
+:root[data-theme=light] #roadLaneStatus .lane-bars i.on { background: #1251c5; }
+#roadLaneStatus .lane-bars i.arrow.on { background: none; color: #70b8ff; }
+:root[data-theme=light] #roadLaneStatus .lane-bars i.arrow.on { background: none; color: #1251c5; }
+#roadLaneStatus [data-lane-total] { font-weight: 750; }
+@media (max-height: 450px) {
+  #turnGuide:not([hidden]).is-near ~ #roadLaneStatus [data-lane-position] { display:none; }
+}

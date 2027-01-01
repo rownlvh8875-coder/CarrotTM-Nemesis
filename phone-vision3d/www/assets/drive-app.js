@@ -5254,8 +5254,8 @@ var y_ = class {
     card.dataset.approach !== tone && (card.dataset.approach = tone);
     g_(card, !1), (card.style.opacity = n.toFixed(2));
     if (e && frame) {
-      const at = leadSpot({ x: e.x, y: e.y, ...this.leadSize, ...frame });
-      card.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0)`;
+      const at = leadSpot({ x: e.x, y: e.y, ...this.leadSize, ...frame, dpr: window.devicePixelRatio || 1 });
+      card.style.transform = `translate3d(${at.x}px, ${at.y}px, 0)`;
     }
   }
 };
@@ -6146,7 +6146,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.66.0";
+const appVersion = "2.67.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

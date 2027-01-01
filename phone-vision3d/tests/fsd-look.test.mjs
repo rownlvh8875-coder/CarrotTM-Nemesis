@@ -64,3 +64,10 @@ test("path arrows appear and disappear without a jump", () => {
 test("the hills close the circle", () => {
   assert.ok(Math.abs(hillHeight(0) - hillHeight(Math.PI * 2)) < 1e-6);
 });
+
+test("moving distance readout lands on a physical pixel",()=>{
+  for(const dpr of [1,1.25,2,3]){
+    const p=leadSpot({...box,x:205.31,y:400.76,dpr});
+    assert.ok(Number.isInteger(p.x*dpr) && Number.isInteger(p.y*dpr));
+  }
+});
