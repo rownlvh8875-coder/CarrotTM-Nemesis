@@ -1,3 +1,4 @@
+import {lateralAt} from "./lateral-motion.mjs";
 import { LeadCue } from "./lead-cue.mjs";
 
 // Shared by live, recording, and simulator traffic display.
@@ -292,7 +293,7 @@ function interpolate(hist, at, cfg) {
   let i = hist.length - 2;
   while (i > 0 && hist[i].t > at) i--;
   const a = hist[i], b = hist[i + 1], t = (at - a.t) / (b.t - a.t);
-  return { x: mix(a.x, b.x, t), y: mix(a.y, b.y, t),
+  return { x: mix(a.x, b.x, t), y: lateralAt(a.y,b.y,a.vy,b.vy,(b.t-a.t)/1000,t),
     vx: mix(a.vx, b.vx, t), vy: mix(a.vy, b.vy, t) };
 }
 

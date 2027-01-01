@@ -1,3 +1,4 @@
+import {lateralAt} from "./lateral-motion.mjs";
 // Local display only. Reconstruct radar positions at the camera frame timestamp.
 // Sensor coordinates never flow back from the camera or the display.
 import {bodyProfile,tallSuv,recedingRear,steadyRear,measuredVan,continueSuv} from "./camera-profile.mjs";
@@ -212,7 +213,7 @@ export class CameraFusion {
       if (next && !next.estimateOnly && next.at-prev.at<=150 && next.at-next.last<=180) {
         const t=(at-prev.at)/(next.at-prev.at);
         xf=prev.xf+(next.xf-prev.xf)*t;
-        yl=prev.yl+(next.yl-prev.yl)*t;
+        yl=lateralAt(prev.yl,next.yl,prev.vy,next.vy,(next.at-prev.at)/1000,t);
       }
       if (xf<2 || xf>48 || Math.abs(yl)>8) continue;
       const stationary=c.lead===1 && prev.vision && !ring.supported && !prev.radar &&
