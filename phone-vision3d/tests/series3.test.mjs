@@ -28,3 +28,10 @@ test("bridge rail remains narrow even on a wide carriageway",()=>{
  for (const half of [3,6,12,18]) assert.ok(Math.abs(railInset(half)*half-.32)<1e-6);
  assert.ok(railInset(1)<=.14);
 });
+
+import { axleAngle } from "../www/assets/car-finish.mjs";
+test("passenger wheel angle is symmetric and limited to plausible curves",()=>{
+ assert.equal(axleAngle(20,0,.33,4.8),.13);
+ assert.equal(axleAngle(20,.33,0,4.8),-.13);
+ for(const row of [[0,0,.1,4],[10,0,1,4],[6,0,.2,12],[20,NaN,0,4]])assert.equal(axleAngle(...row),0);
+});

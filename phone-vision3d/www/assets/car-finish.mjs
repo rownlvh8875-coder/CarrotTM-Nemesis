@@ -45,3 +45,10 @@ export function contactShade(x,z) {
   const tyre=fade(Math.hypot((side-.63)/.28,(end-.51)/.24),.15);
   return Math.min(1,body*(1-.23*side*side)+.32*tyre);
 }
+
+// Display-only steering for nearby passenger cars. Wheel sites are front first.
+export function axleAngle(speed, yawRear, yawFront, length) {
+  const bend = yawFront-yawRear;
+  if (!(speed>1 && length>=3 && length<=6 && Math.abs(bend)<.36)) return 0;
+  return Math.max(-.13,Math.min(.13,Math.atan(.6*bend))) * Math.min(1,(speed-1)/3);
+}

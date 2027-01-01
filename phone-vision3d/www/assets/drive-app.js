@@ -17,7 +17,7 @@ import { TrafficTracker, trafficDefaults } from './traffic-tracker.mjs';
 import { TrafficPlan, sceneVehicles } from './traffic-plan.mjs';
 import { VehicleCamera } from './vehicle-camera.mjs';
 import { RoadUserFigures } from './road-user-figures.mjs';
-import { carFinish, contactShade } from "./car-finish.mjs";
+import { carFinish, contactShade, axleAngle } from "./car-finish.mjs";
 import { LeadBrake, LeadBrakeGlow } from "./lead-brake.mjs";
 import { CutIn, CutInWay } from "./cut-in.mjs";
 import { kinds, shadeWidth, treeGeometry, paintTree, treeMaterial } from "./trees.mjs";
@@ -4189,7 +4189,7 @@ async function Tg(e, t) {
     u
   );
 }
-function Eg(e) {
+function Eg(e, movingTires=false) {
   let t = e.parts.find((e) => e.name === `Tire`)?.geometry;
   if (!t?.attributes?.position) return null;
   let n = t.attributes.position;
@@ -4219,7 +4219,7 @@ function Eg(e) {
     l = [];
   for (let t of e.parts) {
     let e = t.geometry;
-    if ((t.name !== `Rim` && t.name !== `Trim`) || !e.index || !e.attributes.normal) {
+    if ((t.name !== `Rim` && t.name !== `Trim` && !(movingTires && t.name === 'Tire')) || !e.index || !e.attributes.normal) {
       c.push(t);
       continue;
     }
@@ -4332,7 +4332,7 @@ var Pg = class {
     for (let e of [...this.meshes, ...this.wheelMeshes])
       this.scene.remove(e), e.geometry.dispose(), e.dispose?.();
     (this.meshes = []), (this.wheelMeshes = []), (this.length = e.length);
-    let n = this.spin ? Eg(e) : null;
+    let n = this.spin ? Eg(e,true) : null;
     (this.sites = n ? n.sites : []), n && (this.radius = n.sites[0].r);
     for (let e of n ? n.wheelParts : []) {
       let t = e.geometry;
@@ -4371,14 +4371,14 @@ var Pg = class {
       this.scene.add(i),
       (this.ready = !0);
   }
-  write(e, t, n, r, i = 0) {
+  write(e, t, n, r, i = 0, steer = 0) {
     for (let i of this.meshes)
       i.setMatrixAt(e, t),
         (i.geometry.attributes.instanceOpacity.array[e] = n),
         i.userData.part === `Body` && i.setColorAt(e, r);
     if (this.wheelMeshes.length)
       for (let r = 0; r < 4; r += 1) {
-        this.wWorld.multiplyMatrices(t, Mg(this.sites[r], i, this.wLocal));
+        this.wWorld.multiplyMatrices(t, Mg(this.sites[r], i, this.wLocal, r<2 ? steer : 0));
         for (let t of this.wheelMeshes)
           t.setMatrixAt(e * 4 + r, this.wWorld),
             (t.geometry.attributes.instanceOpacity.array[e * 4 + r] = n);
@@ -4523,9 +4523,11 @@ var Fg = class {
       let f =
         ((this.wheelAngle.get(e.id) ?? 0) + fg(i ? -e.vAbs : e.vAbs, n, typed?.batch.radius ?? this.near.radius)) %
         (Math.PI * 2);
+      const steer = !i && !r && e.xf>0 && e.xf<36 && Math.abs(e.yl)<6 && !e.handoff
+        ? axleAngle(e.vAbs, t(e.xf), t(e.xf+length), length) : 0;
       o.set(e.id, f),
-        typed ? typed.batch.write(typed.count++, this.m4, e.opacity, this.tmpColor, f) :
-          r || this.near.write(s++, this.m4, e.opacity, this.tmpColor, f),
+        typed ? typed.batch.write(typed.count++, this.m4, e.opacity, this.tmpColor, f, steer) :
+          r || this.near.write(s++, this.m4, e.opacity, this.tmpColor, f, steer),
         e.leadBlend > 0.01 && (!l || e.leadBlend > l.leadBlend) && (l = { ...e, yaw: u });
     }
     for (const item of this.typed.values()) item.batch.commit(item.count);
@@ -6199,7 +6201,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.3.0";
+const appVersion = "3.4.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
