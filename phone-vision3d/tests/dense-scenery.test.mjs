@@ -66,3 +66,28 @@ test("changing the map origin removes old ground shadows before the new mesh que
     else globalThis.document=previous;
   }
 });
+
+test("parked scans reuse distance order but retest the lane, level, view and map",()=>{
+  let reads=0,allowed=true;
+  const house={kind:"building",center:[6,15],radius:3,rings:[[[5,14],[7,14],[7,16],[5,16]]]};
+  const far={kind:"road",get center(){reads++;return [500,0]},radius:2};
+  const layer={locate(){}, levelOf:()=>allowed?"flat":null, map:{origin:[0,0],objects:[far,house]},
+    meshes:new Set(),removeMeshes(keep){this.drawn=[...keep]}};
+  const tick=(left=0,low=false,cone=0,x=0,speed=0)=>{
+    SceneryMapLayer.prototype.scan.call(layer,{x,y:0,course:0,scale:1},low,()=>left,speed,cone);
+    return layer.drawn;
+  };
+  assert.deepEqual(tick(),[house]);
+  assert.deepEqual(tick(-6),[]);
+  allowed=false;
+  assert.deepEqual(tick(),[]);
+  assert.equal(reads,1);
+  allowed=true;
+  tick(0,true,.3);
+  tick(0,true,.6);
+  tick(0,true,.6,1);
+  tick(0,true,.6,1,5);
+  assert.equal(reads,5);
+  layer.map.objects=[far];
+  assert.deepEqual(tick(),[]);
+});

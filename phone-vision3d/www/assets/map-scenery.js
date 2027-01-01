@@ -735,6 +735,7 @@ export class SceneryMapLayer {
     // The replacement can take several frames to build. Do not reproject
     // the old tile's shadow mesh or queued objects at the new origin.
     this.clearShade();
+    this.parkedScan = null;
     this.waiting = this.houses = this.ownWays = this.streets = this.treeExclusions = null;
   }
 
@@ -816,7 +817,6 @@ export class SceneryMapLayer {
   }
 
   scan(pose, low, observedLeft, speed, viewCone) {
-    const candidates = [];
     const x0 = pose.x - this.map.origin[0];
     const y0 = pose.y - this.map.origin[1];
     const sin = Math.sin(pose.course);
@@ -825,22 +825,36 @@ export class SceneryMapLayer {
     this.locate(pose, x0, y0, speed);
     const lane=nearLane(x0,y0,pose.course,pose.scale,observedLeft);
     const objects=this.map.objects;
-    const nearby=nearbyIndices(objects,x0,y0,range/pose.scale);
-    const count=nearby ? nearby.length : objects.length;
-    for (let i=0;i<count;i++) {
-      const order=nearby ? nearby[i] : i;
-      const item=objects[order];
-      const dx = (item.center[0] - x0) * pose.scale;
-      const dy = (item.center[1] - y0) * pose.scale;
-      const radius = item.radius * pose.scale;
-      const forward = dx * sin + dy * cos;
-      if (forward+radius < -18 || Math.abs(dx)>range+radius || Math.abs(dy)>range+radius) continue;
-      if (low && item.kind==="building" && !item.barrier &&
-          outsideDriveView(forward,dx*cos-dy*sin,radius,viewCone)) continue;
-      const distance = Math.hypot(dx, dy) - radius;
-      if (forward + radius >= -18 && distance <= range) candidates.push({ item, distance, order });
+    // A pinned pose can reuse the spatial sort. Keep checking lane conflicts,
+    // bridge levels and pending geometry even while the car is stopped.
+    const prev=this.parkedScan;
+    const cone=low && viewCone>0 && viewCone<1 ? viewCone : 0;
+    let candidates;
+    if (speed===0 && prev && objects===prev.objects && x0===prev.x0 && y0===prev.y0 &&
+        pose.course===prev.course && pose.scale===prev.scale && range===prev.range && cone===prev.cone) {
+      candidates=prev.candidates;
+    } else {
+      candidates=[];
+      const nearby=nearbyIndices(objects,x0,y0,range/pose.scale);
+      const count=nearby ? nearby.length : objects.length;
+      for (let i=0;i<count;i++) {
+        const order=nearby ? nearby[i] : i;
+        const item=objects[order];
+        const center=item.center;
+        const dx = (center[0] - x0) * pose.scale;
+        const dy = (center[1] - y0) * pose.scale;
+        const radius = item.radius * pose.scale;
+        const forward = dx * sin + dy * cos;
+        if (forward+radius < -18 || Math.abs(dx)>range+radius || Math.abs(dy)>range+radius) continue;
+        if (low && item.kind==="building" && !item.barrier &&
+            outsideDriveView(forward,dx*cos-dy*sin,radius,viewCone)) continue;
+        const distance = Math.hypot(dx, dy) - radius;
+        if (forward + radius >= -18 && distance <= range) candidates.push({ item, distance, order });
+      }
+      candidates.sort((a, b) => a.distance - b.distance || a.order - b.order);
+      this.city = cityShare(candidates.filter(({ distance, item }) => !item.barrier && distance < 100).map(({ item }) => item), pose.scale);
+      this.parkedScan=speed===0 ? {objects,x0,y0,course:pose.course,scale:pose.scale,range,cone,candidates} : null;
     }
-    candidates.sort((a, b) => a.distance - b.distance || a.order - b.order);
     const budget = { track:low?3:7, bank:low?2:6, island:low?3:7, stop:low?2:6, lamp:low?5:14, rail:low?6:16, water:low?2:6, gore:low?1:3, hatch:low?1:3, deck:low?8:16, patch:low?8:16, crossing:low?6:12, road: low ? 24 : 48, building: low ? 24 : 45, sidewalk: low ? 18 : 32 };
     const keep = new Set();
     for (const { item, distance } of candidates) {
@@ -866,7 +880,6 @@ export class SceneryMapLayer {
       budget[item.kind]--;
       keep.add(item);
     }
-    this.city = cityShare(candidates.filter(({ distance, item }) => !item.barrier && distance < 100).map(({ item }) => item), pose.scale);
     this.removeMeshes(keep);
     this.ownWays = (this.map.net?.ways ?? []).filter(way => way.joints?.length && this.guide.own(way) && !(way.level > 0 && this.guide.state?.unsure));
     // Other mapped roads near the car: no tree may stand on them.
