@@ -862,3 +862,17 @@ test("inside front wheel turns more and mirrors across the centre",()=>{
  assert.equal(frontSteer(0,.8,3),0);
  assert.equal(frontSteer(.1,.8,0),.1);
 });
+
+test("a separately detected cut-in cannot renew the covered car or its horizon evidence",()=>{
+ const f=new CameraFusion();
+ const far=Object.freeze({id:1,xf:19,yl:0,radar:true}),near={id:2,xf:10,yl:-.8,radar:true};
+ const tick=(t,close)=>f.observe(close?[far,near]:[far],[
+  {id:2,x:474,r:546,y:258,b:320,score:.91,type:"car"},
+  ...(close?[{id:2,x:497,r:631,y:250,b:361,score:.92,type:"suv"}]:[])
+ ],1000,600,t,t+60);
+ tick(100,false);tick(300,false);
+ assert.deepEqual(tick(500,true).map(m=>m.id),[2]);
+ assert.equal(f.evidence.get(1).at,300);
+ assert.equal(tick(700,false)[0].id,1);
+ assert.equal(f.evidence.get(1).at,700);
+});

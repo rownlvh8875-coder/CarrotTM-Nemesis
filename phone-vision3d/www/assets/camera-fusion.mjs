@@ -273,11 +273,12 @@ export class CameraFusion {
         matches.push({...m,bridge:true});
       }
     }
-    const obscured=obscuredRears(matches,targets);
+    // Even if the detector still separates both boxes, a covered rear
+    // must not renew the optical binding, crop history or horizon sample.
+    const masked=obscuredRears(matches,targets);
     // A cut-in can hide a rear before the detector separates the two boxes.
     // Only veto body evidence. Never modify the measured track or lead distance.
-    const masked=new Set();
-    maskCutIn(matches,targets,width,height,masked);
+    maskCutIn(matches,targets,width,height,masked,trim);
     for(const m of matches) if(masked.has(m.id)) m.type=null;
     const byId=new Map(matches.map(m=>[m.id,m]));
     const ready=new Map(),compact=new Set(),pending=new Set();
@@ -287,7 +288,7 @@ export class CameraFusion {
       const m=byId.get(c.id);
       if (masked.has(c.id)) continue;
       if (m) this.optical.bind(linked,m.box,c,at);
-      if (m && (obscured.has(c.id) || linked.get(m.box)?.partial)) m.type=null;
+      if (m && linked.get(m.box)?.partial) m.type=null;
       if (m?.type!=="car" || !(m.box.generic || m.box.rear?.lowLight)) continue;
       const scale=(c.xf+1.5)/(.77*width);
       const w=(m.box.r-m.box.x)*scale, h=(m.box.b-m.box.y)*scale;
@@ -300,7 +301,7 @@ export class CameraFusion {
     }
     // Require another good, well-aligned observation in the same frame.
     // A dark frame, dropout, empty detection list or conflict cannot dim a car.
-    const reference=matches.some(m=>m.box.score>=.65 && m.cost<=.7);
+    const reference=matches.some(m=>!masked.has(m.id) && m.box.score>=.65 && m.cost<=.7);
     const visibleScene=boxes.some(b=>b.id===2 && b.score>=.80 &&
       b.r-b.x>=width*.08 && b.b-b.y>=height*.12);
     for (const c of targets) {
@@ -333,7 +334,7 @@ export class CameraFusion {
         entry.lastNamed=null;
       }
       entry.bridged=!!match?.bridge;
-      const clipped=track?.partial || obscured.has(c.id);
+      const clipped=track?.partial;
       const sample=match?.box.swatch;
       entry.swatch=sample && at>=(this.samples.get(c.id)?.swatchSince??-Infinity) &&
         c.radar && !c.weak && !clipped && !match.bridge && track &&
@@ -578,7 +579,7 @@ export function obscuredRears(matches, targets) {
   return hidden;
 }
 
-export function maskCutIn(matches,targets,width,height,hidden){
+export function maskCutIn(matches,targets,width,height,hidden,trim=0){
   if (!matches.length || targets.length<=matches.length || !(width>0 && height>0)) return;
   for(const front of targets) {
     if(!front.radar || front.weak || front.xf<3 || front.xf>24 ||
@@ -593,7 +594,8 @@ export function maskCutIn(matches,targets,width,height,hidden){
       if(!back || !(back.xf>front.xf+3 && front.xf<back.xf*.83))continue;
       const base=height*.445;
       // Require substantial overlap even with a narrow foreground vehicle.
-      if(base+1.4*f>b.b+.12*h && base+.18*f<b.b-.28*h &&
+      const corrected=base+(Math.abs(trim)>=.006 && Math.abs(trim)<=.03 ? trim*height : 0);
+      if(Math.min(base,corrected)+1.4*f>b.b+.12*h && Math.max(base,corrected)+.18*f<b.b-.28*h &&
           Math.min(b.r,x+.62*f)-Math.max(b.x,x-.62*f)>.57*w) hidden.add(m.id);
     }
   }
