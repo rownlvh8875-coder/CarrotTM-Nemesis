@@ -38,6 +38,10 @@ export function passengerShell(van) {
     [H-.045,roof-.02,backRoof-.134,backRoof+.17,.09,.061]]);
   block("Trim",0,H-.134,backRoof-(van ? .102:.144),roof*1.91,.034,.18);
   if(van)block("Taillight",0,H-.127,backRoof-.198,.56,.027,.024);
+  else {
+    skin("Trim",[[H-.016,.055,backRoof+.26,backRoof+.52,.04,.055],
+      [H+.074,.014,backRoof+.28,backRoof+.342,.01,.01]]);
+  }
   // Rear wiper and spindle sit just behind the lower edge of the glass.
   block("Trim",.085,belt+.082,rear-.012,.54,.023,.027);
   block("Trim",-.145,belt+.063,rear-.014,.073,.052,.036);
@@ -59,7 +63,10 @@ export function passengerShell(van) {
   block("Rim",0,.702,-.006,.498,.114,.022);
   block("Rim",0,.836,.023,.126,.036,.035);
   block("Trim",0,belt-.086,.026,width*.76,.067,.036);
-  if (!van)block("Taillight",0,belt-.078,-.004,1.04,.023,.016);
+  if (!van) {
+    block("Taillight",0,belt-.078,-.004,1.04,.023,.016);
+    for(const s of [-1,1]) block("Taillight",s*.391,belt-.111,-.004,.258,.016,.014);
+  }
   // The grille and DRL outline are separate from the bodywork.
   block("Trim",0,.674,L-.013,1.178,.371,.082);
   block("Trim",0,.389,L-.008,1.492,.123,.036);
@@ -149,7 +156,10 @@ export function passengerShell(van) {
       function disk(mat,r,x,w,n=24) {
         solid(mat,new Cylinder(r,r,w,n).rotateZ(Math.PI/2),side*x,radius,z);
       }
-      disk("Tire",radius,h-.086,.243);
+      // Bevel the outward shoulder inside the same wheel batch.
+      disk("Tire",radius,h-.102,.211);
+      const sidewall=new Cylinder(radius*.91,radius,.032,24,1,true);
+      solid("Tire",sidewall.rotateZ(-side*Math.PI/2),side*(h+.0195),radius,z);
       // Recess the wheel face and keep a thin bright rim around the spokes.
       disk("Trim",radius*.805,h+.037,.009);
       disk("Rim",radius*.695,h+.044,.012);

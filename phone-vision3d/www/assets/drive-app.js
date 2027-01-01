@@ -6214,7 +6214,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.24.0";
+const appVersion = "3.25.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7203,7 +7203,7 @@ function kb(e) {
   const braking = leadBrake.update(zv.get("radarState")?.leadOne, zv.age("radarState", e), e);
   // Only on the drawing of the very car that was measured.
   leadBrakeGlow.update(f?.lead === 1 && Math.abs(f.xf - leadBrake.distance) < 4 ? braking : 0, f, f && my.tailShape(f),
-    Zv === "dark", at => Xe(f.xf, f.yl, 0, at));
+    Zv === "dark" || !!mapScenery.passageState?.confirmedInside, at => Xe(f.xf, f.yl, 0, at), ny.wet.value);
   const tunnelLight = !!mapScenery.passageState?.confirmedInside;
   const lampsOn = Zv === "dark" || tunnelLight;
   const ownSignal = !!(n?.leftBlinker || n?.rightBlinker) || (Ny === "live" ? laneChangeActive(e) : ot(zv.get("lateralPlan")).state >= 2);

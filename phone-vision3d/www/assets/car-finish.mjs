@@ -19,6 +19,8 @@ const mirrors = {
   glass: `
 	vec3 carBounce = reflect(-normalize(vViewPosition), normal);
 	float horizon = carBounce.y - .15 * carBounce.x;
+    float skyline = smoothstep(.045,.15,horizon)*(1.-smoothstep(.15,.21,horizon));
+    totalEmissiveRadiance += carSky * vInstOpacity * skyline * .086 * smoothstep(.87,1.3,vCarHeight);
     float carBand = 1.0 - smoothstep(.03, .2, abs(horizon - .42));
     float rim = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
 	totalEmissiveRadiance += carSky * vInstOpacity * (.20 * smoothstep(-.15, .9, carBounce.y) + .16 * carBand + .14 * rim * rim + .055 * smoothstep(.71,.79,horizon)) * mix(.62, 1.0, smoothstep(.86,1.48,vCarHeight));`,

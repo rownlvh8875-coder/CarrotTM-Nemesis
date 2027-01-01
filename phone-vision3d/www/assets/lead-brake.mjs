@@ -86,7 +86,7 @@ export class LeadBrakeGlow {
   }
 
   /** `place` puts the group at the rear bumper, `shape` is the tail light of that very car. */
-  update(level, car, shape, night, place) {
+  update(level, car, shape, night, place, wet=0) {
     const strength = car && !car.rangeOnly && !car.handoff && !car.oncoming && !car.observation?.lost ? level * car.opacity : 0;
     if (this.group.visible !== strength > .01) this.group.visible = strength > .01;
     if (!this.group.visible) return;
@@ -110,9 +110,16 @@ export class LeadBrakeGlow {
     });
     this.lampMat.opacity = strength;
     this.haloMat.opacity = brakeBloom(strength,night);
+    const streak=reflectionLength(wet);
+    this.road.scale.z=streak;
+    this.road.position.z=1.5*streak;
     this.roadMat.opacity = (night ? .74 : .52) * strength;
   }
 }
 
 // Preserve the red core. Bleed only around the brighter part of a pulse.
 export const brakeBloom=(strength,night)=>strength*(.42+strength*(night ? .46 : .25));
+
+export function reflectionLength(wet){
+  return 1+.42*Math.min(1,Math.max(0,Number.isFinite(wet)?wet:0));
+}

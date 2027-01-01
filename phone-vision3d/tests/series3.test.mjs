@@ -348,3 +348,9 @@ test("shadow tracks the deck taper and only uses rendered pier locations",()=>{
  assert.ok(geom.index.array.every(i=>i<p.count));
  assert.equal(bridgeShade({Geometry:DeckGeometry,Attribute:DeckAttribute},[{...d,raise:2}],1).getAttribute("position").count,8);
 });
+
+import {reflectionLength} from "../www/assets/lead-brake.mjs";
+test("lead brake reflection stretches only on wet pavement with a bounded length",()=>{
+ assert.equal(reflectionLength(NaN),1);assert.equal(reflectionLength(-1),1);
+ assert.equal(reflectionLength(1),1.42);assert.equal(reflectionLength(3),1.42);
+});
