@@ -30,3 +30,7 @@ test("bad gzip and excess photo counts are rejected",async()=>{
   await assert.rejects(review(new Blob([new Uint8Array([31,139,5])])));
   await assert.rejects(review(new Blob(['{"service":"signalPicture"}\n'.repeat(501)]),()=>null));
 });
+
+test("amber with a red component 51 levels stronger is retained",()=>{
+  assert.equal(check([133,44,255,204,0],[169,44,255,204,0]),"amber");
+});

@@ -1,8 +1,8 @@
 // Recording review only. Look for two similarly sized, horizontally paired
 // lamps. A colour candidate cannot tell us which movement a light controls.
 function hue(r,g,b) {
+  if (r>165 && g>143 && Math.abs(r-g)<68 && Math.min(r,g)>b+78) return 2;
   if (r>160 && r-g>=38 && r-b>=35 && g>=b-22) return 1;
-  if (r>165 && g>143 && Math.abs(r-g)<48 && Math.min(r,g)>b+78) return 2;
   if (g>145 && g-r>=42 && g>=b-24 && b>65) return 3;
   return 0;
 }
