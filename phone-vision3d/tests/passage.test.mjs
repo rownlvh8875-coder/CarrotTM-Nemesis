@@ -347,3 +347,29 @@ test('a reflected GNSS sample repeated by the renderer cannot end tunnel recover
     layer.reset();
   }finally{delete globalThis.document;}
 });
+
+test('consistent offset GPS fixes complete the tunnel blend or clear a missed exit',async()=>{
+  const {PassageLayer}=await import('../www/assets/passage-layer.js');
+  globalThis.document={getElementById:()=>({})};
+  try{
+    for(const [east,north] of [[96,0],[0,90],[0,320]]){
+      const layer=new PassageLayer(engine,new Group());
+      layer.use([{kind:"tunnel",name:"터널",width:13,lanes:3,points:[ll(0,-120),ll(0,300)]}]);
+      const tick=(ms,x=0,y=0)=>{
+        const [lon,lat]=ll(x,ms*.012+y);
+        const pose=ms>0&&ms<=5000?null:{lon,lat,heading:0,receipt:ms,source:"gpsLocationExternal"};
+        return layer.update(true,pose,{speed:12,epoch:1,metres:ms*.012},NaN,ms,"light");
+      };
+      for(let t=0;t<=5000;t+=1000)tick(t);
+      for(let t=5100;t<5400;t+=100)assert.equal(tick(t,east,north)?.recovering,false);
+      for(let t=5400;t<5900;t+=100)assert.equal(tick(t,east,north)?.recovering,true);
+      const result=tick(5900,east,north);
+      if(north===90){
+        assert.equal(result.estimated,false);
+        close(result.exit,300-5.9*12-north);
+      }else assert.equal(result,null);
+      assert.equal(layer.returnFix,null);
+      layer.reset();
+    }
+  }finally{delete globalThis.document;}
+});

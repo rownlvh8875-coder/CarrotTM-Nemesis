@@ -171,11 +171,13 @@ export class PassageLayer {
         // Extrapolating one GPS sample for several frames is not a second fix.
         fixed=false;
       }
-    }
-    if (fixed || !pose) this.returnFix=null;
+    } else this.returnFix=null;
+    // Keep the corroborated anchor throughout the 500 ms blend. Clearing
+    // it on the first accepted frame would restart the gate on every tick.
     const kind = geometry.updatePassage(fixed, pose?.lat ?? NaN, pose?.lon ?? NaN,
       pose?.heading ?? NaN, motion?.speed ?? NaN, yawRate, now, motion?.epoch ?? 0, motion?.metres ?? NaN);
     if (!kind || !geometry.hasTrack()) {
+      this.returnFix=null;
       if (fixed) this.independent = false;
       this.state = null;
       this.badge.hidden = true;
@@ -185,6 +187,7 @@ export class PassageLayer {
     const estimated = geometry.passageEstimated();
     const held = geometry.passageHeld();
     const recovering = geometry.passageRecovering();
+    if (fixed && !recovering) this.returnFix=null;
     const entry = geometry.passageEntry();
     const exit = geometry.passageExit();
     const inside = kind !== passageKinds.cutting && entry < 0 && exit > 0;
