@@ -130,6 +130,7 @@ function checkCarrier(entry,car,box,width,at) {
   return null;
 }
 
+import {rearTrend} from "./rear-features.mjs";
 export class CameraFusion {
   constructor() {
     this.history=new TypeHistory();
@@ -287,7 +288,11 @@ export class CameraFusion {
     const visibleScene=boxes.some(b=>b.id===2 && b.score>=.80 &&
       b.r-b.x>=width*.08 && b.b-b.y>=height*.12);
     for (const c of targets) {
-      if (masked.has(c.id)) continue;
+      if (masked.has(c.id)) {
+        const hidden=this.evidence.get(c.id);
+        if(hidden)hidden.swatch=null;
+        continue;
+      }
       const entry=this.evidence.get(c.id)||{at:-Infinity,miss:0,scale:1};
       const match=byId.get(c.id);
       const track=match && linked.get(match.box);
@@ -313,6 +318,10 @@ export class CameraFusion {
       }
       entry.bridged=!!match?.bridge;
       const clipped=track?.partial || obscured.has(c.id);
+      const sample=match?.box.swatch;
+      entry.swatch=sample && c.radar && !c.weak && !clipped && !match.bridge && track &&
+        match.cost<=.72 && now-at<=450 && Math.abs(c.yl)<5 && c.xf>=4 && c.xf<=32
+          ? rearTrend(entry.swatch,sample,at,track) : null;
       const profile=bodyProfile(entry,c,clipped ? null : match,width,at);
       const side=profile==="side" || profile==="car";
       if (side && match.type==="suv") match.type=null;
@@ -513,6 +522,17 @@ export class CameraFusion {
       if (this.memory.riding(c.id,now)) c.vehicleType="bike";
       else if (!["bike","heavy"].includes(c.vehicleType))
         c.vehicleType=this.memory.value(c.id,now) || c.vehicleType;
+      delete c.cameraPaint;delete c.paintMix;delete c.lampRise;
+      const v=e?.swatch;
+      if(v && s?.radar && !s.lost && !c.handoff && !c.oncoming &&
+         now>=v.at && now-v.at<550 && v.at>= (this.samples.get(c.id)?.splitAt??0) &&
+         ["car","suv","van"].includes(c.vehicleType)){
+        if(v.streak>=3 && v.paint){
+          c.cameraPaint=v.paint;
+          c.paintMix=Math.min(.53,.17*(v.streak-2),(.55-(now-v.at)/1000)*3);
+        }
+        c.lampRise=v.rise>=2;
+      }
     }
   }
 }

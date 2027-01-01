@@ -695,3 +695,34 @@ test("the backdrop is seamless across north on both ridges",()=>{
    for(let a=0;a<6.29;a+=.05)assert.ok(Math.abs(ridgeLight(a,front)-1)<=.13);
  }
 });
+
+import {rearSwatch,rearTrend} from "../www/assets/rear-features.mjs";
+test("body patch colour needs clear daylight and rejects clipped cars",()=>{
+ const p=new Uint8ClampedArray(120*120*4);
+ for(let k=0;k<p.length;k+=4)p.set([40,65,130,255],k);
+ const b={id:2,score:.91,x:10,y:10,r:110,b:100};
+ assert.equal(rearSwatch(p,120,b,80).paint,0x42678f);
+ assert.equal(rearSwatch(p,120,b,42),null);
+ assert.equal(rearSwatch(p,120,{...b,x:0},90),null);
+});
+test("brighter paired lamps need a baseline and blink candidates reset on reassociation",()=>{
+ let v=null;
+ for(let k=0;k<5;k++)v=rearTrend(v,{paint:1,pair:k?9:1,flash:k%2?0:1},k*250,"a");
+ assert.equal(v.blinkCandidate,1);assert.ok(v.rise>=2);
+ v=rearTrend(v,{paint:1,pair:12,flash:1},1300,"b");
+ assert.equal(v.rise,0);assert.equal(v.streak,1);assert.equal(v.blinkCandidate,0);
+});
+
+import {CameraFusion as TintFusion} from "../www/assets/camera-fusion.mjs";
+test("only a repeated fresh radar match can tint a body",()=>{
+ const f=new TintFusion();
+ const car={id:1,xf:12,yl:0,lead:1,radar:true};
+ for(const at of [1,251,501]){
+  car.observation={at,last:at,xf:12,yl:0,vx:0,vy:0,radar:true};
+  f.remember([car],at);
+  const box={x:292,r:360,y:154,b:211,id:2,type:'car',score:.95,swatch:{paint:123,pair:1,flash:0}};
+  f.observe([car],[box],640,360,at,at+30); f.apply([car],at+30);
+  assert.equal(car.cameraPaint,at===501?123:undefined);
+ }
+ f.apply([car],1100);assert.equal(car.cameraPaint,undefined);
+});

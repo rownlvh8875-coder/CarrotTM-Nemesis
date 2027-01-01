@@ -1,6 +1,6 @@
 // One frame in flight, one WASM thread. All weights and runtime files are APK assets.
 import * as ort from "./vision/ort.wasm.min.mjs";
-import {rearFeatures} from "./rear-features.mjs";
+import {rearSwatch,rearFeatures} from "./rear-features.mjs";
 import {rearReview} from "./rear-review.mjs";
 import {reviewBody} from "./body-review.mjs";
 import {passengerHint} from "./passenger-support.mjs";
@@ -113,6 +113,7 @@ async function run({pixels,width,height,cropLimit=4,targets,singleModel=false}) 
     if (remaining===0 && id!==3 && r-x>=width*.08) { box.type=null; continue; }
     if (id!==3 && r-x>=width*.08 && remaining>0) {
       remaining--;
+      if(!singleModel && id===2)box.swatch=rearSwatch(pixels,width,box,light);
       resize(pixels,width,x,y,r,b,256,192,true);
       const attrs=await attributes.run({x:new ort.Tensor("float32",crop,[1,3,192,256])});
       box.attrs=Array.from(attrs[attributes.outputNames[0]].data.slice(10,19));

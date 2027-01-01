@@ -4382,6 +4382,7 @@ var Fg = class {
       (this.leadColor = new J(t.leadBody)),
       (this.accent = new J(n)),
       (this.tmpColor = new J()),
+      (this.paintSample = new J()),
       (this.m4 = new q()),
       (this.q = new ui()),
       (this.pos = new W()),
@@ -4509,6 +4510,7 @@ var Fg = class {
         this.q.setFromAxisAngle(this.yAxis, u),
         this.m4.compose(this.pos, this.q, this.scl),
         this.tmpColor.copy(this.bodyColor).lerp(this.leadColor, e.handoff ? 0 : e.bodyBlend ?? e.leadBlend),
+        e.cameraPaint && this.tmpColor.lerp(this.paintSample.set(e.cameraPaint), e.paintMix),
         !typed && r && this.far.write(c++, this.m4, e.opacity, this.tmpColor);
       let f =
         ((this.wheelAngle.get(e.id) ?? 0) + fg(i ? -e.vAbs : e.vAbs, n, typed?.batch.radius ?? this.near.radius)) %
@@ -6194,7 +6196,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.47.0";
+const appVersion = "3.48.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7198,7 +7200,7 @@ function kb(e) {
     f = my.update(u, sb, t);
   const braking = leadBrake.update(zv.get("radarState")?.leadOne, zv.age("radarState", e), e);
   // Only on the drawing of the very car that was measured.
-  leadBrakeGlow.update(f?.lead === 1 && Math.abs(f.xf - leadBrake.distance) < 4 ? braking : 0, f, f && my.tailShape(f),
+  leadBrakeGlow.update(f?.lead === 1 && Math.abs(f.xf - leadBrake.distance) < 4 ? (f.lampRise ? Math.min(1,braking*1.12) : braking) : 0, f, f && my.tailShape(f),
     Zv === "dark" || !!mapScenery.passageState?.confirmedInside, at => Xe(f.xf, f.yl, 0, at), ny.wet.value);
   const tunnelLight = !!mapScenery.passageState?.confirmedInside;
   const lampsOn = Zv === "dark" || tunnelLight;

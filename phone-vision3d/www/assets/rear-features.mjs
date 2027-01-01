@@ -46,3 +46,48 @@ export function reviewFeatures(box,pp,track,aux,focus,dual,visual) {
   if (!base || !visual || visual.length!==7 || !visual.every(Number.isFinite)) return null;
   return [...base,pp[3],track[3],aux[3],focus[3],dual[3],...visual];
 }
+
+// Only aggregate votes leave the worker. Avoid the window, registration
+// plate and lamp corners when sampling two broad body-colour patches.
+export function rearSwatch(p,width,box,light){
+ const {x,y,r,b}=box,w=r-x,h=b-y;
+ if(!(box.id===2 && box.score>=.68 && light>=68 && w>=54 && h>=42 &&
+    x>1 && y>1 && r<width-1 && b*width*4<p.length && w/h>.82 && w/h<2.2))return null;
+ const votes=[0,0,0,0,0], red=[0,0], amber=[0,0];
+ for(let j=0;j<8;j++)for(let i=0;i<20;i++){
+  const side=+(i>=10), edge=i<4||i>=16;
+  if(!edge && i>=8 && i<=11)continue;
+  const col=Math.floor(x+w*(.05+.9*(i+.5)/20));
+  const row=Math.floor(y+h*((edge ? .32:.48)+.29*(j+.5)/8));
+  const k=(row*width+col)*4,R=p[k],G=p[k+1],B=p[k+2];
+  if(edge){
+    if(R>189 && R-G>82 && R-B>78 && G<123)red[side]++;
+    if(R>192 && G>97 && R-G>30 && G-B>65)amber[side]++;
+    continue;
+  }
+  const hi=Math.max(R,G,B),lo=Math.min(R,G,B);
+  if(hi-lo<28){
+    if(lo>155)votes[0]++;
+    else if(hi<65)votes[1]++;
+    else votes[2]++;
+  }else if(R-G>36 && R-B>32)votes[3]++;
+  else if(B-G>16 && B-R>32)votes[4]++;
+ }
+ const best=Math.max(...votes);
+ return {paint:best>=44?[0xe3e5e4,0x424649,0x90999f,0xab4946,0x42678f][votes.indexOf(best)]:null,
+   pair:Math.min(...red),flash:amber[0]>=5&&amber[1]<2?-1:amber[1]>=5&&amber[0]<2?1:0};
+}
+
+// No pixels, no history beyond the current association. A flash is a
+// research candidate, never an instruction or a displayed direction.
+export function rearTrend(prev,s,at,track){
+ const same=prev && prev.track===track && at>prev.at && at-prev.at<=500;
+ const streak=same && s.paint===prev.paint?Math.min(6,prev.streak+1):1;
+ const base=same?Math.min(s.pair,prev.base+.55):s.pair;
+ const rise=same && s.pair>=base+4 && s.pair>=6 ? prev.rise+1:0;
+ const side=s.flash || (same?prev.side:0);
+ const pulses=same && side===prev.side && at-prev.start<2400;
+ const count=(pulses?prev.count:0)+Number(!!s.flash && (!pulses||!prev.on));
+ return {at,track,paint:s.paint,streak,base,rise,side,count,start:pulses?prev.start:at,on:!!s.flash,
+   blinkCandidate:count>=3?side:0};
+}
