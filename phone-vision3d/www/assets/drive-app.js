@@ -6177,7 +6177,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.90.0";
+const appVersion = "2.91.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6481,7 +6481,7 @@ zv.on((e, t) => {
       speed: streamAge("carState", t) < 500 ? r?.vEgo : null,
     });
     if (modelGap || !geometry) Uv.clear();
-    if (geometry) Uv.push(geometry, t);
+    if (geometry) Uv.push(laneDisplay.edges===geometry.edges ? geometry : {...geometry,edges:laneDisplay.edges}, t);
     if (r && !modelGap && streamAge("carState", t) < 500 && streamAge("radarState", t) > d.RADAR_STALE_MS) {
       let n = r.vEgo;
       Bv.ingest(yt(e.decoded, n), t, n, jy());

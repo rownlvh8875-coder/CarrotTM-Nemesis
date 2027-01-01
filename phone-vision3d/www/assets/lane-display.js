@@ -221,6 +221,32 @@ export class LaneMotion {
   }
 }
 
+// Reject only small reversals over three camera frames. Leave continuous
+// lateral motion, openings, confidence loss and changed lane identities alone.
+function quiet(lines, prev, prior, edge) {
+  if (!lines?.length || lines.length!==prev?.length || lines.length!==prior?.length) return lines;
+  let out=lines;
+  for(let i=0;i<lines.length;i++) {
+    const a=prior[i], b=prev[i], c=lines[i];
+    if (![a,b,c].every(v=>v && v.index===c.index && (edge ? v.std<=2.5 : v.prob>=.5))) continue;
+    const before=align(b,c), older=before && align(a,c);
+    if (!before || !validGrid(a) || (!older && (!sameSamples(a.xf,c.xf) || !sameSamples(a.yl,c.yl)))) continue;
+    let y;
+    for(let j=0;j<c.yl.length;j++) {
+      const p=c.yl[j], q=before[j], r=older?.[j] ?? p;
+      if ((p-q)*(q-r)>=0 || Math.abs(p-q)>(edge ? .24:.10)+.001*Math.max(0,c.xf[j]) ||
+          Math.abs(r-p)>.65*Math.abs(q-p) || c.xf[j]<a.xf[0] || c.xf[j]>a.xf[a.xf.length-1]) continue;
+      y ??= c.yl.slice();
+      y[j]=p+.36*(q-p);
+    }
+    if(y) {
+      if(out===lines) out=lines.slice();
+      out[i]={...c,yl:y};
+    }
+  }
+  return out;
+}
+
 // observe() receives only modelV2 packets, once each. paint() runs on each display tick.
 // Both timestamps use the recording timeline for replay, and monotonic receipt time otherwise.
 export class LaneDisplay {
@@ -236,6 +262,7 @@ export class LaneDisplay {
     this.raw = null;
     this.modelAt = this.drawAt = -Infinity;
     this.scene = this.painted = null;
+    this.last = this.prior = this.edges = null;
   }
 
   observe(geometry, modelAt) {
@@ -244,7 +271,11 @@ export class LaneDisplay {
       return;
     }
     if (modelAt < this.modelAt || modelAt - this.modelAt > maxModelGapMs) this.reset();
-    this.raw = geometry.lanes ?? emptyLanes;
+    if (modelAt-this.modelAt>160) this.last=this.prior=null;
+    this.raw = quiet(geometry.lanes ?? emptyLanes,this.last?.lanes,this.prior?.lanes,false);
+    this.edges = quiet(geometry.edges,this.last?.edges,this.prior?.edges,true);
+    this.prior=this.last;
+    this.last=geometry;
     this.modelAt = modelAt;
     this.stability.update(this.raw, Math.max(this.drawAt, modelAt), modelAt);
   }
@@ -266,7 +297,8 @@ export class LaneDisplay {
     const lanes = this.motion.update(stable, now, this.modelAt);
     if (this.scene === scene && this.painted?.lanes === lanes) return this.painted;
     this.scene = scene;
-    this.painted = lanes === scene.lanes ? scene : { ...scene, lanes };
+    const edges = scene.edges === this.last?.edges ? this.edges : scene.edges;
+    this.painted = lanes === scene.lanes && edges===scene.edges ? scene : { ...scene, lanes, edges };
     return this.painted;
   }
 }

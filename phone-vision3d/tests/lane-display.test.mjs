@@ -255,3 +255,19 @@ test('transport heartbeats cannot promote lanes or resurrect a frozen camera aft
   assert.ok(clock.accept(undefined, 180));
   assert.ok(clock.accept(undefined, 240));
 });
+
+test('small alternating edge and lane motion is damped without changing measurements',()=>{
+  const display=new LaneDisplay();
+  const push=(d,t)=>{
+    const raw={lanes:frame(d,.9),edges:[{...frame(d,.9)[0],std:.2}]};
+    display.observe(raw,t);
+    return [raw,display.paint(raw,t+10)];
+  };
+  push(0,100);push(.08,150);
+  const [raw,shown]=push(0,200);
+  assert.equal(raw.edges[0].yl[0],5.25);
+  assert.ok(shown.edges[0].yl[0]>5.25 && display.raw[0].yl[0]>5.25);
+  assert.equal(push(-.08,250)[1].edges[0].yl[0],5.17);
+  assert.equal(push(1,300)[1].edges[0].yl[0],6.25);
+  assert.equal(push(0,700)[1].edges[0].yl[0],5.25);
+});
