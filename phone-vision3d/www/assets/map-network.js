@@ -270,7 +270,8 @@ function osmFeature(kind, tags, type, coordinates) {
 
 const validPoint = p => Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) < 85 && Math.abs(p.lon) <= 180;
 
-export function overpassFeatures(data) {
+export function overpassFeatures(data,box) {
+  const coast=[];
   if (!Array.isArray(data?.elements) || data.remark) throw new Error(reason('UPSTREAM_ERROR'));
   const features = [];
   const used = new Set();
@@ -302,6 +303,7 @@ export function overpassFeatures(data) {
     }
     if (element.type !== 'way') continue;
     const tags=element.tags ?? {};
+    if(tags.natural==='coastline') { coast.push(element.geometry); continue; }
     if (element.id!=null && used.has('water/'+element.id)) continue;
     if (waterTags(tags)) {
       const points=osmPoints(element.geometry);
@@ -368,6 +370,8 @@ export function overpassFeatures(data) {
   }
   const result = pack(features, '© OpenStreetMap contributors');
   result.surfaceRoads=true;
+  const sea=coastPolygon(coast,box);
+  if(sea) features.push({type:"Feature",properties:{kind:"water",marine:true},geometry:{type:"Polygon",coordinates:[sea]}});
   result.roadLevels=2;
   const base = data.osm3s?.timestamp_osm_base;
   if (typeof base === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(base) && Number.isFinite(Date.parse(base))) {
@@ -412,7 +416,7 @@ async function offlineFeatures(box, signal, onRetry) {
         error.code = /rate.?limit|too many requests/i.test(raw.remark) ? 'RATE_LIMIT' : 'TEMPORARY';
         throw error;
       }
-      const data = overpassFeatures(raw);
+      const data = overpassFeatures(raw,box);
       preferAsiaUntil = provider === 'asia' ? Date.now() + 10 * 60 * 1000 : 0;
       return data;
     } catch (error) {
@@ -1015,4 +1019,56 @@ class NetworkMaps {
 
 export function connectNetworkMaps(onMap) {
   return new NetworkMaps(onMap);
+}
+
+
+// OSM coastline has water on its right. Close one unambiguous directed
+// shoreline along the clockwise edges of the requested map, never across land.
+export function coastPolygon(lines,box) {
+  if (!lines.length || lines.length>128 || !box?.every(Number.isFinite)) return null;
+  const [w,s,e,n]=box;
+  if (!(w<e && s<n)) return null;
+  const parts=[];
+  let total=0;
+  const same=(a,b)=>Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1])<1e-9;
+  for(const raw of lines){
+    if(!Array.isArray(raw) || (total+=raw.length)>6000 || raw.some(p=>!p||!validPoint(p)))return null;
+    let current;
+    for(let i=1;i<raw.length;i++){
+      const x=raw[i-1].lon,y=raw[i-1].lat, dx=raw[i].lon-x,dy=raw[i].lat-y;
+      let lo=0,hi=1;
+      for(const [v,d,min,max] of [[x,dx,w,e],[y,dy,s,n]]){
+        if(!d){if(v<min||v>max)hi=-1;continue;}
+        const a=(min-v)/d,b=(max-v)/d;
+        lo=Math.max(lo,Math.min(a,b)); hi=Math.min(hi,Math.max(a,b));
+      }
+      if(lo>=hi)continue;
+      const a=[x+lo*dx,y+lo*dy],b=[x+hi*dx,y+hi*dy];
+      if(same(a,b))continue;
+      if(!current || !same(current.at(-1),a)){
+        if(parts.length>=128)return null;
+        parts.push(current=[a]);
+      }
+      current.push(b);
+    }
+  }
+  if(!parts.length)return null;
+  const path=parts.pop();
+  while(parts.length){
+    const i=parts.findIndex(p=>same(p[0],path.at(-1))||same(p.at(-1),path[0]));
+    if(i<0)return null;
+    const next=parts.splice(i,1)[0];
+    if(same(next[0],path.at(-1))) path.push(...next.slice(1));
+    else path.unshift(...next.slice(0,-1));
+  }
+  const perimeter=([x,y])=>{
+    const u=(x-w)/(e-w),v=(y-s)/(n-s);
+    return v>1-1e-8?u:u>1-1e-8?2-v:v<1e-8?3-u:u<1e-8?3+v:NaN;
+  };
+  const from=perimeter(path.at(-1)), to=perimeter(path[0]);
+  if(!Number.isFinite(from+to)||same(path[0],path.at(-1))||path.length>2040)return null;
+  const corners=[[w,n],[e,n],[e,s],[w,s]];
+  for(let j=Math.floor(from)+1;j<(to<from?to+4:to);j++)path.push(corners[j%4]);
+  path.push(path[0]);
+  return path.length>=4 ? path : null;
 }

@@ -146,3 +146,15 @@ test("water combines banks around islands and omits waterways without measured w
  assert.equal(result.objects[0].rings.length,2);
  assert.ok(result.objects[1].width>6);
 });
+
+import {coastPolygon} from "../www/assets/map-network.js";
+test("shore clips to tile, sea stays right and incomplete coast stays hidden",()=>{
+ const box=[1,1,3,3], north=[{lon:2,lat:0},{lon:2,lat:2},{lon:2,lat:4}];
+ const east=coastPolygon([north.slice(1),north.slice(0,2)],box);
+ assert.ok(east.every(([x])=>x>=2) && east.some(([x])=>x===3));
+ assert.ok(coastPolygon([north.slice().reverse()],box).every(([x])=>x<=2));
+ assert.equal(coastPolygon([north.slice(0,2)],box),null);
+ assert.equal(coastPolygon([north,[{lon:1.5,lat:0},{lon:1.5,lat:4}]],box),null);
+ const map=overpassFeatures({elements:[{type:"way",tags:{natural:"coastline"},geometry:north}]},[1.995,1.995,2.005,2.005]);
+ assert.ok(parseSceneryMap(map).objects[0].marine);
+});

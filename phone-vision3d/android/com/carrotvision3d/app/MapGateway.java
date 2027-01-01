@@ -105,6 +105,7 @@ public final class MapGateway {
         "relation[\"natural\"=\"water\"][\"type\"=\"multipolygon\"]" + bounds + ";" +
         "way[\"waterway\"~\"^(riverbank|river|stream|canal)$\"]" + bounds + ";" +
         "way[\"landuse\"=\"reservoir\"]" + bounds + ";" +
+        "way[\"natural\"=\"coastline\"]" + bounds + ";" +
         "way[\"building\"]" + bounds + ";" +
         "relation[\"building\"][\"type\"=\"multipolygon\"]" + bounds + ";" +
         "way[\"footway\"~\"^(sidewalk|crossing)$\"]" + bounds + ";" +

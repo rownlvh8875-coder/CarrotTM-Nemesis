@@ -303,6 +303,7 @@ export function parseSceneryMap(input) {
       const spanWidth=kind==='water'&&!closed ? metres(tag('width')) : width;
       const object = sceneryObject(kind, closed, rings, height, spanWidth / Math.cos(centerLat * radians));
       if (!object) continue;
+      if(kind==='water' && tag('marine')) object.marine=true;
       if (kind==='building') buildingDetails(object,origin,p,levels);
       objects.push(object);
       count[kind]=(count[kind]||0)+1;
@@ -602,6 +603,8 @@ export class SceneryMapLayer {
           'diffuseColor.rgb*=1.+nearWater*(.075*ripple+.07*max(0.,ripple));'
         ].join('\n'));
     };
+    this.sea = this.water.clone();
+    this.sea.onBeforeCompile = this.water.onBeforeCompile;
     this.crossing = new engine.BasicMaterial({color:'#ced5dc', side:2, transparent:true, opacity:.76, depthWrite:false});
     this.road = new engine.BasicMaterial({color: '#303943', vertexColors:true, side:2});
     this.sidewalk = new engine.BasicMaterial({color: '#626b75', side: 2});
@@ -622,7 +625,7 @@ export class SceneryMapLayer {
     };
     // Empty and unseen: lets the app prepare every material before the first house, crossing or bridge.
     // The same attributes as the real shapes: the shader depends on them.
-    for (const [material, ...names] of [[this.wall, 'color', 'normal', 'facade'], [this.shade, 'color'], [this.road, 'color', 'lay', 'clear'], [this.sidewalk, 'lay', 'clear'], [this.crossing], [this.water], [this.deck, 'color', 'beamSide']]) {
+    for (const [material, ...names] of [[this.wall, 'color', 'normal', 'facade'], [this.shade, 'color'], [this.road, 'color', 'lay', 'clear'], [this.sidewalk, 'lay', 'clear'], [this.crossing], [this.water], [this.sea], [this.deck, 'color', 'beamSide']]) {
       const empty = new engine.Geometry();
       const size = name => name === 'lay' || material === this.shade && name === 'color' ? 4 : name === 'clear' || name === 'beamSide' ? 1 : 3;
       for (const name of ['position', ...names]) empty.setAttribute(name, new engine.Attribute(new Float32Array(3 * size(name)), size(name)));
@@ -821,7 +824,7 @@ export class SceneryMapLayer {
         this.meshes.set(item, mesh);
         continue;
       }
-      const mesh = new this.engine.Mesh(shape(this.engine,item,pose.scale), building ? this.wall : item.kind==='water' ? this.water : crossing || hatch ? this.crossing : road || gore ? this.road : this.sidewalk);
+      const mesh = new this.engine.Mesh(shape(this.engine,item,pose.scale), building ? this.wall : item.kind==='water' ? (item.marine ? this.sea : this.water) : crossing || hatch ? this.crossing : road || gore ? this.road : this.sidewalk);
       mesh.name='surroundings-'+item.kind;
       if(road || item.kind==='sidewalk') mesh.renderOrder=-6;
       if (item.kind==='water') { mesh.geometry.translate(0,-.009,0); mesh.renderOrder=-9; }
@@ -950,6 +953,7 @@ export class SceneryMapLayer {
       this.wall.emissive.set(palette.building).multiplyScalar(theme === 'light' ? 0.24 : 0.2);
       this.sidewalk.color.set(palette.sidewalk);
       this.crossing.color.set(palette.crossing);
+      this.sea?.color.set(theme==='light'?'#347e9b':'#112e47');
       this.water?.color.set(theme==='light'?'#6094ac':'#15384b');
     }
     this.placed.rotation.y = local.course;
@@ -965,6 +969,7 @@ export class SceneryMapLayer {
       material.opacity = alpha;
     }
     this.crossing.opacity=alpha*.8;
+    if(this.sea)this.sea.opacity=alpha*.92;
     if(this.water)this.water.opacity=alpha*.86;
     this.deck.opacity=alpha;
     this.shade.opacity=alpha*this.shadeLevel;
