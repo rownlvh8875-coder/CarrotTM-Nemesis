@@ -554,7 +554,14 @@
           <button type="button" class="btn" id="panelRec">기록 시작</button>
         </span>
       </div>
-      <span class="hint">차선·레이더·차량 상태와 이동 위치를 최대 10분 저장합니다. 카메라 영상은 담지 않고, 이 휴대폰에만 남습니다.</span>
+      <span class="hint">차선·레이더·차량 상태와 이동 위치를 최대 10분 저장합니다. 이 휴대폰에만 남습니다.</span>
+      <div class="roadside-option">
+        <label class="roadside-switch" for="optSignalPictures">
+          <span class="row-label">신호등 사진도 담기</span>
+          <input id="optSignalPictures" class="switch" type="checkbox" aria-describedby="signalPicturesHelp">
+        </label>
+        <span class="hint" id="signalPicturesHelp">신호등 색 인식을 만들 때 씁니다. 카메라 그림의 위쪽 절반만 교차로 근처에서는 자주, 그 밖에는 15초마다 한 장씩 기록 파일에 담습니다. 꺼져 있으면 담지 않습니다.</span>
+      </div>
     </div>
     <div class="panel-row">
     <div class="update-row num">

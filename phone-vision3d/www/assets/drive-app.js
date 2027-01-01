@@ -21,6 +21,7 @@ import { carFinish } from "./car-finish.mjs";
 import { LeadBrake, LeadBrakeGlow } from "./lead-brake.mjs";
 import { CutIn, CutInWay } from "./cut-in.mjs";
 import { duskLook } from "./dusk.mjs";
+import { junctionAhead, pictureService, SignalPictures } from "./signal-pictures.mjs";
 import { dry, Falling, fallingDemo, fallingNow, greyShare, greySky } from "./falling.mjs";
 import { LeadAway, Chime } from "./lead-away.mjs";
 import { DriveCheck, driveLines, driveNote } from "./drive-check.mjs";
@@ -1588,7 +1589,7 @@ function P(e) {
       t.meta ? (n = t.meta) : t.service && r.push(t);
     }
   if (
-    ((r = r.filter((e) => Number.isFinite(e.t) && e.service && e.decoded)),
+    ((r = r.filter((e) => Number.isFinite(e.t) && e.service && e.service !== pictureService && e.decoded)),
     r.sort((e, t) => e.t - t.t),
     !r.length)
   )
@@ -6248,7 +6249,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.50.0";
+const appVersion = "2.51.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6976,6 +6977,7 @@ function updatePlayBar() {
 }
 const vb = new ConnectCard({ parse: Oe, onHost: _b, onSim: toggleSim });
 // A drive to look at later: at most ten minutes, kept on this phone only.
+const signalPictures = new SignalPictures(document.getElementById("optSignalPictures"));
 const driveRecord = { seconds: 600, bytes: 15e7, bar: document.getElementById("recBar"), text: "" };
 function toggleRecord() {
   if (Wv.active) return finishRecord();
@@ -6985,10 +6987,11 @@ async function finishRecord() {
   const taken = Wv.stop();
   updateRecord();
   if (!taken) return;
+  const pictures = signalPictures.count;
   const packed = await xe(taken);
   try {
     const place = Lv ? await we.saveNative(packed) : (we.download(packed), packed.filename);
-    Vy("주행 기록을 저장했습니다: " + place, 12e3);
+    Vy("주행 기록을 저장했습니다" + (pictures ? ` (신호등 사진 ${pictures}장)` : "") + ": " + place, 12e3);
   } catch {
     Vy("주행 기록을 저장하지 못했습니다. 저장 공간을 확인하세요.", 12e3);
   }
@@ -7155,6 +7158,8 @@ function kb(e) {
   vehicleCamera.update(c, liveRoad ? My.host : "",
     thermalEffects === d.QUALITY.levels.low ? "low" : thermalEffects === d.QUALITY.levels.medium ? "medium" : "high",
     Ny === "live" && Math.abs(n?.vEgo ?? 0) > .25, n?.vEgo ?? 0);
+  signalPictures.update(liveRoad ? vehicleCamera.video : null, { recording: Wv.active, speed: Math.abs(n?.vEgo ?? 0),
+    junction: junctionAhead(mapScenery.guide.state), frame: vehicleCamera.frameStamp }, (row, at) => Wv.active && Wv.add(row, at), e);
   if (Ny === 'sim' && My instanceof ge) My.styleDemo(c);
   if (trafficPlan.active) {
     const speed = zv.get("carState")?.vEgo;
@@ -7471,7 +7476,7 @@ document.getElementById(`toastOk`).addEventListener(`click`, () => {
     bus: zv,
     tracker: Bv,
     scenery: mapScenery,
-    falling, fallingHere, cutIn, cutInWay, leadBrakeGlow, leadBrake, leadAway, driveCheck,
+    signalPictures, falling, fallingHere, cutIn, cutInWay, leadBrakeGlow, leadBrake, leadAway, driveCheck,
     world: ty,
     geoBuf: Uv,
     get source() {
