@@ -544,3 +544,13 @@ test("raised double girders preserve clearance and taper to the pavement",async(
  assert.ok(Math.abs(p.getY(25)-deckHeight)<.001 && p.getY(27)>p.getY(25));
  assert.ok(g.index.array.every(i=>i<p.count));
 });
+
+import {wavePhase} from "../www/assets/map-scenery.js";
+test("water motion wraps continuously and never fast-forwards on resume",()=>{
+ const loop=Math.PI*2;
+ assert.ok(wavePhase(0,99)<.063);
+ assert.equal(wavePhase(.5,NaN),.5);
+ const run=fps=>Array.from({length:fps*40}).reduce(p=>wavePhase(p,1/fps),0);
+ assert.ok(Math.abs(run(30)-run(90))<1e-9);
+ assert.ok(wavePhase(loop-.01,.05)<.03);
+});

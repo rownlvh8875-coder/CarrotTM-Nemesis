@@ -641,20 +641,36 @@ export class SceneryMapLayer {
     this.water = new engine.BasicMaterial({color:'#52788c',side:2,transparent:true,opacity:.86,forceSinglePass:true,depthWrite:false});
     // Water stays between the ground and street mesh. Anchor small ripples
     // to each mapped polygon, and average them away at distance.
-    this.water.onBeforeCompile = shader => {
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 waterXY;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nwaterXY=position.xz;');
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 waterXY;')
+    this.waterClock = {value:0};
+    this.waterDetail = {value:1};
+    const waves = marine => shader => {
+      shader.uniforms.swell={value:marine?1:0};
+      shader.uniforms.waterTime=this.waterClock;
+      shader.uniforms.waterFine=this.waterDetail;
+      shader.uniforms.waterNight=this.night;
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 waterXY; varying float waterRange;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nwaterXY=position.xz;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nwaterRange=max(0.,-mvPosition.z);');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 waterXY; varying float waterRange; uniform float waterNight, waterFine, waterTime, swell;')
         .replace('#include <color_fragment>', [
           '#include <color_fragment>',
-          'float swash=waterXY.y*5.1+sin(waterXY.x*.87+waterXY.y*.7);',
-          'float nearWater=1.-smoothstep(.45,2.1,fwidth(swash));',
-          'float ripple=sin(swash)+.56*sin(swash*.51+waterXY.x*.67);',
-          'diffuseColor.rgb*=1.+nearWater*(.075*ripple+.07*max(0.,ripple));'
+          'float skyWeight=smoothstep(8.,125.,waterRange);',
+          'vec3 lakeSky=mix(vec3(.43,.59,.72),vec3(.018,.038,.068),waterNight);',
+          'diffuseColor.rgb=mix(diffuseColor.rgb,lakeSky,skyWeight*(.46+.18*swell));',
+          'if(waterFine>.5){',
+          'vec2 p=waterXY*mix(1.,.54,swell);',
+          'float phase=p.y*5.7+p.x*.21+waterTime*2.+sin(p.x*.63+p.y*.6-waterTime)+.6*sin(p.y*1.1-p.x*.24+waterTime);',
+          'float nearWater=1.-smoothstep(.38,2.35,fwidth(phase));',
+          'float ripple=.67*sin(phase)+.33*sin(phase*.5+p.x*.63-waterTime*3.);',
+          'float glint=smoothstep(.69,.98,ripple);',
+          'diffuseColor.rgb*=1.+nearWater*(.07*ripple+.074*glint);',
+          'diffuseColor.rgb+=nearWater*glint*(.019+.017*swell)*(1.-.84*waterNight);',
+          '}'
         ].join('\n'));
     };
     this.sea = this.water.clone();
-    this.sea.onBeforeCompile = this.water.onBeforeCompile;
+    this.water.onBeforeCompile = waves(false);
+    this.sea.onBeforeCompile = waves(true);
     this.crossing = new engine.BasicMaterial({color:'#ced5dc', side:2, transparent:true, opacity:.76, depthWrite:false});
     this.road = new engine.BasicMaterial({color: '#303943', vertexColors:true, side:2});
     this.sidewalk = new engine.BasicMaterial({color: '#626b75', side: 2});
@@ -1043,6 +1059,10 @@ export class SceneryMapLayer {
     }
     this.crossing.opacity=alpha*.8;
     if(this.glassWall)this.glassWall.opacity=alpha*(theme==='light'?.46:.25);
+    if(this.waterClock){
+      this.waterClock.value=wavePhase(this.waterClock.value,dt);
+      this.waterDetail.value=low ? 0 : 1;
+    }
     if(this.sea)this.sea.opacity=alpha*.92;
     if(this.water)this.water.opacity=alpha*.86;
     this.deck.opacity=alpha;
@@ -1281,4 +1301,9 @@ export function treeExclusions(items, scale) {
     }
   }
   return boxes;
+}
+
+// All animated terms have integer phase multipliers, including the half wave.
+export function wavePhase(phase,dt) {
+  return (phase+(dt>0 ? Math.min(.1,dt) : 0)*.62)%(2*Math.PI);
 }
