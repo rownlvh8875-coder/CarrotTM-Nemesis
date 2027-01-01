@@ -71,3 +71,14 @@ test("moving distance readout lands on a physical pixel",()=>{
     assert.ok(Number.isInteger(p.x*dpr) && Number.isInteger(p.y*dpr));
   }
 });
+
+import {gradeCue} from "../www/assets/fsd-look.mjs";
+test("slope shading requires two coherent tangents and rejects pitch alone",()=>{
+ const line=d=>({x:[6,14,22,30,38],z:[2,1.9,1.8,1.7,1.6-d]});
+ const cue=(l,r,p=.9)=>gradeCue({laneLineProbs:[0,p,p],laneLines:[null,line(l),line(r)]});
+ assert.ok(Math.abs(cue(0,0))<1e-6);
+ assert.ok(cue(.4,.4)>0 && cue(-.4,-.4)<0);
+ assert.equal(cue(.5,-.5),0);
+ assert.equal(cue(.5,.5,.25),0);
+ assert.equal(gradeCue(null),0);
+});

@@ -1,5 +1,5 @@
 import { SteadyPose } from "./steady-pose.mjs";
-import { themes, pathBand, leadSpot } from "./fsd-look.mjs";
+import { themes, pathBand, leadSpot, gradeCue } from "./fsd-look.mjs";
 import { farHaze, Hills, PathArrows } from "./road-dressing.mjs";
 import { connectKind, pickHost, scanDue, mayOpenPanel, ConnectCard, PhonePanel } from "./connect-flow.mjs";
 import { ApproachCue, LeadPresence, LeadReadout, driveFrame, followView, leadLabel } from "./drive-view.mjs";
@@ -3530,6 +3530,7 @@ var Qm = class {
       (this.surfaceMat = new Vo({ vertexColors: !0, transparent: !1, side: 2 })),
       (this.flow = { value: new Di(0, 0, 0, 0) }),
       (this.flowAmp = { value: new W(0, 0, 0) }),
+      (this.grade = { value: 0 }),
       (this.grainState = Hm()),
       (this.grain = { value: new W(this.grainState.len[0], this.grainState.len[1], 0) }),
       (this.wet = { value: 0 }),
@@ -3542,6 +3543,7 @@ var Qm = class {
         let t = d.ROAD_FLOW;
         (e.uniforms.uFlow = this.flow),
           (e.uniforms.uFlowAmp = this.flowAmp),
+          (e.uniforms.uGrade = this.grade),
           (e.uniforms.uGrain = this.grain),
           (e.uniforms.uWet = this.wet),
           (e.uniforms.tunnelShade = this.tunnelShade),
@@ -3569,7 +3571,7 @@ vFlow = vec2(-position.z, -position.x);`,
                 `uniform vec3 uFlowAmp;`,
                 `uniform vec3 uGrain;`,
                 `uniform float uWet, tunnelShade;`,
-                `uniform vec3 uWetSky, groundHaze, portals;`,
+                `uniform float uGrade; uniform vec3 uWetSky, groundHaze, portals;`,
                 headLight,
                 `uniform sampler2D roadGrid;`,
                 `float gridNoise(vec2 p) { vec2 i = floor(p), u = fract(p); return texture2D(roadGrid, (i + u * u * (3.0 - 2.0 * u) + .5) / 256.0).r; }`,
@@ -3595,7 +3597,9 @@ vFlow = vec2(-position.z, -position.x);`,
                 `float grainFadeP = clamp(1.0 - max(fwidth(grainP.x), fwidth(grainP.y)) * 1.3, 0.0, 1.0);`,
                 `float grainFadeQ = clamp(1.0 - max(fwidth(grainQ.x), fwidth(grainQ.y)) * 1.3, 0.0, 1.0);`,
                 `float grain = (gridNoise(grainP) - 0.5) * 0.6 * grainFadeP + (gridNoise(grainQ) - 0.5) * 0.4 * grainFadeQ;`,
-                `diffuseColor.rgb *= 1.0 + uFlowAmp.z * 2.0 * grain;`,
+                `float relief = smoothstep(6.,36.,vFlow.x)*(1.-smoothstep(42.,85.,vFlow.x));
+                float aggregate = grain * (2.65 + .7*flowB);
+                diffuseColor.rgb *= 1. + uFlowAmp.z * aggregate + .125*uGrade*relief;`,
                 `diffuseColor.rgb *= 1.0 + 0.34 * smoothstep(6.0, 70.0, vFlow.x);`,
                 // A wet road is darker and, seen at a flat angle, has the sky in it.
                 `float puddle = .72 + .5 * flowA;`,
@@ -3685,7 +3689,7 @@ vFlow = vec2(-position.z, -position.x);`,
         continue;
       }
       let o = Jm(a, Z, this.rsLanes[t]),
-        s = (t === 1 || t === 2 ? 0.95 : 0.78) * r[t] * (0.6 + 0.4 * a.prob),
+        s = (t === 1 || t === 2 ? 1 : 0.81) * r[t] * (0.48 + 0.52 * a.prob),
         c =
           i[t] > 0.002
             ? this.lineColor.copy(this.laneColor).lerp(this.centreColor, i[t])
@@ -6178,7 +6182,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.94.0";
+const appVersion = "2.95.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6474,6 +6478,7 @@ zv.on((e, t) => {
       lateralPlan: zv.get("lateralPlan"),
       laneMode: i,
     });
+    ny.gradeTarget = gradeCue(e.decoded);
     laneObservation = geometry;
     laneDisplay.observe(geometry, modelAt);
     roadLaneStatus.estimator.observe({
@@ -7135,6 +7140,7 @@ function kb(e) {
   const preview = Ny==="sim" && My?.structures ? structurePreview(My) : null;
   ny.bridgeSpan = preview ? preview.bridge : (Ny !== "live" || zv.age("modelV2",e) < d.STALL.fadeMs) && mapScenery.placed.visible && !mapScenery.passageState?.confirmedInside
     ? ownSpan(mapScenery.guide.state) : 0;
+  ny.grade.value += ((painted && !waiting ? ny.gradeTarget || 0 : 0)-ny.grade.value)*(1-Math.exp(-t*3));
   ny.bridgeAmount += (Number(ny.bridgeSpan>0)-ny.bridgeAmount)*(1-Math.exp(-Math.min(.1,t)*5));
   let s = Bv.traffic(tb.count > 1 ? ob : null);
   (ny.traffic = ny.centreOn ? s : null), ny.update(painted, t, laneObservation);

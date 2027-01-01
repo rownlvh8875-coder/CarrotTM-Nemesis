@@ -72,3 +72,29 @@ export function leadSpot({ x, y, width, height, viewWidth, egoTop, dpr=1 }) {
     y: snap(Math.min(y + 6, egoTop - height - 4)),
   };
 }
+
+
+// Model Z is relative to the camera. Compare near/far tangents to cancel
+// mounting height and pitch. Never move the road relative to radar targets.
+export function gradeCue(model) {
+  function height(line,at) {
+    const x=line?.x,z=line?.z;
+    if(!x || x.length!==z?.length) return NaN;
+    for(let j=1;j<x.length;j++) {
+      const dx=x[j]-x[j-1];
+      if(x[j-1]<=at && at<=x[j] && dx>0 && dx<=10 &&
+         Number.isFinite(z[j]) && Number.isFinite(z[j-1]))
+        return z[j-1]+(z[j]-z[j-1])*(at-x[j-1])/dx;
+    }
+    return NaN;
+  }
+  let sum=0;
+  for (const i of [1,2]) {
+    if (!(model?.laneLineProbs?.[i]>=.75)) return 0;
+    const line=model.laneLines?.[i];
+    const mid=height(line,22), a=(height(line,6)-mid)/16, b=(mid-height(line,38))/16;
+    if (!(Math.abs(a)<.15 && Math.abs(b)<.15) || (i===2 && Math.abs(b-a-sum)>.015)) return 0;
+    sum+=b-a;
+  }
+  return Math.max(-1,Math.min(1,sum/.12));
+}
