@@ -357,7 +357,7 @@ export class VehicleCamera {
     if (this.users && users) {
       const radar=new Map(cars.filter(c=>c.radar).map(c=>[c.id,c]));
       this.horizon.observe(matches.filter(m=>radar.has(m.id)).map(m=>({xf:radar.get(m.id).xf,box:m.box})),width,height,at);
-      this.users.observe(users,width,height,at,now,job.speed,this.horizon.value);
+      this.users.observe(users,width,height,at,now,job.speed,this.horizon.recent(at));
     }
     const types=[...new Set(cars.map(c=>names[this.history.value(c.id,now)]).filter(Boolean))];
     this.setStatus("영상 수신 중 · 레이더 대조 "+matches.length+"건 · "+(types.join(" / ")||"차종 확인 중")+" · "+elapsed+" ms"+(this.baseOnly?" · 기본 모델로 부하 조절 중":this.cropLimit<4?" · 부하 조절 중":""),

@@ -65,7 +65,10 @@ export class HorizonTrim {
   clear() { this.samples = []; this.value = 0; this.lastPair = -Infinity; }
   recent(at) {
     if(!Number.isFinite(at) || at<this.lastPair || at-this.lastPair>1200) this.clear();
-    if(this.samples.length<5 || this.samples.filter(v=>Math.abs(v-this.value)<.012).length<this.samples.length*.7) return 0;
+    if(this.samples.length<5) return 0;
+    let support=0;
+    for(const v of this.samples) if(Math.abs(v-this.value)<.012) support++;
+    if(support<this.samples.length*.7) return 0;
     return Math.max(-.03,Math.min(.03,this.value));
   }
   observe(pairs, w, h, at) {

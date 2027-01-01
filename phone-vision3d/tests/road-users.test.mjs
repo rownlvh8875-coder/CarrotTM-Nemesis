@@ -147,3 +147,19 @@ test("recent radar horizon vetoes a disputed pairing without creating a car",()=
   assert.equal(matchCamera([],[box],640,360,trim).length,0);
   assert.equal(h.recent(1700),0);
 });
+
+test("pedestrian projection only uses a consistent, bounded radar horizon",async()=>{
+  const {VehicleCamera}=await import("../www/assets/vehicle-camera.mjs");
+  for(const [shifts,expected] of [
+    [[.04,.04,.04,-.04,-.04],0],[[.04,.04,.04,.04,.04],.03],
+    [[-.02,-.02,-.02,-.02,-.02],-.02]
+  ]){
+    const horizon=new HorizonTrim(),at=performance.now()-100;
+    for(const shift of shifts)horizon.observe([{xf:20,box:seen(20,0,1.5,"person",shift)}],w,h,at);
+    let used;
+    const host={pending:{at,cars:[],width:w,height:h,speed:0},cropLimit:4,fastFrames:0,nextFrame:0,
+      horizon,fusion:{observe:()=>[]},users:{observe(...args){used=args.at(-1)}},setStatus(){}};
+    VehicleCamera.prototype.receive.call(host,{boxes:[],users:[],elapsed:75});
+    assert.ok(Math.abs(used-expected)<.001,"projection correction "+used+" expected "+expected);
+  }
+});
