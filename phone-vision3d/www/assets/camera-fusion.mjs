@@ -257,12 +257,18 @@ export class CameraFusion {
       }
     }
     const obscured=obscuredRears(matches,targets);
+    // A cut-in can hide a rear before the detector separates the two boxes.
+    // Only veto body evidence. Never modify the measured track or lead distance.
+    const masked=new Set();
+    maskCutIn(matches,targets,width,height,masked);
+    for(const m of matches) if(masked.has(m.id)) m.type=null;
     const byId=new Map(matches.map(m=>[m.id,m]));
     const ready=new Map(),compact=new Set(),pending=new Set();
     // A small COCO car box has no passenger-body classifier. Keep its
     // presence but don't let the default sedan vote win on tall returns.
     for (const c of targets) {
       const m=byId.get(c.id);
+      if (masked.has(c.id)) continue;
       if (m) this.optical.bind(linked,m.box,c,at);
       if (m && (obscured.has(c.id) || linked.get(m.box)?.partial)) m.type=null;
       if (m?.type!=="car" || !(m.box.generic || m.box.rear?.lowLight)) continue;
@@ -281,6 +287,7 @@ export class CameraFusion {
     const visibleScene=boxes.some(b=>b.id===2 && b.score>=.80 &&
       b.r-b.x>=width*.08 && b.b-b.y>=height*.12);
     for (const c of targets) {
+      if (masked.has(c.id)) continue;
       const entry=this.evidence.get(c.id)||{at:-Infinity,miss:0,scale:1};
       const match=byId.get(c.id);
       const track=match && linked.get(match.box);
@@ -446,13 +453,14 @@ export class CameraFusion {
     for (const hint of riders || []) {
       // Tail lamps at night can look faintly like a motorcycle. A clear box as
       // wide as a car on the same target outweighs anything but a strong sign.
+      if (masked.has(hint.id)) continue;
       const target=targets.find(c=>c.id===hint.id);
       if (!target || target.weak || target.radar===false) continue;
       const box=byId.get(hint.id)?.box, xf=target.xf;
       const solid=box && box.id!==3 && box.score>=.6 && (box.r-box.x)*(xf+1.5)/(width*.77)>=1.5;
       this.memory.rider(hint.id,solid && hint.cycle<.25 ? 0 : hint.cycle,at);
     }
-    for (const m of matches) if (!m.bridge && m.box.look)
+    for (const m of matches) if (!m.bridge && m.box.look && !masked.has(m.id))
       this.memory.add(m.id,m.box,width,at,sizeScores(m.box,targets.find(c=>c.id===m.id)?.xf,width,height));
     // A bridge may maintain a previously confirmed mesh, never cast
     // the deciding vote for a different class.
@@ -472,7 +480,7 @@ export class CameraFusion {
         e.confirmedAt=at;
       }
     }
-    return matches;
+    return masked.size ? matches.filter(m=>!masked.has(m.id)) : matches;
   }
 
   apply(cars,now) {
@@ -530,4 +538,25 @@ export function obscuredRears(matches, targets) {
     }
   }
   return hidden;
+}
+
+export function maskCutIn(matches,targets,width,height,hidden){
+  if (!matches.length || targets.length<=matches.length || !(width>0 && height>0)) return;
+  for(const front of targets) {
+    if(!front.radar || front.weak || front.xf<3 || front.xf>24 ||
+        !Number.isFinite(front.yl) || matches.some(m=>m.id===front.id)) continue;
+    const f=.77*width/(front.xf+1.5);
+    const x=.51*width-front.yl*f;
+    if(x<0 || x>width) continue;
+    for(const m of matches){
+      const b=m.box,w=b.r-b.x,h=b.b-b.y;
+      if (!(w>0 && h>0 && x>b.x+.12*w && x<b.r-.12*w) || hidden.has(m.id))continue;
+      const back=targets.find(t=>t.id===m.id);
+      if(!back || !(back.xf>front.xf+3 && front.xf<back.xf*.83))continue;
+      const base=height*.445;
+      // Require substantial overlap even with a narrow foreground vehicle.
+      if(base+1.4*f>b.b+.12*h && base+.18*f<b.b-.28*h &&
+          Math.min(b.r,x+.62*f)-Math.max(b.x,x-.62*f)>.57*w) hidden.add(m.id);
+    }
+  }
 }

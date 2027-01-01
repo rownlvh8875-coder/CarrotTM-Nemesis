@@ -371,3 +371,30 @@ test("short pedestrian speed fluctuations no longer toggle the pose each frame",
  assert.deepEqual(sequence,[false,true,true,true,true,false,false]);
  assert.equal(walking(NaN,true),false);
 });
+
+import {maskCutIn} from "../www/assets/camera-fusion.mjs";
+test("unmatched nearer radar can veto a hidden rear, never a parallel or weak return",()=>{
+ const m={id:1,box:{x:453,r:567,y:257,b:337}},back={id:1,xf:19,yl:0};
+ const front={id:2,xf:10,yl:0,radar:true};
+ const result=opts=>{const hidden=new Set();maskCutIn([m],[back,{...front,...opts}],1000,600,hidden);return [...hidden]};
+ assert.deepEqual(result({}),[1]);
+ for(const opts of [{yl:3.5},{xf:17},{weak:true},{radar:false},{yl:NaN}])assert.deepEqual(result(opts),[]);
+ assert.equal(back.xf,19);
+});
+
+import {CameraFusion} from "../www/assets/camera-fusion.mjs";
+test("a radar cut-in pauses body updates and a clear view resumes the same track",()=>{
+  const f=new CameraFusion();
+  const van=Object.freeze({id:8,xf:8.5,yl:0});
+  const front=Object.freeze({id:9,xf:4.5,yl:0,radar:true});
+  const tick=(t,targets)=>f.observe(targets,[
+    {id:2,x:228,r:308,y:138,b:204,score:.83,type:"van",appearance:[.06,.13,.78,.03]}
+  ],526,330,t,t+90);
+  for(const t of [0,250,500]) tick(t,[van]);
+  assert.equal(f.history.value(8,590),"van");
+  assert.deepEqual(tick(750,[van,front]),[]);
+  assert.equal(f.evidence.get(8).at,500);
+  assert.equal(f.history.value(8,840),"van");
+  assert.equal(tick(1000,[van])[0].id,8);
+  assert.equal(f.evidence.get(8).at,1000);
+});
