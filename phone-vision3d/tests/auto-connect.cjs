@@ -34,7 +34,7 @@ function standIn(saved) {
       if (source.rescue.active || source.rescue.failed) source.endRescue();
       const t = source.lastMsg = performance.now(), push = (service, decoded) => bus.push({ t: t / 1000, service, decoded }, t);
       push("carState", { gearShifter: gear, vEgo: speed });
-      push("modelV2", { frameId: ++frame, position: line(0), laneLines: [-5.2, -1.7, 1.7, 5.2].map(line),
+      push("modelV2", { frameId: window.freezeModel ? frame : ++frame, position: line(0), laneLines: [-5.2, -1.7, 1.7, 5.2].map(line),
         laneLineProbs: [.9, .9, .9, .9], laneLineStds: [.1, .1, .1, .1], roadEdges: [-6, 6].map(line), roadEdgeStds: [.2, .2] });
       push("radarState", { leadOne: { status: true, radar: true, dRel: 25, yRel: 0, vRel: 0, vLeadK: speed, radarTrackId: 3, modelProb: .99 },
         leadTwo: { status: false } });
@@ -222,6 +222,27 @@ const cases = {
     });
     assert.equal(rows[0].meta.format, "carrot-vision3d-recording");
     for (const name of ["carState", "modelV2", "radarState"]) assert.ok(rows.filter(r => r.service === name).length > 10, name);
+    return page;
+  },
+  async "a frozen model expires despite transport heartbeats and recovers on a new frame"(browser) {
+    const page = await open(browser, { host: "192.168.43.7" });
+    await page.evaluate(() => window.drive(15));
+    await page.waitForFunction(() => window.__cv.vehicles.lead && !document.querySelector("#leadTag").hidden);
+    const before = await page.evaluate(() => {
+      window.freezeModel = true;
+      return window.__cv.bus.entry("modelV2").count;
+    });
+    await page.waitForTimeout(2100);
+    const expired = await page.evaluate(() => ({
+      packets: window.__cv.bus.entry("modelV2").count,
+      warning: !document.querySelector("#stale").hidden,
+      lead: !!window.__cv.vehicles.lead,
+    }));
+    assert.ok(expired.packets > before + 5);
+    assert.ok(expired.warning && !expired.lead, JSON.stringify(expired));
+    await page.evaluate(() => { window.freezeModel = false; });
+    await page.waitForFunction(() => document.querySelector("#stale").hidden && window.__cv.vehicles.lead);
+    await page.evaluate(() => clearInterval(window.feed));
     return page;
   },
   async "signal lost while driving"(browser) {

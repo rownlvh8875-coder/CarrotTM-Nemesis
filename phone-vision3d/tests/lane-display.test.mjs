@@ -241,10 +241,17 @@ test('transport heartbeats cannot promote lanes or resurrect a frozen camera aft
   assert.equal(receive(0, 1250), null);
   assert.equal(receive(0, 1800), null);
   assert.equal(independentSamples, 1);
+  assert.equal(clock.frameAt, 0);
+  assert.equal(clock.receipt, 1800);
   assert.equal(receive(1, 1850), geometry);
+  assert.equal(clock.frameAt, 1850);
   display.reset(); // Hidden/resumed while the same socket re-sends the old model.
   assert.equal(receive(1, 2000), null);
+  clock.reset(true); // A socket change does not restart the stale timer.
+  assert.equal(clock.frameAt, 1850);
+  assert.equal(clock.accept(1, 2200), true);
   clock.reset(); // A new source/socket/loop may reuse the same ID.
+  assert.equal(clock.frameAt, -Infinity);
   assert.equal(receive(1, 0), geometry);
   assert.equal(receive(1, 100), geometry);
   assert.equal(receive(1, 50), geometry); // Explicit backward seek within the recording.

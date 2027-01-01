@@ -12,9 +12,10 @@ export class ModelFrameClock {
     this.reset();
   }
 
-  reset() {
+  reset(keepFrameAge = false) {
     this.id = null;
     this.receipt = -Infinity;
+    if (!keepFrameAge) this.frameAt = -Infinity;
   }
 
   accept(id, at) {
@@ -23,6 +24,7 @@ export class ModelFrameClock {
     const repeated = indexed && id === this.id;
     this.id = indexed ? id : null;
     this.receipt = at;
+    if (!repeated) this.frameAt = at;
     return !repeated;
   }
 }

@@ -6452,7 +6452,9 @@ function syncLaneStream(receivedAt = performance.now()) {
     resetLaneScene();
     Bv.reset();
     if (!vehicleCamera.file) vehicleCamera.reset();
-    modelFrames.reset();
+    // A replacement socket may reuse IDs. Keep timing the interruption
+    // until its first model arrives, including the connecting interval.
+    modelFrames.reset(Ny === "live");
     mapScenery.resetPose();
     surroundings.reset();
     passageMotion.reset();
@@ -7209,6 +7211,8 @@ function kb(e) {
   ny.setLevel(a), ry.setLevel(a), hy.setSceneLevel(ty.sceneLevel);
   syncLaneStream();
   const modelClock = laneClockNow();
+  // A live socket can keep resending the same frozen camera model.
+  const modelAge = Ny === "live" ? ageAt(modelFrames.frameAt,e) : zv.age("modelV2",e);
   const sampled = Uv.sample(e);
   const painted = laneDisplay.paint(sampled, modelClock) || (waiting ? emptyRoad : null);
   let o = painted === emptyRoad ? emptyRoad : painted ? sampled : null;
@@ -7216,9 +7220,9 @@ function kb(e) {
     (ny.kerbsOn = thermalEffects.scenery !== "off"),
     (ny.centreOn = $.centreLine !== !1);
   const preview = Ny==="sim" ? structurePreview(My) : null;
-  ny.bridgeSpan = preview ? preview.bridge : (Ny !== "live" || zv.age("modelV2",e) < d.STALL.fadeMs) && mapScenery.placed.visible && !mapScenery.passageState?.confirmedInside
+  ny.bridgeSpan = preview ? preview.bridge : (Ny !== "live" || modelAge < d.STALL.fadeMs) && mapScenery.placed.visible && !mapScenery.passageState?.confirmedInside
     ? ownSpan(mapScenery.guide.state) : 0;
-  const validGrade = painted && !waiting && (Ny !== 'live' || zv.age('modelV2',e)<d.STALL.fadeMs);
+  const validGrade = painted && !waiting && (Ny !== 'live' || modelAge<d.STALL.fadeMs);
   ny.grade.value += ((validGrade ? ny.gradeTarget || 0 : 0)-ny.grade.value)*(1-Math.exp(-t*3));
   const terrain = validGrade ? (preview?.slope ?? ny.gradeTarget ?? 0) : 0;
   const far = validGrade ? (preview?.farSlope ?? ny.farTarget ?? 0) : 0;
@@ -7243,7 +7247,7 @@ function kb(e) {
     trafficPlan.update(e, Ny, stopped, c, my.limit, d.MAX_RANGE_M, o, Mt);
   }
   let l = ty.vehicleLevel * (1 - i),
-    quiet = Ny === "live" ? zv.age(`modelV2`, e) : 0,
+    quiet = Ny === "live" ? modelAge : 0,
     // Old positions are never left standing as if they were live.
     u = quiet > d.STALL.showMs ? Ay : l >= 0.999 ? c : l <= 0.01 ? Ay : c.map((e) => ({ ...e, opacity: e.opacity * l })),
     f = my.update(u, sb, t);
@@ -7257,7 +7261,7 @@ function kb(e) {
   const joining = cutIn.update(u, tb.count > 1 ? ob : null, { speed: n?.vEgo ?? 0, steady: !Ty.reverse && !ownSignal }, e);
   cutInWay.update(joining && u.find(car => car.id === joining.id), tb.count > 1 ? ob : null, n?.vEgo ?? 0, t, (xf, yl, at) => Xe(xf, yl, d.GROUND_LIFT_M + .012, at));
   ry.update(o?.path, f && f.leadBlend > 0.5 ? f.xf : null, t, Vv);
-  let p = zv.age(`modelV2`, e),
+  let p = modelAge,
     m = My?.connection ?? { state: `idle`, text: `` };
   const laneClock = performance.now();
   gb(m, e);
@@ -7327,7 +7331,7 @@ function kb(e) {
     driving: !h && !r && !Ty.reverse && n?.gear !== 'P' && n?.gear !== 'R',
     automatic: $.automaticCamera !== false,
     car: zv.get('carState'), carAge: zv.age('carState', laneClock),
-    model: zv.get('modelV2'), modelAge: zv.age('modelV2', laneClock),
+    model: zv.get('modelV2'), modelAge,
   });
   const passage = mapScenery.passageState;
   // Distant scenery, never a measured hillside or an obstruction.
@@ -7361,7 +7365,7 @@ function kb(e) {
     i < 0.1 &&
     forwardGear &&
     carStateAge < 650 &&
-    zv.age("modelV2", laneClock) < 600;
+    modelAge < 600;
   const vehicle = zv.get("carrotMan");
   const vehicleAge = streamAge("carrotMan", laneClock);
   const gps = surroundings.position(laneClock);
