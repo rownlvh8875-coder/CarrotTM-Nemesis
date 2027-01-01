@@ -336,3 +336,15 @@ test("exit light eases at both ends of the portal and cannot overshoot",()=>{
  assert.ok(portalExposure(1)<.01 && portalExposure(17)>.99);
  for(let d=0;d<20;d+=.25)assert.ok(portalExposure(d)<=portalExposure(d+.25));
 });
+
+import {shadeGeometry as bridgeShade} from "../www/assets/scene-light.mjs";
+import {co as DeckGeometry,Xa as DeckAttribute} from "../www/assets/three-runtime.js";
+test("shadow tracks the deck taper and only uses rendered pier locations",()=>{
+ const d={kind:"deck",raise:1,width:12,rings:[[[0,0,1,1],[0,20,1,.5]]],piers:[[0,8]]};
+ const geom=bridgeShade({Geometry:DeckGeometry,Attribute:DeckAttribute},[d],1);
+ const p=geom.getAttribute("position");
+ assert.equal(p.count,21);
+ assert.ok(Math.abs(p.getX(17))<Math.abs(p.getX(13)));
+ assert.ok(geom.index.array.every(i=>i<p.count));
+ assert.equal(bridgeShade({Geometry:DeckGeometry,Attribute:DeckAttribute},[{...d,raise:2}],1).getAttribute("position").count,8);
+});

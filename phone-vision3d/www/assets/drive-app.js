@@ -3570,19 +3570,19 @@ var Qm = class {
             .replace(
               `#include <common>`,
               `#include <common>
-varying vec2 vFlow;`,
+varying vec2 vFlow; varying float railY;`,
             )
             .replace(
               `#include <begin_vertex>`,
               `#include <begin_vertex>
-vFlow = vec2(-position.z, -position.x);`,
+vFlow = vec2(-position.z, -position.x); railY=position.y;`,
             )),
           (e.fragmentShader = e.fragmentShader
             .replace(
               `#include <common>`,
               [
                 `#include <common>`,
-                `varying vec2 vFlow;`,
+                `varying vec2 vFlow; varying float railY;`,
                 `uniform vec4 uFlow;`,
                 `uniform vec3 uFlowAmp;`,
                 `uniform vec3 uGrain;`,
@@ -3625,6 +3625,12 @@ vFlow = vec2(-position.z, -position.x);`,
                 `diffuseColor.rgb = mix(flowBase, diffuseColor.rgb, vColor.a);`,
                 `#endif`,
                 `float tunnel = portals.z * smoothstep(-3.,7.,vFlow.x-portals.x) * smoothstep(-3.,14.,portals.y-vFlow.x);
+                // Use travelled distance so concrete joints stay fixed as the car passes.
+                float panel=abs(fract(vFlow.x/4.+3.*uFlow.z)-.5)*4.;
+                float px=max(.01,fwidth(vFlow.x));
+                float joint=(1.-smoothstep(.018,.025+px,panel))*(1.-smoothstep(.10,.65,px));
+                float capLine=1.-smoothstep(.014,.026+fwidth(railY),abs(railY-.59));
+                diffuseColor.rgb *= 1.-smoothstep(.19,.34,railY)*(.22*joint+.16*capLine);
                 float lampD=abs(fract((vFlow.x-portals.x)/9.)-.5);
                 float pool=(1.-smoothstep(.0,.48,lampD))*(1.-smoothstep(.8,3.,fwidth(vFlow.x)));
                 float sides=smoothstep(1.5,5.,abs(vFlow.y));
@@ -6208,7 +6214,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.23.0";
+const appVersion = "3.24.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
