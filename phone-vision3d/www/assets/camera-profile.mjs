@@ -200,3 +200,28 @@ export function recedingRear(entry,car,match,width,at) {
   entry.fullRear={...prev,at,x:car.xf};
   return true;
 }
+
+// Relative change only, never a tunnel detector by itself. No frames kept.
+export class PortalExposure {
+  reset() { this.at=undefined; this.baseline=undefined; this.sign=0; this.hits=0; }
+  observe(value,at) {
+    if (!Number.isFinite(value) || value<3 || value>252 || !Number.isFinite(at)) return;
+    if (at<=this.at) return;
+    if (this.at===undefined || at-this.at>1200) {
+      this.reset(); this.at=at; this.baseline=value; return;
+    }
+    const change=value-this.baseline;
+    const direction=Math.abs(change)>Math.max(15,this.baseline*.25) ? Math.sign(change) : 0;
+    this.hits=direction===this.sign ? this.hits+1 : 1;
+    this.sign=direction;
+    this.baseline+=change*(1-Math.exp(-(at-this.at)/3500));
+    this.at=at;
+  }
+  bias(state,now) {
+    if (!state || state.kind===6 || state.held || state.recovering || this.hits<3 ||
+        !(now>=this.at && now-this.at<750)) return 0;
+    if (this.sign===-1 && state.entry>=-18 && state.entry<25) return .20;
+    if (this.sign===1 && state.confirmedInside && state.exit>=0 && state.exit<40) return -.22;
+    return 0;
+  }
+}

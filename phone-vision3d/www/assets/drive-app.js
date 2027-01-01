@@ -6177,7 +6177,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.87.0";
+const appVersion = "2.88.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7193,7 +7193,8 @@ function kb(e) {
   // Without an answer of the weather service some fair weather clouds are only scenery.
   ty.backdrop.setting({ cover: overhead === dry ? .32 : overhead.cloud, night: Zv !== "light", tunnelLight, low: thermalEffects === d.QUALITY.levels.low }, t);
   ty.backdrop.setCity(mapScenery.placed.visible ? mapScenery.city : Ny === "live" ? 0 : null, t);
-  const eye = portalLight(ny.portals.value,mapScenery.passageState,t);
+  const exposureBias = liveRoad ? vehicleCamera.exposure?.bias(mapScenery.passageState,e) ?? 0 : 0;
+  const eye = Math.max(0,Math.min(1,portalLight(ny.portals.value,mapScenery.passageState,t)+exposureBias));
   ny.tunnelShade.value += (eye-ny.tunnelShade.value)*(1-Math.exp(-Math.min(t,.1)*3));
   ny.mouths = mapScenery.mouths();
   ny.wet.value = falling.update(fallingHere(), {

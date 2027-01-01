@@ -35,6 +35,7 @@ async function open(name) {
     {executionProviders:["wasm"], graphOptimizationLevel:"all"});
 }
 
+let sceneLight = null;
 function brightenDarkFrames(pixels,w,h) {
   let count=0, sum=0;
   for (let y=Math.floor(h*.18); y<h*.70; y+=3) for (let x=0; x<w; x+=10) {
@@ -42,7 +43,7 @@ function brightenDarkFrames(pixels,w,h) {
     sum += pixels[i]+pixels[i+1]+pixels[i+2];
     count+=3;
   }
-  const light=sum/count;
+  const light=sceneLight=sum/count;
   if (light >= 68) return light;
   for (let i=0;i<pixels.length;i+=4) {
     pixels[i]=lift[pixels[i]];
@@ -199,8 +200,9 @@ self.onmessage = async ({data}) => {
       data.pixels=readPicture(data.picture,data.width,data.height);
       if (!data.pixels) { self.postMessage({unreadable:true}); return; }
     }
+    sceneLight = null;
     const boxes=await run(data);
-    self.postMessage({boxes,users,riders,elapsed:Math.round(performance.now()-start),personal:!!personal});
+    self.postMessage({boxes,users,riders,sceneLight,elapsed:Math.round(performance.now()-start),personal:!!personal});
   } catch {
     self.postMessage({failed:true});
   }

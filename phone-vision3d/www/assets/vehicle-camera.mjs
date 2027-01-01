@@ -1,3 +1,4 @@
+import {PortalExposure} from "./camera-profile.mjs";
 import {names} from "./vehicle-types.mjs";
 import {trackHints} from "./rider-hint.mjs";
 import {CameraFusion,frameTime,cropBudget} from "./camera-fusion.mjs";
@@ -84,6 +85,7 @@ export class VehicleCamera {
     this.fusion.clear();
     this.users.clear();
     this.horizon.clear();
+    (this.exposure ??= new PortalExposure()).reset();
     this.previewBoxes=[];
     this.personalStatus.hidden=!this.personal || !this.enabled;
     this.personalStatus.textContent="개인 모델 선택됨 · 영상 입력 대기";
@@ -303,7 +305,7 @@ export class VehicleCamera {
     this.nextFrame=0;
   }
 
-  receive({boxes,users,riders,elapsed}) {
+  receive({boxes,users,riders,elapsed,sceneLight}) {
     const job=this.pending;
     this.pending=null;
     if (!job) return;
@@ -324,6 +326,7 @@ export class VehicleCamera {
       return;
     }
     const now=performance.now();
+    if (now>=at && now-at<750) this.exposure?.observe(sceneLight,at);
     this.workerMs=Number.isFinite(elapsed) ? elapsed : 0;
     const {rest}=cameraSchedule(this.cropLimit,job.warm,this.workerMs,job.sustained);
     this.nextFrame=Math.max(this.nextFrame,now+rest);

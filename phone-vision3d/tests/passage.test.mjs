@@ -198,3 +198,19 @@ test("lighting adapts before the exit and releases without a GPS fix",async()=>{
   portalLight(v,{...p,kind:6},.05);
   assert.equal(v.z,0);
 });
+
+test("camera exposure affects only lighting near mapped portals after three fresh samples",async()=>{
+ const {PortalExposure}=await import("../www/assets/camera-profile.mjs");
+ const c=new PortalExposure(), p={kind:4,entry:10,exit:240};
+ c.observe(130,0);c.observe(45,200);c.observe(43,400);
+ assert.equal(c.bias(p,400),0);
+ c.observe(46,600);
+ assert.ok(c.bias(p,610)>0);
+ for(const state of [null,{...p,entry:100},{...p,held:true},{...p,kind:6}])assert.equal(c.bias(state,610),0);
+ assert.equal(c.bias(p,1450),0);
+ c.observe(35,3000);
+ for(let i=1;i<=3;i++)c.observe(159,3000+i*200);
+ assert.ok(c.bias({...p,entry:-120,exit:12,confirmedInside:true},3700)<0);
+ c.reset();
+ assert.equal(c.bias(p,3800),0);
+});
