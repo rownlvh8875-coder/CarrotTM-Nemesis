@@ -34,7 +34,7 @@ import { mouthAt } from "./street-marks.mjs";
 import { duskLook } from "./dusk.mjs";
 import { bindSignalReview } from "./signal-panel.mjs";
 import { pictureService, SignalPictures } from "./signal-pictures.mjs";
-import { dry, Falling, fallingDemo, fallingNow, weatherHaze, greyShare, greySky } from "./falling.mjs";
+import { dry, Falling, fallingDemo, demoSun, surfaceWet, fallingNow, weatherHaze, greyShare, greySky } from "./falling.mjs";
 import { LeadAway, Chime } from "./lead-away.mjs";
 import { DriveCheck, driveLines, driveNote } from "./drive-check.mjs";
 import { postedLimit, LimitSign } from "./speed-limit.mjs";
@@ -3584,8 +3584,10 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
                 `diffuseColor.rgb *= 1.0 + 0.34 * smoothstep(6.0, 70.0, vFlow.x);`,
                 // A wet road is darker and, seen at a flat angle, has the sky in it.
                 `float ripple = clamp(.77 + .42 * flowA + grain*.55, .48, 1.24);
-                float puddle = ripple * (1.0 - .16 * flowB);`,
+                float puddle = clamp(ripple * (1.0 - .16 * flowB),.32,1.);`,
                 `diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - .3 * uWet), uWetSky, uWet * puddle * (.14 + .42 * smoothstep(4.0, 55.0, vFlow.x)));`,
+                `float shine = (1.-smoothstep(.2,1.5,abs(abs(vFlow.y)-1.1)))*smoothstep(1.,11.,vFlow.x)*(1.-smoothstep(18.,42.,vFlow.x));`,
+                `diffuseColor.rgb += vec3(.026,.025,.022)*uWet*ownLamp*shine*puddle;`,
                 `#ifdef USE_COLOR_ALPHA`,
                 `diffuseColor.rgb = mix(flowBase, diffuseColor.rgb, vColor.a);`,
                 `#endif`,
@@ -6190,7 +6192,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.38.0";
+const appVersion = "3.39.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6229,7 +6231,7 @@ function Yv(e, t) {
 }
 var Xv = new Nv();
 var Zv = `dark`;
-var Qv = () => S_(Date.now(), Jv.lat, Jv.lon);
+var Qv = () => Ny==="sim" && My ? demoSun(My.time) : S_(Date.now(), Jv.lat, Jv.lon);
 var $v = () => ($.theme === `auto` ? C_(Qv(), Zv) : $.theme);
 Zv = $v();
 var ey = () => d.THEMES[Zv];
@@ -6572,6 +6574,13 @@ function Iy(e, t = {}) {
     (Ny = e),
     (My = Fy(e, t)),
     My.start();
+  // Do not carry a simulated night, downpour or tunnel onto the real road.
+  skyGrey = falling.level = ny.wet.value = mapScenery.wet.value = 0;
+  falling.kind = null;
+  falling.mesh.visible = false;
+  ty.terrainLift.value = ty.terrainLift.far.value = ny.gradeTarget = ny.farTarget = 0;
+  ty.insideView = 0;
+  if ($.theme==="auto") { Zv=$v(); Ly(); }
   // Open on the road, not on the turn away from the parked view.
   if (e === "live") ty.showcase = 0;
   if (e === "sim") {
@@ -6583,8 +6592,6 @@ function Iy(e, t = {}) {
     }
     Ty.parked = Ty.want = false;
     ty.setParked(false,true);
-    ty.terrainLift.value = ty.terrainLift.far.value = ny.gradeTarget = ny.farTarget = 0;
-    ty.insideView = 0;
   }
   let n = new URL(location.href);
   n.searchParams.set(`src`, e),
@@ -7234,16 +7241,17 @@ function kb(e) {
   ty.mist = weatherHaze(overhead,tunnelLight || h,ty.mist ?? 0,t);
   ty.scene.fog.far = d.FOG_FAR - ty.mist*30;
   // Without an answer of the weather service some fair weather clouds are only scenery.
-  ty.backdrop.setting({ cover: overhead === dry ? .32 : overhead.cloud, night: Zv !== "light", tunnelLight, low: thermalEffects === d.QUALITY.levels.low }, t);
+  ty.backdrop.setting({ raining: !!overhead.kind, cover: overhead === dry ? .32 : overhead.cloud, night: Zv !== "light", tunnelLight, low: thermalEffects === d.QUALITY.levels.low }, t);
   ty.backdrop.setCity(mapScenery.placed.visible ? mapScenery.city : Ny === "live" ? 0 : null, t);
   const exposureBias = liveRoad ? vehicleCamera.exposure?.bias(mapScenery.passageState,e) ?? 0 : 0;
   const eye = Math.max(0,Math.min(1,portalLight(ny.portals.value,mapScenery.passageState,t)+exposureBias));
   ny.tunnelShade.value += (eye-ny.tunnelShade.value)*(1-Math.exp(-Math.min(t,.1)*3));
   ny.mouths = mapScenery.mouths();
-  ny.wet.value = falling.update(overhead, {
+  const rainNow = falling.update(overhead, {
     shown: h || mapScenery.passageState?.confirmedInside ? 0 : a, speed: n?.vEgo ?? 0,
     quality: thermalEffects === d.QUALITY.levels.low ? "low" : thermalEffects === d.QUALITY.levels.medium ? "medium" : "high", light: Zv === "light",
   }, t);
+  ny.wet.value = surfaceWet(ny.wet.value,rainNow,t,tunnelLight || h);
   mapScenery.wet.value = ny.wet.value;
   mapScenery.wetSky.value = ny.wetSky.value;
   nightLights.update(u, lampsOn, t, ny.wet.value);
@@ -7419,6 +7427,7 @@ function kb(e) {
     if (s && c && !mapNoticeShown) showMapNotice(), (mapNoticeShown = true);
     Xv.update(e, s, s, c);
     updateWeatherLine(e);
+    if(Ny==="sim" && $.theme==="auto" && $v()!==Zv) { Zv=$v(); Ly(); }
     easeSky(.2);
     let u =
       !h && a.known && a.status !== `calibrated`

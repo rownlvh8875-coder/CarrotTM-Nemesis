@@ -20,8 +20,11 @@ export function fallingNow(current) {
 }
 
 /** The simulated drive shows both for a while. */
-export const fallingDemo = time => time >= 72 && time < 84 ? { kind: "rain", amount: .7, cloud: 1 }
+export const fallingDemo = elapsed => {
+  const time=elapsed%120;
+  return time >= 72 && time < 84 ? { kind: "rain", amount: .7, cloud: 1 }
   : time >= 104 && time < 114 ? { kind: "snow", amount: .7, cloud: 1 } : dry;
+};
 
 /** How grey the sky is, 0 to 1: more with more rain. */
 export const greyShare = falling => falling.kind ? .55 + .3 * falling.amount : Math.max(0, falling.cloud - .7) * 1.3;
@@ -86,6 +89,7 @@ diffuseColor.a *= vFall.z * mix(1.0 - vFall.x * vFall.x, 1.0 - smoothstep(.45, 1
 
   /** `shown` is 0 where nothing may fall, such as in a tunnel. Returns how wet the road looks. */
   update(falling, { shown = 1, speed = 0, quality = "high", light = true }, dt) {
+    if (shown===0) { this.mesh.visible=false; this.level=0; this.kind=null; return 0; }
     const goal = falling.kind && (!this.kind || this.kind === falling.kind) ? falling.amount * shown : 0;
     this.level += clamp(goal - this.level, -dt * .8, dt * .5);
     if (this.level < .01 && !goal) this.kind = null;
@@ -111,4 +115,14 @@ export function weatherHaze(weather, inside, previous, dt) {
   const target = inside ? 0 : weather?.mist ? 1 :
     weather?.kind ? .48*clamp(Number(weather.amount)||0,0,1) : 0;
   return previous+(target-previous)*(1-Math.exp(-clamp(dt,0,.1)*(inside?4:1.25)));
+}
+
+// The demonstration cycles through twilight twice each two minutes.
+export function demoSun(seconds) {
+  return 22*Math.cos(((seconds%120)-28)*Math.PI/60);
+}
+export function surfaceWet(previous,current,dt,covered) {
+  const t=Math.min(.1,Math.max(0,dt));
+  if (covered) return Math.max(0,previous-t*1.8);
+  return Math.max(current,previous-t*.14,0);
 }

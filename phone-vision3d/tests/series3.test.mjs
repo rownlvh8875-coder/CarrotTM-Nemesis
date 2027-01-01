@@ -562,3 +562,22 @@ test("low houses get a separate finish without decorating anonymous warehouses o
  assert.equal(frontageCode(1,true,3,4),1.25);
  assert.equal(frontageCode(2,false,10,3),2);
 });
+
+import {demoSun,surfaceWet,fallingDemo as tourWeather} from "../www/assets/falling.mjs";
+test("the auto tour reaches night rain and returns to daylight without changing the live clock",()=>{
+ assert.ok(demoSun(20)>10 && demoSun(78)<-10 && demoSun(119)>0);
+ assert.equal(tourWeather(198).kind,"rain");
+ assert.equal(tourWeather(228).kind,"snow");
+ assert.equal(demoSun(120),demoSun(0));
+ assert.equal(surfaceWet(0,.7,.02,false),.7);
+ assert.ok(surfaceWet(.7,0,.1,true)<surfaceWet(.7,0,.1,false));
+ assert.equal(surfaceWet(0,.8,.1,true),0);
+});
+
+test("the first covered frame stops precipitation geometry",async()=>{
+ const {Falling}=await import("../www/assets/falling.mjs");
+ const f=Object.assign(Object.create(Falling.prototype),{mesh:{visible:true},level:.7,kind:"rain"});
+ assert.equal(f.update({kind:"rain",amount:.7},{shown:0},.016),0);
+ assert.equal(f.mesh.visible,false);
+ assert.equal(f.kind,null);
+});

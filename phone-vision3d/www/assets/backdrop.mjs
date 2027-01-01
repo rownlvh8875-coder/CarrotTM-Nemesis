@@ -10,6 +10,10 @@ uniform float ownLamp;
 vec3 headLight(vec3 colour, vec2 p) {
   float wide = 2.6 + .16 * max(0.0, p.x);
   float cone = smoothstep(-1.0, 9.0, p.x) * (1.0 - smoothstep(14.0, 75.0, p.x)) * (1.0 - smoothstep(wide * .45, wide * 1.5, abs(p.y)));
+  // Overlapping low beams soften the single bright spot immediately ahead.
+  float separation=.94+.021*max(0.,p.x);
+  float beam=1.-smoothstep(.12,1.65+.08*max(0.,p.x),abs(abs(p.y)-separation));
+  cone*=.78+.31*beam;
   return colour * (1.0 + 2.8 * ownLamp * cone) + vec3(.016, .0145, .011) * ownLamp * cone;
 }`;
 /** A road far away: it keeps a little of its tone in the haze and only then ends in the ground. */
@@ -110,7 +114,7 @@ if (look.y > .0) {
       vec2 field = look.xz / (look.y + .35) * 46.0, cell = floor(field), off = fract(field) - .5;
       float pick = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
       diffuseColor.rgb += vec3(.55, .6, .7) * step(.955, pick) * (pick - .945) * 16.0 * (1.0 - smoothstep(.04, .16, length(off))) *
-        (1.0 - cloud) * (1.0 - skyCover) * smoothstep(.05, .2, look.y);
+        (1.0 - cloud) * (1.0 - smoothstep(.32,.66,skyCover)) * smoothstep(.05, .2, look.y);
     }
   }
 }`);
@@ -180,9 +184,10 @@ diffuseColor.rgb = headLight(diffuseColor.rgb, vSpot);`);
   }
 
   /** Clouds come and go slowly. `low`: nothing but the plain colours. */
-  setting({ cover, night, low, tunnelLight=false }, dt) {
+  setting({ cover, night, low, tunnelLight=false, raining=false }, dt) {
     const now = this.sky.skyCover;
-    now.value += Math.max(-dt * .12, Math.min(dt * .12, Math.max(0, Math.min(1, cover)) - now.value));
+    const target=raining ? Math.max(.86,cover) : cover;
+    now.value += Math.max(-dt * .12, Math.min(dt * (raining ? .62 : .12), Math.max(0, Math.min(1, target)) - now.value));
     this.sky.skyNight.value = night ? 1 : 0;
     this.ground.ownLamp.value += ((night || tunnelLight ? 1 : 0) - this.ground.ownLamp.value) * Math.min(1, dt * 4);
     this.sky.skyDetail.value = this.ground.groundDetail.value = low ? 0 : 1;
