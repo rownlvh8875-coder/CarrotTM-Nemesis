@@ -172,10 +172,23 @@ export class PassageLayer {
 
   // An open cross-section keeps the car, path and detected vehicles in view.
   // The cap and walls share the projected centreline and measured OSM width.
-  draw(kind, entry, exit) {
+  preview(profile,theme) {
+    const {entry,exit} = profile;
+    this.active = true;
+    this.draw(passageKinds.tunnel,entry,exit,profile);
+    this.material.color.set(theme === 'light' ? '#7f888b' : '#577081');
+    this.material.opacity = 1;
+    this.mesh.visible = true;
+    this.badge.hidden = exit < 0;
+    const text = '모의 터널 · ' + (entry>0 ? '입구 '+Math.round(entry) : '출구까지 '+Math.max(0,Math.round(exit))) + ' m';
+    if(this.badge.textContent!==text) this.badge.textContent=text;
+    return this.state = {kind:passageKinds.tunnel,entry,exit,alpha:1,confirmedInside:entry<=0 && exit>=0};
+  }
+
+  draw(kind, entry, exit, profile=null) {
     const start = Math.max(-24, entry);
     const end = Math.min(126, exit);
-    const width = geometry.widthMetres() / 2;
+    const width = profile ? 6.8 : geometry.widthMetres() / 2;
     const covered = kind !== passageKinds.cutting;
     const height = covered ? 4.7 : 2.4;
     let i = 0;
@@ -187,8 +200,8 @@ export class PassageLayer {
       }
     };
     const cross = x => {
-      const center = -geometry.centerLeft(x);
-      const floor = geometry.floorHeight(x);
+      const center = profile ? profile.center(x) : -geometry.centerLeft(x);
+      const floor = profile ? 0 : geometry.floorHeight(x);
       const lip = covered ? 0 : 1.4;
       return [[center-width, floor, -x], [center-width-lip, floor+height, -x],
         [center+width+lip, floor+height, -x], [center+width, floor, -x]];
@@ -220,7 +233,7 @@ export class PassageLayer {
       }
       if (covered) for (const x of [entry, exit]) {
         if (x < -24 || x > 126) continue;
-        const center = -geometry.centerLeft(x), floor = geometry.floorHeight(x);
+        const center = profile ? profile.center(x) : -geometry.centerLeft(x), floor = profile ? 0 : geometry.floorHeight(x);
         const steps = kind === passageKinds.tunnel ? 12 : 1;
         const depth = Math.min(.85, (exit-entry)/3) * (x === entry ? 1 : -1);
         const rim = (u,outer=0,z=0) => [center + (width+outer)*u, floor+crown(kind,width,u)+outer, -x-z];

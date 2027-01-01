@@ -1,5 +1,5 @@
 import { sceneryObject, addRoadLevels } from './map-scenery.js';
-import { RoadNet, roadWay } from './road-levels.mjs';
+import { RoadNet, roadWay, assignPiers } from './road-levels.mjs';
 
 const sampleStep = 2;
 const blockLength = 44;
@@ -100,7 +100,7 @@ export class SimulationMap {
   // Blocks that a side road or a ramp runs through stay free of houses.
   taken(station, sign) {
     const at = ((station % circuit) + circuit) % circuit, near = (from, to) => at + blockLength > from && at < to;
-    return near(places.junction - 12, places.junction + 12) || near(places.overpass - 16, places.overpass + 16) ||
+    return (this.structures && (near(48,202) || near(665,891))) || near(places.junction - 12, places.junction + 12) || near(places.overpass - 16, places.overpass + 16) ||
       sign < 0 && (near(places.exit - 10, places.exit + 150) || near(places.merge - 150, places.merge + 10));
   }
 
@@ -108,6 +108,7 @@ export class SimulationMap {
   roads(first, last) {
     const net = new RoadNet(), objects = [], from = first * chunkLength, to = (last + 3) * chunkLength;
     const lane = -this.roadEdges[0] > 0 ? this.roadEdges[0] : this.roadEdges[1];
+    const piers = [];
     const middle = (this.roadEdges[0] + this.roadEdges[1]) / 2, crossings = [];
     const add = (tags, points, keys) => {
       const way = net.add({...roadWay(tags), scale: 1}, points, keys.map((k, i) => k ?? `${tags.id}/${i}`));
@@ -130,6 +131,7 @@ export class SimulationMap {
             crossings.push([this.point(s - 6.4, d), this.point(s + 6.4, d)]);
           }
         } else if (name === 'overpass') {
+          if(this.structures) piers.push(...line([[6,30],[2.2,11],[-2.2,-11],[-6,-30]]));
           add({id: 'west' + s, highway: 'primary', lanes: '4'}, line([[24, 150], [18, 90]]), [null, 'west' + s]);
           add({id: name + s, highway: 'primary', lanes: '4', bridge: 'yes', layer: '1'}, line([[18, 90], [6, 30], [-6, -30], [-18, -90]]), ['west' + s, null, null, 'east' + s]);
           add({id: 'east' + s, highway: 'primary', lanes: '4'}, line([[-18, -90], [-24, -150]]), ['east' + s, null]);
@@ -146,6 +148,7 @@ export class SimulationMap {
     for (const s of [...stops].sort((a, b) => a - b)) { main.push(this.point(s, middle)); mainKeys.push(joints.get(s) ?? 'm' + s); }
     add({id: 'main', highway: 'trunk', oneway: 'yes', lanes: '3'}, main, mainKeys);
     addRoadLevels(net, objects, { bridge: 0, crossing: 0 });
+    if(piers.length) assignPiers(objects,piers);
     for (const line of crossings) objects.push({...sceneryObject('crossing', false, [line], 0, 3.4), step: .86});
     this.map.net = net;
     return objects.filter(item => item.kind !== 'patch');
@@ -182,4 +185,19 @@ export class SimulationMap {
     const course = Math.PI / 2 - this.roadHeading(ego.s) - Math.atan2(ego.vd, Math.max(1, ego.v));
     return { x, y, course, scale: 1 };
   }
+}
+
+
+export function structurePreview(source) {
+  const at = source.ego.s % circuit;
+  const bridge = at >= 675 && at < 886 ? 886-at : 0;
+  const entry = 65-at, exit = 196-at;
+  const tunnel = exit > -24 ? {entry, exit,
+    center: x => -source.toEgo(source.ego.s+x,0).yl} : null;
+  return {bridge,tunnel};
+}
+
+export function structureZone(s) {
+  const at = ((s % circuit) + circuit) % circuit;
+  return (at>=48 && at<=202) || (at>=379 && at<=421) || (at>=665 && at<=891);
 }

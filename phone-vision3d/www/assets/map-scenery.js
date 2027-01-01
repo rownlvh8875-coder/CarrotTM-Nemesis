@@ -820,13 +820,13 @@ export class SceneryMapLayer {
     return false;
   }
 
-  update({ enabled, speed = 0, pose, now, dt, low, theme, trackPassage, motion, yawRate, observedLeft }) {
+  update({ enabled, speed = 0, pose, now, dt, low, theme, trackPassage, demo, motion, yawRate, observedLeft }) {
     if (!enabled || !this.map) {
       if (this.passage.active) this.passage.reset();
       this.hidePose();
       return;
     }
-    let state = this.passage.update(trackPassage, pose, motion, yawRate, now, theme);
+    let state = demo && !trackPassage ? this.passage.preview(demo,theme) : this.passage.update(trackPassage, pose, motion, yawRate, now, theme);
     if (this.pendingOfflineMap && !state?.estimated && !state?.recovering) {
       this.use(this.pendingOfflineMap, this.source);
       state = this.passage.update(trackPassage, pose, motion, yawRate, now, theme);

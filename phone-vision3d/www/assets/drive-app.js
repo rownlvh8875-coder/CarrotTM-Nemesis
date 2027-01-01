@@ -84,7 +84,7 @@ import {
 } from "./three-runtime.js";
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate, portalLight } from "./passage-layer.js";
-import { SimulationMap, nextExit } from "./simulation-map.js";
+import { SimulationMap, nextExit, structurePreview, structureZone } from "./simulation-map.js";
 import { FirstDraw } from "./first-draw.mjs";
 import { edgeRelief } from "./surface-roads.mjs";
 import { SceneryMapLayer, mapPose, mapPosition, connectScenerySettings } from "./map-scenery.js";
@@ -6177,7 +6177,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.88.0";
+const appVersion = "2.89.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6523,9 +6523,10 @@ var Py = !1;
 function Fy(e, t = {}) {
   if (e === `live`) return new Ke(zv, { host: t.host ?? $.host, tracks: $.tracks });
   if (e === `replay`) return new Te(zv, { url: t.url ?? null, file: t.file ?? null, rate: $.rate });
-  let n = new ge(zv, { tracks: $.tracks, intro: !Fv.has(`simStart`) });
+  let n = new ge(zv, { tracks: $.tracks, intro: !t.structures && !Fv.has(`simStart`) });
+  n.structures = !!t.structures;
   return (
-    Fv.has(`simStart`) &&
+    !n.structures && Fv.has(`simStart`) &&
       n.fastForward(Math.max(0, Math.min(600, Number(Fv.get(`simStart`)) || 0))),
     n
   );
@@ -6539,6 +6540,7 @@ function Iy(e, t = {}) {
   ty.driveOrbit.reset(performance.now());
   replayScenery = t.mapDemo ?? null;
   simulatedScenery = e === "sim" ? new SimulationMap(te, w) : null;
+  if (simulatedScenery) simulatedScenery.structures = !!t.structures;
   selectBackdrop();
   mapScenery.resetPose();
   passageMotion.reset();
@@ -6554,6 +6556,11 @@ function Iy(e, t = {}) {
     My.start();
   // Open on the road, not on the turn away from the parked view.
   if (e === "live") ty.showcase = 0;
+  if (e === "sim" && My.structures) {
+    Ty.parked = Ty.want = false;
+    ty.setParked(false,true);
+    ty.insideView = 0;
+  }
   let n = new URL(location.href);
   n.searchParams.set(`src`, e),
     e === `live` && My.host ? n.searchParams.set(`host`, My.host) : n.searchParams.delete(`host`),
@@ -6967,6 +6974,10 @@ const phonePanel = new PhonePanel({
   onBlocked: () => Vy("정차 후 길게 누르면 설정이 열립니다.", 2500),
   allowed: () => mayOpenPanel(Ny, zv.get("carState")?.vEgo, zv.age("carState", performance.now())),
 });
+document.getElementById("panelStructures").addEventListener("click", () => {
+  phonePanel.close();
+  Iy("sim", {structures:true});
+});
 const checkSignalReview = bindSignalReview(phonePanel, document.getElementById("reviewFile"),
   document.getElementById("reviewStatus"), () => Wv.active);
 // Before the first area is requested: what is sent, and where to switch it off.
@@ -7120,7 +7131,8 @@ function kb(e) {
   cb(o),
     (ny.kerbsOn = thermalEffects.scenery !== "off"),
     (ny.centreOn = $.centreLine !== !1);
-  ny.bridgeSpan = (Ny !== "live" || zv.age("modelV2",e) < d.STALL.fadeMs) && mapScenery.placed.visible && !mapScenery.passageState?.confirmedInside
+  const preview = Ny==="sim" && My?.structures ? structurePreview(My) : null;
+  ny.bridgeSpan = preview ? preview.bridge : (Ny !== "live" || zv.age("modelV2",e) < d.STALL.fadeMs) && mapScenery.placed.visible && !mapScenery.passageState?.confirmedInside
     ? ownSpan(mapScenery.guide.state) : 0;
   ny.bridgeAmount += (Number(ny.bridgeSpan>0)-ny.bridgeAmount)*(1-Math.exp(-Math.min(.1,t)*5));
   let s = Bv.traffic(tb.count > 1 ? ob : null);
@@ -7162,7 +7174,7 @@ function kb(e) {
     g = h ? null : at(zv.get(`selfdriveState`));
   __(Wy, "is-fading", !h && quiet > d.STALL.fadeMs && Number.isFinite(quiet));
   const people = Ny === "live" ? vehicleCamera.users.sample(e, n?.vEgo ?? 0, u)
-    : Ny === "sim" && Fv.get("people") !== "0" ? demoUsers(e, o) : Ay;
+    : Ny === "sim" && !preview && Fv.get("people") !== "0" ? demoUsers(e, o) : Ay;
   shownUsers = people;
   if (people.length && !roadUserFigures) roadUserFigures = new RoadUserFigures(ty.scene, ey().roadUser);
   roadUserFigures?.update(people, h || quiet > d.STALL.fadeMs ? 0 : l, (xf, yl, at) => Xe(xf, yl, 0, at), t);
@@ -7182,7 +7194,7 @@ function kb(e) {
       // Cars and people are only ever drawn when they were observed.
       mode: thermalEffects.scenery === "off" ? "off" : "trees",
       limitKph: null,
-      blocked: mapScenery.placed.visible ? (forward, left) => mapScenery.onStreet(forward, left) || mapScenery.inHouse(forward, left) : null,
+      blocked: mapScenery.placed.visible ? (forward, left) => (preview && structureZone(My.ego.s+forward)) || mapScenery.onStreet(forward, left) || mapScenery.inHouse(forward, left) : null,
       closed: Ny === "sim" ? _v(fy, null, t) : { ..._v(fy, h ? null : s, t), left: !0 },
     }),
     !h && n && ((Vv = (Vv + n.vEgo * t) % Hv), ny.setTravel(Vv, n.vEgo, t),
@@ -7259,7 +7271,7 @@ function kb(e) {
   // Lane marks that fade for a moment must not take the streets with them.
   if (roadActive || standing) parkedMap.roadAt = laneClock;
   const lasting = forwardGear && !h && !T && laneClock - parkedMap.roadAt < 1500;
-  const useSceneryMap =
+  const useSceneryMap = !!preview ||
     (roadActive || standing || lasting || continuingPassage) && !Ty.reverse && $.scenery === "map";
   const sceneryPose = !useSceneryMap
     ? null
@@ -7277,6 +7289,7 @@ function kb(e) {
   if (simulatedScenery && !sceneryPose && $.scenery === "map" && My?.ego?.s > 30) simulatedScenery.prepare(My.ego.s);
   mapScenery.update({
     enabled: useSceneryMap,
+    demo: preview?.tunnel,
     trackPassage: Ny === "live",
     motion: passageMotion.at(laneClock),
     yawRate: passageYawRate(zv.get("livePose"), zv.age("livePose", laneClock)),

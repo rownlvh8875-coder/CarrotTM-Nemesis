@@ -214,3 +214,14 @@ test("camera exposure affects only lighting near mapped portals after three fres
  c.reset();
  assert.equal(c.bias(p,3800),0);
 });
+
+import {structurePreview} from '../www/assets/simulation-map.js';
+test('preview tunnel follows a curved simulated road and resets beyond the bridge',()=>{
+  const at=s=>structurePreview({ego:{s},toEgo:x=>({yl:(x-s)*.2})});
+  assert.equal(at(0).tunnel.entry,65);
+  assert.equal(at(90).tunnel.center(20),-4);
+  assert.equal(at(400).tunnel,null);
+  assert.equal(at(705).bridge,181);
+  assert.equal(at(900).bridge,0);
+  assert.equal(at(1056).tunnel.entry,65);
+});
