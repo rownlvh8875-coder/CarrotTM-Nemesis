@@ -202,7 +202,12 @@ async function main() {
       const {vehicles,ego}=window.__cv;
       const own=new Set(ego.group.children.map(m=>m.geometry));
       const traffic=[vehicles.near,vehicles.far,...Array.from(vehicles.typed.values(),v=>v.batch)];
-      return vehicles.near.meshes.some(m=>m.userData.part==="Body" && m.count===1)
+      const shared=parts=>parts.every(m=>m.instanceMatrix===parts[0].instanceMatrix &&
+        m.geometry.attributes.instanceOpacity===parts[0].geometry.attributes.instanceOpacity);
+      const owners=traffic.flatMap(b=>[b.meshes[0],b.wheelMeshes[0]]).filter(Boolean);
+      return new Set(owners.map(m=>m.instanceMatrix)).size===owners.length &&
+        traffic.every(b=>shared(b.meshes)&&shared(b.wheelMeshes)) &&
+        vehicles.near.meshes.some(m=>m.userData.part==="Body" && m.count===1)
         && traffic.every(batch=>batch.ready && batch.length!==ego.dims.length &&
           [...batch.meshes,...batch.wheelMeshes].every(m=>!own.has(m.geometry)))
         && vehicles.materials.Body!==ego.materials.Body;

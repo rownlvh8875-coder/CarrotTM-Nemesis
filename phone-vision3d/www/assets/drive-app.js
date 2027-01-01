@@ -4283,14 +4283,26 @@ function Ng(e, t) {
 }
 // Vehicle batches reserve space for the busiest scene. Only the active
 // prefix was written this frame, including four wheels per spinning car.
-function uploadInstances(mesh, count) {
+// A template and all its parts are created and disposed together. Parts
+// have different materials but share the same transforms and opacity.
+// Wheels require a distinct buffer at four instances per vehicle.
+function shareMotion(parts){
+  const first=parts[0];
+  for(let i=1;i<parts.length;i++){
+    const part=parts[i];
+    part.instanceMatrix=first.instanceMatrix;
+    part.geometry.setAttribute("instanceOpacity",first.geometry.attributes.instanceOpacity);
+  }
+}
+function uploadInstances(mesh, count, owner=true) {
   mesh.count = count;
   // An empty batch costs a draw call too. Pass each one through the renderer once,
   // so that its shape is already on the GPU when it is first needed.
   if (!mesh.userData.drawn) mesh.onAfterRender = () => { mesh.userData.drawn = true; };
   mesh.visible = count > 0 || !mesh.userData.drawn;
   if (!count) return;
-  for (const attr of [mesh.instanceMatrix, mesh.geometry.attributes.instanceOpacity, mesh.instanceColor]) {
+  if(!owner && !mesh.instanceColor)return;
+  for (const attr of owner ? [mesh.instanceMatrix, mesh.geometry.attributes.instanceOpacity, mesh.instanceColor] : [mesh.instanceColor]) {
     if (!attr) continue;
     attr.clearUpdateRanges();
     attr.addUpdateRange(0, count * attr.itemSize);
@@ -4355,23 +4367,27 @@ var Pg = class {
       this.meshes.push(i),
       this.scene.add(i),
       (this.ready = !0);
+    shareMotion(this.meshes);
+    shareMotion(this.wheelMeshes);
+    this.paintedParts=this.meshes.filter(part=>part.instanceColor);
   }
   write(e, t, n, r, i = 0, steer = 0) {
-    for (let i of this.meshes)
-      i.setMatrixAt(e, t),
-        (i.geometry.attributes.instanceOpacity.array[e] = n),
-        i.userData.part === `Body` && i.setColorAt(e, r);
+    const body=this.meshes[0];
+    if(!body)return;
+    body.setMatrixAt(e,t);
+    body.geometry.attributes.instanceOpacity.array[e]=n;
+    for(const panel of this.paintedParts)panel.setColorAt(e,r);
     if (this.wheelMeshes.length)
       for (let r = 0; r < 4; r += 1) {
         this.wWorld.multiplyMatrices(t, Mg(this.sites[r], i, this.wLocal, r<2 ? steer : 0));
-        for (let t of this.wheelMeshes)
-          t.setMatrixAt(e * 4 + r, this.wWorld),
-            (t.geometry.attributes.instanceOpacity.array[e * 4 + r] = n);
+        const wheel=this.wheelMeshes[0];
+        wheel.setMatrixAt(e*4+r,this.wWorld);
+        wheel.geometry.attributes.instanceOpacity.array[e*4+r]=n;
       }
   }
   commit(e) {
-    for (const mesh of this.meshes) uploadInstances(mesh, e);
-    for (const mesh of this.wheelMeshes) uploadInstances(mesh, e * 4);
+    for (const mesh of this.meshes) uploadInstances(mesh, e, mesh===this.meshes[0]);
+    for (const mesh of this.wheelMeshes) uploadInstances(mesh, e * 4, mesh===this.wheelMeshes[0]);
   }
 };
 var Fg = class {
