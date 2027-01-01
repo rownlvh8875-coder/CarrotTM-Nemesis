@@ -1,5 +1,5 @@
 import { themes } from './fsd-look.mjs';
-import { RoadNet, RoadGuide, roadWay, signalPoint, deckPath, deckSections, deckGeometry, assignPiers, junctionPatches, crossingAcross } from './road-levels.mjs';
+import { structureNotice, RoadNet, RoadGuide, roadWay, signalPoint, deckPath, deckSections, deckGeometry, assignPiers, junctionPatches, crossingAcross } from './road-levels.mjs';
 import { frontageCode, wallFields, addWindows, shadeGeometry } from './scene-light.mjs';
 import { goreGeometry, hatchGeometry } from './ramp-gore.mjs';
 import {nearLane, conflictsWithLane, surfaceRoad, roadWidth, roadSections, roadGeometry, markedCrossing, crossingPoint, crossingGeometry} from './surface-roads.mjs';
@@ -708,7 +708,7 @@ export class SceneryMapLayer {
     const state = this.passage.state;
     const covered = state?.confirmedInside || state?.estimated || state?.held;
     this.guide.update(covered ? null : this.map.net ?? null, x, y, pose.course, pose.scale);
-    const notice = this.passage.badge.hidden ? this.guide.notice(speed) : null;
+    const notice = this.passage.badge.hidden ? this.guide.notice(speed) ?? structureNotice(this.guide,speed) : null;
     if (notice && this.notice.textContent !== notice.text) this.notice.textContent = notice.text;
     const kind = notice?.type ?? '';
     if (this.notice.dataset.kind !== kind) this.notice.dataset.kind = kind;

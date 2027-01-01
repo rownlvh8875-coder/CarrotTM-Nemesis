@@ -61,7 +61,8 @@ export function roadWay(p) {
     level: under ? Math.min(-1, layer) : deck ? deck.layer : layer,
     // A bridge without a layer: the car can be on it, nothing can be said about its height.
     vague: !!deck && deck.layer === 0,
-    name: deck?.name ?? "", width: roadWidth(p), measured: get("lanes") != null || get("width") != null,
+    structure: under ? covered.kind : deck ? "bridge" : null,
+    name: deck?.name ?? (under ? covered.name : ""), width: roadWidth(p), measured: get("lanes") != null || get("width") != null,
     lanes: Number.isInteger(lanes) && lanes >= 1 && lanes <= 10 ? lanes : null,
     direction: oneway === "-1" ? -1 : ["yes", "1", "true"].includes(oneway) || kind === "motorway" ? 1 : 0,
     arrows: { "1": laneArrows(get("turn:lanes:forward") ?? (oneway && oneway !== "no" ? get("turn:lanes") : null)),
@@ -216,7 +217,7 @@ export class RoadGuide {
       if (this.way) this.trail = [this.way, ...this.trail.filter(w => w !== best.way)].slice(0, 4);
       this.way = best.way;
     }
-    this.state = { arrows: best.way.arrows[best.step], way: best.way, level: best.way.level, uncertain, unsure, ...ahead, x, y, scale };
+    this.state = { arrows: best.way.arrows[best.step], way: best.way, level: best.way.level, course, uncertain, unsure, ...ahead, x, y, scale };
     return this.state;
   }
 
@@ -470,4 +471,60 @@ export function assignPiers(items, points) {
     }
     if(owner) (owner.piers ??= []).push([x,y]);
   }
+}
+
+
+// Use the matched corridor first. Distances for nearby roads are lateral
+// context only, never a countdown to an entrance on the driver's road.
+export function structureNotice(guide,speed) {
+  const s=guide?.state;
+  if (!s || s.unsure || s.level<0 || !s.route || !Number.isFinite(s.course)) return null;
+  const kinds={bridge:"교량",tunnel:"터널",underpass:"지하차도"};
+  const label=w=>roadLabel([w.name]) || kinds[w.structure];
+  const metres=d=>Math.max(10,Math.round(d/10)*10)+" m";
+  const reach=Math.max(180,Math.min(500,(speed||0)*18));
+  for (const [way,d] of s.route) {
+    if (d>reach) break;
+    if (!way.structure || way.vague || d<12) continue;
+    return {type:"structure",text:label(way)+" · 전방 "+metres(d)};
+  }
+  if (s.way.deck || !guide.net) return null;
+  const sin=Math.sin(s.course),cos=Math.cos(s.course), radius=135/s.scale;
+  let side=null,closest=135, over=null, ahead=180;
+  let budget=2400;
+  for (const w of guide.net.ways) {
+    if (!w.structure || w.vague || guide.own(w)) continue;
+    const [x,y,X,Y]=w.box;
+    if(x>s.x+radius||X<s.x-radius||y>s.y+radius||Y<s.y-radius)continue;
+    if((budget-=w.points.length)<0) break;
+    const hit=nearest(w,s.x,s.y);
+    if(!hit)continue;
+    const a=w.points[hit.index],b=w.points[hit.index+1];
+    const dx=(a[0]+hit.t*(b[0]-a[0])-s.x)*s.scale;
+    const dy=(a[1]+hit.t*(b[1]-a[1])-s.y)*s.scale;
+    const f=dx*sin+dy*cos,r=dx*cos-dy*sin,dist=hit.away*s.scale;
+    if(w.deck && w.level>s.level && f>0 && f<160 && guide.mode(w)==="over"){
+      let run=0;
+      for(let j=1;j<s.line.length && run<ahead && budget>0;j++){
+        const c=s.line[j-1], d=s.line[j], u=d[0]-c[0],v=d[1]-c[1],len=Math.hypot(u,v)*s.scale;
+        for(let k=1;k<w.points.length && --budget>0;k++){
+          const p=w.points[k-1], q=w.points[k], h=q[0]-p[0],g=q[1]-p[1],det=u*g-v*h;
+          if(Math.abs(det)<1e-6)continue;
+          const i=((p[0]-c[0])*g-(p[1]-c[1])*h)/det;
+          const t=((p[0]-c[0])*v-(p[1]-c[1])*u)/det;
+          const at=run+i*len;
+          if(i>=0&&i<=1&&t>=0&&t<=1&&at>=15&&at<ahead) {
+            ahead=at;
+            over={type:"over",text:(roadLabel([w.name])||"고가도로")+" 아래 통과 · "+metres(at)};
+          }
+        }
+        run+=len;
+      }
+    }
+    if(f>=-5 && dist<closest && Math.abs(r)>Math.max(20,.65*dist) && w.name){
+      closest=dist;
+      side={type:"nearby",text:"주변 · "+(r>0?"오른쪽 ":"왼쪽 ")+label(w)};
+    }
+  }
+  return over||side;
 }

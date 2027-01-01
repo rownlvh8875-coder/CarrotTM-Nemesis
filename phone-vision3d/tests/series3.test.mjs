@@ -158,3 +158,19 @@ test("shore clips to tile, sea stays right and incomplete coast stays hidden",()
  const map=overpassFeatures({elements:[{type:"way",tags:{natural:"coastline"},geometry:north}]},[1.995,1.995,2.005,2.005]);
  assert.ok(parseSceneryMap(map).objects[0].marine);
 });
+
+import {RoadNet,RoadGuide,roadWay,structureNotice} from "../www/assets/road-levels.mjs";
+function roadFixture(){
+ const net=new RoadNet(),guide=new RoadGuide();
+ const add=(pts,tags={})=>net.add({...roadWay({highway:"primary",...tags}),scale:1},pts,pts.map(x=>x.join()));
+ add([[0,-30],[0,120]]);
+ return {add,see:()=>{guide.update(net,0,0,0,1);return structureNotice(guide,15)}};
+}
+test("distinguish my underpass, crossing above me and separate side tunnel",()=>{
+ const a=roadFixture();a.add([[0,120],[0,200]],{tunnel:"yes",name:"동쪽지하차도"});
+ assert.match(a.see().text,/동쪽지하차도.*120 m/);
+ const b=roadFixture();b.add([[-40,75],[40,75]],{bridge:"yes",layer:"1"});
+ assert.equal(b.see().type,"over");
+ const c=roadFixture();c.add([[55,10],[55,150]],{tunnel:"yes",name:"산터널"});
+ assert.equal(c.see().text,"주변 · 오른쪽 산터널");
+});
