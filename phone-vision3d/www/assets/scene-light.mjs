@@ -33,10 +33,16 @@ export function addWindows(material, night, detail = { value: 1 }) {
 		vec3 board3 = mix(paint, own.x < .85 ? vec3(.95) : vec3(.2), text * .8);
 		float bar = (1.0 - smoothstep(.006, .006 + px.x, abs(fract(at.x * 3.0) - .5) / 3.0)) * (1.0 - far);
 		vec3 window = mix(mix(vec3(.30, .34, .38), vec3(.55, .62, .68), at.y * 1.2), vec3(.86), bar * .6);
-		diffuseColor.rgb = mix(mix(diffuseColor.rgb, window, glass), board3, sign);
+		// Recessed entrance, upper overhang and reflected daylight on shop glass.
+        float door = 1.-smoothstep(.108,.12+px.x,abs(at.x-mix(.21,.79,step(.5,own.w))));
+        float overhang = smoothstep(.46,.66,at.y);
+        float skyLine = 1.-smoothstep(.02,.12+px.y,abs(at.y-.43-.07*at.x));
+        window *= 1.-(.22*door+.27*overhang)*(1.-far);
+        window += vec3(.066,.08,.09)*skyLine*(1.-windowNight)*(1.-far);
+        diffuseColor.rgb = mix(mix(diffuseColor.rgb, window, glass), board3, sign);
 		float lights = step(own.z, .72) * windowNight;
 		totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(0.0), .8 * max(sign, glass));
-		totalEmissiveRadiance += lights * (glass * (1.0 - .6 * bar) * mix(vec3(.36, .25, .13), vec3(.24, .26, .27), step(.7, own.w)) * (.45 + .75 * at.y) + sign * board3 * .34);
+		totalEmissiveRadiance += lights * (glass * (1.0 - .6 * bar) * mix(vec3(.36, .25, .13), vec3(.24, .26, .27), step(.7, own.w)) * (.45 + .75 * at.y) * (1.-.24*door*(1.-far)) + sign * board3 * .34);
 	} else if (vFacade.z > .5) {
 		bool apartment = vFacade.z>1.4 && vFacade.z<1.5;
         vec2 size = vFacade.z > 1.5 ? vec2(.43, .33) : (apartment ? vec2(.39,.32) : vec2(.24,.26));

@@ -133,15 +133,15 @@ export class RoadUserFigures {
       if (!figure.visible) return;
       // Only someone seen moving walks, and only the way they were seen to move.
       const along = user.along || 0, side = user.side || 0, speed = Math.hypot(along, side);
-      const walks = user.kind === "person" && speed > .5;
-      const gone = (this.walked.get(user.id) ?? user.id*.37)+(walks ? Math.min(speed, 3)*dt : 0);
+      const walks = user.kind === "person" && walking(speed,figure.userData.id === user.id && figure.userData.walks);
+      const gone = (this.walked.get(user.id) ?? user.id*.37)+(walks ? Math.min(speed, 3)*Math.min(.1,dt) : 0);
       this.walked.set(user.id, gone);
       figure.geometry = this.shape(user.kind, walks ? walkPose(gone) : null);
       const heading = walks || user.kind === "bike" && speed > .8 ? Math.atan2(side, along) : figure.userData.id === user.id ? figure.userData.heading : 0;
-      const turn = figure.userData.id === user.id ? Math.atan2(Math.sin(heading-figure.rotation.y), Math.cos(heading-figure.rotation.y))*Math.min(1, dt*5) : heading-figure.rotation.y;
+      const turn = figure.userData.id === user.id ? Math.atan2(Math.sin(heading-figure.rotation.y), Math.cos(heading-figure.rotation.y))*(1-Math.exp(-Math.min(dt,.1)*6)) : heading-figure.rotation.y;
       figure.rotation.y += turn;
       shadow.rotation.y = figure.rotation.y;
-      Object.assign(figure.userData, {id: user.id, heading});
+      Object.assign(figure.userData, {id: user.id, heading, walks});
       place(user.xf, user.yl, figure.position);
       shadow.position.copy(figure.position);
       shadow.scale.set(1, 1, user.kind === "bike" ? 2.4 : 1);
@@ -149,4 +149,9 @@ export class RoadUserFigures {
       shadow.material.opacity = opacity*.3;
     });
   }
+}
+
+// A small gap between start and stop prevents alternating poses at low speed.
+export function walking(speed, previouslyWalking){
+  return Number.isFinite(speed) && speed > (previouslyWalking ? .38 : .55);
 }

@@ -122,6 +122,9 @@ export function treeMaterial() {
 		if (facing < clear * (.22 + .3 * tuft + .12 * fine)) discard;
 		float crownLight = smoothstep(-.7,.85,normalize(vOut).y);
         diffuseColor.rgb *= (.83+.28*crownLight)*(1.0 + clear * (.25 * tuft + .14 * fine));
+        diffuseColor.rgb *= mix(vec3(.83,.92,1.02),vec3(1.06,1.03,.91),crownLight);
+    } else {
+        diffuseColor.rgb *= mix(.60,1.,smoothstep(.0,.85,vSpot.y));
 	}`);
   };
   return material;

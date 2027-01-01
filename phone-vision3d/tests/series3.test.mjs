@@ -363,3 +363,11 @@ test("marking grain reuses road travel without changing alpha or edges",()=>{
  assert.equal(shader.uniforms.paintFlow,flow);assert.equal(shader.uniforms.paintAmp,amp);
  assert.match(shader.fragmentShader,/fwidth/);assert.doesNotMatch(shader.fragmentShader,/discard|diffuseColor\.a/);
 });
+
+import {walking} from "../www/assets/road-user-figures.mjs";
+test("short pedestrian speed fluctuations no longer toggle the pose each frame",()=>{
+ let going=false;
+ const sequence=[.45,.57,.48,.52,.4,.3,.5].map(s=>going=walking(s,going));
+ assert.deepEqual(sequence,[false,true,true,true,true,false,false]);
+ assert.equal(walking(NaN,true),false);
+});
