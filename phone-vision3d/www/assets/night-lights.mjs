@@ -46,6 +46,7 @@ export class NightLights {
       colour.setRGB(1, light.coming ? .86 : .07, light.coming ? .62 : .04).multiplyScalar(light.strength * this.level * (1+.16*wet));
       this.mesh.setColorAt(n++, colour);
     }
+    this.mesh.visible = n > 0;
     this.mesh.count = n;
     if (!n) return;
     this.mesh.instanceMatrix.needsUpdate = this.mesh.instanceColor.needsUpdate = true;

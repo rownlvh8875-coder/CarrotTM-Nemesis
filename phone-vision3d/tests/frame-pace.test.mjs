@@ -54,3 +54,12 @@ test("data that arrives after a picture has begun is new, and a wait is not forg
   }
   assert.equal(shown, true);
 });
+
+test("a warm display uses equal refresh steps without overspending its budget",()=>{
+  for(const [hz,target] of [[60,60],[90,45],[120,60],[144,48]]){
+    const {count,gaps}=run(hz,{warm:true});
+    near(count,target);
+    assert.ok(Math.max(...gaps)-Math.min(...gaps)<2);
+  }
+  near(run(144,{warm:true,limit:30}).count,28.8);
+});

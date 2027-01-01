@@ -4447,11 +4447,15 @@ var Fg = class {
         (r += 1));
     uploadInstances(this.posts, r);
     let i = sceneVehicles(e, Math.min(this.max, this.limit), d.MAX_RANGE_M),
-      a = new Map(),
-      o = new Map(),
+      a = this.nextFar ?? new Map(),
+      o = this.nextWheel ?? new Map(),
       s = 0,
       c = 0,
       l = null;
+    a.clear();
+    o.clear();
+    this.nextFar = this.isFar;
+    this.nextWheel = this.wheelAngle;
     for (let e of i) {
       let r = this.isFar.get(e.id) ?? e.xf > this.lod.far;
       r && e.xf < this.lod.near ? (r = !1) : !r && e.xf > this.lod.far && (r = !0),
@@ -6146,7 +6150,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.67.0";
+const appVersion = "2.68.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6960,7 +6964,7 @@ for (const name of ["pointerdown", "pointermove"]) Wy.addEventListener(name, () 
 // Standing in P, nothing connected yet, or a small window over another app.
 const littleMoves = () => smallWindow.small || Ny !== "sim" && (!!wy.parkedView || vb.visible);
 function Db(e) {
-  if (xb && ((bb = requestAnimationFrame(Db)), pace.due(e, { limit: iy, quiet: littleMoves() }))) {
+  if (xb && ((bb = requestAnimationFrame(Db)), pace.due(e, { limit: iy, quiet: littleMoves(), warm: thermalEffects !== d.QUALITY.levels.high }))) {
     Eb = e;
     try {
       kb(e), (Tb = 0);

@@ -28,15 +28,18 @@ export class FramePace {
     this.gaps.push(gap);
     if (this.gaps.length < 40) return;
     this.period = this.gaps.sort((a, b) => a - b)[10];
-    this.gaps = [];
+    this.gaps.length = 0;
   }
 
   /** limit: pictures a second the quality allows, 0 for no limit. */
-  due(now, { limit = 0, quiet = false } = {}) {
+  due(now, { limit = 0, quiet = false, warm = false } = {}) {
     this.measure(now);
     const wanted = quiet && now - this.touched > 1500 ? calm : limit || full;
     // Whole steps of the display only, so that every picture stays equally long.
-    const steps = Math.max(1, Math.floor(1000 / this.period / wanted + .15));
+    // A warm 90 Hz phone can present 45 evenly spaced frames; 144 Hz can
+    // present 48. Tolerate clock jitter near an integral refresh ratio.
+    const ratio = 1000 / this.period / wanted;
+    const steps = Math.max(1, warm ? Math.ceil(ratio-.10) : Math.floor(ratio+.15));
     this.relaxed = 1000 / this.period / steps < 50;
     if (this.drawn !== null && now > this.drawn && now - this.drawn < (steps - .35) * this.period) return false;
     this.drawn = now;
