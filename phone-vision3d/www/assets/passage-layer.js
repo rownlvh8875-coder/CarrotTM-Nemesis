@@ -1,6 +1,10 @@
 import * as geometry from './generated/passage.js';
 import { passageKinds } from './passage-tags.js';
 
+export function fixGap(a,b) {
+  return 111320*Math.hypot(a.lat-b.lat,(a.lon-b.lon)*Math.cos(a.lat*Math.PI/180));
+}
+
 const kindNames = {4: '터널', 5: '지하차도', 6: '절개지'};
 
 // Distance is integrated from both received carState endpoints, independently of render FPS.
@@ -98,6 +102,7 @@ export class PassageLayer {
   reset() {
     geometry.resetPassage();
     this.revision = -1;
+    this.returnFix = null;
     this.state = null;
     this.active = false;
     this.independent = false;
@@ -112,7 +117,17 @@ export class PassageLayer {
     }
     this.active = true;
     // Service 5 can repeat an extrapolated position after an independent provider drops.
-    const fixed = !!pose && (!this.independent || pose.source !== 'carrotMan');
+    let fixed = !!pose && (!this.independent || pose.source !== 'carrotMan');
+    // After a tunnel, a single reflected fix may be on an entirely different road.
+    // Hold that outlier briefly, but never pin the scene to a stale tunnel.
+    if (fixed && (this.state?.estimated || this.state?.held) && fixGap(this.state,pose)>40) {
+      const last=this.returnFix;
+      if (!last || now < last.at || fixGap(last,pose)>55) {
+        this.returnFix={lat:pose.lat,lon:pose.lon,at:now};
+        fixed=false;
+      } else if(now-last.at<300) fixed=false;
+    }
+    if (fixed || !pose) this.returnFix=null;
     const kind = geometry.updatePassage(fixed, pose?.lat ?? NaN, pose?.lon ?? NaN,
       pose?.heading ?? NaN, motion?.speed ?? NaN, yawRate, now, motion?.epoch ?? 0, motion?.metres ?? NaN);
     if (!kind || !geometry.hasTrack()) {

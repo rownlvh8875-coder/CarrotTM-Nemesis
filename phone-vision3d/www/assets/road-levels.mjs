@@ -207,13 +207,16 @@ export class RoadGuide {
     if (!best) { this.way = null; this.state = null; return null; }
     const ahead = this.follow(net, best, x, y, scale);
     // Another road at another height, just as near and in the same direction.
-    const unsure = best.way.vague || found.some(other => other !== best && other.way.level !== best.way.level &&
+    // Do not re-enable a deck after only one scan at the edge of a stacked road.
+    const uncertain = best.way.vague || found.some(other => other !== best && other.way.level !== best.way.level &&
       !ahead.route.has(other.way) && other.raw < best.raw + doubt);
+    const unsure = uncertain || (this.state?.uncertain === true &&
+      this.state.way === best.way && Math.hypot(x-this.state.x,y-this.state.y)*scale<25);
     if (this.way !== best.way) {
       if (this.way) this.trail = [this.way, ...this.trail.filter(w => w !== best.way)].slice(0, 4);
       this.way = best.way;
     }
-    this.state = { arrows: best.way.arrows[best.step], way: best.way, level: best.way.level, unsure, ...ahead, x, y, scale };
+    this.state = { arrows: best.way.arrows[best.step], way: best.way, level: best.way.level, uncertain, unsure, ...ahead, x, y, scale };
     return this.state;
   }
 

@@ -164,6 +164,9 @@ test('Three scene submits portal and walls, keeps nearby scenery on tracking los
     assert.equal(view.map,map);
     tick(91000,null,1350,{motion:null}); assert.equal(view.passageState.held,true);
     close(view.wall.opacity,.38,.00001);
+    const jump = mapPose({connected:true,vehicle:route(95,1426)},0,null,Infinity,15);
+    tick(91050,jump,1350,{motion:null});
+    assert.ok(view.passageState?.held);
     const back = mapPose({connected:true,vehicle:route(0,1426)},0,null,Infinity,15);
     tick(91100,back,1350);
     assert.ok(view.passageState.recovering);

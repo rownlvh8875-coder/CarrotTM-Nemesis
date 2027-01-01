@@ -176,3 +176,11 @@ test("a short mapped ramp tapers smoothly and reaches ground at a branch",()=>{
   assert.ok(p.at(-1)[3]<1);
   assert.ok(p.every((q,i)=>!i||q[2]<=p[i-1][2]));
 });
+
+test("an ambiguous bridge needs two clean nearby scans before showing again",()=>{
+ const n=net([[main,[[0,-200],[0,800]]],[{...main,id:"b",bridge:"yes",layer:"1"},[[8,-200],[8,800]]]]);
+ const g=go(n,5,0);
+ assert.ok(g.state.unsure);
+ assert.ok(g.update(n,15,0,0,1).unsure);
+ assert.equal(g.update(n,15,1,0,1).unsure,false);
+});
