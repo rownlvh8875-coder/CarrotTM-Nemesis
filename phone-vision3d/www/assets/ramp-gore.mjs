@@ -1,0 +1,82 @@
+// The painted wedge between a road and the ramp that leaves or joins it. Its place follows from the
+// mapped middle lines and widths; the paint itself is the usual one and not surveyed.
+const limits = { step: 3, long: 75, wide: 5, least: 1.4, shortest: 9 };
+
+/**
+ * From the tip to where road and ramp are well apart: [edge of the road, edge of the ramp, metres
+ * from the tip, gap in metres]. `samples` go along the ramp: middle of the ramp, nearest place on
+ * the road, direction outwards, distance in metres, `end` where the road itself has ended.
+ */
+export function goreEdges(samples, roadHalf, rampHalf, scale) {
+  const out = [];
+  let before = null, run = 0;
+  for (const { point, at, out: side, away, end } of samples) {
+    if (end) { if (out.length) break; before = null; continue; }
+    const gap = away - roadHalf - rampHalf;
+    const edges = (p, q, u) => [[p[0] + u[0] * roadHalf / scale, p[1] + u[1] * roadHalf / scale],
+      [q[0] - u[0] * rampHalf / scale, q[1] - u[1] * rampHalf / scale]];
+    if (gap > 0 && before) {
+      if (!out.length) {
+        const t = -before.gap / (gap - before.gap), mix = (a, b) => a.map((v, i) => v + (b[i] - v) * t);
+        const tip = mix(before.at, at).map((v, i) => v + side[i] * roadHalf / scale);
+        out.push([tip, tip, 0, 0]);
+        before.point = mix(before.point, point);
+      }
+      run += Math.hypot(point[0] - before.point[0], point[1] - before.point[1]) * scale;
+      out.push([...edges(at, point, side), run, gap]);
+      if (gap >= limits.wide || run >= limits.long) break;
+    } else if (out.length) break;
+    before = { point, at, gap };
+    if (gap > 0 && !out.length) return null;
+  }
+  const last = out.at(-1);
+  return last && last[2] >= limits.shortest && last[3] >= limits.least ? out : null;
+}
+
+/** A place in the wedge: metres from the tip, and 0 at the road to 1 at the ramp. */
+function place(edges, run, share) {
+  const s = Math.max(0, Math.min(edges.at(-1)[2], run));
+  let i = 1;
+  while (i < edges.length - 1 && edges[i][2] < s) i++;
+  const a = edges[i - 1], b = edges[i], t = (s - a[2]) / (b[2] - a[2] || 1);
+  const at = k => [a[k][0] + (b[k][0] - a[k][0]) * t, a[k][1] + (b[k][1] - a[k][1]) * t];
+  const p = at(0), q = at(1);
+  return { point: [p[0] + (q[0] - p[0]) * share, p[1] + (q[1] - p[1]) * share], gap: a[3] + (b[3] - a[3]) * t };
+}
+
+function shape(engine, quads, center, height, extra) {
+  const position = [], index = [];
+  for (const quad of quads) {
+    const n = position.length / 3;
+    for (const p of quad) position.push(p[0] - center[0], height, -(p[1] - center[1]));
+    index.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
+  }
+  const geometry = new engine.Geometry(), count = position.length / 3;
+  geometry.setAttribute("position", new engine.Attribute(new Float32Array(position), 3));
+  for (const [name, size, value] of extra) geometry.setAttribute(name, new engine.Attribute(new Float32Array(count * size).fill(value), size));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+/** The asphalt of the wedge, a little under the road and the ramp beside it. */
+export function goreGeometry(engine, { edges, center }) {
+  const quads = edges.slice(1).map((b, i) => [edges[i][0], edges[i][1], b[0], b[1]]);
+  return shape(engine, quads, center, -.016, [["color", 3, 1], ["lay", 4, 0], ["clear", 1, 0]]);
+}
+
+/** Arrows that point to the tip, and a line along both sides. */
+export function hatchGeometry(engine, { edges, center }) {
+  const quads = [], end = edges.at(-1)[2], at = (s, f) => place(edges, s, f).point;
+  for (let i = 1; i < edges.length; i++) for (const side of [0, 1]) {
+    const from = edges[i - 1], to = edges[i], line = e => Math.min(.5, .16 / Math.max(.01, e[3]));
+    const inner = e => side ? 1 - line(e) : line(e);
+    quads.push([at(from[2], side), at(from[2], inner(from)), at(to[2], side), at(to[2], inner(to))]);
+  }
+  for (let s = 5; s < end - .8; s += 2.8) {
+    const { gap } = place(edges, s, .5);
+    if (gap < .6) continue;
+    const back = Math.min(1.6, gap * .5), wide = .75;
+    for (const side of [0, 1]) quads.push([at(s, side), at(s + wide, side), at(s - back, .5), at(s - back + wide, .5)]);
+  }
+  return shape(engine, quads, center, -.004, []);
+}

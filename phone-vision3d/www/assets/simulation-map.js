@@ -8,6 +8,9 @@ const chunkLength = blockLength * 4;
 const circuit = chunkLength * 6;
 const places = { junction: 220, overpass: 400, exit: 590, merge: 960 };
 
+/** Metres to the next way out of the loop. */
+export const nextExit = s => ((places.exit - s) % circuit + circuit) % circuit;
+
 function variation(block, side, salt) {
   let value = Math.imul(block * 2 + (side > 0 ? 1 : 0) + salt * 923, 0x45d9f3b);
   value = Math.imul(value ^ (value >>> 16), 0x45d9f3b);

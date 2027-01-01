@@ -1,4 +1,5 @@
 import { headLight, roadHaze } from "./backdrop.mjs";
+import { goreEdges } from "./ramp-gore.mjs";
 
 // Streets beside the own road: asphalt, lane lines and rounded corners. Lines follow the lanes and
 // the direction registered in the map. Without them a street stays plain asphalt.
@@ -80,7 +81,7 @@ function besides(way, x, y) {
     if (!l2) continue;
     const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)), ox = x - ax - t * dx, oy = y - ay - t * dy;
     const away = Math.hypot(ox, oy);
-    if (!best || away < best.away) best = { away, out: [ox / (away || 1), oy / (away || 1)], at: [ax + t * dx, ay + t * dy] };
+    if (!best || away < best.away) best = { away, out: [ox / (away || 1), oy / (away || 1)], at: [ax + t * dx, ay + t * dy], end: t === 0 && i === 1 || t === 1 && i === way.points.length - 1 };
   }
   return best;
 }
@@ -89,19 +90,25 @@ function besides(way, x, y) {
 function rampMouth(road, ramp, index) {
   const scale = road.scale, step = index === 0 ? 1 : -1;
   if (index !== 0 && index !== ramp.points.length - 1) return null;
-  let from = null, to = null, out = null, gone = 0;
+  let from = null, to = null, out = null, gone = 0, apart = false;
+  const samples = [];
   for (let i = index; ramp.points[i + step] && gone < 220; i += step) {
     const a = ramp.points[i], b = ramp.points[i + step], length = Math.hypot(b[0] - a[0], b[1] - a[1]) * scale, n = Math.max(1, Math.ceil(length / 3));
     for (let k = 1; k <= n; k++) {
-      const hit = besides(road, a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n);
+      const point = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n], hit = besides(road, ...point);
       if (!hit) return null;
       const off = hit.away * scale;
-      if (off - ramp.width / 2 > road.width / 2 + .4) return from ? { from, to, out } : null;
-      if (off + ramp.width / 2 > road.width / 2) { from ??= hit.at; to = hit.at; out = hit.out; }
+      samples.push({ ...hit, point, away: off });
+      if (off - ramp.width / 2 > road.width / 2 + .4) apart = true;
+      if (!apart && off + ramp.width / 2 > road.width / 2) { from ??= hit.at; to = hit.at; out = hit.out; }
     }
     gone += length;
+    if (apart && (!from || samples.at(-1).away > road.width / 2 + ramp.width / 2 + 5)) break;
   }
-  return null;
+  if (!apart || !from) return null;
+  const gore = goreEdges(samples, road.width / 2, ramp.width / 2, scale);
+  // The kerb stays away along the painted wedge too.
+  return { from, to: gore ? gore.at(-1)[0] : to, out, gore, ramp };
 }
 
 /** How much wider a street gets this far from the middle of a junction, in metres. */

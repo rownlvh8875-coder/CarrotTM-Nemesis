@@ -16,13 +16,13 @@ const scenes = {
   quiet: { car: { gearShifter: "drive", vEgo: 22, vCruiseCluster: 80 }, lead: 22 },
   busy: {
     car: { gearShifter: "drive", vEgo: 30.6, vCruiseCluster: 110, leftBlinker: true, leftBlindspot: true, rightBlindspot: true },
-    lead: 128, light: 1, change: true, limit: 100, map: "© OpenStreetMap contributors",
+    lead: 128, light: 1, change: true, limit: 100, turn: 4, map: "© OpenStreetMap contributors",
     alert: { enabled: true, alertStatus: 2, alertText1: "핸들을 잡아주세요", alertText2: "전방을 주시하고 언제든 직접 운전할 준비를 하세요" },
   },
   approach: { car: { gearShifter: "drive", vEgo: 14, vCruiseCluster: 60 }, lead: 20, closing: 8, limit: 80 },
   close: { car: { gearShifter: "drive", vEgo: 14, vCruiseCluster: 60, brakeLights: true }, lead: 20, closing: 12, light: 1, slowing: -3 },
   beside: { car: { gearShifter: "drive", vEgo: 22, vCruiseCluster: 80, rightBlindspot: true }, lead: 22 },
-  light: { car: { gearShifter: "drive", vEgo: 0, vCruiseCluster: 60 }, lead: 4.3, light: 2 },
+  light: { car: { gearShifter: "drive", vEgo: 0, vCruiseCluster: 60 }, lead: 4.3, light: 2, turn: 1 },
   away: { car: { gearShifter: "drive", vEgo: 0, vCruiseCluster: 60 }, lead: 4.3, leaves: 6 },
   reverse: { car: { gearShifter: "reverse", vEgo: 1 } },
 };
@@ -45,8 +45,9 @@ function recording(scene) {
       vLeadK: 1.5 * gone, aLeadK: gone ? 1.5 : 0, status: true, radar: true, radarTrackId: 12, modelProb: 0.95 } });
     else add("radarState", { leadOne: scene.lead ? { dRel: scene.lead, yRel: 0.1, vRel: -(scene.closing || 0), vLead: scene.car.vEgo - (scene.closing || 0),
       vLeadK: scene.car.vEgo - (scene.closing || 0), aLeadK: scene.slowing || 0, status: true, radar: true, radarTrackId: 12, modelProb: 0.95 } : { status: false } });
+    const turn = scene.turn ? { xTurnInfo: scene.turn, xDistToTurn: 240 } : { xTurnInfo: -1, xDistToTurn: 0 };
     // A comma without navigation keeps sending its filler limit.
-    add("carrotMan", scene.limit ? { activeCarrot: 2, nRoadLimitSpeed: scene.limit } : { activeCarrot: 0, nRoadLimitSpeed: 30 });
+    add("carrotMan", scene.limit ? { activeCarrot: 2, nRoadLimitSpeed: scene.limit, ...turn } : { activeCarrot: 0, nRoadLimitSpeed: 30, ...turn });
     if (scene.light) add("longitudinalPlan", { trafficState: scene.light });
     if (scene.change) add("lateralPlan", { laneChangeState: 2, laneChangeDirection: 1 });
     add("selfdriveState", scene.alert || { enabled: true });
@@ -58,7 +59,7 @@ const visible = () => {
   const out = {};
   for (const [name, query] of Object.entries({ speed: ".speed-row", steering: "#chipEngaged", cruise: "#chipCruise",
     signals: ".hud-tc", change: "#lcChip", lead: "#leadTag", alert: ".alert-card",
-    lanes: "#roadLaneStatus", tunnel: "#passageStatus", ahead: "#roadAhead", reverse: "#revNote", tools: ".hud-tools", map: "#mapShown" })) {
+    lanes: "#roadLaneStatus", tunnel: "#passageStatus", ahead: "#roadAhead", turn: "#turnGuide", reverse: "#revNote", tools: ".hud-tools", map: "#mapShown" })) {
     const r = document.querySelector(query).getBoundingClientRect();
     if (r.width && r.height) out[name] = [r.left, r.top, r.right, r.bottom];
   }
@@ -112,6 +113,8 @@ async function main() {
         light: document.querySelector("#tsName").textContent,
         shown: document.querySelector("#leadValue").textContent,
       }));
+      assert.equal(await page.evaluate(() => { const e = document.querySelector("#turnGuide"); return e.hidden ? "" : e.textContent.trim(); }),
+        { busy: "오른쪽 갈림길 240 m", light: "좌회전 240 m" }[name] || "");
       const sign = await page.evaluate(() => { const e = document.querySelector("#speedLimit"); return e.offsetWidth ? e.textContent + (e.classList.contains("over") ? " over" : "") : ""; });
       assert.equal(sign, { busy: "100 over", approach: "80" }[name] || "");
       assert.equal(await page.evaluate(() => window.__cv.leadBrakeGlow.group.visible), name === "close", "only a braking car ahead is lit");
@@ -140,9 +143,19 @@ async function main() {
           // The app keeps writing to the element it knows; a copy keeps our text.
           const badge = document.querySelector("#mapShown");
           if (map) badge.style.setProperty("display", "block", "important"), (badge.textContent = map);
+          const turn = document.querySelector("#turnGuide");
+          if (!turn.hidden && !turn.dataset.copy) {
+            const copy = turn.cloneNode(true);
+            turn.dataset.copy = "1", turn.removeAttribute("id"), turn.style.display = "none", turn.after(copy);
+            copy.querySelector("span").textContent = "오른쪽 진출로 1.2 km";
+            copy.querySelector(".toward").textContent = "· 강변북로, 잠실대교, 서울춘천고속도로 방면";
+          }
           return (0, eval)(`(${read})()`);
         }, { read: visible.toString(), map: scene.map });
         const at = `${name} ${width}x${height}`;
+        // The distance to a turn is never cut off.
+        if (scene.turn && await page.evaluate(() => { const e = document.querySelector("#turnGuide"), s = e.querySelector("span"); return s.getBoundingClientRect().right > e.getBoundingClientRect().right - 4 || s.scrollWidth > s.clientWidth + 1; }))
+          faults.push(`${at}: the turn is cut off`);
         if (shots) await page.screenshot({ path: path.join(shots, `${name}-${width}x${height}.png`) });
         if (scene.light) {
           const spill = await page.evaluate(() => {

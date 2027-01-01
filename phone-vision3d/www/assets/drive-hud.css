@@ -163,6 +163,22 @@
 
 #btnSnap { display: none !important; }
 .road-lane-status[hidden] { display: none; }
+/* the next turn of the connected navigation; the map's own line about the road makes way for it */
+#turnGuide:not([hidden]) { display: flex; flex-flow: row nowrap; align-items: center; gap: 7px; font-size: 17px; font-weight: 700; }
+#turnGuide { max-width: min(460px, calc(100vw - 32px)); box-sizing: border-box; }
+/* the distance always stays whole: only the place it leads to gets shorter */
+#turnGuide span { flex: none; white-space: nowrap; }
+#turnGuide .toward { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#turnGuide .toward:empty, :root[data-layout=mini] #turnGuide .toward { display: none; }
+#turnGuide svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+#turnGuide.is-near { background: var(--accent, #2563eb); color: #fff; border-color: transparent; }
+#turnGuide:not([hidden]) ~ #roadAhead { display: none; }
+/* a low window has the distance, a small one the light beside this line: it gets shorter there,
+   and in half a screen it takes the place of the lanes */
+:root[data-compact] #turnGuide { max-width: 300px; font-size: 16px; }
+:root[data-layout=mini] #turnGuide { max-width: 196px; padding: 1px 9px; font-size: 14.5px; gap: 5px; }
+:root[data-layout=mini] #turnGuide svg { width: 18px; height: 18px; }
+:root[data-layout=mini] #turnGuide:not([hidden]) ~ #roadLaneStatus { display: none; }
 .lane-bars { display: inline-flex; gap: 3px; align-items: center; }
 .lane-bars:empty { display: none; }
 .lane-bars i { width: 5px; height: 15px; border-radius: 2px; background: currentColor; opacity: .28; }
@@ -282,7 +298,7 @@
 }
 
 /* The small window over another app: speed, limit, the car ahead and what must not be missed. */
-.is-pip :is(.chips, .unit, .hud-tools, .hud-tc, .lc-chip, .gears, .parkinfo, .rev-note, .rec-bar, .road-junction, .road-signal, .connect-sub, .found, .connect-host, .connect-actions, .stale-sub, .alert-icon, .alert-glow, #passageStatus, #roadAhead, #simExit, .play-only) { display: none !important; }
+.is-pip :is(.chips, .unit, .hud-tools, .hud-tc, .lc-chip, .gears, .parkinfo, .rev-note, .rec-bar, .road-junction, .road-signal, .connect-sub, .found, .connect-host, .connect-actions, .stale-sub, .alert-icon, .alert-glow, #turnGuide, #passageStatus, #roadAhead, #simExit, .play-only) { display: none !important; }
 .is-pip .hud .hud-tl { top: 2.5vw !important; left: 3vw !important; }
 .is-pip .hud .speed-row { align-items: center; gap: 2vw; }
 .is-pip .hud .speed { font-size: 15vw !important; line-height: .85; }

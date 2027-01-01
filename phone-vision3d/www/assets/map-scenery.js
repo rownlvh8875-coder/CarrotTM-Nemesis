@@ -1,6 +1,7 @@
 import { themes } from './fsd-look.mjs';
 import { RoadNet, RoadGuide, roadWay, signalPoint, deckPath, deckSections, deckGeometry, junctionPatches, crossingAcross } from './road-levels.mjs';
 import { wallFields, addWindows, shadeGeometry } from './scene-light.mjs';
+import { goreGeometry, hatchGeometry } from './ramp-gore.mjs';
 import {nearLane, conflictsWithLane, surfaceRoad, roadWidth, roadSections, roadGeometry, markedCrossing, crossingPoint, crossingGeometry} from './surface-roads.mjs';
 import { addStreetLook, streetJoints, streetMouths } from './street-marks.mjs';
 import { passageTags } from './passage-tags.js';
@@ -124,6 +125,11 @@ export function addRoadLevels(net, objects, count, crossingPoints = []) {
     if (objects.length >= maxObjects) break;
     objects.push({ kind: 'patch', closed: false, rings: [[point]], height: 0, width: 0, way,
       center: point, radius: radius / way.scale });
+  }
+  for (const road of net.ways) for (const { gore, ramp } of road.joints) {
+    if (!gore || objects.length + 1 >= maxObjects) continue;
+    const ring = [...gore.map(e => e[0]), ...gore.map(e => e[1]).reverse()];
+    for (const kind of ['gore', 'hatch']) objects.push({ ...sceneryObject(kind, true, [ring], 0, 0), edges: gore, way: ramp });
   }
   const lines = objects.filter(item => item.kind === 'crossing');
   for (const point of crossingPoints) {
@@ -652,7 +658,7 @@ export class SceneryMapLayer {
   levelOf(item) {
     if (item.kind === 'deck') return this.underground ? null : this.guide.mode(item.way);
     if (!this.aloft) return 'flat';
-    if (item.kind === 'road') return this.guide.mode(item.way);
+    if (item.kind === 'road' || item.kind === 'gore' || item.kind === 'hatch') return this.guide.mode(item.way);
     return item.kind === 'building' ? 'flat' : null;
   }
 
@@ -679,10 +685,12 @@ export class SceneryMapLayer {
       if (forward + radius >= -18 && distance <= range) candidates.push({ item, distance, order });
     }
     candidates.sort((a, b) => a.distance - b.distance || a.order - b.order);
-    const budget = { deck:low?8:16, patch:low?8:16, crossing:low?6:12, road: low ? 24 : 48, building: low ? 24 : 45, sidewalk: low ? 18 : 32 };
+    const budget = { gore:low?1:3, hatch:low?1:3, deck:low?8:16, patch:low?8:16, crossing:low?6:12, road: low ? 24 : 48, building: low ? 24 : 45, sidewalk: low ? 18 : 32 };
     const keep = new Set();
     for (const { item, distance } of candidates) {
       if (budget[item.kind] <= 0) continue;
+      // Paint on the ground is too flat to be seen from far away.
+      if (item.edges && distance > 120) continue;
       const level = this.levelOf(item);
       if (!level) continue;
       if (item.kind === 'deck') {
@@ -700,6 +708,10 @@ export class SceneryMapLayer {
     // Other mapped roads near the car: no tree may stand on them.
     this.streets = [];
     for (const item of keep) {
+      if (item.kind === 'gore') item.edges.slice(1).forEach((b, i) => {
+        const a = item.edges[i], middle = e => [(e[0][0] + e[1][0]) / 2, (e[0][1] + e[1][1]) / 2];
+        this.streets.push([...middle(a), ...middle(b), b[3] / 2 / pose.scale]);
+      });
       if (item.kind !== 'road' && item.kind !== 'deck' || item.way && this.guide?.own(item.way)) continue;
       const path = item.rings?.[0] ?? [];
       for (let i = 1; i < path.length; i++) this.streets.push([...path[i - 1].slice(0, 2), ...path[i].slice(0, 2), item.width / 2]);
@@ -727,7 +739,8 @@ export class SceneryMapLayer {
       const building = item.kind === 'building';
       const road = item.kind === 'road';
       const crossing=item.kind==='crossing';
-      const shape = building ? buildingGeometry : crossing ? crossingGeometry : road ? roadGeometry : sidewalkGeometry;
+      const gore = item.kind === 'gore', hatch = item.kind === 'hatch';
+      const shape = gore ? goreGeometry : hatch ? hatchGeometry : building ? buildingGeometry : crossing ? crossingGeometry : road ? roadGeometry : sidewalkGeometry;
       if (item.kind === 'deck' || item.kind === 'patch') {
         const mesh = this.levelMesh(item);
         if (!mesh) continue;
@@ -736,9 +749,12 @@ export class SceneryMapLayer {
         this.meshes.set(item, mesh);
         continue;
       }
-      const mesh = new this.engine.Mesh(shape(this.engine,item,pose.scale), building ? this.wall : crossing ? this.crossing : road ? this.road : this.sidewalk);
+      const mesh = new this.engine.Mesh(shape(this.engine,item,pose.scale), building ? this.wall : crossing || hatch ? this.crossing : road || gore ? this.road : this.sidewalk);
       mesh.name='surroundings-'+item.kind;
       if(road || item.kind==='sidewalk') mesh.renderOrder=-6;
+      if (gore) mesh.renderOrder = -6.5;
+      // Under the road the camera sees: a shifted position never paints the own lane.
+      if (hatch) mesh.renderOrder = -5.2;
       if(crossing) mesh.renderOrder=-1;
       mesh.position.set(item.center[0], 0, -item.center[1]);
       this.origin.add(mesh);

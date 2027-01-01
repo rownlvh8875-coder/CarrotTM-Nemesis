@@ -23,6 +23,7 @@ import { CutIn, CutInWay } from "./cut-in.mjs";
 import { kinds, shadeWidth, treeGeometry, paintTree, treeMaterial } from "./trees.mjs";
 import { SmallWindow } from "./small-window.mjs";
 import { NightLights } from "./night-lights.mjs";
+import { TurnGuide, turnGuide } from "./turn-guide.mjs";
 import { FramePace, ageAt } from "./frame-pace.mjs";
 import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { mouthAt } from "./street-marks.mjs";
@@ -81,7 +82,7 @@ import {
 } from "./three-runtime.js";
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate } from "./passage-layer.js";
-import { SimulationMap } from "./simulation-map.js";
+import { SimulationMap, nextExit } from "./simulation-map.js";
 import { edgeRelief } from "./surface-roads.mjs";
 import { SceneryMapLayer, mapPose, mapPosition, connectScenerySettings } from "./map-scenery.js";
 import { connectNetworkMaps } from "./map-network.js";
@@ -1251,7 +1252,8 @@ var ge = class {
   }
   buildCarrotMan() {
     return { activeCarrot: 2, xPosLat: 0, xPosLon: 0, xPosSpeed: this.ego.v * 3.6, trafficState: 0,
-      nRoadLimitSpeed: this.loopT() > 45 && this.loopT() < 75 ? 80 : 100 };
+      nRoadLimitSpeed: this.loopT() > 45 && this.loopT() < 75 ? 80 : 100,
+      xTurnInfo: nextExit(this.ego.s) < 700 ? 4 : -1, xDistToTurn: Math.round(nextExit(this.ego.s)) };
   }
   buildLiveCalibration() {
     return {
@@ -6137,7 +6139,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.56.0";
+const appVersion = "2.57.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6229,6 +6231,7 @@ function fallingHere() {
 }
 const falling = new Falling(ty.scene);
 const cutIn = new CutIn(), cutInWay = new CutInWay(ty.scene, ey().zone);
+const turnLine = new TurnGuide(document.getElementById("turnGuide"));
 const leadAway = new LeadAway(), chime = new Chime(), driveCheck = new DriveCheck();
 const awayNote = { alertStatus: 0, alertText1: "앞차가 출발했습니다", alertText2: "주변을 확인하세요" };
 let awayShown = false;
@@ -7193,6 +7196,8 @@ function kb(e) {
     pose: sceneryPose,
     observedLeft: observedLaneCenter,
   });
+  turnLine.show(forwardGear && !h && !Ty.reverse && !T && carStateAge < 1500
+    ? turnGuide(vehicle, vehicleAge, n.vEgo, mapScenery.placed.visible && !mapScenery.guide.state?.unsure ? mapScenery.guide.state?.events : []) : null);
   if (standing && mapScenery.placed.visible) parkedMap.seenAt = laneClock;
   parkedMap.on = standing && laneClock - parkedMap.seenAt < 3000;
   const changingLanes = laneChangeActive(laneClock);
