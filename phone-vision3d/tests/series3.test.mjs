@@ -910,3 +910,23 @@ test("camera record cleanup skips unchanged frames without retaining expired sam
  f.remember([],1301);assert.ok(!f.samples.has(7));
  f.remember([car(20)],20);assert.equal(f.expiry,820);
 });
+
+import {adaptView as forkCamera} from "../www/assets/drive-view.mjs";
+import {turnGuide as forkText} from "../www/assets/turn-guide.mjs";
+test("major splits widen the automatic framing without pointing into a branch",()=>{
+ const view={range:0,bend:0};
+ for(let i=0;i<180;i++)forkCamera(view,.016,24,0,[{type:"merge",major:true,distance:12}],true);
+ assert.ok(view.range>.07 && view.range<=.092);
+ assert.equal(view.bend,0);
+ for(let i=0;i<180;i++)forkCamera(view,.016,24,0,[{type:"exit",major:true,distance:12}],false);
+ assert.ok(view.range<.001);
+});
+test("close exits suppress uncertain place names regardless of map ordering",()=>{
+ const man={xTurnInfo:4,xDistToTurn:300};
+ const at=(distance,destination)=>({type:"exit",side:"오른쪽",distance,destination});
+ const guide=events=>forkText(man,0,24,events).toward;
+ const good=at(310,"구리"),other=at(370,"양재");
+ assert.equal(guide([other,good]),"· 구리 방면");
+ assert.equal(guide([good,other]),"· 구리 방면");
+ assert.equal(guide([good,at(280,"서울")]),"");
+});

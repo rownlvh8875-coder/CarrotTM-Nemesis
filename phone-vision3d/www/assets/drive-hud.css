@@ -168,7 +168,7 @@
 #turnGuide { max-width: min(460px, calc(100vw - 32px)); box-sizing: border-box; }
 /* the distance always stays whole: only the place it leads to gets shorter */
 #turnGuide span { flex: none; white-space: nowrap; }
-#turnGuide .toward { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#turnGuide .toward { font-size:.86em; font-weight:550; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #turnGuide .toward:empty, :root[data-layout=mini] #turnGuide .toward { display: none; }
 #turnGuide svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 #turnGuide.is-near { background: var(--accent, #2563eb); color: #fff; border-color: transparent; }
@@ -176,6 +176,9 @@
 /* a low window has the distance, a small one the light beside this line: it gets shorter there,
    and in half a screen it takes the place of the lanes */
 :root[data-compact] #turnGuide { max-width: 300px; font-size: 16px; }
+@media (min-width:780px) and (min-height:360px) {
+  :root[data-compact] #turnGuide { max-width: min(40vw, 380px); }
+}
 :root[data-layout=mini] #turnGuide { max-width: 196px; padding: 1px 9px; font-size: 14.5px; gap: 5px; }
 :root[data-layout=mini] #turnGuide svg { width: 18px; height: 18px; }
 :root[data-layout=mini] #turnGuide:not([hidden]) ~ #roadLaneStatus { display: none; }

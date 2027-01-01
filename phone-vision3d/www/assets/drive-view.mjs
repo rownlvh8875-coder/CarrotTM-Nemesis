@@ -174,13 +174,17 @@ export function adaptView(view,dt,speed,bend,events,enabled) {
   const tight=active && Number.isFinite(bend) ? smooth(clamp01((Math.abs(bend)-.048)/.18)) : 0;
   const fast=active ? smooth(clamp01((speed-20)/11)) : 0;
   const slow=active ? 1-smooth(clamp01((speed-2)/8)) : 0;
-  let crossing=0;
+  let crossing=0, split=0;
   if(active && events) for(const e of events) {
+    if ((e.type==="exit" || e.type==="merge") && e.major && e.distance>=0 && speed>3) {
+      const span=Math.max(54,Math.min(145,speed*5.5));
+      split=Math.max(split,smooth(clamp01(1-e.distance/span))*smooth(clamp01((speed-3)/7)));
+    }
     if(e.type!=="junction" || !(e.distance>=0)) continue;
     const reach=Math.max(50,Math.min(105,speed*5));
     crossing=Math.max(crossing,smooth(clamp01(1-e.distance/reach)));
   }
-  const wide=Math.max(.115*crossing,.068*tight,.046*fast);
+  const wide=Math.max(.115*crossing,.092*split,.068*tight,.046*fast);
   const bias=wide-.034*slow*(1-crossing);
   const seconds=Math.min(.1,Math.max(0,dt));
   view.range=followView(view.range,bias,seconds,4.6,.10);

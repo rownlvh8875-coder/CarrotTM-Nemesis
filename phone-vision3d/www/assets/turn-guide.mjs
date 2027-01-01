@@ -21,7 +21,16 @@ export function turnGuide(man, age, speed = 0, exits = []) {
   if (!known) return null;
   let [arrow, name] = known, toward = "";
   const side = { forkLeft: "왼쪽", forkRight: "오른쪽" }[arrow];
-  const same = side && exits.find(e => e.type === "exit" && e.side === side && Math.abs(e.distance - turn.distM) < 100);
+  // With closely spaced forks, never attach the first listed name by default.
+  let same, best=Infinity, second=Infinity;
+  if (side) for (const e of exits) {
+    if (e.type!=="exit" || e.side!==side || !(e.distance>=0)) continue;
+    const diff=Math.abs(e.distance-turn.distM);
+    if (diff>=100) continue;
+    if (diff<best) {second=best;best=diff;same=e;}
+    else second=Math.min(second,diff);
+  }
+  if (same && second-best<30) same=null;
   if (same) name = `${side} 진출로`, toward = same.destination ? `· ${same.destination} 방면` : "";
   return { arrow, text: `${name} ${metres(turn.distM)}`, toward, near: turn.distM <= Math.max(60, speed * 6) };
 }
