@@ -6,6 +6,13 @@ const maxAge = 600;
 // Beyond about 5 m the next lane could fit just as well, so the receiver itself
 // has to report clearly less than that.
 const gpsAccuracy = 3;
+// GPS coordinates belong to the fix, not to the later camera frame. Avoid projecting
+// paint from a different part of a bend. Keep navigation and tunnel poses independent.
+export function alignedGps(gps, receipt, speed) {
+  if (!validPose(gps) || !Number.isFinite(gps.accuracy) || gps.accuracy <= 0 ||
+      gps.accuracy > gpsAccuracy || !fresh(gps.receipt, receipt)) return false;
+  return !Number.isFinite(speed) || Math.abs(speed) * (receipt - gps.receipt) <= 4000;
+}
 const noVision = unavailable("no_vision"), noPose = unavailable("no_pose"), noTile = unavailable("no_tile");
 const off = unavailable("off");
 const fresh = (receipt, now) => Number.isFinite(receipt) && now >= receipt && now - receipt < maxAge;
@@ -55,7 +62,7 @@ export class HdOverlay {
   }
   // The comma's own GPS position belongs to the camera frame it arrived with, so
   // a newer position never blanks the lanes between two frames.
-  observe(model, receipt, offset, gps) {
+  observe(model, receipt, offset, gps, speed) {
     const id = model?.frameId;
     if (!Number.isInteger(id) || id < 0 || id > 0xffffffff || !Number.isFinite(receipt)) {
       this.model = this.last = null;
@@ -68,7 +75,7 @@ export class HdOverlay {
       return;
     }
     this.model = { id, lanes, receipt };
-    this.gpsFix = gps?.accuracy <= gpsAccuracy && validPose(gps) ? gps : null;
+    this.gpsFix = alignedGps(gps, receipt, speed) ? { ...gps } : null;
     this.last = null;
   }
   navigation(nav, receipt) {

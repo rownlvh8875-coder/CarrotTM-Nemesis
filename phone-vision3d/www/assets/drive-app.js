@@ -6159,7 +6159,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.73.0";
+const appVersion = "2.74.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6440,8 +6440,10 @@ zv.on((e, t) => {
       vehicleCamera.fusion.clear();
       modelFrames.reset();
     }
-    if ($.hdLanePaint === true) hdOverlay.observe(e.decoded, t, d.RADAR_TO_CAMERA_M,
-      surroundings.measured(t, streamAge("carState", t) < 500 ? zv.get("carState")?.vEgo : undefined));
+    if ($.hdLanePaint === true) {
+      const speed = streamAge("carState", t) < 500 ? zv.get("carState")?.vEgo : undefined;
+      hdOverlay.observe(e.decoded, t, d.RADAR_TO_CAMERA_M, surroundings.measured(t, speed), speed);
+    }
     if (!modelFrames.accept(e.decoded?.frameId, modelAt)) return;
     laneFrameRevision++;
     const modelGap = modelAt - laneDisplay.modelAt > d.MODEL_STALE_MS;

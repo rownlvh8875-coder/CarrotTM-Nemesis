@@ -355,3 +355,14 @@ test("the current tile index preserves 815 numbered A2 links from the published 
   }
   assert.equal(ids.size, 818);
 });
+
+test("GPS paint requires a plausible fix close to the camera frame in time and distance",async()=>{
+  const {alignedGps}=await import("../www/assets/hd-lanes/overlay.mjs");
+  const fix={lat:37,lon:127,heading:90,receipt:1000,accuracy:2};
+  assert.ok(alignedGps(fix,1100,30));
+  assert.ok(alignedGps(fix,1400,8));
+  for (const speed of [30,-30]) assert.ok(!alignedGps(fix,1200,speed));
+  for (const accuracy of [null,0,-1,NaN,3.1]) assert.ok(!alignedGps({...fix,accuracy},1100,1));
+  assert.ok(!alignedGps(fix,900,0));
+  assert.ok(!alignedGps(fix,1600,0));
+});
