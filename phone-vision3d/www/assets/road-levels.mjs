@@ -488,7 +488,11 @@ export function structureNotice(guide,speed) {
     if (!way.structure || way.vague || d<12) continue;
     return {type:"structure",text:label(way)+" · 전방 "+metres(d)};
   }
-  if (s.way.deck || !guide.net) return null;
+  if (s.way.deck) {
+    const active=s.events?.find(e=>e.type==="bridge" && e.distance===0);
+    return active?.ref.end>20 ? {type:"bridge",text:"교량 · 끝까지 "+metres(active.ref.end)} : null;
+  }
+  if (!guide.net) return null;
   const sin=Math.sin(s.course),cos=Math.cos(s.course), radius=135/s.scale;
   let side=null,closest=135, over=null, ahead=180;
   let budget=2400;

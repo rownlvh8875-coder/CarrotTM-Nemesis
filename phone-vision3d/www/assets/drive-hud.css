@@ -370,3 +370,12 @@
 @media (max-height:450px) {
   #turnGuide:not([hidden]).is-near ~ #passageStatus:not([hidden]) ~ #roadLaneStatus {display:none;}
 }
+
+
+.hud #roadAhead:is([data-kind=structure],[data-kind=bridge],[data-kind=over]) {
+  box-shadow: inset 3px 0 #24afbf;
+}
+.hud #roadAhead[data-kind=nearby] {
+  font-size: .83em; font-weight: 500; opacity: .88;
+  box-shadow: inset 3px 0 #8594a4;
+}

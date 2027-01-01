@@ -174,3 +174,11 @@ test("distinguish my underpass, crossing above me and separate side tunnel",()=>
  const c=roadFixture();c.add([[55,10],[55,150]],{tunnel:"yes",name:"산터널"});
  assert.equal(c.see().text,"주변 · 오른쪽 산터널");
 });
+
+import {structureLabel} from "../www/assets/passage-layer.js";
+test("structure labels retain the type and leave room for live distances",()=>{
+ assert.equal(structureLabel(5,"남쪽지하차도"),"남쪽지하차도");
+ assert.equal(structureLabel(4,"동쪽"),"터널 동쪽");
+ assert.equal(structureLabel(5,""),"지하차도");
+ assert.ok(structureLabel(4,"길".repeat(45)).length<=16);
+});

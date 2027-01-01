@@ -77,6 +77,11 @@ export class PassageLayer {
           float stripe = 1.0-smoothstep(.10,.14,abs(edge-1.05));
           float lamp = (1.0-smoothstep(.13,.16,station))*(1.0-smoothstep(.023,.04,abs(edge-.54)));
           if (vLining.z > 1.5) {
+            if (vLining.z>2.5) {
+              // Transverse recessed beams on the flat ceiling only.
+              float seam=1.-smoothstep(.022,.024+max(.01,fwidth(vLining.x)/9.),.5-station);
+              diffuseColor.rgb *= 1.-.28*seam*(1.-smoothstep(.3,1.6,fwidth(vLining.x)));
+            }
             diffuseColor.rgb *= .28 + .5*edge + .18*(1.0-station*2.0);
             diffuseColor.rgb += vec3(.068,.062,.043)*pool*(1.-smoothstep(.04,.34,abs(edge-.54)));
             diffuseColor.rgb += vec3(.92,.89,.74)*lamp + vec3(.08,.075,.06)*lamp*(1.0-edge);
@@ -176,7 +181,7 @@ export class PassageLayer {
     this.material.color.set(theme === 'light' ? '#7f888b' : '#577081');
     this.material.opacity = state.alpha;
     this.mesh.visible = state.alpha > 0;
-    const label = state.name || kindNames[kind];
+    const label = structureLabel(kind,state.name);
     const distance = entry > 0 ? '입구 ' + Math.round(entry) + ' m' : '출구까지 ' + Math.max(0, Math.round(exit)) + ' m';
     const tracking = recovering ? ' · 위치 복귀 중' : held ? ' · 위치 고정' : estimated ? ' · 위치 추정' : '';
     const text = label + ' · ' + distance + tracking + (lossMs > 0 ? ' · 신호 끊김 ' + Math.floor(lossMs / 1000) + '초' : '');
@@ -245,7 +250,7 @@ export class PassageLayer {
           for(let j=1;j<=steps;j++){
             const u=2*j/steps-1;
             const top=roof(a,u), far=roof(b,u);
-            writeQuad(left,top,far,right,1,2,u-2/steps,u);
+            writeQuad(left,top,far,right,1,kind===passageKinds.underpass ? 3 : 2,u-2/steps,u);
             left=top; right=far;
           }
         }
@@ -268,7 +273,7 @@ export class PassageLayer {
         for(const side of [-1,1]) {
           const base=[center+side*width,floor,-x];
           const outer=[base[0]+side*.58,floor,-x];
-          const shoulder = outer[0]+side*1.35;
+          const shoulder = outer[0]+side*(kind===passageKinds.underpass ? .74 : 1.35);
           writeQuad(outer,[shoulder+side*.7,floor,-x],[shoulder,crest,-x],topEdge(side),.83);
           writeQuad(base,outer,rim(side,.58),rim(side),1.28);
           writeQuad(outer,[outer[0],floor,-x-depth],rim(side,.58,depth),rim(side,.58),.65);
@@ -301,4 +306,13 @@ export function portalLight(window, passage, dt) {
   window.z+=((valid ? Math.min(1,Math.max(0,passage.alpha ?? 1)) : 0)-window.z)*mix;
   if (window.z < .001 && !valid) window.z=0;
   return valid && passage.confirmedInside ? Math.min(1,Math.max(0,passage.exit/18)) : 0;
+}
+
+
+export function structureLabel(kind,name){
+  const type=kindNames[kind]||"";
+  const title=String(name||"").trim();
+  if (!title || title===type) return type;
+  const full=title.includes(type) ? title : type+" "+title;
+  return full.length<=16 ? full : full.slice(0,15)+"…";
 }
