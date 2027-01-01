@@ -25,3 +25,20 @@ test("camera uses the capture instant, never a future render position",()=>{
   assert.ok(target.yl<.05);
   assert.deepEqual(f.targets(400,[car]),[]);
 });
+
+import {passingRange} from "../www/assets/lateral-motion.mjs";
+test("passing range respects radar endpoints, acceleration, reversals and missing packets",()=>{
+  for(const sign of [-1,1]) {
+    const a={x:1,vx:sign*3,t:0}, b={x:1+sign*.4,vx:sign*5,t:100};
+    let prev=a.x;
+    for(let j=0;j<=100;j++){
+      const x=passingRange(a,b,j/100);
+      assert.ok(sign*(x-prev)>=0 && sign*(b.x-x)>=0);
+      prev=x;
+    }
+    assert.equal(prev,b.x);
+    assert.ok(Math.abs(passingRange(a,b,.5)-(1+sign*.175))<1e-8);
+    assert.equal(passingRange(a,{...b,t:300},.5),1+sign*.2);
+    assert.equal(passingRange(a,{...b,vx:-sign},.5),1+sign*.2);
+  }
+});

@@ -1,4 +1,4 @@
-import {lateralAt} from "./lateral-motion.mjs";
+import {lateralAt,passingRange} from "./lateral-motion.mjs";
 import { LeadCue } from "./lead-cue.mjs";
 
 // Shared by live, recording, and simulator traffic display.
@@ -281,7 +281,7 @@ function updateTrack(track, point, now, egoSpeed, cfg, firstPacket) {
   if (track.hist.length > 8) track.hist.shift();
 }
 
-function interpolate(hist, at, cfg) {
+function interpolate(hist, at, cfg, neighbour) {
   const last = hist[hist.length - 1];
   if (at <= hist[0].t) return hist[0];
   if (at >= last.t) {
@@ -296,7 +296,7 @@ function interpolate(hist, at, cfg) {
   let i = hist.length - 2;
   while (i > 0 && hist[i].t > at) i--;
   const a = hist[i], b = hist[i + 1], t = (at - a.t) / (b.t - a.t);
-  return { x: mix(a.x, b.x, t), y: lateralAt(a.y,b.y,a.vy,b.vy,(b.t-a.t)/1000,t),
+  return { x: neighbour ? passingRange(a,b,t) : mix(a.x, b.x, t), y: lateralAt(a.y,b.y,a.vy,b.vy,(b.t-a.t)/1000,t),
     vx: mix(a.vx, b.vx, t), vy: mix(a.vy, b.vy, t) };
 }
 
@@ -688,7 +688,7 @@ export class TrafficTracker {
     for (const t of tracks) {
       t.bodyLimit = 1;
       t.lost = t.retired || now - t.lastRx > cfg.COAST_MS;
-      smooth(t, interpolate(t.hist, now - cfg.INTERP_DELAY_MS, cfg), dt, cfg);
+      smooth(t, interpolate(t.hist, now - cfg.INTERP_DELAY_MS, cfg, !t.lead && !t.marker && !t.lost && t.direction>=0), dt, cfg);
       t.hidden = t.marker && !this.showStationary;
       t.noisy = this.isNoise(t, path, edges, dt * 1000);
       // Coasting can preserve a visible body. It must not introduce one
