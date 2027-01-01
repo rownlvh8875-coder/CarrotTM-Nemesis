@@ -968,3 +968,14 @@ test("exit exposure is continuous through 12 m/s even close to the portal",()=>{
  for(let v=12;v<36;v+=.1)assert.ok(eye(v+.1)<=eye(v)+1e-9);
  assert.equal(portalAdapt(.6,{...p,recovering:true},24),.6);
 });
+
+test("lane bead lighting follows the live lamp and wet surface without a second texture",()=>{
+ const shader={uniforms:{},vertexShader:"#include <common>",fragmentShader:"#include <common>\n#include <color_fragment>"};
+ const lamp={value:0}, wet={value:0};
+ markingWear(shader,{}, {}, {},lamp,wet);
+ lamp.value=.7; wet.value=.4;
+ assert.equal(shader.uniforms.paintLamp.value,.7);
+ assert.equal(shader.uniforms.paintWet.value,.4);
+ assert.equal(shader.fragmentShader.match(/texture2D/g).length,1);
+ assert.doesNotMatch(shader.fragmentShader,/discard|diffuseColor\.a/);
+});

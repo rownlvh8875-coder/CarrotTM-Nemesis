@@ -195,18 +195,25 @@ export class DirectionBoard {
 }
 
 // Tone variation only: keep measured paint edges, alpha and lane confidence intact.
-export function markingWear(shader, flow, amplitude, grid) {
-  Object.assign(shader.uniforms,{paintFlow:flow, paintAmp:amplitude, paintGrid:{value:grid}});
+export function markingWear(shader, flow, amplitude, grid, lamp={value:0}, wet={value:0}) {
+  Object.assign(shader.uniforms,{paintLamp:lamp, paintWet:wet, paintFlow:flow, paintAmp:amplitude, paintGrid:{value:grid}});
   shader.vertexShader = shader.vertexShader
     .replace("#include <common>", "#include <common>\nvarying vec2 stripeXY;")
     .replace("#include <begin_vertex>", "#include <begin_vertex>\nstripeXY=-position.zx;");
   shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying vec2 stripeXY; uniform sampler2D paintGrid; uniform vec4 paintFlow; uniform vec3 paintAmp;")
+    .replace("#include <common>", "#include <common>\nvarying vec2 stripeXY; uniform float paintLamp, paintWet; uniform sampler2D paintGrid; uniform vec4 paintFlow; uniform vec3 paintAmp;")
     .replace("#include <color_fragment>", `#include <color_fragment>
       vec2 cell=vec2(stripeXY.x/12.+paintFlow.z,stripeXY.y*.08);
       float mottled=texture2D(paintGrid,cell).r;
       float clarity=1.-smoothstep(.025,.22,fwidth(stripeXY.x));
-      diffuseColor.rgb *= 1.-min(.12,paintAmp.x*1.2)*clarity*mottled;
+      // Small glass beads return light in the headlamp footprint. Preserve
+      // the measured stripe extent, confidence and colour ratios.
+      float d=stripeXY.x, width=2.6+.16*max(0.,d);
+      float beam=smoothstep(0.,9.,d)*(1.-smoothstep(18.,58.,d))
+        *(1.-smoothstep(width*.45,width*1.5,abs(stripeXY.y)));
+      float worn=min(.16,paintAmp.x*1.55)*clarity*mottled;
+      float beads=paintLamp*beam*(.17-.07*paintWet)*(1.-worn);
+      diffuseColor.rgb *= (1.-worn)*(1.+beads);
     `);
 }
 

@@ -3580,7 +3580,11 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
                 `}`,
                 `float relief = smoothstep(6.,36.,vFlow.x)*(1.-smoothstep(42.,85.,vFlow.x));
                 float shoulder = smoothstep(.84,.99,abs(roadSide));
-                float aggregate = grain * (2.65 + .7*flowB + shoulder*1.2);
+                // Worn aggregate exposes less grain and reflects more sky when wet.
+                // Use the road's two travelling noise fields so the finish never follows steering.
+                float polish = smoothstep(.34,.83,.67*flowB+.33*flowA)*flowNear*(1.-shoulder);
+                float aggregate = grain * (3.05 + shoulder*1.2 - .92*polish);
+                diffuseColor.rgb *= 1. - .065*polish;
                 float patches = smoothstep(.42,.72,flowA*.7 + flowB*.3);
                 diffuseColor.rgb *= 1.+uFlowAmp.x*flowNear*(patches*.48 - shoulder*.92);
                 diffuseColor.rgb *= 1. + uFlowAmp.z * aggregate + .125*uGrade*relief;`,
@@ -3588,7 +3592,7 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
                 // A wet road is darker and, seen at a flat angle, has the sky in it.
                 `float tunnel = portals.z * smoothstep(-3.,7.,vFlow.x-portals.x) * smoothstep(-3.,14.,portals.y-vFlow.x);
                 float ripple = clamp(.77 + .42 * flowA + grain*.55, .48, 1.24);
-                float puddle = clamp(ripple * (1.0 - .16 * flowB),.32,1.);`,
+                float puddle = clamp(ripple * (.91 - .18 * flowB + .24*polish),.32,1.);`,
                 `diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - .3 * uWet), uWetSky, (1.-tunnel) * uWet * puddle * (.14 + .42 * smoothstep(4.0, 55.0, vFlow.x)));`,
                 `float shine = (1.-smoothstep(.2,1.5,abs(abs(vFlow.y)-1.1)))*smoothstep(1.,11.,vFlow.x)*(1.-smoothstep(18.,42.,vFlow.x));`,
                 `diffuseColor.rgb += vec3(.026,.025,.022)*uWet*ownLamp*shine*puddle;`,
@@ -3619,7 +3623,7 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
       (this.surface.mesh.renderOrder = -5),
       e.scene.add(this.surface.mesh),
       (this.lineMat = new Vo({ vertexColors: !0, transparent: !0, depthWrite: !1, side: 2, forceSinglePass: !0 })),
-      (this.lineMat.onBeforeCompile = shader => markingWear(shader, this.flow, this.flowAmp, gridTexture())),
+      (this.lineMat.onBeforeCompile = shader => markingWear(shader, this.flow, this.flowAmp, gridTexture(), ty.backdrop.ground.ownLamp, this.wet)),
       (this.lines = new Zm(6, this.lineMat)),
       (this.lines.mesh.renderOrder = 1),
       e.scene.add(this.lines.mesh),
@@ -6241,7 +6245,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.64.0";
+const appVersion = "3.65.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
