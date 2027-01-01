@@ -505,3 +505,30 @@ test("only mapped ground bus stops have a roadside post",()=>{
  mapLine({highway:"primary"},[[127.001,37],[127.001,37.0007]])]}));
  assert.equal(map.objects.filter(o=>o.barrier==="stop").length,1);
 });
+
+test("full tunnel liner and flared mouths fit the existing buffer without protruding into lanes",()=>{
+ const l=Object.create(PassageLayer.prototype);
+ let count=0,base=0;
+ Object.assign(l,{mesh:{geometry:{setDrawRange(_,n){count=n}}}});
+ for(const name of ["coords","positions","tints"])l[name]={setXYZ(i,x,y,z){
+   assert.ok(i<3600 && Number.isFinite(x+y+z));
+   if(name==="coords" && z===-2)base++;
+ },clearUpdateRanges(){},addUpdateRange(){}};
+ for (const kind of [4,5,6]){
+   base=0;
+   l.draw(kind,-24,126,{center:()=>0});
+   assert.ok(count>0 && count<=3600);
+   assert.equal(base>0,kind!==6);
+ }
+});
+
+test("the landscape above a portal is restricted to the simulation",()=>{
+ const layer=Object.create(PassageLayer.prototype);
+ let hill=0;
+ layer.mesh={geometry:{setDrawRange(){}}};
+ for(const name of ["coords","positions","tints"])layer[name]={setXYZ(i,x,y,z){if(name==="coords" && z===-3) hill++},clearUpdateRanges(){},addUpdateRange(){}};
+ layer.draw(5,20,120,{center:()=>0});
+ assert.equal(hill,0);
+ layer.draw(4,20,120,{center:()=>0});
+ assert.ok(hill>0);
+});

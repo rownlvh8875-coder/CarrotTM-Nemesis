@@ -67,7 +67,16 @@ export class PassageLayer {
         // Sheet normals point out of the tunnel. Never show the outer skin
         // between a high orbit camera and the vehicles it is looking at.
         if (vLining.z > 1.5 && gl_FrontFacing) discard;
-        if (vLining.z < -.5) diffuseColor.rgb *= .14;
+        if (vLining.z < -2.5) {
+          vec3 grass=mix(vec3(.028,.053,.037),vec3(.23,.34,.135),portalDay);
+          diffuseColor.rgb=grass*(.7+.36*vLining.y+.08*sin(vLining.x*.86));
+        } else if (vLining.z < -1.5) {
+          float y = vLining.y;
+          float cap = smoothstep(.84,.96,y);
+          float stepAt = abs(fract(vLining.x/4.5+.5)-.5);
+          float seam = (1.-smoothstep(.006,.018+fwidth(stepAt),stepAt))*(1.-smoothstep(.1,.3,fwidth(vLining.x)));
+          diffuseColor.rgb *= (.28 + .52*y + .63*cap)*(1.-.26*seam);
+        } else if (vLining.z < -.5) diffuseColor.rgb *= .14;
         if (vLining.z > .5) {
           float station = abs(fract(vLining.x / 9.0)-.5);
           float edge = abs(vLining.y);
@@ -85,6 +94,9 @@ export class PassageLayer {
               float seam=1.-smoothstep(.022,.024+max(.01,fwidth(vLining.x)/9.),.5-station);
               diffuseColor.rgb *= 1.-.28*seam*(1.-smoothstep(.3,1.6,fwidth(vLining.x)));
             }
+            // Two recessed conduits bracket the light rows. Fade at subpixel size.
+            float groove = (1.-smoothstep(.009,.018+fwidth(edge),abs(edge-.76)))*clarity;
+            diffuseColor.rgb *= 1.-.32*groove;
             diffuseColor.rgb *= .28 + .5*edge + .18*(1.0-station*2.0);
             diffuseColor.rgb += vec3(.068,.062,.043)*pool*(1.-smoothstep(.04,.34,abs(edge-.54)));
             diffuseColor.rgb += vec3(.92,.89,.74)*lamp + vec3(.08,.075,.06)*lamp*(1.0-edge);
@@ -259,6 +271,13 @@ export class PassageLayer {
             writeQuad(left,top,far,right,1,kind===passageKinds.underpass ? 3 : 2,u-2/steps,u);
             left=top; right=far;
           }
+          // A single sloped face per side keeps the worst case within 3600 vertices.
+          const toe=(v,side)=>[v[0]-side*.23,v[1]+.015,v[2]];
+          const cap=(v,side)=>[v[0]-side*.085,v[1]+.76,v[2]];
+          for(const side of [-1,1]) {
+            const k=side<0?0:3;
+            writeQuad(toe(a[k],side),cap(a[k],side),cap(b[k],side),toe(b[k],side),1,-2,0,1);
+          }
         }
         a = b;
       }
@@ -268,13 +287,16 @@ export class PassageLayer {
         const depth = Math.min(.85, (exit-entry)/3) * (x === entry ? 1 : -1);
         const rim = (u,outer=0,z=0) => [center + (width+outer)*u, floor+crown(kind,width,u)+outer, -x-z];
         const crest = floor + crown(kind,width,0) + .96;
+        // Only the synthetic route has known embankments. Live terrain
+        // outside a portal cannot be inferred from the tunnel tag.
+        const hill = profile && kind===passageKinds.tunnel;
         const topEdge = u => [center+(width+.58)*u,crest,-x];
         for (let j=0;j<steps;j++) {
           const u=2*j/steps-1, v=2*(j+1)/steps-1;
           writeQuad(rim(u),rim(v),rim(v,.58),rim(u,.58),1.45);
           writeQuad(rim(u,.58),rim(v,.58),topEdge(v),topEdge(u),.94);
           // The continuous ceiling already covers the inside of this lip.
-          writeQuad(rim(u,.58),rim(v,.58),rim(v,.58,depth),rim(u,.58,depth),1.8);
+          if (!hill) writeQuad(rim(u,.58),rim(v,.58),rim(v,.58,depth),rim(u,.58,depth),1.8);
         }
         for(const side of [-1,1]) {
           const base=[center+side*width,floor,-x];
@@ -282,7 +304,27 @@ export class PassageLayer {
           const shoulder = outer[0]+side*(kind===passageKinds.underpass ? .74 : 1.35);
           writeQuad(outer,[shoulder+side*.7,floor,-x],[shoulder,crest,-x],topEdge(side),.83);
           writeQuad(base,outer,rim(side,.58),rim(side),1.28);
-          writeQuad(outer,[outer[0],floor,-x-depth],rim(side,.58,depth),rim(side,.58),.65);
+          // Flare outside the opening, without extending into the observed lane.
+          const box=kind===passageKinds.underpass;
+          const wing=[shoulder+side*(box?2.8:3.8),floor,-x+(x===entry?1:-1)*(box?6:2.4)];
+          const head=[wing[0],floor+(box ? .58:1.12),wing[2]];
+          writeQuad([shoulder+side*.7,floor,-x],[shoulder,crest,-x],head,wing,.95,-2,0,1);
+          const back=v=>[v[0]+side*.38,v[1],v[2]];
+          const high=[shoulder,crest,-x];
+          writeQuad(high,back(high),back(head),head,1.48);
+          if (hill) {
+            const away=depth>0 ? -1 : 1;
+            const ridge=[center+side*10,crest+(side===1?3:4),-x+away*6];
+            const summit=[center,crest+4.8,-x+away*8];
+            const foot=[center+side*25,floor,-x+away*4];
+            const flank=[center+side*17,crest-.3,-x+away*5];
+            writeQuad(topEdge(0),summit,ridge,high,1,-3,0,1);
+            writeQuad(high,ridge,flank,head,1,-3,0,1);
+            writeQuad(head,flank,wing,wing,1,-3,.4,1);
+            writeQuad(wing,flank,foot,foot,1,-3,0,1);
+            // The existing concrete wing joins this slope.
+          }
+          // The wing covers the outer return of the entrance jamb.
         }
       }
     }
