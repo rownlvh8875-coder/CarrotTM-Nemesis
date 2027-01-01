@@ -1,5 +1,5 @@
 import { SteadyPose } from "./steady-pose.mjs";
-import { themes, pathBand, leadSpot, gradeCue } from "./fsd-look.mjs";
+import { themes, pathBand, leadSpot, gradeCue, bendScene, roadLift } from "./fsd-look.mjs";
 import { farHaze, Hills, PathArrows } from "./road-dressing.mjs";
 import { connectKind, pickHost, scanDue, mayOpenPanel, ConnectCard, PhonePanel } from "./connect-flow.mjs";
 import { ApproachCue, LeadPresence, LeadReadout, driveFrame, followView, leadLabel, adaptView, primaryTurn } from "./drive-view.mjs";
@@ -2992,10 +2992,11 @@ var Lm = class {
       (this.sky.frustumCulled = !1),
       (this.sky.renderOrder = -20),
       this.scene.add(this.sky);
-    let a = new bl(900, 900);
+    let a = new bl(900, 900, 1, 300);
     a.rotateX(-Math.PI / 2),
       (this.groundMat = new Vo({ color: 1118481 })),
       (this.ground = new $o(a, this.groundMat)),
+      (this.lift = { value: 0 }),
       this.ground.position.set(0, -0.02, -250),
       (this.ground.renderOrder = -10),
       this.scene.add(this.ground),
@@ -3209,11 +3210,14 @@ var Lm = class {
   render() {
     const before = this.renderer.info.render.frame;
     this.beforePicture?.();
+    bendScene(this.scene, this.lift);
     this.renderer.render(this.scene, this.camera);
     return this.renderer.info.render.frame !== before;
   }
   project(e, t = { x: 0, y: 0 }) {
-    let n = this.tmp.copy(e).project(this.camera);
+    this.tmp.copy(e);
+    this.tmp.y += roadLift(-e.z, this.lift.value);
+    let n = this.tmp.project(this.camera);
     return n.z > 1 || n.z < -1
       ? null
       : ((t.x = (n.x * 0.5 + 0.5) * this.width), (t.y = (-n.y * 0.5 + 0.5) * this.height), t);
@@ -6194,7 +6198,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.0.0";
+const appVersion = "3.1.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7101,6 +7105,7 @@ function prepareScene() {
   roadUserFigures ??= new RoadUserFigures(ty.scene, ey().roadUser);
   while (roadUserFigures.pool.length < 2) roadUserFigures.add();
   const begin = () => { firstDraw.begin(); rehearseSimulation(); };
+  bendScene(ty.scene, ty.lift);
   ty.renderer.compileAsync(ty.scene, ty.camera).then(begin, begin);
 }
 // Code is slow the first time it runs. A short drive that nobody sees, in small pieces.
@@ -7154,6 +7159,8 @@ function kb(e) {
   ny.bridgeSpan = preview ? preview.bridge : (Ny !== "live" || zv.age("modelV2",e) < d.STALL.fadeMs) && mapScenery.placed.visible && !mapScenery.passageState?.confirmedInside
     ? ownSpan(mapScenery.guide.state) : 0;
   ny.grade.value += ((painted && !waiting ? ny.gradeTarget || 0 : 0)-ny.grade.value)*(1-Math.exp(-t*3));
+  const terrain = painted && !waiting && (Ny !== 'live' || zv.age('modelV2',e)<d.STALL.fadeMs) ? ny.gradeTarget || 0 : 0;
+  ty.lift.value += (terrain-ty.lift.value)*(1-Math.exp(-Math.min(.1,t)*2.4));
   ny.bridgeAmount += (Number(ny.bridgeSpan>0)-ny.bridgeAmount)*(1-Math.exp(-Math.min(.1,t)*5));
   let s = Bv.traffic(tb.count > 1 ? ob : null);
   (ny.traffic = ny.centreOn ? s : null), ny.update(painted, t, laneObservation);

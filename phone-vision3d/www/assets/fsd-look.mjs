@@ -98,3 +98,36 @@ export function gradeCue(model) {
   }
   return Math.max(-1,Math.min(1,sum/.12));
 }
+
+
+export function roadLift(x, grade) {
+  const u = Math.max(0, Math.min(1,(x-6)/54));
+  return grade*1.65*u*u*(3-2*u);
+}
+
+// Apply one vertical profile after instancing, including ground and contact shadows.
+const attached = new WeakSet();
+export function bendScene(scene, grade) {
+  function attach(material) {
+    if (!material || attached.has(material) || material.isShaderMaterial) return;
+    attached.add(material);
+    const compile = material.onBeforeCompile, key = material.customProgramCacheKey();
+    material.customProgramCacheKey = () => key + "-road-lift";
+    material.onBeforeCompile = function(shader, renderer) {
+      compile.call(this, shader, renderer);
+      shader.uniforms.roadLiftGrade = grade;
+      shader.vertexShader = "uniform float roadLiftGrade;\n" + shader.vertexShader.replace(
+        "#include <project_vertex>", [
+          "#include <project_vertex>",
+          "float roadAhead = -dot(mvPosition.xyz - viewMatrix[3].xyz,viewMatrix[2].xyz);",
+          "mvPosition.xyz += viewMatrix[1].xyz * (1.65 * roadLiftGrade * smoothstep(6.,60.,roadAhead));",
+          "gl_Position = projectionMatrix * mvPosition;"
+        ].join("\n"));
+    };
+    material.needsUpdate = true;
+  }
+  scene.traverse(node => {
+    if (Array.isArray(node.material)) node.material.forEach(attach);
+    else if (node.material) attach(node.material);
+  });
+}
