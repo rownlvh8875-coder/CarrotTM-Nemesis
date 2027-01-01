@@ -43,7 +43,10 @@ export function addWindows(material, night, detail = { value: 1 }) {
 		vec2 edge = 1.0 - smoothstep(size - blur * .5, size + blur * .5, abs(fract(vFacade.xy) - .5));
 		// Far away single windows would flicker: only their average is left.
 		float glass = mix(edge.x * edge.y, 4.0 * size.x * size.y, smoothstep(.25, .7, max(blur.x, blur.y)));
-		float lit = step(.58, fract(sin(dot(floor(vFacade.xy), vec2(12.9898, 78.233))) * 43758.5453));
+		// Offices tend to light adjoining rooms. Keep distant light density consistent.
+        vec2 roomCell = floor(vFacade.xy);
+        if (vFacade.z > 1.5) roomCell.x = floor(roomCell.x * .5);
+        float lit = step(.58, fract(sin(dot(roomCell, vec2(12.9898, 78.233))) * 43758.5453));
 		vec3 pane = mix(vec3(.62, .69, .76), vec3(.55, .6, .68), windowNight);
 		float clear = wallDetail * (1.0 - smoothstep(.12, .4, max(blur.x, blur.y)));
 		if (clear > .01) {
@@ -81,10 +84,14 @@ export function shadeGeometry(engine, items, scale) {
   const quad = (a, b, c, d) => indices.push(a, b, c, a, c, d);
   for (const item of items) {
     if (item.kind === "building") {
-      const ring = item.rings[0], n = ring.length;
+      const ring = item.rings[0];
+      // Closed GeoJSON rings repeat the first vertex. A zero-length last edge
+      // leaves the penumbra open at exactly this corner.
+      const n = ring.length - Number(ring.length > 1 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]);
+      if (n < 3) continue;
       let area = 0;
       for (let i = 0; i < n; i++) { const a = ring[i], b = ring[(i + 1) % n]; area += a[0] * b[1] - b[0] * a[1]; }
-      const out = area > 0 ? 1 : -1, normals = ring.map((a, i) => {
+      const out = area > 0 ? 1 : -1, normals = (n === ring.length ? ring : ring.slice(0,n)).map((a, i) => {
         const b = ring[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
         return [(b[1] - a[1]) / l * out, -(b[0] - a[0]) / l * out];
       });

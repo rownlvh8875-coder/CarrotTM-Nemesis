@@ -72,3 +72,9 @@ test("map shapes are built over several frames, nearest first", async () => {
   assert.equal(layer.meshes.size, 3);
   assert.equal(layer.waiting.length, 0);
 });
+
+test("building shade closes identically for open and closed outlines",()=>{
+  const points=[[0,0],[10,0],[10,8],[0,8]];
+  const shade=ring=>shadeGeometry({Geometry,Attribute},[{kind:"building",rings:[ring],height:12}],1);
+  assert.deepEqual(shade(points).attributes.position.array,shade([...points,points[0]]).attributes.position.array);
+});

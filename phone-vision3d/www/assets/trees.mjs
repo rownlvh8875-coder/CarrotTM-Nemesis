@@ -89,6 +89,13 @@ export function paintTree(geometry, kind, { Trunk, Leaf, LeafDark, Pine, Ginkgo 
     const l = light.getX(i);
     if (leaf.getX(i) > .5) c.copy(dark).multiplyScalar(.72 + .28 * Math.min(1, l * 2)).lerp(bright, l).multiplyScalar(.94 + .22 * l * l);
     else c.copy(bark).multiplyScalar(.55 + .6 * l);
+    // Soften the lower canopy and tint the lit side, once per theme change.
+    if (leaf.getX(i) > .5) {
+      const sun = Math.max(0, geometry.attributes.normal.getX(i)*-.5 + geometry.attributes.normal.getY(i)*.8);
+      c.r *= .94 + .16 * sun;
+      c.g *= .95 + .09 * sun;
+      c.b *= 1.06 - .12 * sun;
+    }
     color.setXYZ(i, Math.min(1, c.r), Math.min(1, c.g), Math.min(1, c.b));
   }
   color.needsUpdate = true;
