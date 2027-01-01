@@ -256,6 +256,7 @@ export class CameraFusion {
         matches.push({...m,bridge:true});
       }
     }
+    const obscured=obscuredRears(matches,targets);
     const byId=new Map(matches.map(m=>[m.id,m]));
     const ready=new Map(),compact=new Set(),pending=new Set();
     // A small COCO car box has no passenger-body classifier. Keep its
@@ -263,7 +264,7 @@ export class CameraFusion {
     for (const c of targets) {
       const m=byId.get(c.id);
       if (m) this.optical.bind(linked,m.box,c,at);
-      if (m && linked.get(m.box)?.partial) m.type=null;
+      if (m && (obscured.has(c.id) || linked.get(m.box)?.partial)) m.type=null;
       if (m?.type!=="car" || !(m.box.generic || m.box.rear?.lowLight)) continue;
       const scale=(c.xf+1.5)/(.77*width);
       const w=(m.box.r-m.box.x)*scale, h=(m.box.b-m.box.y)*scale;
@@ -304,13 +305,14 @@ export class CameraFusion {
         entry.lastNamed=null;
       }
       entry.bridged=!!match?.bridge;
-      const profile=bodyProfile(entry,c,track?.partial ? null : match,width,at);
+      const clipped=track?.partial || obscured.has(c.id);
+      const profile=bodyProfile(entry,c,clipped ? null : match,width,at);
       const side=profile==="side" || profile==="car";
       if (side && match.type==="suv") match.type=null;
       if (profile==="car" && entry.streak>=2 && entry.track===track &&
           (!entry.confirmed || entry.confirmed==="car")) ready.set(c.id,"car");
       if (side) entry.track=track;
-      const partial=track?.partial || side;
+      const partial=clipped || side;
       const fullMatch=partial ? null : match;
       const live=this.history.value(c.id,at);
       const slotSince=this.samples.get(c.id)?.slotSince;
@@ -505,4 +507,27 @@ export class CameraFusion {
         c.vehicleType=this.memory.value(c.id,now) || c.vehicleType;
     }
   }
+}
+
+// Another radar-associated object covers the lower rear. Do not use its
+// silhouette to reclassify the vehicle behind it. Keep both radar returns.
+export function obscuredRears(matches, targets) {
+  const hidden = new Set();
+  if (matches.length<2) return hidden;
+  const range = new Map(targets.map(t=>[t.id,t.xf]));
+  for (const m of matches) {
+    const b=m.box, w=b.r-b.x, h=b.b-b.y;
+    if (!(w>0 && h>0)) continue;
+    for (const n of matches) {
+      const front=n.box;
+      if (m===n || n.bridge || !(front.score>=.65 && n.cost<=.8 &&
+          range.get(n.id)+2<range.get(m.id) && front.b>b.b+.05*h)) continue;
+      const overlap=Math.min(front.r,b.r)-Math.max(front.x,b.x);
+      if (overlap>=.4*w && front.y<=b.b-.3*h) {
+        hidden.add(m.id);
+        break;
+      }
+    }
+  }
+  return hidden;
 }

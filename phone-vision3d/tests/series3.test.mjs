@@ -35,3 +35,15 @@ test("passenger wheel angle is symmetric and limited to plausible curves",()=>{
  assert.equal(axleAngle(20,.33,0,4.8),-.13);
  for(const row of [[0,0,.1,4],[10,0,1,4],[6,0,.2,12],[20,NaN,0,4]])assert.equal(axleAngle(...row),0);
 });
+
+import { obscuredRears } from "../www/assets/camera-fusion.mjs";
+test("near cut-in with strong range evidence vetoes rear size only",()=>{
+ const behind={id:1,cost:.2,box:{x:50,r:100,y:20,b:80,score:.95}};
+ const near={id:2,cost:.4,box:{x:75,r:140,y:45,b:115,score:.8}};
+ const targets=[{id:1,xf:23},{id:2,xf:11}];
+ const blocked=()=>[...obscuredRears([behind,near],targets)];
+ assert.deepEqual(blocked(),[1]);
+ near.bridge=true;assert.deepEqual(blocked(),[]);
+ near.bridge=false;targets[1].xf=22;assert.deepEqual(blocked(),[]);
+ targets[1].xf=11;near.box.x=99;assert.deepEqual(blocked(),[]);
+});
