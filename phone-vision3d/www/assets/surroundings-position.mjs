@@ -24,6 +24,7 @@ export class SurroundingsPosition {
   constructor() { this.reset(); }
 
   reset() {
+    this.motionFix = null;
     this.fix = this.anchor = this.courseOrigin = this.pending = this.stop = null;
     this.accuracy = this.stopAccuracy = Infinity;
     this.heading = this.pendingHeading = null;
@@ -60,6 +61,18 @@ export class SurroundingsPosition {
       }
       this.anchor=this.courseOrigin=this.heading=this.stop=this.pendingHeading=null;
       this.lastHeading=-Infinity;
+    }
+    // A lost wheel sample must not lock the map to a false standstill.
+    // Require two coherent fixes and keep the fallback out of the speed HUD.
+    const prior=this.fix, elapsed=prior ? (now-prior.at)/1000 : 0;
+    this.motionFix=null;
+    if (measured && speed<=55 && horizontalAccuracy>0 && horizontalAccuracy<=5 &&
+        elapsed>=.08 && elapsed<=1.5 && this.accuracy<=5 && !this.pending &&
+        Number.isFinite(this.heading) && turn(this.heading,bearingDeg)<30) {
+      const dx=(lon-prior.lon)*111320*Math.cos(lat*Math.PI/180), dy=(lat-prior.lat)*111320;
+      const along=dx*Math.sin(bearingDeg*Math.PI/180)+dy*Math.cos(bearingDeg*Math.PI/180);
+      if (along>speed*elapsed*.4 && Math.abs(along-speed*elapsed)<Math.max(2,speed*elapsed*.6) &&
+          Math.hypot(dx,dy)-along<1) this.motionFix={speed,at:now};
     }
     this.pending=null;
     if (!measured || motion<2) this.pendingHeading=null;
@@ -106,6 +119,12 @@ export class SurroundingsPosition {
     if (now===this.lastHeading) this.courseOrigin=point;
     this.fix=point;
     this.accuracy=horizontalAccuracy ?? Infinity;
+  }
+
+  drawingSpeed(now, wheel) {
+    if (Number.isFinite(wheel)) return wheel;
+    const p=this.motionFix;
+    return p && !this.pending && !this.stop && now>=p.at && now-p.at<650 ? p.speed : 0;
   }
 
   position(now) {

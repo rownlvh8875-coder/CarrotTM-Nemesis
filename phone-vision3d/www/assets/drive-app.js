@@ -6236,7 +6236,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.51.0";
+const appVersion = "3.52.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7376,7 +7376,8 @@ function kb(e) {
     : null;
   const standing = [`P`, `N`].includes(n?.gear) && Math.abs(n.vEgo) < 1 && !h && !Ty.reverse &&
     carStateAge >= 0 && carStateAge < 1500 && Ny !== `sim`;
-  const mapSpeed = forwardGear && carStateAge >= 0 && carStateAge < 1500 ? n.vEgo : 0;
+  const mapSpeed = forwardGear && carStateAge >= 0 && carStateAge < 1500
+    ? (liveRoad ? surroundings.drawingSpeed(laneClock,n.speedKnown ? n.vEgo : NaN) : n.vEgo) : 0;
   networkMaps.update({
     fix: mapFix,
     // The render fallback of zero is not evidence of a stopped vehicle.

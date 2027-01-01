@@ -810,3 +810,19 @@ for(const gap of ["handoff","lost","rangeOnly","oncoming","slot"])test("rear col
   tick(at);observe(at);assert.equal(c.cameraPaint,at===1201?123:undefined);
  }
 });
+
+test("map motion can follow two coherent GNSS fixes during missing wheel speed only",()=>{
+  const gps=new StopFix();
+  const observe=(t,m,a=1)=>gps.observe({hasFix:true,latitude:37+m/111320,longitude:127,
+    speed:10,bearingDeg:0,horizontalAccuracy:a},t);
+  observe(0,0);
+  assert.equal(gps.drawingSpeed(0,null),0);
+  observe(200,2);
+  assert.equal(gps.drawingSpeed(210,NaN),10);
+  assert.equal(gps.drawingSpeed(210,0),0);
+  assert.equal(gps.drawingSpeed(850,null),0);
+  observe(900,2);
+  assert.equal(gps.drawingSpeed(910,null),0);
+  observe(1100,4,12);
+  assert.equal(gps.drawingSpeed(1110,null),0);
+});
