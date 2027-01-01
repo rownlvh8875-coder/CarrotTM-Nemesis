@@ -5214,7 +5214,10 @@ var y_ = class {
     typeof ResizeObserver < `u` &&
       new ResizeObserver(() => {
         const { offsetWidth: width, offsetHeight: height } = this.el.leadTag;
-        width && height && (this.leadSize = { width, height });
+        if(width && height){
+          this.leadSize={width,height};
+          if(this.leadAnchor && !this.el.leadTag.hidden)this.alignLeadTag();
+        }
       }).observe(this.el.leadTag);
   }
   update({
@@ -5301,9 +5304,10 @@ var y_ = class {
     const { leadTag: card, leadType, leadValue } = this.el;
     const now = performance.now();
     const lead = this.presence.update(t == null || n < 0.05 ? null : { t, n, rangeOnly, type }, now);
-    if (lead) ({ t, rangeOnly, type } = lead), (n = lead.held ? Math.min(n,retainedLabel(now-this.presence.seenAt)) : n), (e = lead.held ? null : e);
+    if (lead) ({ t, rangeOnly, type } = lead), (n = lead.held ? Math.min(lead.n,retainedLabel(now-this.presence.seenAt)) : n), (e = lead.held ? null : e);
     else t = null;
     if (t == null || n < 0.05) {
+      this.leadAnchor=null;
       g_(card, !0), this.lead.reset(), (this.leadText = ``);
       return;
     }
@@ -5319,10 +5323,17 @@ var y_ = class {
     const opacity = String(+n.toFixed(2));
     if (card.style.opacity !== opacity) card.style.opacity = opacity;
     if (e && frame) {
-      const at = leadSpot({ x: e.x, y: e.y, ...this.leadSize, ...frame, dpr: window.devicePixelRatio || 1 });
-      const transform = `translate3d(${at.x}px, ${at.y}px, 0px)`;
-      if (card.style.transform !== transform) card.style.transform = transform;
+      // The projection scratch vector is reused by the next draw.
+      const anchor=this.leadAnchor??={};
+      anchor.x=e.x;anchor.y=e.y;anchor.frame=frame;
+      this.alignLeadTag();
     }
+  }
+  alignLeadTag(){
+    const {x,y,frame}=this.leadAnchor, card=this.el.leadTag;
+    const at=leadSpot({x,y,...this.leadSize,...frame,dpr:window.devicePixelRatio||1});
+    const transform=`translate3d(${at.x}px, ${at.y}px, 0px)`;
+    if(card.style.transform!==transform)card.style.transform=transform;
   }
 };
 var b_ = class {

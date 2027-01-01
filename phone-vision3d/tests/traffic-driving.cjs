@@ -93,6 +93,31 @@ async function main() {
     });
     assert.equal(view[0],1);
     assert.ok(view[1]>.35 && view[1]<1);
+    // The held estimate widens near the right edge. Exercise the real
+    // no-lead path (placeLeadTag(null) has no current opacity argument).
+    const held=await page.evaluate(async()=>{
+      const {world,tracker}=window.__cv, tag=document.querySelector("#leadTag");
+      const project=world.project,bus=window.__cv.bus,age=bus.age;
+      bus.age=function(k,t){return k==="modelV2"?0:age.call(this,k,t)};
+      const frame=()=>new Promise(requestAnimationFrame);
+      world.project=function(point,out){
+        return point.z < -5 ? {x:innerWidth-1,y:200} : project.call(this,point,out);
+      };
+      for(let i=0;i<4;i++)await frame();
+      tracker.sample=()=>[];
+      const start=performance.now(), samples=[];
+      while(performance.now()-start<650){
+        await frame();
+        if(tag.hidden)break;
+        if(tag.textContent.includes("이전 추정"))
+          samples.push([Number(tag.style.opacity),tag.getBoundingClientRect().right-innerWidth]);
+      }
+      world.project=project;bus.age=age;
+      return {samples,hidden:tag.hidden};
+    });
+    assert.ok(held.hidden,JSON.stringify(held.samples.slice(-2)));
+    assert.ok(held.samples.length>0 && held.samples.every(([a])=>a<=.75));
+    assert.ok(held.samples.slice(1).every(([,overflow])=>overflow<=0));
     // Exercise the actual 3D mesh and label after a close passenger
     // van crosses the compact-size boundary at a 2 Hz camera cadence.
     await page.evaluate(async () => {
