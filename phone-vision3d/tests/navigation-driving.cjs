@@ -200,16 +200,19 @@ async function run() {
     await page.evaluate(()=>window.__cv.panel.open());
     assert.equal(await page.evaluate(()=>window.__cv.scenery.pose.source),'gpsLocationExternal');
     const before=await page.evaluate(()=>{
+      const {lat,heading}=window.__cv.scenery.pose;
       window.jitter=true;
-      return window.__cv.bus.get('modelV2').frameId;
+      return {lat,heading,frame:window.__cv.bus.get('modelV2').frameId};
     });
-    await page.waitForFunction(frame=>window.__cv.bus.get('modelV2').frameId>=frame+6,before);
+    await page.waitForFunction(frame=>window.__cv.bus.get('modelV2').frameId>=frame+6,before.frame);
     const stopped=await page.evaluate(()=>{
       const {lat,heading}=window.__cv.scenery.pose;
       return {lat,heading};
     });
-    // Up to 1 m from rolling in; the drift itself is 3.9 m and 170 degrees.
-    assert.ok(Math.abs(stopped.lat-37)<9e-6 && stopped.heading===0,'stopped car state wins over GNSS drift '+JSON.stringify(stopped));
+    // The rolling start can advance the rendered pose. Compare the stopped
+    // pose before and after injecting 3.9 m drift and a 170 degree heading flip.
+    assert.ok(Math.abs(before.lat-37)<3/111320 && before.heading===0);
+    assert.ok(Math.abs(stopped.lat-before.lat)<1e-8 && stopped.heading===before.heading,'stopped car state wins over GNSS drift '+JSON.stringify(stopped));
     assert.equal(boxes.length,1,'stationary with fresh GNSS fetches only the current area');
     const [w,s,e,n]=boxes[0].split(',').map(Number);
     assert.ok(w<127 && e>127 && s<37 && n>37);
