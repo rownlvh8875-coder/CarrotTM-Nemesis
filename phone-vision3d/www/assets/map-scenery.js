@@ -1282,8 +1282,11 @@ export function groundDetail(engine,item,scale) {
       indices.push(start,start+1,start+2,start+2,start+1,start+3);
     };
     if(item.kind==="bank"){
-      band(-.58,0,-.009,[.25,.32,.19]);
-      band(0,.58,-.009,[.15,.21,.115]);
+      // Keep the two shoulders inside the measured bank strip.
+      band(-.58,-.42,-.009,[.18,.24,.128]);
+      band(-.42,.12,-.008,[.25,.32,.19]);
+      band(.12,.38,-.009,[.19,.25,.144]);
+      band(.38,.58,-.009,[.135,.186,.105]);
     }else{
       band(-1.28,1.28,-.011,[.16,.15,.14]);
       for(const rail of [-.72,.72])band(rail-.08,rail+.08,-.006,[.5,.51,.52]);

@@ -687,3 +687,11 @@ test("stop line halves share both endpoints on a bent survey line",()=>{
  const p=crossingGeometry(engine,{rings:[[[0,0],[4,0],[7,2]]],center:[0,0],step:1,width:.38,stopLine:true}).position.data;
  assert.deepEqual(p.slice(6,12),p.slice(12,18));
 });
+
+import {ridgeLight} from "../www/assets/road-dressing.mjs";
+test("the backdrop is seamless across north on both ridges",()=>{
+ for(const front of [true,false]){
+   assert.ok(Math.abs(ridgeLight(0,front)-ridgeLight(2*Math.PI,front))<1e-8);
+   for(let a=0;a<6.29;a+=.05)assert.ok(Math.abs(ridgeLight(a,front)-1)<=.13);
+ }
+});

@@ -40,7 +40,9 @@ export class Hills {
     const near = new Color(theme.hill).lerp(new Color(theme.ground), .55), haze = farHaze(theme), foot = haze.clone().lerp(near, .3);
     for (let i = 0; i < colour.count; i++) {
       const front = i >= colour.count / 2, c = i % 3 === 2 ? front ? near : top : front && i % 3 === 1 ? foot : haze;
-      colour.setXYZ(i, c.r, c.g, c.b);
+      const angle=(Math.floor(i/3)%(steps+1))/steps*2*Math.PI;
+      const light = i%3===2 ? ridgeLight(angle,front) : 1;
+      colour.setXYZ(i, c.r*light, c.g*light, c.b*(.8+.2*light));
     }
     colour.needsUpdate = true;
   }
@@ -211,4 +213,12 @@ export function markingWear(shader, flow, amplitude, grid) {
 export function compactDestination(raw){
   const name=raw.split(";")[0].trim();
   return name.length<=8 ? name : name.slice(0,5)+"…"+name.slice(-2);
+}
+
+// Broad facets only, sampled when the theme changes. The wrap at north
+// must be seamless for a complete orbit around the car.
+export function ridgeLight(angle,front){
+  const a=front?angle*2+1.3:angle;
+  const gradient=hillHeight(a+.042)-hillHeight(a-.042);
+  return 1+(front ? .13:.085)*Math.tanh(.23*gradient);
 }
