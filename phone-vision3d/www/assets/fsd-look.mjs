@@ -76,7 +76,7 @@ export function leadSpot({ x, y, width, height, viewWidth, egoTop, dpr=1 }) {
 
 // Model Z is relative to the camera. Compare near/far tangents to cancel
 // mounting height and pitch. Never move the road relative to radar targets.
-export function gradeCue(model) {
+export function gradeCue(model, offset = 0) {
   function height(line,at) {
     const x=line?.x,z=line?.z;
     if(!x || x.length!==z?.length) return NaN;
@@ -92,7 +92,7 @@ export function gradeCue(model) {
   for (const i of [1,2]) {
     if (!(model?.laneLineProbs?.[i]>=.75)) return 0;
     const line=model.laneLines?.[i];
-    const mid=height(line,22), a=(height(line,6)-mid)/16, b=(mid-height(line,38))/16;
+    const mid=height(line,22+offset), a=(height(line,6+offset)-mid)/16, b=(mid-height(line,38+offset))/16;
     if (!(Math.abs(a)<.15 && Math.abs(b)<.15) || (i===2 && Math.abs(b-a-sum)>.015)) return 0;
     sum+=b-a;
   }
@@ -100,9 +100,10 @@ export function gradeCue(model) {
 }
 
 
-export function roadLift(x, grade) {
+export function roadLift(x, grade, far = 0) {
   const u = Math.max(0, Math.min(1,(x-6)/54));
-  return grade*1.65*u*u*(3-2*u);
+  const v = Math.max(0,Math.min(1,(x-38)/48));
+  return grade*1.65*u*u*(3-2*u) + far*1.1*v*v*(3-2*v);
 }
 
 // Apply one vertical profile after instancing, including ground and contact shadows.
@@ -119,11 +120,12 @@ export function bendScene(scene, grade) {
     material.onBeforeCompile = function(shader, renderer) {
       compile.call(this, shader, renderer);
       shader.uniforms.roadLiftGrade = grade;
-      shader.vertexShader = "uniform float roadLiftGrade;\n" + shader.vertexShader.replace(
+      shader.uniforms.farBend = grade.far || {value:0};
+      shader.vertexShader = "uniform float roadLiftGrade, farBend;\n" + shader.vertexShader.replace(
         "#include <project_vertex>", [
           "#include <project_vertex>",
           "float roadAhead = -dot(mvPosition.xyz - viewMatrix[3].xyz,viewMatrix[2].xyz);",
-          "mvPosition.xyz += viewMatrix[1].xyz * (1.65 * roadLiftGrade * smoothstep(6.,60.,roadAhead));",
+          "mvPosition.xyz += viewMatrix[1].xyz * (1.65 * roadLiftGrade * smoothstep(6.,60.,roadAhead) + 1.1 * farBend * smoothstep(38.,86.,roadAhead));",
           "gl_Position = projectionMatrix * mvPosition;"
         ].join("\n"));
     };

@@ -234,7 +234,8 @@ export function structurePreview(source) {
   const entry = (underpass ? 994 : 65)-at, exit = (underpass ? 1032 : 196)-at;
   const tunnel = exit > -24 ? {entry, exit, underpass,
     center: x => -source.toEgo(source.ego.s+x,0).yl} : null;
-  return {bridge,tunnel};
+  // Preview a crest at each end of the river crossing.
+  return {bridge,tunnel,slope:previewSlope(at+22),farSlope:previewSlope(at+54)};
 }
 
 export function structureZone(s) {
@@ -246,4 +247,9 @@ export function structureZone(s) {
 export function onTownStreet(s) {
   const at = s % circuit;
   return (at >= 240 && at <= 370) || (at >= 430 && at <= 560);
+}
+
+export function previewSlope(at) {
+  const lobe = center => Math.abs(at-center) >= 40 ? 0 : .5+.5*Math.cos((at-center)*Math.PI/40);
+  return .55*(lobe(613)-lobe(685)-lobe(874)+lobe(941));
 }

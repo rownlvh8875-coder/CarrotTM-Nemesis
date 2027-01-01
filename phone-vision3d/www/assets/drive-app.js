@@ -2998,7 +2998,7 @@ var Lm = class {
     a.rotateX(-Math.PI / 2),
       (this.groundMat = new Vo({ color: 1118481 })),
       (this.ground = new $o(a, this.groundMat)),
-      (this.terrainLift = { value: 0 }),
+      (this.terrainLift = { value: 0, far:{value:0} }),
       this.ground.position.set(0, -0.02, -250),
       (this.ground.renderOrder = -10),
       this.scene.add(this.ground),
@@ -3223,7 +3223,7 @@ var Lm = class {
   }
   project(e, t = { x: 0, y: 0 }) {
     this.tmp.copy(e);
-    this.tmp.y += roadLift(-e.z, this.terrainLift.value);
+    this.tmp.y += roadLift(-e.z, this.terrainLift.value, this.terrainLift.far.value);
     let n = this.tmp.project(this.camera);
     return n.z > 1 || n.z < -1
       ? null
@@ -6180,7 +6180,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.31.0";
+const appVersion = "3.32.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6478,6 +6478,7 @@ zv.on((e, t) => {
       laneMode: i,
     });
     ny.gradeTarget = gradeCue(e.decoded);
+    ny.farTarget = gradeCue(e.decoded,32);
     laneObservation = geometry;
     laneDisplay.observe(geometry, modelAt);
     roadLaneStatus.estimator.observe({
@@ -6570,6 +6571,7 @@ function Iy(e, t = {}) {
     }
     Ty.parked = Ty.want = false;
     ty.setParked(false,true);
+    ty.terrainLift.value = ty.terrainLift.far.value = ny.gradeTarget = ny.farTarget = 0;
     ty.insideView = 0;
   }
   let n = new URL(location.href);
@@ -7143,8 +7145,12 @@ function kb(e) {
   ny.bridgeSpan = preview ? preview.bridge : (Ny !== "live" || zv.age("modelV2",e) < d.STALL.fadeMs) && mapScenery.placed.visible && !mapScenery.passageState?.confirmedInside
     ? ownSpan(mapScenery.guide.state) : 0;
   ny.grade.value += ((painted && !waiting ? ny.gradeTarget || 0 : 0)-ny.grade.value)*(1-Math.exp(-t*3));
-  const terrain = painted && !waiting && (Ny !== 'live' || zv.age('modelV2',e)<d.STALL.fadeMs) ? ny.gradeTarget || 0 : 0;
-  ty.terrainLift.value += (terrain-ty.terrainLift.value)*(1-Math.exp(-Math.min(.1,t)*2.4));
+  const validGrade = painted && !waiting && (Ny !== 'live' || zv.age('modelV2',e)<d.STALL.fadeMs);
+  const terrain = validGrade ? (preview?.slope ?? ny.gradeTarget ?? 0) : 0;
+  const far = validGrade ? (preview?.farSlope ?? ny.farTarget ?? 0) : 0;
+  const blend = 1-Math.exp(-Math.min(.1,t)*2.4);
+  ty.terrainLift.value += (terrain-ty.terrainLift.value)*blend;
+  ty.terrainLift.far.value += (far-ty.terrainLift.far.value)*blend*.9;
   ny.bridgeAmount += (Number(ny.bridgeSpan>0)-ny.bridgeAmount)*(1-Math.exp(-Math.min(.1,t)*5));
   let s = Bv.traffic(tb.count > 1 ? ob : null);
   (ny.traffic = ny.centreOn ? s : null), ny.update(painted, t, laneObservation);

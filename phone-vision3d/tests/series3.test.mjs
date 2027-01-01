@@ -462,3 +462,17 @@ test("approach a portal without a pitch jump and widen at low speeds or during a
  assert.ok(settle(26,false,1).pitch>.04);
  assert.ok(settle(0,false,1,false).pitch<.001);
 });
+
+import {previewSlope} from "../www/assets/simulation-map.js";
+test("far terrain has independent pitch cancellation and cannot lift the close road",()=>{
+ const x=Array.from({length:21},(_,i)=>i*4);
+ const line=k=>({x,z:x.map(d=>.02*d-k*Math.max(0,d-54))});
+ const model={laneLineProbs:[0,.9,.9],laneLines:[null,line(.04),line(.04)]};
+ assert.ok(Math.abs(gradeCue(model))<1e-6);
+ assert.ok(gradeCue(model,32)>.5);
+ assert.equal(roadLift(38,0,1),0);
+ assert.ok(roadLift(86,0,1)>1);
+ model.laneLines[2]=line(-.04);
+ assert.equal(gradeCue(model,32),0);
+ assert.ok(previewSlope(613)>0 && previewSlope(685)<0 && previewSlope(770)===0);
+});
