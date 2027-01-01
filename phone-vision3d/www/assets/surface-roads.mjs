@@ -144,7 +144,12 @@ export function crossingGeometry(engine,item) {
     return [(a[0]+b[0])/k,(a[1]+b[1])/k];
   });
   // Keep both halves of stripes crossing intermediate survey vertices.
-  let distance=step*.5;
+  // Centre the pattern over the whole crossing, independent of the
+  // survey direction, avoiding a clipped sliver at the far curb.
+  let span=0;
+  for (let i=1;i<path.length;i++)
+    span+=Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]);
+  let distance=(span-Math.max(0,Math.round(span/step)-1)*step)*.5;
   const reach=step*.236;
   for(let i=1;i<path.length;i++){
     const [x,y]=path[i-1],dx=path[i][0]-x,dy=path[i][1]-y;

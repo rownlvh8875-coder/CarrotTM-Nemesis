@@ -1266,7 +1266,11 @@ export function furnitureGeometry(engine,item,scale) {
       quad([-x,h-.17,-z],[x,h-.17,z],[x,h,z],[-x,h,-z],item.lit?[1,.87,.52]:steel);
     quad([-l,h,-l],[l,h,-l],[l,h,l],[-l,h,l],steel);
   }else{
-    const at=(i,y)=>[item.rings[0][i][0]-item.center[0],y,item.center[1]-item.rings[0][i][1]];
+    const at=(i,y)=>{
+      const p=item.rings[0][i],other=item.rings[0][3-i];
+      const inset=item.barrier==="jersey_barrier" ? .23*Math.min(1,y/(h*.43)) : 0;
+      return [p[0]-item.center[0]+(other[0]-p[0])*inset,y,item.center[1]-p[1]-(other[1]-p[1])*inset];
+    };
     const rail=item.barrier==="guard_rail";
     for(const [i,j] of [[0,1],[2,3],[1,2],[3,0]])
     {
@@ -1286,11 +1290,29 @@ export function furnitureGeometry(engine,item,scale) {
 
 export function groundDetail(engine,item,scale) {
   if(item.kind==="island"){
-    const shape=footprint(engine,item).rotateX(-Math.PI/2).translate(0,.026,0);
-    const color=new Float32Array(shape.getAttribute("position").count*3);
-    for(let i=0;i<color.length;i+=3)color.set([.44,.45,.42],i);
-    shape.setAttribute("color",new engine.Attribute(color,3));
-    return shape;
+    // Keep the triangulated top (including holes) and add a recessed
+    // two-tone curb at its surveyed outline in the same draw.
+    const top=footprint(engine,item).rotateX(-Math.PI/2).translate(0,.14,0);
+    const pos=Array.from(top.getAttribute("position").array);
+    const colors=pos.map((_,i)=>[.44,.45,.42][i%3]);
+    const idx=Array.from(top.index.array);
+    top.dispose();
+    for(const ring of item.rings) for(let i=0;i<ring.length;i++){
+      const a=ring[i],b=ring[(i+1)%ring.length];
+      if(a[0]===b[0] && a[1]===b[1]) continue;
+      const k=pos.length/3;
+      for(const p of [a,b]) for(const h of [0,.14]){
+        pos.push(p[0]-item.center[0],h,item.center[1]-p[1]);
+        const tone=h ? .61 : .16;
+        colors.push(tone,tone,tone*.97);
+      }
+      idx.push(k,k+1,k+2,k+1,k+3,k+2);
+    }
+    const mesh=new engine.Geometry();
+    mesh.setAttribute("position",new engine.Attribute(new Float32Array(pos),3));
+    mesh.setAttribute("color",new engine.Attribute(new Float32Array(colors),3));
+    mesh.setIndex(idx);
+    return mesh;
   }
   const path=item.rings[0],vertices=[],colors=[],indices=[];
   for(let i=1;i<path.length;i++){

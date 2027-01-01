@@ -876,3 +876,16 @@ test("a separately detected cut-in cannot renew the covered car or its horizon e
  assert.equal(tick(700,false)[0].id,1);
  assert.equal(f.evidence.get(1).at,700);
 });
+
+test("zebra stripes have equal end margins and island curbs use one indexed mesh",async()=>{
+ const {co:Geometry,Xa:Attribute,Ic:Shape,xl:ShapeGeometry}=await import("../www/assets/three-runtime.js");
+ const engine={Geometry,Attribute,Shape,ShapeGeometry};
+ const p=crossingGeometry(engine,{rings:[[[0,0],[5.48,0]]],width:3,step:1,center:[0,0]}).getAttribute("position");
+ assert.ok(Math.abs(p.getX(0)+p.getX(p.count-1)-5.48)<1e-5);
+ const mesh=groundDetail(engine,{kind:"island",center:[0,0],rings:[[[0,0],[2,0],[0,1],[0,0]]]},1);
+ const pos=mesh.attributes.position;
+ assert.equal(pos.count,mesh.attributes.color.count);
+ assert.ok(mesh.index.array.every(i=>i<pos.count));
+ assert.equal(mesh.index.count,21);
+ mesh.dispose();
+});
