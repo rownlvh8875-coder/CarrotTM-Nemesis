@@ -182,3 +182,15 @@ test("structure labels retain the type and leave room for live distances",()=>{
  assert.equal(structureLabel(5,""),"지하차도");
  assert.ok(structureLabel(4,"길".repeat(45)).length<=16);
 });
+
+import {exitBoard} from "../www/assets/road-dressing.mjs";
+test("exit board uses only unambiguous signed destination and branch reference",()=>{
+ const e={point:[0,45],type:"exit",side:"왼쪽",distance:45,destination:"동쪽;서쪽",refText:"46",major:true};
+ const s={level:0,way:{kind:"primary"},events:[e]};
+ assert.equal(exitBoard(s).name,"동쪽");
+ assert.equal(exitBoard(s).ref,"46");
+ assert.equal(exitBoard(s).dir,-1);
+ assert.equal(exitBoard({...s,unsure:true}),null);
+ assert.equal(exitBoard({...s,events:[e,{...e,distance:48}]}),null);
+ assert.equal(exitBoard({...s,events:[{...e,destination:null}]}),null);
+});

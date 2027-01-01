@@ -1,3 +1,4 @@
+import { DirectionBoard } from "./road-dressing.mjs";
 import { SteadyPose } from "./steady-pose.mjs";
 import { themes, pathBand, leadSpot, gradeCue, bendScene, roadLift } from "./fsd-look.mjs";
 import { farHaze, Hills, PathArrows } from "./road-dressing.mjs";
@@ -6201,7 +6202,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.14.0";
+const appVersion = "3.15.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6442,6 +6443,7 @@ const mapScenery = new SceneryMapLayer(
   },
   ty.scene,
 );
+const directionBoard = new DirectionBoard(ty.scene,{Plane:bl,Mesh:$o,Basic:Vo,Texture:ec});
 let importedScenery = null;
 let replayScenery = null;
 let simulatedScenery = null;
@@ -7360,6 +7362,8 @@ function kb(e) {
     arrows: mapScenery.guide.state && !mapScenery.guide.state.unsure && useSceneryMap ? mapScenery.guide.state.arrows : null,
   }, hd);
   const branch = mapScenery.placed.visible && !mapScenery.underground ? mapScenery.guide.state : null;
+  directionBoard.update(roadActive && !Ty.reverse && !h && carStateAge<500 ? branch : null,
+    mapScenery.pose,mapScenery.map?.origin,Zv);
   hdPaint.update(branchPaint(hd,laneObservation?.lanes,branch,changingLanes), Vv);
   if (hdStatus.dataset.status !== hd.status) hdStatus.dataset.status = hd.status;
   const hdExplanation = hd.resolvedByLane ? "정밀차선 · 추정 차로로 후보 확인" : hdLabels[hd.status] || "";

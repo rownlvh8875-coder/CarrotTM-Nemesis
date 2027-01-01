@@ -67,6 +67,7 @@ export function roadWay(p) {
     direction: oneway === "-1" ? -1 : ["yes", "1", "true"].includes(oneway) || kind === "motorway" ? 1 : 0,
     arrows: { "1": laneArrows(get("turn:lanes:forward") ?? (oneway && oneway !== "no" ? get("turn:lanes") : null)),
       "-1": laneArrows(get("turn:lanes:backward")) },
+    routeRef: roadLabel([get("ref")]), targetRef:roadLabel([get("destination:ref")]),
     destination: roadLabel([get("destination:ko"), get("destination")]),
   };
 }
@@ -179,7 +180,7 @@ export class RoadGuide {
         if (chosen && (Math.abs(chosen.angle) > .7 || next[1] && cost(next[1]) - cost(chosen) < .12)) chosen = null;
       }
       for (const n of next) if (n !== chosen && n.way.link && !way.link && (last || n.way.direction))
-        events.push({ type: "exit", distance, side: n.angle > 0 ? "오른쪽" : "왼쪽", destination: n.way.destination,
+        events.push({ type: "exit", distance, side: n.angle > 0 ? "오른쪽" : "왼쪽", point, refText:n.way.targetRef, destination: n.way.destination,
           major: /^(motorway|trunk)_link$/.test(n.way.kind) || !!n.way.destination });
       const crossing = here.some(({ way: o }) => o !== way && o !== chosen?.way && !o.link && !o.minor);
       if (crossing && !way.link && way.level === 0 && net.arms(way.keys[index]) >= 3 &&

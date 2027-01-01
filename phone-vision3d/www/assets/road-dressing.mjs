@@ -91,3 +91,80 @@ export class PathArrows {
     this.at.needsUpdate = this.colour.needsUpdate = true;
   }
 }
+
+
+// A diagram at the mapped split, not a reconstruction of a surveyed gantry.
+export function exitBoard(state) {
+  if (!state || state.unsure || state.level!==0) return null;
+  let best=null;
+  for(const e of state.events){
+    if(e.type!=="exit" || !e.major || !e.point || e.distance<12 || e.distance>126) continue;
+    if(best && Math.abs(best.distance-e.distance)<8) return null;
+    if(!best || e.distance<best.distance) best=e;
+  }
+  if(!best?.destination) return null;
+  const reference=best.refText?.split(";")[0]?.trim();
+  return {point:best.point,dir:best.side==="왼쪽"?-1:1,
+    name:best.destination.split(";")[0].trim().slice(0,14),
+    ref:reference && reference.length<=8 ? reference : "",
+    fast:/^(motorway|trunk)/.test(state.way.kind)};
+}
+
+export class DirectionBoard {
+  constructor(scene,{Plane,Mesh,Basic,Texture}){
+    const canvas=document.createElement("canvas");
+    canvas.width=512;canvas.height=160;
+    this.ctx=canvas.getContext("2d");
+    this.map=new Texture(canvas);
+    this.map.colorSpace="srgb";
+    this.mesh=new Mesh(new Plane(6.8,2.125),new Basic({map:this.map,transparent:true,depthWrite:false,toneMapped:false}));
+    this.mesh.visible=false;
+    this.post=new Mesh(new Plane(.16,1),new Basic({color:0x667582,transparent:true,depthWrite:false}));
+    this.post.visible=false;
+    scene.add(this.mesh,this.post);
+  }
+  paint({name,dir,fast,ref},theme){
+    const key=[name,dir,fast,ref,theme].join("/");
+    if(key===this.last)return;
+    this.last=key;
+    const c=this.ctx;
+    c.fillStyle=fast?"#006348":"#185696";
+    c.fillRect(0,0,512,160);
+    c.strokeStyle=c.fillStyle="#fff";
+    c.lineWidth=4;c.strokeRect(7,7,498,146);
+    const x=dir>0?437:75;
+    c.textAlign="center";c.textBaseline="middle";
+    c.font="bold 71px sans-serif";c.fillText(name,256-dir*51,64,348);
+    c.font="bold 32px sans-serif";c.fillText((ref?ref+"   ":"")+"진출",256-dir*51,121,345);
+    c.lineWidth=12;c.lineJoin="round";c.lineCap="round";
+    c.beginPath();c.moveTo(x-dir*25,116);c.lineTo(x+dir*26,44);c.lineTo(x-dir*18,49);
+    c.moveTo(x+dir*26,44);c.lineTo(x+dir*30,86);c.stroke();
+    this.map.needsUpdate=true;
+    this.mesh.material.color.setScalar(theme==="dark"?.68:1);
+  }
+  update(state,pose,origin,theme){
+    this.post.visible=this.mesh.visible=false;
+    if(!pose||!origin||!state)return;
+    if(this.lastState!==state){
+      this.lastState=state;
+      this.board=exitBoard(state);
+    }
+    const b=this.board;
+    if(!b)return;
+    const dx=(b.point[0]+origin[0]-pose.x)*pose.scale,dy=(b.point[1]+origin[1]-pose.y)*pose.scale;
+    const s=Math.sin(pose.course), c=Math.cos(pose.course),forward=dx*s+dy*c,side=dx*c-dy*s;
+    if(!(forward>17 && forward<116 && Math.abs(side)<forward*.55))return;
+    this.paint(b,theme);
+    this.mesh.position.set(side+b.dir*3.5,6.9,-forward);
+    this.mesh.material.opacity=Math.min(1,(forward-17)/11,(116-forward)/28);
+    const size=b.kind?1.03:1.34;
+    this.mesh.scale.set(size,size,1);
+    const poleX=this.mesh.position.x+(b.kind?0:4.13*b.dir);
+    const height=this.mesh.position.y-.95*size;
+    this.post.position.set(poleX,height/2,-forward-.1);
+    this.post.scale.y=height;
+    this.post.material.opacity=this.mesh.material.opacity;
+    this.post.visible=Math.abs(poleX)>5.2 && Math.sign(poleX)===b.dir;
+    this.mesh.visible=true;
+  }
+}

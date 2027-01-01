@@ -349,7 +349,7 @@ export function overpassFeatures(data,box) {
           ? ['highway', 'tunnel', 'cutting', 'tunnel:name:ko', 'tunnel:name', 'name:ko', 'name', 'width', 'lanes', 'layer', 'oneway']
           : markedCrossing(element.tags) ? ['footway','crossing','crossing:markings','width']
           : ['highway','width','lanes','oneway','lanes:forward','lanes:backward','lanes:both_ways',
-            'turn:lanes','turn:lanes:forward','turn:lanes:backward',
+            'ref','destination:ref','turn:lanes','turn:lanes:forward','turn:lanes:backward',
             ...(deck ? ['bridge','layer','bridge:name:ko','bridge:name','name:ko','name'] : []),
             ...(element.tags.highway.endsWith('_link') ? ['destination:ko','destination'] : [])];
         for(const key of allowed) {

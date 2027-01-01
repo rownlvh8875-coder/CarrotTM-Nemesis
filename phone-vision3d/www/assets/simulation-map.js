@@ -150,7 +150,7 @@ export class SimulationMap {
         } else {
           const out = [[0, middle], ...Array.from({length: 16}, (_, i) => [18 + i * (this.structures ? 5.5 : 10), lane + 1.4 - 54 * (i / 15) ** 2.4])];
           const path = name === 'exit' ? out : out.map(([ds, d]) => [-ds, d]).reverse();
-          add({id: name + s, highway: 'trunk_link', oneway: 'yes'}, line(path),
+          add({id: name + s, highway: 'trunk_link', destination: this.structures && name==='exit' ? '모의 분기' : '', oneway: 'yes'}, line(path),
             path.map((_, i) => i === (name === 'exit' ? 0 : path.length - 1) ? name + s : null));
         }
       }
