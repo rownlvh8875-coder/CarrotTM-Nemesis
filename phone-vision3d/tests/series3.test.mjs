@@ -205,3 +205,19 @@ test("only directed simple sign values on the traversed road are used",()=>{
  assert.equal(signReading({traffic_sign:"KR:133"},1,0),null);
  assert.equal(signReading({traffic_sign:"KR:133"},1,1).kind,"warning");
 });
+
+import {furnitureGeometry} from "../www/assets/map-scenery.js";
+test("lamp and low barrier geometry is bounded and ignores elevated lights",()=>{
+ const light={type:"node",lon:127,lat:37,tags:{highway:"street_lamp",height:94}};
+ const map=parseSceneryMap(overpassFeatures({elements:[light,{...light,tags:{...light.tags,bridge:"yes"}},
+  mapLine({barrier:"guard_rail"},[[127.001,37],[127.001,37.0007]])]}));
+ assert.equal(map.count.lamp,1);
+ assert.equal(map.objects[0].height,12);
+ assert.ok(map.objects.some(i=>i.kind==="rail"));
+ const engine={Attribute:class{constructor(a){this.array=a}},Geometry:class{setAttribute(k,v){this[k]=v} setIndex(i){this.i=i}}};
+ for(const obj of map.objects) {
+   const g=furnitureGeometry(engine,obj,1);
+   assert.ok(g.position.array.every(Number.isFinite));
+   assert.equal(g.color.array.length,g.position.array.length);
+ }
+});

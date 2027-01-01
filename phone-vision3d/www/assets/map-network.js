@@ -299,6 +299,12 @@ export function overpassFeatures(data,box) {
         if(tags[key]!=null)p[key]=tags[key];
       features.push({type:"Feature",geometry:{type:"Point",coordinates:[element.lon,element.lat]},properties:p});
     }
+    if(element.type==="node" && element.tags?.highway==="street_lamp" && validPoint(element) &&
+        !element.tags.tunnel && !element.tags.bridge && Number(element.tags.layer??0)===0){
+      features.push({type:"Feature",geometry:{type:"Point",coordinates:[element.lon,element.lat]},
+        properties:{kind:"lamp",height:element.tags.height,lit:element.tags.lit}});
+      continue;
+    }
     if (element.type === 'node' && element.tags?.man_made === 'bridge_pier' && validPoint(element)) {
       features.push({type:'Feature',geometry:{type:'Point',coordinates:[element.lon,element.lat]},properties:{man_made:'bridge_pier'}});
       continue;
@@ -337,13 +343,13 @@ export function overpassFeatures(data,box) {
           properties:{road_marking:'stop_line'}});
       continue;
     }
-    if (tags.barrier==='retaining_wall' || tags.barrier==='noise_barrier' ||
+    if (["guard_rail","jersey_barrier"].includes(tags.barrier) || tags.barrier==='retaining_wall' || tags.barrier==='noise_barrier' ||
         (tags.barrier==='wall' && tags.wall==='noise_barrier')) {
       const points=osmPoints(element.geometry);
       if (points.length>=2 && points.length===element.geometry.length && !tags.bridge && !tags.tunnel &&
           !tags.indoor && (tags.layer==null || String(tags.layer)==='0'))
         features.push({type:'Feature',geometry:{type:'LineString',coordinates:points},properties:{
-          barrier:tags.barrier==='retaining_wall'?'retaining_wall':'noise_barrier',height:tags.height}});
+          barrier:tags.barrier==='wall'?'noise_barrier':tags.barrier,height:tags.height,material:tags.material}});
       continue;
     }
     const passage = passageTags(element.tags);

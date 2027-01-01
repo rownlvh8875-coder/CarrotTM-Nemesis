@@ -184,6 +184,16 @@ export function parseSceneryMap(input) {
     if (feature?.type !== 'Feature') continue;
     const p = feature.properties || {};
     if (feature.geometry?.type === 'Point') {
+      if(p.kind==="lamp" && validPosition(...feature.geometry.coordinates) && (count.lamp||0)<200) {
+        const pos=mercator(...feature.geometry.coordinates);
+        origin??=pos;
+        const lamp=sceneryObject("lamp",false,[[[pos[0]-origin[0],pos[1]-origin[1]]]],
+          Math.min(12,Math.max(3,metres(p.height)??7)),.18);
+        if(lamp) {
+          objects.push({...lamp,barrier:"lamp",lit:p.lit!=="no"});
+          count.lamp=(count.lamp||0)+1;
+        }
+      }
       if(p.kind==="regulatory" && net.signs.size<512 && validPosition(...feature.geometry.coordinates)) {
         const key=feature.geometry.coordinates.join();
         net.signs.set(key,net.signs.has(key)?null:p);
@@ -224,13 +234,14 @@ export function parseSceneryMap(input) {
       }
       continue;
     }
-    if ((p.barrier==='retaining_wall'||p.barrier==='noise_barrier') && feature.geometry?.type==='LineString') {
+    if (['retaining_wall','noise_barrier','guard_rail','jersey_barrier'].includes(p.barrier) && feature.geometry?.type==='LineString') {
       const path=pathCoordinates(feature.geometry.coordinates,false);
       if(!path || path.length>512 || p.bridge || p.tunnel || Number(p.layer ?? 0)!==0) continue;
       origin ??= mercator(...path[0]);
       const scale=Math.cos(path[0][1]*radians);
       const retaining=p.barrier==='retaining_wall';
-      const height=Math.min(4,Math.max(.6,metres(p.height) ?? (retaining?1.6:2.7)));
+      const lowRail=['guard_rail','jersey_barrier'].includes(p.barrier);
+      const height=Math.min(lowRail?1.35:4,Math.max(.6,metres(p.height) ?? (lowRail?.86:retaining?1.6:2.7)));
       for(let j=1;j<path.length && wallSections<240 && objects.length<maxObjects;j++) {
         const [x,y]=mercator(...path[j-1]), [u,v]=mercator(...path[j]);
         const length=Math.hypot(u-x,v-y);
@@ -242,7 +253,7 @@ export function parseSceneryMap(input) {
           const a=k/n,b=(k+1)/n;
           const wall=sceneryObject('building',true,[[point(a,1),point(b,1),point(b,-1),point(a,-1)]],height,.26);
           if(wall) {
-            objects.push({...wall,barrier:p.barrier,facade:'plain',shade:retaining ? .85:.16});
+            objects.push({...wall,kind:lowRail?"rail":wall.kind,glazed:p.barrier==="noise_barrier"&&p.material==="glass",barrier:p.barrier,facade:'plain',shade:retaining ? .85:.16});
             wallSections++;
           }
         }
@@ -585,6 +596,13 @@ export class SceneryMapLayer {
     this.placed.visible = false;
     scene.add(this.placed);
     // Quiet masses: only footprint and height come from the map.
+    this.furniture = new engine.BasicMaterial({color:0xffffff,vertexColors:true,side:2});
+    this.furniture.onBeforeCompile=shader=>{
+      shader.uniforms.isDusk=this.night;
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform float isDusk;')
+        .replace('#include <color_fragment>','#include <color_fragment>\n diffuseColor.rgb *= mix(1.,.28,isDusk); if(vColor.r>.94) diffuseColor.rgb+=vec3(.81,.7,.4)*isDusk;');
+    };
+    this.glassWall = new engine.BasicMaterial({color:0x84b2c6,transparent:true,opacity:.47,depthWrite:false,side:2,forceSinglePass:true});
     this.wall = new engine.StandardMaterial({ roughness: 1, vertexColors: true, side: 2 });
     this.night = { value: 0 };
     this.wallDetail = { value: 1 };
@@ -629,7 +647,7 @@ export class SceneryMapLayer {
     };
     // Empty and unseen: lets the app prepare every material before the first house, crossing or bridge.
     // The same attributes as the real shapes: the shader depends on them.
-    for (const [material, ...names] of [[this.wall, 'color', 'normal', 'facade'], [this.shade, 'color'], [this.road, 'color', 'lay', 'clear'], [this.sidewalk, 'lay', 'clear'], [this.crossing], [this.water], [this.sea], [this.deck, 'color', 'beamSide']]) {
+    for (const [material, ...names] of [[this.furniture,'color'], [this.wall, 'color', 'normal', 'facade'], [this.shade, 'color'], [this.road, 'color', 'lay', 'clear'], [this.sidewalk, 'lay', 'clear'], [this.crossing], [this.water], [this.glassWall], [this.sea], [this.deck, 'color', 'beamSide']]) {
       const empty = new engine.Geometry();
       const size = name => name === 'lay' || material === this.shade && name === 'color' ? 4 : name === 'clear' || name === 'beamSide' ? 1 : 3;
       for (const name of ['position', ...names]) empty.setAttribute(name, new engine.Attribute(new Float32Array(3 * size(name)), size(name)));
@@ -757,7 +775,7 @@ export class SceneryMapLayer {
       if (forward + radius >= -18 && distance <= range) candidates.push({ item, distance, order });
     }
     candidates.sort((a, b) => a.distance - b.distance || a.order - b.order);
-    const budget = { water:low?2:6, gore:low?1:3, hatch:low?1:3, deck:low?8:16, patch:low?8:16, crossing:low?6:12, road: low ? 24 : 48, building: low ? 24 : 45, sidewalk: low ? 18 : 32 };
+    const budget = { lamp:low?5:14, rail:low?6:16, water:low?2:6, gore:low?1:3, hatch:low?1:3, deck:low?8:16, patch:low?8:16, crossing:low?6:12, road: low ? 24 : 48, building: low ? 24 : 45, sidewalk: low ? 18 : 32 };
     const keep = new Set();
     for (const { item, distance } of candidates) {
       if (budget[item.kind] <= 0) continue;
@@ -815,6 +833,13 @@ export class SceneryMapLayer {
     for (const item of this.waiting) {
       if (done && performance.now() >= end) break;
       done++;
+      if(item.kind==="lamp"||item.kind==="rail"){
+        const mesh=new this.engine.Mesh(furnitureGeometry(this.engine,item,pose.scale),this.furniture);
+        mesh.position.set(item.center[0],0,-item.center[1]);
+        this.origin.add(mesh);
+        this.meshes.set(item,mesh);
+        continue;
+      }
       const building = item.kind === 'building';
       const road = item.kind === 'road';
       const crossing=item.kind==='crossing';
@@ -828,7 +853,7 @@ export class SceneryMapLayer {
         this.meshes.set(item, mesh);
         continue;
       }
-      const mesh = new this.engine.Mesh(shape(this.engine,item,pose.scale), building ? this.wall : item.kind==='water' ? (item.marine ? this.sea : this.water) : crossing || hatch ? this.crossing : road || gore ? this.road : this.sidewalk);
+      const mesh = new this.engine.Mesh(shape(this.engine,item,pose.scale), building ? (item.glazed ? this.glassWall : this.wall) : item.kind==='water' ? (item.marine ? this.sea : this.water) : crossing || hatch ? this.crossing : road || gore ? this.road : this.sidewalk);
       mesh.name='surroundings-'+item.kind;
       if(road || item.kind==='sidewalk') mesh.renderOrder=-6;
       if (item.kind==='water') { mesh.geometry.translate(0,-.009,0); mesh.renderOrder=-9; }
@@ -973,6 +998,7 @@ export class SceneryMapLayer {
       material.opacity = alpha;
     }
     this.crossing.opacity=alpha*.8;
+    if(this.glassWall)this.glassWall.opacity=alpha*(theme==='light'?.46:.25);
     if(this.sea)this.sea.opacity=alpha*.92;
     if(this.water)this.water.opacity=alpha*.86;
     this.deck.opacity=alpha;
@@ -1105,4 +1131,37 @@ export function connectScenerySettings(onUse, onDemo) {
     }
   });
   render();
+}
+
+
+export function furnitureGeometry(engine,item,scale) {
+  const points=[],colors=[],indices=[];
+  function quad(a,b,c,d,color){
+    const base=points.length/3;
+    for(const [x,y,z] of [a,b,c,d]){
+      points.push(x,y,z);
+      colors.push(...color);
+    }
+    indices.push(base,base+1,base+2,base,base+2,base+3);
+  }
+  const h=item.height, steel=[.23,.26,.3], cap=[.61,.65,.68];
+  if(item.kind==="lamp"){
+    const w=.085/scale,l=.46/scale;
+    for(const [x,z] of [[w,0],[0,w]])
+      quad([-x,0,-z],[x,0,z],[x,h,z],[-x,h,-z],steel);
+    for(const [x,z] of [[l,0],[0,l]])
+      quad([-x,h-.17,-z],[x,h-.17,z],[x,h,z],[-x,h,-z],item.lit?[1,.87,.52]:steel);
+    quad([-l,h,-l],[l,h,-l],[l,h,l],[-l,h,l],steel);
+  }else{
+    const at=(i,y)=>[item.rings[0][i][0]-item.center[0],y,item.center[1]-item.rings[0][i][1]];
+    const rail=item.barrier==="guard_rail";
+    for(const [i,j] of [[0,1],[2,3],[1,2],[3,0]])
+      quad(at(i,rail?h*.55:0),at(j,rail?h*.55:0),at(j,h),at(i,h),rail?cap:steel);
+    quad(at(0,h),at(1,h),at(2,h),at(3,h),cap);
+    if(rail)for(const [i,j] of [[0,3],[1,2]])quad(at(i,0),at(j,0),at(j,h),at(i,h),steel);
+  }
+  const mesh=new engine.Geometry();
+  mesh.setAttribute("position",new engine.Attribute(new Float32Array(points),3));
+  mesh.setAttribute("color",new engine.Attribute(new Float32Array(colors),3));
+  mesh.setIndex(indices);return mesh;
 }
