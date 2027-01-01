@@ -159,7 +159,10 @@ export class CameraFusion {
       // Display state can change between radar packets. Block late crops
       // until a new measured rear is available, even on a repeated tick.
       const blocked=s?.lost || car.handoff || car.oncoming || car.rangeOnly || car.fadingEstimate || !s?.radar;
-      if (blocked) {
+      // A radar slot can change without a position jump. Preserve the
+      // body class, but require fresh colour and lamp evidence on that slot.
+      const switched=ring.length && ring.sensorId!==car.sensorId && s?.at>ring.at(-1).at;
+      if (blocked || switched) {
         ring.swatchSince=Infinity;
         const old=this.evidence.get(car.id);
         if (old) old.swatch=null;

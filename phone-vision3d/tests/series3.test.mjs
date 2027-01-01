@@ -774,9 +774,10 @@ test("an estimate gap separates paint and lamp evidence even when the same radar
  }
 });
 
-for(const gap of ["handoff","lost","rangeOnly","oncoming"])test("rear colour and lamps need fresh evidence after "+gap+" even without a new radar timestamp",()=>{
+for(const gap of ["handoff","lost","rangeOnly","oncoming","slot"])test("rear colour and lamps need fresh evidence after "+gap,()=>{
  const f=new TintFusion();
  const c={id:2,xf:12,yl:0,lead:1,radar:true};
+ c.sensorId="r1";
  const tick=at=>{
   c.observation={at,last:at,xf:12,yl:0,vx:0,vy:0,radar:true};
   f.remember([c],at);
@@ -789,8 +790,17 @@ for(const gap of ["handoff","lost","rangeOnly","oncoming"])test("rear colour and
  for(const at of [1,201,401]){tick(at);observe(at);}
  assert.equal(c.cameraPaint,123);assert.equal(c.lampRise,true);
  const before=c.vehicleType;
- const interrupt=gap==="lost"?{...c,observation:{...c.observation,lost:true}}:{...c,[gap]:true};
- f.remember([interrupt],gap==="lost"?710:450);
+ if(gap==="slot"){
+  c.sensorId="r2";
+  tick(451);
+  f.apply([c],460);
+  assert.equal(c.vehicleType,before);
+  assert.equal(c.cameraPaint,undefined);
+  assert.ok(!c.lampRise);
+ }else{
+  const interrupt=gap==="lost"?{...c,observation:{...c.observation,lost:true}}:{...c,[gap]:true};
+  f.remember([interrupt],gap==="lost"?710:450);
+ }
  tick(751);
  observe(430,760);
  assert.equal(c.vehicleType,before);
