@@ -22,3 +22,15 @@ test("paint shoulder and lower glass tint share the original material pass",()=>
     assert.deepEqual(Object.keys(s.uniforms),["carSky"]);
   }
 });
+
+test("contact shadow darkens at wheels without a rectangular edge",async()=>{
+  const {contactShade}=await import("../www/assets/car-finish.mjs");
+  assert.ok(contactShade(.66,.51)>contactShade(.66,0));
+  for(let i=0;i<=100;i++){
+    const x=i/100;
+    assert.equal(contactShade(1,x),0);
+    assert.equal(contactShade(x,1),0);
+    assert.equal(contactShade(-x,-.5),contactShade(x,.5));
+    assert.ok(contactShade(x,.5)>=0 && contactShade(x,.5)<=1);
+  }
+});

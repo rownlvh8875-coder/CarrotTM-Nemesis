@@ -5,7 +5,9 @@ const finishes = {
   // Upright and low panels get less light than the roof. At a flat angle paint mirrors the sky.
   paint: `
 	diffuseColor.rgb *= mix(.46, 1.0, smoothstep(.12, .95, vCarHeight)) * mix(.74, 1.0, smoothstep(.05, .85, vCarUp));`,
-  glass: "",
+  glass: `
+    // Road-facing glass is darker than glass facing the sky.
+    diffuseColor.rgb *= mix(.78, 1.0, smoothstep(-.15,.65,vCarUp));`,
 };
 const mirrors = {
   paint: `
@@ -16,8 +18,10 @@ const mirrors = {
 	totalEmissiveRadiance += carSky * vInstOpacity * (carEdge * .34 + shoulder * .085) * smoothstep(.3, .9, vCarHeight);`,
   glass: `
 	vec3 carBounce = reflect(-normalize(vViewPosition), normal);
-	float carBand = 1.0 - smoothstep(.03, .2, abs(carBounce.y - .15 * carBounce.x - .42));
-	totalEmissiveRadiance += carSky * vInstOpacity * (.20 * smoothstep(-.15, .9, carBounce.y) + .16 * carBand) * mix(.62, 1.0, smoothstep(.86,1.48,vCarHeight));`,
+	float horizon = carBounce.y - .15 * carBounce.x;
+    float carBand = 1.0 - smoothstep(.03, .2, abs(horizon - .42));
+    float rim = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
+	totalEmissiveRadiance += carSky * vInstOpacity * (.20 * smoothstep(-.15, .9, carBounce.y) + .14 * carBand + .12 * rim * rim) * mix(.62, 1.0, smoothstep(.86,1.48,vCarHeight));`,
 };
 
 export function carFinish(shader, kind, sky) {
@@ -27,4 +31,17 @@ export function carFinish(shader, kind, sky) {
   shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vCarHeight;\nvarying float vCarUp;\nuniform vec3 carSky;")
     .replace("#include <color_fragment>", "#include <color_fragment>" + finishes[kind])
     .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>" + mirrors[kind]);
+}
+
+// Normalised, symmetric footprint. The soft penumbra and tyre contact patches
+// share the existing canvas alpha map, calculated just once at startup.
+export function contactShade(x,z) {
+  const fade = (d,inner) => {
+    const u=Math.max(0,Math.min(1,(1-d)/(1-inner)));
+    return u*u*(3-2*u);
+  };
+  const side=Math.abs(x), end=Math.abs(z);
+  const body=fade(side,.44)*fade(end,.60);
+  const tyre=fade(Math.hypot((side-.63)/.28,(end-.51)/.24),.15);
+  return Math.min(1,body*(1-.23*side*side)+.32*tyre);
 }
