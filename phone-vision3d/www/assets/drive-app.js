@@ -19,7 +19,7 @@ import { TrafficTracker, trafficDefaults } from './traffic-tracker.mjs';
 import { TrafficPlan, sceneVehicles } from './traffic-plan.mjs';
 import { VehicleCamera } from './vehicle-camera.mjs';
 import { RoadUserFigures } from './road-user-figures.mjs';
-import { carFinish, contactShade, axleAngle } from "./car-finish.mjs";
+import { carFinish, contactShade, axleAngle, trafficYaw } from "./car-finish.mjs";
 import { LeadBrake, LeadBrakeGlow } from "./lead-brake.mjs";
 import { CutIn, CutInWay } from "./cut-in.mjs";
 import { kinds, shadeWidth, treeGeometry, paintTree, treeMaterial } from "./trees.mjs";
@@ -4389,6 +4389,8 @@ var Fg = class {
       )),
       (this.near = new Pg(e.scene, this.materials, this.shadowMat, this.max, { spin: !0 })),
       (this.wheelAngle = new Map()),
+      (this.headings = new Map()),
+      (this.nextHeadings = new Map()),
       (this.typed = new Map()),
       (this.far = new Pg(e.scene, this.materials, this.shadowMat, this.max)),
       (this.isFar = new Map());
@@ -4479,6 +4481,7 @@ var Fg = class {
     o.clear();
     this.nextFar = this.isFar;
     this.nextWheel = this.wheelAngle;
+    this.nextHeadings.clear();
     for (let e of i) {
       let r = this.isFar.get(e.id) ?? e.xf > this.lod.far;
       r && e.xf < this.lod.near ? (r = !1) : !r && e.xf > this.lod.far && (r = !0),
@@ -4492,6 +4495,10 @@ var Fg = class {
         // Keep the lead range and ground cue without drawing a car body.
         if (e.leadBlend > 0.01 && (!l || e.leadBlend > l.leadBlend)) l = { ...e, yaw: u };
         continue;
+      }
+      if (!i && !e.handoff && Number.isFinite(u)) {
+        u = trafficYaw(this.headings.get(e.id),u,n,length);
+        this.nextHeadings.set(e.id,u);
       }
       e.lightYaw = i ? u-Math.PI : u;
       Xe(i ? e.xf + length : e.xf, e.yl, 0, this.pos),
@@ -4510,6 +4517,9 @@ var Fg = class {
         e.leadBlend > 0.01 && (!l || e.leadBlend > l.leadBlend) && (l = { ...e, yaw: u });
     }
     for (const item of this.typed.values()) item.batch.commit(item.count);
+    const priorHeadings=this.headings;
+    this.headings=this.nextHeadings;
+    this.nextHeadings=priorHeadings;
     (this.isFar = a),
       (this.wheelAngle = o),
       this.near.commit(s),
@@ -6180,7 +6190,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.32.0";
+const appVersion = "3.33.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6543,6 +6553,8 @@ function Iy(e, t = {}) {
   trafficPlan.reset();
   My?.stop(), resetLaneScene(), modelFrames.reset(), surroundings.reset(), steadyPose.reset();
   ty.driveOrbit.reset(performance.now());
+  my.headings.clear();
+  my.nextHeadings.clear();
   ty.contextView.pitch=ty.contextView.width=0;
   ty.contextView.range=ty.contextView.bend=ty.contextView.glance=0;
   replayScenery = t.mapDemo ?? null;

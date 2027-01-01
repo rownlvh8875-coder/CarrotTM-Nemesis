@@ -54,3 +54,14 @@ export function axleAngle(speed, yawRear, yawFront, length) {
   if (!(speed>1 && length>=3 && length<=6 && Math.abs(bend)<.36)) return 0;
   return Math.max(-.13,Math.min(.13,Math.atan(.6*bend))) * Math.min(1,(speed-1)/3);
 }
+
+// Dampen only rotation. The measured rear bumper, range and brake indication
+// stay on the current frame. Never interpolate between opposite directions.
+export function trafficYaw(previous,target,dt,length) {
+  if (!Number.isFinite(previous) || !(dt>0 && dt<=.15)) return target;
+  const delta=target-previous;
+  if(Math.abs(delta)>.43) return target;
+  const heavy=length>6;
+  const limit=(heavy ? .68:1.12)*dt;
+  return previous + Math.max(-limit,Math.min(limit,delta*(1-Math.exp(-(heavy?9:14)*dt))));
+}

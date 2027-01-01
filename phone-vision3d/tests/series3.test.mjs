@@ -476,3 +476,15 @@ test("far terrain has independent pitch cancellation and cannot lift the close r
  assert.equal(gradeCue(model,32),0);
  assert.ok(previewSlope(613)>0 && previewSlope(685)<0 && previewSlope(770)===0);
 });
+
+import {trafficYaw} from "../www/assets/car-finish.mjs";
+test("truck rotation damps more than sedan rotation and never sweeps across a direction reset",()=>{
+ const car=trafficYaw(0,.18,.02,4),bus=trafficYaw(0,.18,.02,11);
+ assert.ok(car>bus && bus>0 && car<=.023);
+ assert.equal(trafficYaw(.05,3,.02,4),3);
+ assert.equal(trafficYaw(null,.12,.02,4),.12);
+ assert.equal(trafficYaw(.06,-.1,.2,4),-.1);
+ let angle=0;
+ for(let i=0;i<100;i++) angle=trafficYaw(angle,-.13,.02,10);
+ assert.ok(Math.abs(angle+.13)<.001);
+});

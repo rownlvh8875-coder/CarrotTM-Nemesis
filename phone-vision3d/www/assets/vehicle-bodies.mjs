@@ -96,6 +96,9 @@ export function vehicleBody(kind) {
         for(let j=0;j<3;j++) panel("Taillight",x,.981+j*.223,-.009,.138,.169,.022);
         panel("Headlight",s*(half-.31),.816,length-.003,.44,.08,.04);
       }
+      // Recessed rear vent and high marker lenses on a city bus.
+      for(let j=0;j<3;j++) panel("Trim",0,1.34+.105*j,-.004,1.32,.044,.036);
+      for(const s of [-1,1]) panel("Taillight",s*(half-.32),height-.21,.028,.22,.061,.064);
       panel("Trim",0,height-.495,.061,1.56,.318,.044);
       panel("Rim",0,height-.496,.03,.78,.083,.025);
       panel("Trim",0,1.01,length-.052,1.83,.733,.076);
@@ -118,6 +121,12 @@ export function vehicleBody(kind) {
         const x=s*(half-.259);
         panel("Trim",x,bed*.854,.002,.392,.2,.046);
         for(const u of [-.082,.082])panel("Taillight",x+u,bed*.854,-.031,.136,.105,.036);
+      }
+      // Underride bar with two reflector strips and vertical supports.
+      panel("Trim",0,.415,.061,width*.89,.12,.103);
+      for (const s of [-1,1]) {
+        panel("Rim",s*width*.295,.416,.005,width*.23,.054,.022);
+        panel("Trim",s*width*.23,(.44+bed*.77)/2,.104,.07,bed*.77-.44,.076);
       }
       const H=height*.899;
       skin("Body",[[bed-.028,half-.052,start,length-.02,.17,.21],
