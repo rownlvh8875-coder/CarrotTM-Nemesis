@@ -6,7 +6,7 @@ const heat = ["정상", "경미", "중간", "심각", "위험", "비상", "종�
 const fits = new Set(["matched"]), misses = new Set(["mismatch", "ambiguous", "no_boundary", "no_link"]);
 const pauseMs = 10 * 60000;
 
-const fresh = at => ({ at, ms: 0, km: 0, drops: 0, lostMs: 0, stutters: 0, heat: null, limitedMs: 0, laneMs: 0, laneOkMs: 0, cameraMs: 0 });
+const fresh = at => ({ at, ms: 0, km: 0, drops: 0, lostMs: 0, stutters: 0, intervals: 0, renderMs: 0, slowFrames: 0, heat: null, limitedMs: 0, laneMs: 0, laneOkMs: 0, cameraMs: 0 });
 
 export class DriveCheck {
   constructor(storage = globalThis.localStorage) {
@@ -24,7 +24,8 @@ export class DriveCheck {
 
   /** The app is out of sight: nothing is measured, and nothing counts as lost. */
   pause() {
-    this.last = this.frameAt = null;
+    this.last = this.frameAt = this.parkedAt = null;
+    this.moving = false;
     this.lost = 0;
     if (this.drive && !this.told) this.save();
   }
@@ -32,7 +33,14 @@ export class DriveCheck {
   /** Every shown frame. A gap of a tenth of a second is seen as a stutter. */
   frame(now) {
     const gap = now - this.frameAt;
-    if (this.frameAt !== null && this.moving && gap > 100 && gap < 5000) this.drive.stutters++;
+    if (!this.moving) { this.frameAt = null; return; }
+    if (this.frameAt != null && gap > 0 && gap < 5000) {
+      const d = this.drive;
+      d.intervals++;
+      d.renderMs += gap;
+      if (gap > 50) d.slowFrames++;
+      if (gap > 100) d.stutters++;
+    }
     this.frameAt = now;
   }
 
@@ -45,7 +53,9 @@ export class DriveCheck {
         this.drive = fresh(wall);
       this.told = false;
     }
-    this.moving = !this.told && connected && speed > .5;
+    const moving = !this.told && connected && speed > .5;
+    if (!moving || !this.moving) this.frameAt = null;
+    this.moving = moving;
     if (this.told) return false;
     const d = this.drive;
     if (!connected) {
@@ -89,6 +99,10 @@ export function driveLines(drive) {
       : `휴대폰 발열 최고 ${heat[drive.heat]}${drive.limitedMs >= 1000 ? `, 화질 낮춤 ${minutes(drive.limitedMs)}` : ""}`,
     `카메라 인식 작동 ${share(drive.cameraMs, drive.ms)}%`];
   if (drive.laneMs >= 5000) lines.push(`정밀 차선 맞음 ${share(drive.laneOkMs, drive.laneMs)}% (지도 구간 ${minutes(drive.laneMs)} 중)`);
+  if (drive.renderMs >= 5000) {
+    const fps = Math.round(1000 * drive.intervals / drive.renderMs);
+    lines.push(`이동 중 평균 ${fps} FPS · 50ms 초과 ${drive.slowFrames}회`);
+  }
   return lines;
 }
 

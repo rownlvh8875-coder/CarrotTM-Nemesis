@@ -89,3 +89,25 @@ test("no message for creeping up, a short stop, own movement, another gear or a 
 test("single lost samples do not hide a departure", () => {
   assert.equal(stand(t => Math.round(t * 20) % 7 === 0 ? null : leaves(10)(t)).length, 1);
 });
+
+test("only rendered intervals during movement count towards the phone frame summary",()=>{
+  const storage=memory(), check=new DriveCheck(storage);
+  check.sample(fine,0);
+  for(let t=0;t<=6000;t+=20)check.frame(t);
+  check.frame(6070);
+  check.sample({...fine,speed:0},6100);
+  check.frame(6700);
+  check.sample(fine,7000);
+  check.frame(7200);
+  check.pause();
+  check.frame(8200);
+  check.sample(fine,8400);
+  check.frame(8500);
+  check.frame(8610);
+  check.save();
+  const saved=new DriveCheck(storage).drive;
+  assert.equal(saved.intervals,302);
+  assert.equal(saved.slowFrames,2);
+  assert.equal(saved.stutters,1);
+  assert.match(driveLines(saved).join(" "), /평균 49 FPS · 50ms 초과 2회/);
+});

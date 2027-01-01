@@ -229,6 +229,7 @@ const cases = {
     await hold(page);
     assert.equal(await page.locator("#phonePanel").isVisible(), false, "never while driving");
     assert.match(await page.locator("#toastText").textContent(), /정차 후/);
+    await page.waitForFunction(() => window.__cv.driveCheck.drive?.renderMs >= 5000, null, { timeout: 15000 });
     const seen = await page.evaluate(() => new Promise(done => {
       clearInterval(window.feed);
       const socket = window.__cv.source.ws;
@@ -251,6 +252,7 @@ const cases = {
     assert.ok(seen.cleared < 2000, "cars go " + seen.cleared);
     assert.equal(seen.title, "신호 끊김");
     await holdNotice(page, "#staleTitle");
+    assert.match(await page.evaluate(() => document.querySelector("#driveCheckLines").textContent), /이동 중 평균 [1-9][0-9]* FPS/);
     await page.waitForFunction(() => window.searches.length > 1, null, { timeout: 9000 });
     return page;
   },
