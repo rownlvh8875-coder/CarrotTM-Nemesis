@@ -304,6 +304,7 @@ test('estimated exit clears indoor lighting without dropping the GPS recovery tr
     assert.equal(layer.state.confirmedInside,true);
     close(layer.state.exit,-50);
     assert.doesNotMatch(badge.textContent,/출구까지 0 m/);
+    assert.equal(badge.hidden,false);
     assert.match(badge.textContent,/출구 통과 추정.*신호 끊김/);
     assert.equal(layer.state.interiorLighting,false);
     layer.reset();
@@ -369,6 +370,38 @@ test('consistent offset GPS fixes complete the tunnel blend or clear a missed ex
         close(result.exit,300-5.9*12-north);
       }else assert.equal(result,null);
       assert.equal(layer.returnFix,null);
+      layer.reset();
+    }
+  }finally{delete globalThis.document;}
+});
+
+test('confirmed exits clear the badge between a short underpass and the next tunnel',async()=>{
+  const {PassageLayer}=await import('../www/assets/passage-layer.js');
+  const badge={hidden:true};
+  globalThis.document={getElementById:()=>badge};
+  try{
+    for(const gap of [8,30,80]){
+      const layer=new PassageLayer(engine,new Group());
+      const start=24+gap,end=start+166;
+      layer.use([
+        {kind:"underpass",name:"A",width:13,lanes:3,points:[ll(0,0),ll(0,24)]},
+        {kind:"tunnel",name:"B",width:13,lanes:3,points:[ll(0,start),ll(0,end)]}
+      ]);
+      for(let n=-30;n<=end+16;n++){
+        const [lon,lat]=ll(0,n);
+        const state=layer.update(true,{lat,lon,heading:0,source:"gpsLocationExternal"},
+          {speed:20,epoch:1,metres:n+30},NaN,(n+30)*50,"light");
+        if(n===12||n===start+12){
+          assert.equal(state.interiorLighting,true);
+          assert.equal(badge.hidden,false);
+          assert.match(badge.textContent,n===12?/지하차도 A.*12 m/:/터널 B.*154 m/);
+        }
+        if((n>24&&n<start)||n>end){
+          assert.ok(!state?.interiorLighting);
+          if(n>end)assert.equal(badge.hidden,true);
+          else if(!badge.hidden)assert.match(badge.textContent,/터널 B.*입구/);
+        }
+      }
       layer.reset();
     }
   }finally{delete globalThis.document;}

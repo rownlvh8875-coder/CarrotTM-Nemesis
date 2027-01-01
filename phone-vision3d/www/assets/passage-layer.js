@@ -218,7 +218,8 @@ export class PassageLayer {
     const text = label + ' · ' + distance + tracking + (lossMs > 0 ? ' · 신호 끊김 ' + Math.floor(lossMs / 1000) + '초' : '');
     if (this.badge.textContent !== text) this.badge.textContent = text;
     // A cutting is only drawn. A tunnel is named once it is near enough to matter.
-    this.badge.hidden = kind === passageKinds.cutting || entry > 600;
+    // Keep the rear portal in the scene without counting down to a passed exit.
+    this.badge.hidden = kind === passageKinds.cutting || entry > 600 || (exit <= 0 && !past);
     return state;
   }
 
@@ -233,7 +234,7 @@ export class PassageLayer {
     this.material.color.set(theme === 'light' ? '#7f888b' : '#577081');
     this.material.opacity = 1;
     this.mesh.visible = true;
-    this.badge.hidden = exit < 0;
+    this.badge.hidden = exit <= 0;
     const text = (profile.underpass ? '모의 지하차도 · ' : '모의 터널 · ') + (entry>0 ? '입구 '+Math.round(entry) : '출구까지 '+Math.max(0,Math.round(exit))) + ' m';
     if(this.badge.textContent!==text) this.badge.textContent=text;
     return this.state = {kind,entry,exit,alpha:1,confirmedInside:entry<=0 && exit>=0,interiorLighting:entry<=0 && exit>0};
