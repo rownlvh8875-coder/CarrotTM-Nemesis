@@ -213,7 +213,7 @@ export class RoadGuide {
     this.modes.clear();
     const found = net ? this.match(net, x, y, course, scale) : [];
     const best = found[0];
-    if (!best) { this.way = null; this.state = null; return null; }
+    if (!best) { this.way = null; this.state = null; this.trail.length = 0; return null; }
     const ahead = this.follow(net, best, x, y, scale);
     // Another road at another height, just as near and in the same direction.
     // Do not re-enable a deck after only one scan at the edge of a stacked road.
@@ -222,7 +222,14 @@ export class RoadGuide {
     const unsure = uncertain || (this.state?.uncertain === true &&
       this.state.way === best.way && Math.hypot(x-this.state.x,y-this.state.y)*scale<25);
     if (this.way !== best.way) {
-      if (this.way) this.trail = [this.way, ...this.trail.filter(w => w !== best.way)].slice(0, 4);
+      // A match correction at an overpass is not a ramp. Only carry the
+      // previous road at ego height if the network connects the two ways.
+      if (this.way) {
+        const joined = this.state.route.has(best.way) ||
+          best.way.keys.some(key => net.nodes.get(key).some(node => node.way === this.way));
+        if (joined) this.trail = [this.way, ...this.trail.filter(w => w !== best.way)].slice(0, 4);
+        else this.trail.length = 0;
+      }
       this.way = best.way;
     }
     this.state = { bus: best.way.busLanes?.[best.step], arrows: best.way.arrows[best.step], way: best.way, level: best.way.level, course, uncertain, unsure, ...ahead, x, y, scale };

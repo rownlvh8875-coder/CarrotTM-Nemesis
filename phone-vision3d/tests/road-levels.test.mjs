@@ -186,3 +186,25 @@ test("an ambiguous bridge needs two clean nearby scans before showing again",()=
  assert.ok(g.update(n,15,0,0,1).unsure);
  assert.equal(g.update(n,15,1,0,1).unsure,false);
 });
+
+test("a corrected road match never flattens an unrelated crossing bridge",()=>{
+  const n=net([[main,[[0,-120],[0,200]]],
+    [{...main,id:"deck",bridge:"yes",layer:"1"},[[-80,60],[80,60]]]]);
+  const g=go(n,-5,60,Math.PI/2);
+  assert.equal(g.mode(by(n,"deck")),"flat");
+  g.update(n,0,45,0,1);
+  assert.equal(g.mode(by(n,"deck")),"over");
+  g.update(n,-5,60,Math.PI/2,1);
+  assert.equal(g.mode(by(n,"main")),null);
+});
+
+test("joined bridge stays level behind the car only while the road match is continuous",()=>{
+  const n=net([[{...main,id:"deck",bridge:"yes",layer:"1"},[[0,-120],[0,0]]],
+    [main,[[0,0],[0,200]]],[{...main,id:"cross"},[[-80,-60],[80,-60]]]]);
+  const g=go(n,0,-40);
+  g.update(n,0,30,0,1);
+  assert.equal(g.mode(by(n,"deck")),"flat");
+  assert.equal(g.update(n,300,300,0,1),null);
+  g.update(n,-40,-60,Math.PI/2,1);
+  assert.equal(g.mode(by(n,"deck")),"over");
+});
