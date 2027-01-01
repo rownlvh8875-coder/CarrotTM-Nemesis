@@ -889,3 +889,10 @@ test("zebra stripes have equal end margins and island curbs use one indexed mesh
  assert.equal(mesh.index.count,21);
  mesh.dispose();
 });
+
+test("low detail freezes invisible ripples, restoring detail resumes from the saved phase",()=>{
+ const phase=wavePhase(1,.04);
+ assert.equal(wavePhase(phase,10,true),phase);
+ assert.ok(wavePhase(phase,10,false)-phase<.063);
+ assert.equal(wavePhase(phase,.04,false),wavePhase(phase,.04));
+});

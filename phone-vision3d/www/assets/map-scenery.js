@@ -654,25 +654,31 @@ export class SceneryMapLayer {
         '#include <opaque_fragment>\ngl_FragColor.a=opacity;');
       shader.uniforms.swell={value:marine?1:0};
       shader.uniforms.waterTime=this.waterClock;
+      shader.uniforms.reflectedSky=this.wetSky;
       shader.uniforms.waterFine=this.waterDetail;
       shader.uniforms.waterNight=this.night;
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 waterXY; varying float waterRange;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nwaterXY=position.xz;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nwaterRange=max(0.,-mvPosition.z);');
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 waterXY; varying float waterRange; uniform float waterNight, waterFine, waterTime, swell;')
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 waterXY; varying float waterRange; uniform float waterNight, waterFine, waterTime, swell; uniform vec3 reflectedSky;')
         .replace('#include <color_fragment>', [
           '#include <color_fragment>',
           'float skyWeight=smoothstep(8.,125.,waterRange);',
           'vec3 lakeSky=mix(vec3(.43,.59,.72),vec3(.018,.038,.068),waterNight);',
-          'diffuseColor.rgb=mix(diffuseColor.rgb,lakeSky,skyWeight*(.46+.18*swell));',
+          'vec3 reflection=mix(lakeSky,reflectedSky, (.43+.15*swell)*(1.-.28*waterNight));',
+          'diffuseColor.rgb=mix(diffuseColor.rgb,reflection,(.10+.90*skyWeight)*(.46+.18*swell));',
           'if(waterFine>.5){',
           'vec2 p=waterXY*mix(1.,.54,swell);',
           'float phase=p.y*5.7+p.x*.21+waterTime*2.+sin(p.x*.63+p.y*.6-waterTime)+.6*sin(p.y*1.1-p.x*.24+waterTime);',
           'float nearWater=1.-smoothstep(.38,2.35,fwidth(phase));',
           'float ripple=.67*sin(phase)+.33*sin(phase*.5+p.x*.63-waterTime*3.);',
           'float glint=smoothstep(.69,.98,ripple);',
+          // Broad, distant wave fronts survive the fine ripple cutoff.
+          'float swellPhase=p.y*.84+p.x*.24+waterTime;',
+          'float band=(1.-smoothstep(.4,2.2,fwidth(swellPhase)))*sin(swellPhase);',
+          'diffuseColor.rgb+=reflection*band*(.014+.024*swell)*(1.-.5*skyWeight);',
           'diffuseColor.rgb*=1.+nearWater*(.07*ripple+.074*glint);',
-          'diffuseColor.rgb+=nearWater*glint*(.019+.017*swell)*(1.-.84*waterNight);',
+          'diffuseColor.rgb+=nearWater*glint*(.018+.016*swell)*(.48+reflection)*(1.-.76*waterNight);',
           '}'
         ].join('\n'));
     };
@@ -1095,7 +1101,7 @@ export class SceneryMapLayer {
     this.crossing.opacity=alpha*.8;
     if(this.glassWall)this.glassWall.opacity=alpha*(theme==='light'?.46:.25);
     if(this.waterClock){
-      this.waterClock.value=wavePhase(this.waterClock.value,dt);
+      this.waterClock.value=wavePhase(this.waterClock.value,dt,low);
       this.waterDetail.value=low ? 0 : 1;
     }
     if(this.sea)this.sea.opacity=alpha*.92;
@@ -1373,7 +1379,8 @@ export function waterBase() {
   return {color:'#52788c',side:2,transparent:false,opacity:.86,depthWrite:false,
     depthTest:false,blending:5,blendSrc:204,blendDst:205};
 }
-export function wavePhase(phase,dt) {
+export function wavePhase(phase,dt,low=false) {
+  if (low) return phase;
   return (phase+(dt>0 ? Math.min(.1,dt) : 0)*.62)%(2*Math.PI);
 }
 
