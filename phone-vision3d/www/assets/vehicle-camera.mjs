@@ -134,6 +134,7 @@ export class VehicleCamera {
     this.nextFrame = 0;
     this.lastTime = -1;
     this.frameStamp = null;
+    this.lastAccepted = -Infinity;
     this.frameNumber = this.processedFrame = 0;
     this.lastFrame = performance.now();
     this.stale = 0;
@@ -237,6 +238,7 @@ export class VehicleCamera {
       this.processedFrame = this.frameNumber;
     } else if (video.currentTime===this.lastTime) return;
     const at=this.frameStamp ?? now;
+    if (!this.file && (!Number.isFinite(at) || at>now || at<=this.lastAccepted)) return;
     const projected=this.file ? [] : this.fusion.targets(at,cars);
     // People need no radar echo. An empty road is checked a little less often.
     const empty = !this.file && !projected.length;
@@ -327,7 +329,9 @@ export class VehicleCamera {
       return;
     }
     const now=performance.now();
-    if (now>=at && now-at<750) this.exposure?.observe(sceneLight,at);
+    // Reject before reading horizon history or counting a fast recovery.
+    // A worker overload may clear fusion.last while the stream stays open.
+    if (!Number.isFinite(at) || at>now || at<=this.lastAccepted) return;
     this.workerMs=Number.isFinite(elapsed) ? elapsed : 0;
     const {rest}=cameraSchedule(this.cropLimit,job.warm,this.workerMs,job.sustained);
     this.nextFrame=Math.max(this.nextFrame,now+rest);
@@ -348,6 +352,8 @@ export class VehicleCamera {
       this.setStatus("분석 지연 · 새 영상으로 재시도 중 · 기본 차량 표시");
       return;
     }
+    this.lastAccepted=at;
+    this.exposure?.observe(sceneLight,at);
     this.stale=0;
     if (this.baseOnly) {
       this.recovery=now-at<470 ? this.recovery+1 : 0;

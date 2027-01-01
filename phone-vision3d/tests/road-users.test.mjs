@@ -163,3 +163,25 @@ test("pedestrian projection only uses a consistent, bounded radar horizon",async
     assert.ok(Math.abs(used-expected)<.001,"projection correction "+used+" expected "+expected);
   }
 });
+
+test("repeated and reordered frames cannot erase the radar horizon or count as worker recovery",async()=>{
+  const {VehicleCamera}=await import("../www/assets/vehicle-camera.mjs");
+  const {CameraFusion}=await import("../www/assets/camera-fusion.mjs");
+  const horizon=new HorizonTrim(),base=performance.now()-200;
+  const host={horizon,users:new RoadUsers(),fusion:new CameraFusion(),baseOnly:true,recovery:0,
+    cropLimit:1,fastFrames:0,nextFrame:0,setStatus(){}};
+  const receive=at=>{
+    host.pending={at,cars:[],width:w,height:h,speed:0};
+    VehicleCamera.prototype.receive.call(host,{boxes:[],users:[],elapsed:75});
+    assert.equal(host.pending,null);
+  };
+  receive(base);
+  for(let i=0;i<5;i++) horizon.observe([{xf:20,box:seen(20,0,1.5,"person",.02)}],w,h,base);
+  for(const at of [base-50,base,NaN,performance.now()+5000])receive(at);
+  assert.ok(horizon.recent(base+50)>.019);
+  assert.equal(host.recovery,1);
+  assert.equal(host.baseOnly,true);
+  receive(base+50);
+  receive(base+100);
+  assert.equal(host.baseOnly,false);
+});

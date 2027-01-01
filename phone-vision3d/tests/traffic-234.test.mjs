@@ -79,6 +79,11 @@ test("no live target skips canvas readback, then a new one gets the next frame",
     assert.equal(cam.lastTime,1);
     assert.deepEqual(calls,[]);
     cam.video.currentTime=2;
+    cam.lastAccepted=performance.now()-20;
+    cam.frameStamp=cam.lastAccepted;
+    update([{id:"slot",xf:10,yl:0,lead:1}],"medium");
+    assert.deepEqual(calls,[],"a repeated capture needs no readback or inference");
+    cam.frameStamp=performance.now();
     update([{id:"slot",xf:10,yl:0,lead:1}],"medium");
     assert.equal(calls[1].cropLimit,1);
     assert.deepEqual(calls[1].targets,[{id:0,xf:10,yl:0,primary:true}]);
