@@ -133,12 +133,13 @@ export function shadeGeometry(engine, items, scale) {
         const b = ring[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
         return [(b[1] - a[1]) / l * out, -(b[0] - a[0]) / l * out];
       });
-      const inner = [], outer = [], width = Math.min(1, item.height / 6) * reach / scale;
+      const inner = [], outer = [], width = Math.min(1, item.height / 6) * reach / scale, extension = Math.min(2.8,Math.max(0,item.height-6)*.14)/scale;
       for (let i = 0; i < n; i++) {
         const p = normals[(i + n - 1) % n], q = normals[i];
-        const f = width / Math.max(.6, 1 + p[0] * q[0] + p[1] * q[1]);
+        const join = Math.max(.6, 1 + p[0] * q[0] + p[1] * q[1]);
         // A soft ambient foot and a longer penumbra on the shaded side.
         const shade = Math.max(-1,Math.min(1,(p[0]+q[0])*.35-(p[1]+q[1])*.22));
+        const f=(width+extension*Math.max(0,shade))/join;
         inner.push(add(ring[i][0], ring[i][1], .34 + .06*shade, -.004));
         outer.push(add(ring[i][0] + (p[0] + q[0]) * f*(1+.4*shade), ring[i][1] + (p[1] + q[1]) * f*(1+.4*shade), 0, -.004));
       }
@@ -159,8 +160,10 @@ export function shadeGeometry(engine, items, scale) {
         const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
         const nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l;
         const radius=half*(path[i][3] ?? 1), fade=Math.min(soft,radius*.8);
+        // Bias the soft deck edge along the same map-space axis as the buildings.
+        const shift = deckShadeShift(nx,ny,item.raise,fade);
         const row = [[-radius - fade, 0], [-radius + fade, .4], [radius - fade, .4], [radius + fade, 0]]
-          .map(([d, alpha]) => add(path[i][0] + nx * d, path[i][1] + ny * d, alpha, .016));
+          .map(([d, alpha]) => add(path[i][0] + nx * (d+shift), path[i][1] + ny * (d+shift), alpha, .016));
         if (before) for (let k = 0; k < 3; k++) quad(before[k], before[k + 1], row[k + 1], row[k]);
         before = row;
       }
@@ -179,4 +182,8 @@ export function frontageCode(type, shops, floors, count) {
   if (shops) return type+.25;
   if (type===1 && floors>=1 && floors<=3) return 1.1;
   return type===1 && floors>=5 && count>=3 ? 1.45 : type;
+}
+
+export function deckShadeShift(nx,ny,level,fade){
+ return Math.min(1,level*.65)*fade*(nx*.62-ny*.39);
 }

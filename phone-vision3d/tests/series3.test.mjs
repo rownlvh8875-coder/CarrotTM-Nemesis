@@ -664,3 +664,11 @@ test("glass and paint reflections stay on their own material without a new sampl
   assert.doesNotMatch(s.fragmentShader,/sampler|texture2D/);
  }
 });
+
+import {projectedShade} from "../www/assets/car-finish.mjs";
+import {deckShadeShift} from "../www/assets/scene-light.mjs";
+test("shadow follows a fixed map direction even if the deck way is reversed",()=>{
+ assert.equal(deckShadeShift(1,0,1,2),-deckShadeShift(-1,0,1,2));
+ assert.ok(projectedShade(.8,0)>projectedShade(-.8,0));
+ assert.equal(projectedShade(1,.4),0);assert.equal(projectedShade(-1,.4),0);
+});

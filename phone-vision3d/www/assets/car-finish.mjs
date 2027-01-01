@@ -73,3 +73,11 @@ export function trafficYaw(previous,target,dt,length) {
   const limit=(heavy ? .68:1.12)*dt;
   return previous + Math.max(-limit,Math.min(limit,delta*(1-Math.exp(-((heavy?8:11)+turn*6)*dt))));
 }
+
+// Offset only the soft body component. Preserve tyre contact and leave
+// the texture perimeter transparent even on the long side of the penumbra.
+export function projectedShade(x,z){
+ const contact=contactShade(x,z);
+ const body=contactShade(x/(x>0?1:.84),z/(z<0?1:.91));
+ return .65*contact+.35*body;
+}

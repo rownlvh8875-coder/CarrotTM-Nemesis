@@ -19,7 +19,7 @@ import { TrafficTracker, trafficDefaults } from './traffic-tracker.mjs';
 import { TrafficPlan, sceneVehicles } from './traffic-plan.mjs';
 import { VehicleCamera } from './vehicle-camera.mjs';
 import { RoadUserFigures } from './road-user-figures.mjs';
-import { carFinish, contactShade, axleAngle, trafficYaw } from "./car-finish.mjs";
+import { carFinish, projectedShade, axleAngle, trafficYaw } from "./car-finish.mjs";
 import { LeadBrake, LeadBrakeGlow } from "./lead-brake.mjs";
 import { CutIn, CutInWay } from "./cut-in.mjs";
 import { kinds, shadeWidth, treeGeometry, paintTree, treeMaterial, uploadTrees } from "./trees.mjs";
@@ -4115,9 +4115,9 @@ function bg() {
     n = t.createImageData(64, 128);
   for (let e = 0; e < 128; e += 1)
     for (let t = 0; t < 64; t += 1) {
-      let i = Math.abs(((t + 0.5) / 64) * 2 - 1),
-        a = Math.abs(((e + 0.5) / 128) * 2 - 1),
-        o = Math.round(255 * contactShade(i,a)),
+      let i = ((t + 0.5) / 64) * 2 - 1,
+        a = ((e + 0.5) / 128) * 2 - 1,
+        o = Math.round(255 * projectedShade(i,a)),
         s = (e * 64 + t) * 4;
       (n.data[s] = o), (n.data[s + 1] = o), (n.data[s + 2] = o), (n.data[s + 3] = 255);
     }
@@ -6194,7 +6194,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.43.0";
+const appVersion = "3.44.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
