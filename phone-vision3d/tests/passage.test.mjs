@@ -142,7 +142,13 @@ test('Three scene submits portal and walls, keeps nearby scenery on tracking los
     const scan = view.scan.bind(view);
     view.scan = (...args) => { scans++; scan(...args); };
     tick(0,pose,0); assert.equal(view.passageState.confirmedInside,true);
-    assert.ok(view.passage.mesh.geometry.drawRange.count > 0);
+    const drawn = view.passage.mesh.geometry.drawRange.count;
+    assert.ok(drawn > 0 && drawn <= view.passage.positions.count);
+    const coords = view.passage.coords;
+    assert.ok(coords.array.slice(0,3*drawn).every(Number.isFinite));
+    assert.equal(coords.getZ(12),2);
+    close(coords.getX(0),70-24);
+    close(coords.getX(2)-coords.getX(0),5);
     for (let ms=16; ms<=960; ms+=16) tick(ms,null,15*ms/1000);
     assert.equal(scans,3); // initial, then 336 ms and 672 ms, despite 60 estimated frames
     for (let sec=1; sec<=90; sec++) {

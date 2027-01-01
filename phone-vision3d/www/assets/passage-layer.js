@@ -46,9 +46,31 @@ export class PassageLayer {
     this.badge = document.getElementById('passageStatus');
     this.material = new engine.BasicMaterial({color: '#758998', vertexColors:true, transparent:true, side:2, forceSinglePass:true});
     const shape = new engine.Geometry();
-    this.positions = new engine.Attribute(new Float32Array(1600 * 3), 3);
+    this.positions = new engine.Attribute(new Float32Array(3600 * 3), 3);
     this.tints = new engine.Attribute(new Float32Array(this.positions.array.length), 3);
     shape.setAttribute('color', this.tints);
+    this.coords = new engine.Attribute(new Float32Array(this.positions.array.length), 3);
+    shape.setAttribute('lining', this.coords);
+    this.material.onBeforeCompile = shader => {
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 lining; varying vec3 vLining;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLining = lining;');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLining;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+        if (vLining.z > .5) {
+          float station = abs(fract(vLining.x / 9.0)-.5);
+          float edge = abs(vLining.y);
+          float stripe = 1.0-smoothstep(.10,.14,abs(edge-1.05));
+          float lamp = (1.0-smoothstep(.13,.16,station))*(1.0-smoothstep(.023,.04,abs(edge-.54)));
+          if (vLining.z > 1.5) {
+            diffuseColor.rgb *= .28 + .5*edge + .18*(1.0-station*2.0);
+            diffuseColor.rgb += vec3(.92,.89,.74)*lamp + vec3(.08,.075,.06)*lamp*(1.0-edge);
+          } else {
+            diffuseColor.rgb *= (.42 + .58*smoothstep(.0,1.6,edge))*(1.06-.5*station);
+            diffuseColor.rgb += stripe * vec3(.17,.19,.20);
+            diffuseColor.rgb += stripe * (1.0-smoothstep(.02,.04,station))*vec3(.78,.55,.18);
+          }
+        }`);
+    };
     shape.setAttribute('position', this.positions);
     shape.setDrawRange(0, 0);
     this.mesh = new engine.Mesh(shape, this.material);
@@ -138,8 +160,9 @@ export class PassageLayer {
     const covered = kind !== passageKinds.cutting;
     const height = covered ? 4.7 : 2.4;
     let i = 0;
-    const writeQuad = (a, b, c, d, tone = 1) => {
+    const writeQuad = (a, b, c, d, tone = 1, surface = 0, lo = 0, hi = 0) => {
       for (const v of [a, b, c, a, c, d]) {
+        this.coords.setXYZ(i, -v[2]-entry, v===a || v===d ? lo : hi, surface);
         this.tints.setXYZ(i, tone,tone,tone);
         this.positions.setXYZ(i++, ...v);
       }
@@ -155,8 +178,21 @@ export class PassageLayer {
       let a = cross(start);
       for (let x = start; x < end; x += 5) {
         const b = cross(Math.min(end, x + 5));
-        writeQuad(a[0], a[1], b[1], b[0]);
-        writeQuad(a[2], a[3], b[3], b[2]);
+        const wall = covered ? 1 : 0;
+        writeQuad(a[0], a[1], b[1], b[0],1,wall,0,height);
+        writeQuad(a[3], a[2], b[2], b[3],1,wall,0,height);
+        if (covered) {
+          const roof = (section,u) => [section[0][0]+width*(1+u),
+            section[0][1]+crown(kind,width,u),section[0][2]];
+          const steps = kind === passageKinds.tunnel ? 12 : 1;
+          let left = a[1], right = b[1];
+          for(let j=1;j<=steps;j++){
+            const u=2*j/steps-1;
+            const top=roof(a,u), far=roof(b,u);
+            writeQuad(left,top,far,right,1,2,u-2/steps,u);
+            left=top; right=far;
+          }
+        }
         a = b;
       }
       if (covered) for (const x of [entry, exit]) {
@@ -168,7 +204,7 @@ export class PassageLayer {
         for (let j=0;j<steps;j++) {
           const u=2*j/steps-1, v=2*(j+1)/steps-1;
           writeQuad(rim(u),rim(v),rim(v,.58),rim(u,.58),1.45);
-          writeQuad(rim(u),rim(v),rim(v,0,depth),rim(u,0,depth),.5);
+          // The continuous ceiling already covers the inside of this lip.
           writeQuad(rim(u,.58),rim(v,.58),rim(v,.58,depth),rim(u,.58,depth),1.8);
         }
         for(const side of [-1,1]) {
@@ -179,7 +215,7 @@ export class PassageLayer {
         }
       }
     }
-    this.tints.needsUpdate = this.positions.needsUpdate = true;
+    this.coords.needsUpdate = this.tints.needsUpdate = this.positions.needsUpdate = true;
     this.mesh.geometry.setDrawRange(0, i);
   }
 }
