@@ -69,6 +69,24 @@ async function main() {
     await page.waitForFunction(() => document.querySelector("#leadTag").getAttribute("aria-label") === "앞차 18.0 m");
     assert.equal(await tag.evaluate(e => Number(e.style.opacity)), .7);
     assert.equal(await page.evaluate(() => window.__cv.vehicles.lead.bodyBlend), .12);
+    // A tag in the old screen position would incorrectly label scenery
+    // when a manual orbit moves the actual car behind the camera.
+    const orbit=await page.evaluate(async()=>{
+      const {world}=window.__cv, tag=document.querySelector("#leadTag");
+      const camera=world.driveOrbit, old=camera.yaw, until=camera.manualUntil;
+      camera.manualUntil=performance.now()+5000;
+      const visible=[];
+      try {
+        for(const yaw of [90,180,0]){
+          camera.yaw=yaw;
+          const frame=world.info.frame;
+          while(world.info.frame<frame+3)await new Promise(requestAnimationFrame);
+          visible.push(!tag.hidden);
+        }
+      }finally{camera.yaw=old;camera.manualUntil=until}
+      return visible;
+    });
+    assert.deepEqual(orbit,[false,false,true]);
     // A short dip on a confirmed stopped lead may fade the mesh. It must
     // not turn a numeric estimate into a confirmed range or hide the text.
     await page.evaluate(async () => {

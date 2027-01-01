@@ -5306,7 +5306,11 @@ var y_ = class {
     const lead = this.presence.update(t == null || n < 0.05 ? null : { id: frame?.trackId, t, n, rangeOnly, type }, now);
     if (lead) ({ t, rangeOnly, type } = lead), (n = lead.held ? Math.min(lead.n,retainedLabel(now-this.presence.seenAt)) : n), (e = lead.held ? null : e);
     else t = null;
-    if (t == null || n < 0.05) {
+    // Keep the observation history while orbiting, but never reuse a
+    // projected anchor after the target leaves the view frustum.
+    const visible = lead?.held ? !!this.leadAnchor : e && e.x>=0 && e.x<=frame?.viewWidth &&
+      e.y>=0 && e.y<=frame.viewHeight;
+    if (t == null || n < 0.05 || !visible) {
       this.leadAnchor=null;
       g_(card, !0), this.lead.reset(), (this.leadText = ``);
       return;
@@ -7433,7 +7437,7 @@ function kb(e) {
             // Colour only a distance the radar has just measured, never an estimate.
             measured: !h && !f.rangeOnly && !f.handoff && !!f.observation?.radar && !f.observation.lost &&
               e - f.observation.last < 300,
-          }, e), { trackId:f.id, viewWidth: ty.width, egoTop: ty.egoTop(hy.dims) }))
+          }, e), { trackId:f.id, viewWidth: ty.width, viewHeight:ty.height, egoTop: ty.egoTop(hy.dims) }))
       : (xy.approach.reset(), h || T || Ty.reverse ? xy.presence.reset() : 0, xy.placeLeadTag(null)),
     e - Cb > 50 &&
       ((Cb = e),
