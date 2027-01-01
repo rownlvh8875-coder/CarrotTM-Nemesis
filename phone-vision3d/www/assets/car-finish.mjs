@@ -11,7 +11,10 @@ const finishes = {
 };
 const mirrors = {
   paint: `
-	// A narrow shoulder reflection follows the view, even on flat body panels.
+	// Painted rocker panels pick up a soft ground shadow with a narrow upper edge.
+    float rocker=1.-smoothstep(.025,.14,abs(vCarHeight-.37));
+    diffuseColor.rgb *= 1.-.19*rocker*(1.-smoothstep(.1,.65,abs(vCarUp)));
+    // A narrow shoulder reflection follows the view, even on flat body panels.
     vec3 reflected = reflect(-normalize(vViewPosition), normal);
     float sillGlint = (1.0-smoothstep(.01,.11,abs(vCarHeight-.79))) * (1.-smoothstep(.1,.52,abs(vCarUp)));
     totalEmissiveRadiance += carSky * vInstOpacity * sillGlint * .060;
@@ -27,6 +30,9 @@ const mirrors = {
     totalEmissiveRadiance += carSky * vInstOpacity * .075 * upperTint * smoothstep(.0,.5,horizon);
     float skyline = smoothstep(.045,.15,horizon)*(1.-smoothstep(.15,.21,horizon));
     totalEmissiveRadiance += carSky * vInstOpacity * skyline * .086 * smoothstep(.87,1.3,vCarHeight);
+    // The ground reflection falls off below the skyline. The outer rim
+    // still picks up light at a grazing angle.
+    diffuseColor.rgb *= mix(vec3(.58,.64,.69),vec3(1.),smoothstep(-.55,.06,horizon));
     float carBand = 1.0 - smoothstep(.03, .2, abs(horizon - .42));
     float rim = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
 	totalEmissiveRadiance += carSky * vInstOpacity * (.20 * smoothstep(-.15, .9, carBounce.y) + .16 * carBand + .14 * rim * rim + .055 * smoothstep(.71,.79,horizon)) * mix(.62, 1.0, smoothstep(.86,1.48,vCarHeight));`,
@@ -51,7 +57,9 @@ export function contactShade(x,z) {
   const side=Math.abs(x), end=Math.abs(z);
   const body=fade(side,.44)*fade(end,.60);
   const tyre=fade(Math.hypot((side-.63)/.28,(end-.51)/.24),.15);
-  return Math.min(1,body*(1-.23*side*side)+.32*tyre);
+  // Broaden the contact near the outside shoulder of each tyre.
+  const edge=fade(Math.hypot((side-.73)/.21,(end-.51)/.19),.26);
+  return Math.min(1,body*(1-.23*side*side)+.32*tyre+.23*edge);
 }
 
 // Display-only steering for nearby passenger cars. Wheel sites are front first.

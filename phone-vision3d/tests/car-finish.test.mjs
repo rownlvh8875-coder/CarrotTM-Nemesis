@@ -34,3 +34,13 @@ test("contact shadow darkens at wheels without a rectangular edge",async()=>{
     assert.ok(contactShade(x,.5)>=0 && contactShade(x,.5)<=1);
   }
 });
+
+test("outer tyre shadows stay local and symmetric without a dark border",async()=>{
+ const {contactShade}=await import("../www/assets/car-finish.mjs");
+ for(const side of [-1,1])for(const end of [-1,1]){
+   const edge=contactShade(side*.77,end*.51);
+   assert.ok(edge>.68 && edge<=1);
+   assert.ok(edge>contactShade(side*.77,0)+.22);
+   assert.equal(contactShade(side*.95,end*.51),contactShade(side*.95,0));
+ }
+});

@@ -4034,9 +4034,10 @@ function _g(e, { instanced: t = !1 } = {}) {
     Rim: r(
       new Pl({
         color: e.carRim,
-        roughness: 0.32,
-        metalness: 0.85,
-        envMapIntensity: 1,
+        // Softer highlights keep the spinning spokes readable at low frame rates.
+        roughness: t ? .42 : .32,
+        metalness: t ? .76 : .85,
+        envMapIntensity: t ? 1.14 : 1,
         transparent: n,
       }),
     ),
@@ -6245,7 +6246,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.65.0";
+const appVersion = "3.66.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
