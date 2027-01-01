@@ -28,21 +28,22 @@ export class NightLights {
     this.parts = [new Matrix(), new Vector(), new Quaternion(), new Vector(), new Vector(0, 1, 0), new Color()];
   }
 
-  update(cars, night, dt) {
+  update(cars, night, dt, wet=0) {
+    wet=Number.isFinite(wet) ? Math.max(0,Math.min(1,wet)) : 0;
     this.level += ((night ? 1 : 0) - this.level) * Math.min(1, dt * 3);
     let n = 0;
     if (this.level > .02) for (const car of cars) {
       const light = n < most && carLight(car);
       if (!light) continue;
-      const [matrix, at, turn, size, up, colour] = this.parts, long = light.coming ? 11 : 5.5;
-      turn.setFromAxisAngle(up, car.yaw || 0);
+      const [matrix, at, turn, size, up, colour] = this.parts, long = (light.coming ? 11 : 5.5) * (1+.58*wet);
+      turn.setFromAxisAngle(up, car.lightYaw ?? car.yaw ?? 0);
       // On our side of the near bumper.
       at.set(0, 0, long * .36).applyQuaternion(turn);
       const x = at.x, z = at.z;
       this.place(car.xf, car.yl, at);
       at.x += x; at.z += z; at.y = .033;
-      this.mesh.setMatrixAt(n, matrix.compose(at, turn, size.set(light.coming ? 4.6 : 3.4, 1, long)));
-      colour.setRGB(1, light.coming ? .86 : .07, light.coming ? .62 : .04).multiplyScalar(light.strength * this.level);
+      this.mesh.setMatrixAt(n, matrix.compose(at, turn, size.set((light.coming ? 4.6 : 3.4)*(1-.24*wet), 1, long)));
+      colour.setRGB(1, light.coming ? .86 : .07, light.coming ? .62 : .04).multiplyScalar(light.strength * this.level * (1+.16*wet));
       this.mesh.setColorAt(n++, colour);
     }
     this.mesh.count = n;

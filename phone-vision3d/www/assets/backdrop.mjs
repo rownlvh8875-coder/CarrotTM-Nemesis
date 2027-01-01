@@ -180,11 +180,11 @@ diffuseColor.rgb = headLight(diffuseColor.rgb, vSpot);`);
   }
 
   /** Clouds come and go slowly. `low`: nothing but the plain colours. */
-  setting({ cover, night, low }, dt) {
+  setting({ cover, night, low, tunnelLight=false }, dt) {
     const now = this.sky.skyCover;
     now.value += Math.max(-dt * .12, Math.min(dt * .12, Math.max(0, Math.min(1, cover)) - now.value));
     this.sky.skyNight.value = night ? 1 : 0;
-    this.ground.ownLamp.value += ((night ? 1 : 0) - this.ground.ownLamp.value) * Math.min(1, dt * 4);
+    this.ground.ownLamp.value += ((night || tunnelLight ? 1 : 0) - this.ground.ownLamp.value) * Math.min(1, dt * 4);
     this.sky.skyDetail.value = this.ground.groundDetail.value = low ? 0 : 1;
   }
 }

@@ -3515,6 +3515,7 @@ var Qm = class {
       (this.grain = { value: new W(this.grainState.len[0], this.grainState.len[1], 0) }),
       (this.wet = { value: 0 }),
       (this.wetSky = { value: new J() }),
+      (this.tunnelShade = { value: 0 }),
       (this.flowOn = !0),
       (this.flowTheme = [0, 0, 0]),
       (this.surfaceMat.onBeforeCompile = (e) => {
@@ -3523,6 +3524,7 @@ var Qm = class {
           (e.uniforms.uFlowAmp = this.flowAmp),
           (e.uniforms.uGrain = this.grain),
           (e.uniforms.uWet = this.wet),
+          (e.uniforms.tunnelShade = this.tunnelShade),
           (e.uniforms.uWetSky = this.wetSky),
           Object.assign(e.uniforms, { roadGrid: { value: gridTexture() }, ownLamp: ty.backdrop.ground.ownLamp, groundHaze: ty.backdrop.ground.groundHaze }),
           (e.vertexShader = e.vertexShader
@@ -3545,7 +3547,7 @@ vFlow = vec2(-position.z, -position.x);`,
                 `uniform vec4 uFlow;`,
                 `uniform vec3 uFlowAmp;`,
                 `uniform vec3 uGrain;`,
-                `uniform float uWet;`,
+                `uniform float uWet, tunnelShade;`,
                 `uniform vec3 uWetSky, groundHaze;`,
                 headLight,
                 `uniform sampler2D roadGrid;`,
@@ -3580,7 +3582,7 @@ vFlow = vec2(-position.z, -position.x);`,
                 `#ifdef USE_COLOR_ALPHA`,
                 `diffuseColor.rgb = mix(flowBase, diffuseColor.rgb, vColor.a);`,
                 `#endif`,
-                `diffuseColor.rgb = headLight(diffuseColor.rgb, vFlow);`,
+                `diffuseColor.rgb = headLight(diffuseColor.rgb * (1.0-.35*tunnelShade), vFlow);`,
               ].join(`
 `),
             )
@@ -4464,6 +4466,7 @@ var Fg = class {
         if (e.leadBlend > 0.01 && (!l || e.leadBlend > l.leadBlend)) l = { ...e, yaw: u };
         continue;
       }
+      e.lightYaw = i ? u-Math.PI : u;
       Xe(i ? e.xf + length : e.xf, e.yl, 0, this.pos),
         this.q.setFromAxisAngle(this.yAxis, u),
         this.m4.compose(this.pos, this.q, this.scl),
@@ -6143,7 +6146,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.65.0";
+const appVersion = "2.66.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7083,7 +7086,8 @@ function kb(e) {
   // Only on the drawing of the very car that was measured.
   leadBrakeGlow.update(f?.lead === 1 && Math.abs(f.xf - leadBrake.distance) < 4 ? braking : 0, f, f && my.tailShape(f),
     Zv === "dark", at => Xe(f.xf, f.yl, 0, at));
-  nightLights.update(u, Zv === "dark", t);
+  const tunnelLight = !!mapScenery.passageState?.confirmedInside;
+  const lampsOn = Zv === "dark" || tunnelLight;
   const ownSignal = !!(n?.leftBlinker || n?.rightBlinker) || (Ny === "live" ? laneChangeActive(e) : ot(zv.get("lateralPlan")).state >= 2);
   const joining = cutIn.update(u, tb.count > 1 ? ob : null, { speed: n?.vEgo ?? 0, steady: !Ty.reverse && !ownSignal }, e);
   cutInWay.update(joining && u.find(car => car.id === joining.id), tb.count > 1 ? ob : null, n?.vEgo ?? 0, t, (xf, yl, at) => Xe(xf, yl, d.GROUND_LIFT_M + .012, at));
@@ -7125,17 +7129,19 @@ function kb(e) {
   ty.backdrop.move(h || !n ? 0 : n.vEgo * t, h || !Number.isFinite(n?.steerDeg) ? 0 : (n.vEgo * t * Math.tan((n.steerDeg / (Oy.steerRatio || 15)) * Math.PI / 180)) / santaFe.wheelbase, t);
   const overhead = fallingHere();
   // Without an answer of the weather service some fair weather clouds are only scenery.
-  ty.backdrop.setting({ cover: overhead === dry ? .32 : overhead.cloud, night: Zv !== "light", low: thermalEffects === d.QUALITY.levels.low }, t);
+  ty.backdrop.setting({ cover: overhead === dry ? .32 : overhead.cloud, night: Zv !== "light", tunnelLight, low: thermalEffects === d.QUALITY.levels.low }, t);
   ty.backdrop.setCity(mapScenery.placed.visible ? mapScenery.city : Ny === "live" ? 0 : null, t);
+  ny.tunnelShade.value += (Number(tunnelLight)-ny.tunnelShade.value)*(1-Math.exp(-t*3));
   ny.mouths = mapScenery.mouths();
-  mapScenery.wet.value = ny.wet.value;
-  mapScenery.wetSky.value = ny.wetSky.value;
   ny.wet.value = falling.update(fallingHere(), {
     shown: h || mapScenery.passageState?.confirmedInside ? 0 : a, speed: n?.vEgo ?? 0,
     quality: thermalEffects === d.QUALITY.levels.low ? "low" : thermalEffects === d.QUALITY.levels.medium ? "medium" : "high", light: Zv === "light",
   }, t);
+  mapScenery.wet.value = ny.wet.value;
+  mapScenery.wetSky.value = ny.wetSky.value;
+  nightLights.update(u, lampsOn, t, ny.wet.value);
   let w = ub(h ? null : n, e);
-  if (((hy.night = Zv === `dark`), hy.update(h ? null : n, t, e, w, Oy.steerRatio), i > 0.01)) {
+  if (((hy.night = lampsOn), hy.update(h ? null : n, t, e, w, Oy.steerRatio), i > 0.01)) {
     let e = santaFe;
     (ky.length = e.length),
       (ky.width = e.width),

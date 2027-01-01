@@ -48,3 +48,24 @@ test("the ground changes slowly between town and country, the first time at once
   back.setCity(0, .1);
   assert.ok(share.value > .97);
 });
+
+test("wet reflections narrow, lengthen and follow the rendered road tangent",()=>{
+  const lights=new NightLights({add(){}},null,(x,y,at)=>at.set(-y,0,-x));
+  const cars=[car({lightYaw:Math.PI/2})];
+  lights.update(cars,true,1,0);
+  const m=lights.mesh.instanceMatrix.array, width=Math.abs(m[2]), length=Math.abs(m[8]), x=m[12];
+  lights.update(cars,true,1,1);
+  assert.ok(Math.abs(m[2])<width && Math.abs(m[8])>length && m[12]>x);
+  lights.update(cars,false,1,1);
+  assert.equal(lights.mesh.count,0);
+});
+test("daytime tunnel lighting ramps separately from the sky",()=>{
+  const b=Object.create(Backdrop.prototype);
+  b.ground={ownLamp:{value:0},groundDetail:{}};
+  b.sky={skyCover:{value:0},skyNight:{},skyDetail:{}};
+  b.setting({cover:0,night:false,tunnelLight:true},.1);
+  assert.equal(b.sky.skyNight.value,0);
+  assert.equal(b.ground.ownLamp.value,.4);
+  b.setting({cover:0,night:false},.1);
+  assert.ok(b.ground.ownLamp.value>0 && b.ground.ownLamp.value<.4);
+});
