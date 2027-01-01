@@ -147,6 +147,7 @@ export class CameraFusion {
     this.samples.clear();
     this.evidence.clear();
     this.last=this.tick=-Infinity;
+    this.expiry=Infinity;
   }
 
   remember(cars,now) {
@@ -204,14 +205,25 @@ export class CameraFusion {
       ring.push(car.rangeOnly || car.fadingEstimate ? {...s, estimateOnly:true} : s);
       while(ring.length>16 || s.at-ring[0].at>600) ring.shift();
       this.samples.set(car.id,ring);
+      this.expiry=Math.min(this.expiry,s.at+800);
     }
-    for (const [id,ring] of this.samples) if (now-ring.at(-1).at>800) {
+    // A deadline may be early after a renewal but can never be late.
+    // Avoid iterating both maps at display refresh rate.
+    if (now<=this.expiry) return;
+    this.expiry=Infinity;
+    for (const [id,ring] of this.samples) {
+      const end=ring.at(-1).at+800;
+      if (now<=end) { this.expiry=Math.min(this.expiry,end); continue; }
       this.samples.delete(id);
       this.evidence.delete(id);
       this.history.forget(id);
       this.memory.forget(id);
     }
-    for (const [id,e] of this.evidence) if (now-e.at>1500) this.evidence.delete(id);
+    for (const [id,e] of this.evidence) {
+      const end=e.at+1500;
+      if (now>end) this.evidence.delete(id);
+      else this.expiry=Math.min(this.expiry,end);
+    }
   }
 
   targets(at,cars) {
@@ -475,6 +487,7 @@ export class CameraFusion {
       }
       if (!miss) entry.scale=1;
       this.evidence.set(c.id,entry);
+      this.expiry=Math.min(this.expiry,at+1500);
     }
     for (const c of targets) if (c.xf<20 && !byId.has(c.id)) this.memory.miss(c.id,at);
     for (const hint of riders || []) {

@@ -31,7 +31,7 @@ import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
 import { mouthAt } from "./street-marks.mjs";
-import { duskLook } from "./dusk.mjs";
+import { duskLook, duskAmount } from "./dusk.mjs";
 import { bindSignalReview } from "./signal-panel.mjs";
 import { pictureService, SignalPictures } from "./signal-pictures.mjs";
 import { dry, Falling, fallingDemo, demoSun, surfaceWet, fallingNow, weatherHaze, greyShare, greySky } from "./falling.mjs";
@@ -6237,7 +6237,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.59.0";
+const appVersion = "3.60.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6651,8 +6651,17 @@ function Iy(e, t = {}) {
     Ry?.setSourceKind(e);
 }
 // The hour is followed only where the app also chooses day and night by itself.
-const clearLook = () => $.theme === `auto` ? duskLook(ey(), Zv === "light", Qv()) : ey();
-const skyLook = () => greySky(clearLook(), Zv === "light", skyGrey);
+let skyCache;
+function skyLook() {
+  const palette=ey(), light=Zv==="light", auto=$.theme==="auto";
+  const sun=auto ? Qv() : null;
+  const shade=auto ? duskAmount(sun,light) : -1;
+  if (skyCache?.palette===palette && skyCache.shade===shade && skyCache.grey===skyGrey)
+    return skyCache.look;
+  const look=greySky(auto ? duskLook(palette,light,sun) : palette,light,skyGrey);
+  skyCache={palette,shade,grey:skyGrey,look};
+  return look;
+}
 let skyStep = null, skyGrey = 0;
 // The sky clouds over in some seconds; only the sky is coloured anew, not the whole scene.
 function easeSky(seconds) {

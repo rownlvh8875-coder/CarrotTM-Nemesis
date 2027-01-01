@@ -896,3 +896,17 @@ test("low detail freezes invisible ripples, restoring detail resumes from the sa
  assert.ok(wavePhase(phase,10,false)-phase<.063);
  assert.equal(wavePhase(phase,.04,false),wavePhase(phase,.04));
 });
+
+test("camera record cleanup skips unchanged frames without retaining expired samples",()=>{
+ const f=new CameraFusion(), car=t=>({id:7,observation:{at:t,last:t,xf:9,yl:0,vx:0,vy:0,radar:true}});
+ f.remember([car(0)],0);
+ let scans=0;
+ f.samples[Symbol.iterator]=function(){ scans++;return this.entries(); };
+ for(let t=10;t<=800;t+=10) f.remember(t===500?[car(t)]:[],t);
+ assert.equal(scans,0);
+ f.remember([],801);
+ assert.ok(f.samples.has(7));assert.equal(scans,1);
+ f.remember([],1300);assert.ok(f.samples.has(7));
+ f.remember([],1301);assert.ok(!f.samples.has(7));
+ f.remember([car(20)],20);assert.equal(f.expiry,820);
+});
