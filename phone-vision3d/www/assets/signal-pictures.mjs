@@ -14,7 +14,10 @@ export function pictureEvery(junction, speed) {
 /** The nearest mapped junction ahead: its distance and whether a light is registered there. */
 export function junctionAhead(state) {
   if (!state || state.unsure) return null;
-  const next = state.events.filter(e => e.type === "junction" && e.distance >= 0).sort((a, b) => a.distance - b.distance)[0];
+  let next;
+  for (const event of state.events) {
+    if (event.type === "junction" && event.distance >= 0 && (!next || event.distance < next.distance)) next = event;
+  }
   return next ? { distance: next.distance, signal: !!next.signal } : null;
 }
 
@@ -41,11 +44,14 @@ export class SignalPictures {
   clear() { this.count = 0; this.last = -Infinity; this.busy = false; this.run = (this.run ?? 0) + 1; }
 
   /** `frame` tells when the picture was taken, `add(row, time)` puts it into the recording. */
-  update(video, { recording, junction, speed, frame }, add, now) {
+  update(video, { recording, junction, road, speed, frame }, add, now) {
     if (!recording) { if (this.count || this.busy || this.last > 0) this.clear(); return; }
     if (!this.box.checked || this.busy || this.count >= most || !(video?.readyState >= 2) || !video.videoWidth) return;
     // A frozen picture tells nothing new, and an old one belongs to another place.
     if (!Number.isFinite(frame) || now - frame > 400 || frame === this.frame) return;
+    // Skip even looking at the road while disabled or before the shortest interval.
+    if (now - this.last < 500) return;
+    if (junction === undefined) junction = junctionAhead(road);
     if (now - this.last < pictureEvery(junction?.distance, speed)) return;
     this.last = now;
     this.frame = frame;

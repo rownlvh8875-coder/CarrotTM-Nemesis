@@ -5,10 +5,11 @@ const rules = { near: 1, far: 60, lane: 1.4, from: 1.6, out: 4.6, rate: .4, sure
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class CutIn {
-  constructor() { this.reset(); }
+  constructor() { this.seen = new Map(); this.here = new Set(); this.reset(); }
 
   reset() {
-    this.seen = new Map();
+    this.seen.clear();
+    this.here.clear();
     this.shown = null;
   }
 
@@ -23,7 +24,8 @@ export class CutIn {
       return null;
     }
     let first = null;
-    const here = new Set();
+    const here = this.here;
+    here.clear();
     for (const car of cars) {
       const seen = car.observation;
       if (!seen?.radar || seen.lost || seen.roadside || car.oncoming || car.rangeOnly || car.marker ||

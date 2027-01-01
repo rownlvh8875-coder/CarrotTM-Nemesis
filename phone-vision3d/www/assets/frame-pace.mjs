@@ -10,7 +10,8 @@ export const ageAt = (arrived, now) => arrived ? Math.max(0, now - arrived) : In
 
 export class FramePace {
   constructor() {
-    this.gaps = [];
+    this.gaps = new Float64Array(40);
+    this.samples = 0;
     this.period = 1000 / 60;
     this.last = null;
     this.drawn = null;
@@ -23,18 +24,29 @@ export class FramePace {
   // The refresh of the display is its shortest usual gap: a busy moment only makes some longer.
   measure(now) {
     const gap = now - this.last;
+    if (this.last === null || gap > 500) {
+      this.starting = true;
+      this.samples = 0;
+      this.last = now;
+      return;
+    }
     this.last = now;
     if (!(gap > 4 && gap < 60)) return;
-    this.gaps.push(gap);
-    if (this.gaps.length < 40) return;
-    this.period = this.gaps.sort((a, b) => a - b)[10];
-    this.gaps.length = 0;
+    this.gaps[this.samples++] = gap;
+    // Settle quickly after start/resume, then use longer windows against jitter.
+    if (this.samples === 8 && this.starting) {
+      this.period = this.gaps.subarray(0,8).sort()[2];
+      this.starting = false;
+    }
+    if (this.samples < this.gaps.length) return;
+    this.period = this.gaps.sort()[10];
+    this.samples = 0;
   }
 
   /** limit: pictures a second the quality allows, 0 for no limit. */
   due(now, { limit = 0, quiet = false, warm = false } = {}) {
     this.measure(now);
-    const wanted = quiet && now - this.touched > 1500 ? calm : limit || full;
+    const wanted = quiet && now - this.touched > 1500 ? Math.min(calm, limit || full) : limit || full;
     // Whole steps of the display only, so that every picture stays equally long.
     // A warm 90 Hz phone can present 45 evenly spaced frames; 144 Hz can
     // present 48. Tolerate clock jitter near an integral refresh ratio.

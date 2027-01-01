@@ -63,3 +63,12 @@ test("a warm display uses equal refresh steps without overspending its budget",(
   }
   near(run(144,{warm:true,limit:30}).count,28.8);
 });
+
+test("resume learns a new display within eight ticks and quiet respects a lower ceiling",()=>{
+  const p=new FramePace();
+  for(let i=0;i<=8;i++)p.due(i*1000/120);
+  assert.ok(Math.abs(p.period-1000/120)<.01);
+  for(let i=0;i<=8;i++)p.due(2000+i*1000/60);
+  assert.ok(Math.abs(p.period-1000/60)<.01);
+  near(run(60,{quiet:true,warm:true,limit:20}).count,20);
+});

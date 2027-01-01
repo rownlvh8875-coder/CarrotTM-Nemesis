@@ -29,7 +29,7 @@ import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { mouthAt } from "./street-marks.mjs";
 import { duskLook } from "./dusk.mjs";
 import { bindSignalReview } from "./signal-panel.mjs";
-import { junctionAhead, pictureService, SignalPictures } from "./signal-pictures.mjs";
+import { pictureService, SignalPictures } from "./signal-pictures.mjs";
 import { dry, Falling, fallingDemo, fallingNow, greyShare, greySky } from "./falling.mjs";
 import { LeadAway, Chime } from "./lead-away.mjs";
 import { DriveCheck, driveLines, driveNote } from "./drive-check.mjs";
@@ -6154,7 +6154,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.78.0";
+const appVersion = "2.79.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7103,7 +7103,7 @@ function kb(e) {
     thermalEffects === d.QUALITY.levels.low ? "low" : thermalEffects === d.QUALITY.levels.medium ? "medium" : "high",
     Ny === "live" && Math.abs(n?.vEgo ?? 0) > .25, n?.vEgo ?? 0);
   signalPictures.update(liveRoad ? vehicleCamera.video : null, { recording: Wv.active, speed: Math.abs(n?.vEgo ?? 0),
-    junction: junctionAhead(mapScenery.guide.state), frame: vehicleCamera.frameStamp }, (row, at) => Wv.active && Wv.add(row, at), e);
+    road: mapScenery.guide.state, frame: vehicleCamera.frameStamp }, (row, at) => Wv.active && Wv.add(row, at), e);
   if (Ny === 'sim' && My instanceof ge) My.styleDemo(c);
   if (trafficPlan.active) {
     const speed = zv.get("carState")?.vEgo;

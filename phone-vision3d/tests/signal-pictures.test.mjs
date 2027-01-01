@@ -57,3 +57,15 @@ test("a lost connection does not start the count anew", async () => {
   p.update(null, { recording: true, speed: 10, junction: null, frame: 7000 }, () => {}, 7100);
   assert.ok(count > 5 && p.count === count);
 });
+
+test("the recorder reads the road only for an eligible picture",async()=>{
+  let reads=0;
+  const road={get events(){reads++;return [{type:"junction",distance:50,signal:true}]}};
+  const opts={road,junction:undefined};
+  await drive(false,2,opts);
+  assert.equal(reads,0);
+  const {rows}=await drive(true,2,opts);
+  assert.equal(reads,4);
+  assert.equal(rows.length,4);
+  assert.equal(rows[0][0].decoded.junction,50);
+});
