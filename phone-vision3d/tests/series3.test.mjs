@@ -96,3 +96,15 @@ test("street reflections and multiple lamp rows cannot assert a colour",()=>{
  assert.equal(lamps(217,[35]),null);
  assert.equal(lamps(15,[31,64]),null);
 });
+
+import {curvePreview,laneGlance} from "../www/assets/drive-view.mjs";
+test("lookahead is bounded by samples and lane changes ease to neutral",()=>{
+ const seen=[];
+ assert.ok(curvePreview(x=>{seen.push(x);return x*.005},31,25)>0);
+ assert.equal(Math.max(...seen),25);
+ assert.ok(curvePreview(x=>x<15?0:x<26?.12:-.12,20,40)>0);
+ assert.equal(curvePreview(()=>NaN,10,22),0);
+ const v={};laneGlance(v,.5,true,1);assert.ok(v.glance>0 && v.glance<=.0641);
+ for(let i=0;i<160;i++)laneGlance(v,.03,false,2);
+ assert.ok(Math.abs(v.glance)<.001);
+});

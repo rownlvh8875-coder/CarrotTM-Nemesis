@@ -188,3 +188,20 @@ export function primaryTurn(turn,passage) {
   if (!turn || turn.near || !passage || passage.kind===6 || passage.held || passage.recovering) return turn;
   return passage.confirmedInside || (passage.entry>=0 && passage.entry<=90) ? null : turn;
 }
+
+// Look farther at road speed, but don't swing into the second half of an S bend.
+export function curvePreview(heading,speed,end) {
+  if (!(speed>1 && end>=18)) return 0;
+  const stop=Math.min(end,Math.max(20,Math.min(42,16+speed*.95)));
+  const start=heading(6), mid=heading((stop+6)/2), far=heading(stop);
+  if (![start,mid,far].every(Number.isFinite) || Math.abs(far-start)>.65) return 0;
+  const first=mid-start, second=far-mid;
+  if(first*second<0 && Math.abs(first)>.025) return first;
+  return .75*(far-start)+.5*first;
+}
+
+export function laneGlance(view,dt,active,dir) {
+  const target=active ? dir===1 ? .32 : dir===2 ? -.32 : 0 : 0;
+  view.glance=followView(view.glance||0,target,dt,5,.64);
+  return view.glance;
+}
