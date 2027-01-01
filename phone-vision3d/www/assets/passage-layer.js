@@ -59,7 +59,7 @@ export class PassageLayer {
         // Sheet normals point out of the tunnel. Never show the outer skin
         // between a high orbit camera and the vehicles it is looking at.
         if (vLining.z > 1.5 && gl_FrontFacing) discard;
-        if (vLining.z < -.5) diffuseColor.rgb *= .46;
+        if (vLining.z < -.5) diffuseColor.rgb *= .14;
         if (vLining.z > .5) {
           float station = abs(fract(vLining.x / 9.0)-.5);
           float edge = abs(vLining.y);

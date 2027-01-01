@@ -7120,7 +7120,7 @@ function kb(e) {
   cb(o),
     (ny.kerbsOn = thermalEffects.scenery !== "off"),
     (ny.centreOn = $.centreLine !== !1);
-  ny.bridgeSpan = !h && mapScenery.placed.visible && !mapScenery.passageState?.confirmedInside
+  ny.bridgeSpan = (Ny !== "live" || zv.age("modelV2",e) < d.STALL.fadeMs) && mapScenery.placed.visible && !mapScenery.passageState?.confirmedInside
     ? ownSpan(mapScenery.guide.state) : 0;
   ny.bridgeAmount += (Number(ny.bridgeSpan>0)-ny.bridgeAmount)*(1-Math.exp(-Math.min(.1,t)*5));
   let s = Bv.traffic(tb.count > 1 ? ob : null);
