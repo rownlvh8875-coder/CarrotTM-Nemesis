@@ -395,8 +395,8 @@ export function deckGeometry(engine, item) {
     const soffit = low + (top-low)*.46;
     for (const [side, y, tint] of [[-1, soffit, .57], [-1, top + lip, .92], [-inner, top + lip, 1.65], [-inner, top, .69],
       [inner, top, .69], [inner, top + lip, 1.65], [1, top + lip, .92], [1, soffit, .57],
-      [.74,soffit,.27],[.68,low,.58],[.47,low,.54],[.41,soffit,.22],
-      [-.41,soffit,.22],[-.47,low,.54],[-.68,low,.58],[-.74,soffit,.27]]) {
+      [.74,soffit,.21],[.68,low,.64],[.47,low,.55],[.41,soffit,.16],
+      [-.41,soffit,.16],[-.47,low,.55],[-.68,low,.64],[-.74,soffit,.21]]) {
       vertices.push(p[0] + nx * radius * side - item.center[0], y, -(p[1] + ny * radius * side - item.center[1]));
       colors.push(tint, tint, tint);
     }
@@ -405,18 +405,21 @@ export function deckGeometry(engine, item) {
       indices.push(q, r, q + 16, r, r + 16, q + 16);
     }
   }
+  // Only build bases and bearing caps on explicitly mapped supports.
+  const profile = [[0,.87,.50],[.28,.87,.76],[.42,.74,.96],
+    [rise-1.04,.74,1],[rise-.22,1.46,.58],[rise+.42,1.46,.38]];
   if (item.raise === 1) for (const [x,y] of item.piers ?? []) {
     const base=vertices.length/3;
     for(let k=0;k<8;k++){
       const a=k*Math.PI/4;
-      for(const h of [0,rise-.9,rise+.42]){
-        const radius=(h>=rise?1.5:.74)/item.way.scale;
+      for(const [h,width,shade] of profile){
+        const radius=width/item.way.scale;
         vertices.push(x-item.center[0]+radius*Math.cos(a),h,item.center[1]-y+radius*Math.sin(a));
-        const light=(.73+.24*Math.cos(a))*(h>=rise ? .50 : h===0 ? .74 : 1);
+        const light=(.73+.24*Math.cos(a-.55))*shade;
         colors.push(light,light,light);
       }
-      const p=base+k*3,q=base+(k+1)%8*3;
-      for(let i=0;i<2;i++) indices.push(p+i,q+i,p+i+1,q+i,q+i+1,p+i+1);
+      const p=base+k*profile.length,q=base+(k+1)%8*profile.length;
+      for(let i=0;i<profile.length-1;i++) indices.push(p+i,q+i,p+i+1,q+i,q+i+1,p+i+1);
     }
   }
   // Interpolate across the underside, leaving mapped piers outside the pattern.

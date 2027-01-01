@@ -163,7 +163,12 @@ test("mapped piers attach only beneath one unambiguous deck",async()=>{
   const geo=deckGeometry({Geometry,Attribute},d);
   const bare=deckGeometry({Geometry,Attribute},{...d,piers:[]});
   assert.equal(bare.attributes.position.count,32);
-  assert.equal(geo.attributes.position.count-bare.attributes.position.count,24);
+  assert.equal(geo.attributes.position.count-bare.attributes.position.count,48);
+  const first=geo.attributes.position.array.slice(32*3,38*3);
+  assert.ok(first[0]>first[6] && first[12]>first[6]);
+  assert.equal(first[1],0);
+  for(let i=4;i<first.length;i+=3) assert.ok(first[i]>first[i-3]);
+  assert.equal(geo.attributes.beamSide.count,geo.attributes.position.count);
   assert.ok(geo.attributes.position.array.every(Number.isFinite));
 });
 

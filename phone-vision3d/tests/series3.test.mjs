@@ -835,3 +835,10 @@ test("entry shade grows monotonically and leaves uncertain portals alone",()=>{
  assert.equal(portalAdapt(1,{...p,recovering:true},15),1);
  assert.equal(portalAdapt(1,{...p,estimated:true},15),1);
 });
+
+test("mapped columns are suppressed where a bridge is still climbing",async()=>{
+ const {assignPiers}=await import("../www/assets/road-levels.mjs");
+ const deck={kind:"deck",width:10,center:[0,0],radius:30,way:{scale:1,level:1},rings:[[[-15,0,.5],[15,0,1]]]};
+ assignPiers([deck],[[0,0]]);
+ assert.equal(deck.piers,undefined);
+});
