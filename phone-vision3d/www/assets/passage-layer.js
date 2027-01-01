@@ -73,9 +73,12 @@ export class PassageLayer {
           float edge = abs(vLining.y);
           float mouth = min(vLining.x,portalSpan-vLining.x);
           float daylight = portalDay*(1.-smoothstep(0.,28.,max(0.,mouth)));
-          float pool = 1.-smoothstep(.0,.46,station);
+          float spread = clamp(fwidth(vLining.x)/9.,.001,.45);
+          float clarity = 1.-smoothstep(.12,.45,spread);
+          float pool = mix(.46,1.-smoothstep(.0,.46,station),clarity);
           float stripe = 1.0-smoothstep(.10,.14,abs(edge-1.05));
-          float lamp = (1.0-smoothstep(.13,.16,station))*(1.0-smoothstep(.023,.04,abs(edge-.54)));
+          float lamps = mix(.29,1.-smoothstep(.13-.4*spread,.16+.4*spread,station),clarity);
+          float lamp = lamps*(1.-smoothstep(.023,.04+min(.04,fwidth(edge)),abs(edge-.54)));
           if (vLining.z > 1.5) {
             if (vLining.z>2.5) {
               // Transverse recessed beams on the flat ceiling only.
@@ -92,7 +95,9 @@ export class PassageLayer {
             vec2 aa = max(fwidth(tile),vec2(.001));
             vec2 seam = (1.-smoothstep(vec2(.012),vec2(.014)+aa,grid))*(1.-smoothstep(vec2(.025),vec2(.23),aa));
             diffuseColor.rgb *= 1.-.23*max(seam.x,seam.y);
-            diffuseColor.rgb += vec3(.034,.031,.021)*pool*smoothstep(1.,4.,edge);
+            float sheen = max(0.,1.-abs(edge-2.65)*.51);
+            diffuseColor.rgb += vec3(.056,.05,.038)*pool*smoothstep(1.,4.,edge);
+            diffuseColor.rgb += vec3(.040,.045,.048)*sheen*sheen*(.3+pool)*(1.-daylight);
             diffuseColor.rgb += stripe * vec3(.17,.19,.20);
             diffuseColor.rgb += stripe * (1.0-smoothstep(.02,.04,station))*vec3(.78,.55,.18);
           }
@@ -306,7 +311,7 @@ export function portalLight(window, passage, dt) {
   }
   window.z+=((valid ? Math.min(1,Math.max(0,passage.alpha ?? 1)) : 0)-window.z)*mix;
   if (window.z < .001 && !valid) window.z=0;
-  return valid && passage.confirmedInside ? Math.min(1,Math.max(0,passage.exit/18)) : 0;
+  return valid && passage.confirmedInside ? portalExposure(passage.exit) : 0;
 }
 
 
@@ -316,4 +321,10 @@ export function structureLabel(kind,name){
   if (!title || title===type) return type;
   const full=title.includes(type) ? title : type+" "+title;
   return full.length<=16 ? full : full.slice(0,15)+"…";
+}
+
+// Zero slope at either end keeps exposure steady as a portal enters/leaves view.
+export function portalExposure(remaining) {
+  const x=Math.max(0,Math.min(1,remaining/18));
+  return x*x*(3-2*x);
 }

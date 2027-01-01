@@ -3625,7 +3625,11 @@ vFlow = vec2(-position.z, -position.x);`,
                 `diffuseColor.rgb = mix(flowBase, diffuseColor.rgb, vColor.a);`,
                 `#endif`,
                 `float tunnel = portals.z * smoothstep(-3.,7.,vFlow.x-portals.x) * smoothstep(-3.,14.,portals.y-vFlow.x);
-                diffuseColor.rgb = headLight(diffuseColor.rgb * (1.0-.42*tunnel-.08*tunnelShade), vFlow);`,
+                float lampD=abs(fract((vFlow.x-portals.x)/9.)-.5);
+                float pool=(1.-smoothstep(.0,.48,lampD))*(1.-smoothstep(.8,3.,fwidth(vFlow.x)));
+                float sides=smoothstep(1.5,5.,abs(vFlow.y));
+                vec3 liningLight=vec3(.021,.019,.014)*pool*tunnel*(.35+sides);
+                diffuseColor.rgb = headLight(diffuseColor.rgb * (1.0-.42*tunnel-.08*tunnelShade)+liningLight, vFlow);`,
               ].join(`
 `),
             )
@@ -6204,7 +6208,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.22.0";
+const appVersion = "3.23.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

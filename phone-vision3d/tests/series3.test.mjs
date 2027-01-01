@@ -329,3 +329,10 @@ test("portrait drive framing keeps the lower road visible without changing rever
  assert.equal(portraitFrame(412,892,0).rise,0);
  assert.equal(portraitFrame(892,412).zoom,1);
 });
+
+import {portalExposure} from "../www/assets/passage-layer.js";
+test("exit light eases at both ends of the portal and cannot overshoot",()=>{
+ assert.equal(portalExposure(-1),0);assert.equal(portalExposure(19),1);
+ assert.ok(portalExposure(1)<.01 && portalExposure(17)>.99);
+ for(let d=0;d<20;d+=.25)assert.ok(portalExposure(d)<=portalExposure(d+.25));
+});
