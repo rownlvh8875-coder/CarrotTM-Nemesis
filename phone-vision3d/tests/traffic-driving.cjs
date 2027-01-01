@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const { chromium } = require("playwright");
 
-const root = path.resolve(__dirname, "../www");
+const root = path.resolve(process.env.RELEASE_WWW || path.resolve(__dirname, "../www"));
 const origin = "http://127.0.0.1:8176";
 const types = { ".html": "text/html; charset=utf-8", ".css": "text/css",
   ".js": "text/javascript", ".mjs": "text/javascript", ".woff2": "font/woff2" };
@@ -113,6 +113,22 @@ async function main() {
     await page.waitForFunction(()=>window.__cv.vehicles.typed.get("van")?.count===1);
     assert.match(await tag.getAttribute("aria-label"),/승합 추정.*4\.2 m/);
     assert.equal(await page.evaluate(()=>window.__cv.vehicles.typed.get("suv")?.count || 0),0);
+    // The simulation in the left lane: posts beside the road are never cars, also not for a moment.
+    await page.goto(origin + "/index.html?src=sim&simStart=71.5&weather=0");
+    await page.waitForFunction(() => window.__cv?.source?.time > 71.5);
+    const roadside = await page.evaluate(async () => {
+      const { tracker, source } = window.__cv, real = tracker.sample, seen = new Set(); let pictures = 0, posts = 0;
+      tracker.sample = function (...args) {
+        const cars = real.apply(this, args); pictures++;
+        posts += source.radarTargets(false).filter(t => !t.moving && Math.abs(t.yl - source.toEgo(source.ego.s + t.xf, 0).yl) > 6).length;
+        for (const car of cars) if (!car.marker && Math.abs(car.yl - source.toEgo(source.ego.s + Math.max(0, car.xf), 0).yl) > 5.9) seen.add(car.sensorId);
+        return cars;
+      };
+      await new Promise(done => setTimeout(done, 5000));
+      return { pictures, posts, seen: [...seen] };
+    });
+    assert.ok(roadside.pictures > 30 && roadside.posts > 30, JSON.stringify(roadside));
+    assert.deepEqual(roadside.seen, []);
     assert.deepEqual(errors, []);
     console.log("Range-only lead, radar handoff, stationary estimate fade, expiry and a jittering close van passed.");
   } finally {

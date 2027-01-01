@@ -370,7 +370,8 @@ export function crossingAcross(net, key, scale) {
   const list = net.nodes.get(key) ?? [];
   if (list.length !== 1) return null;
   const { way, index } = list[0];
-  if (way.level !== 0 || way.deck || !way.measured && !way.minor) return null;
+  // As wide as the street is drawn, also where the map gives no number of lanes.
+  if (way.level !== 0 || way.deck) return null;
   const a = way.points[Math.max(0, index - 1)], b = way.points[Math.min(way.points.length - 1, index + 1)];
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
   if (!length) return null;

@@ -83,6 +83,7 @@ import {
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate } from "./passage-layer.js";
 import { SimulationMap, nextExit } from "./simulation-map.js";
+import { FirstDraw } from "./first-draw.mjs";
 import { edgeRelief } from "./surface-roads.mjs";
 import { SceneryMapLayer, mapPose, mapPosition, connectScenerySettings } from "./map-scenery.js";
 import { connectNetworkMaps } from "./map-network.js";
@@ -666,7 +667,8 @@ var ge = class {
   tick() {
     let e = performance.now(),
       t = (e - this.wall) / 1e3;
-    for (this.wall = e, t > 1 && (t = 1); t > 0; ) {
+    // After a pause go on from there: making up for it all at once is the next pause.
+    for (this.wall = e, t > 0.1 && (t = 0.1); t > 0; ) {
       let e = Math.min(0.01, t);
       this.step(e), (t -= e), this.emitDue();
     }
@@ -1177,7 +1179,8 @@ var ge = class {
         fcw: !1,
         status: !0,
         aLeadTau: 1.5,
-        modelProb: r,
+        // No camera takes a post beside the road for a car.
+        modelProb: n.moving ? r : 0,
         radar: !0,
         radarTrackId: n.trackId,
         jLead: 0,
@@ -3177,6 +3180,7 @@ var Lm = class {
   }
   render() {
     const before = this.renderer.info.render.frame;
+    this.beforePicture?.();
     this.renderer.render(this.scene, this.camera);
     return this.renderer.info.render.frame !== before;
   }
@@ -6139,7 +6143,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.58.0";
+const appVersion = "2.59.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7004,8 +7008,20 @@ const emptyRoad = (() => {
 function prepareScene() {
   roadUserFigures ??= new RoadUserFigures(ty.scene, ey().roadUser);
   while (roadUserFigures.pool.length < 2) roadUserFigures.add();
-  ty.renderer.compileAsync(ty.scene, ty.camera).catch(() => {});
+  const begin = () => { firstDraw.begin(); rehearseSimulation(); };
+  ty.renderer.compileAsync(ty.scene, ty.camera).then(begin, begin);
 }
+// Code is slow the first time it runs. A short drive that nobody sees, in small pieces.
+function rehearseSimulation(left = 24) {
+  if (Ny === "sim" || left <= 0) return;
+  rehearsal ??= new ge({ push() {} }, { tracks: $.tracks });
+  if (left === 24) new SimulationMap(te, w).prepare(300);
+  else for (let i = 0; i < 5; i++) rehearsal.step(.01), rehearsal.emitDue();
+  setTimeout(rehearseSimulation, 40, left - 1);
+}
+let rehearsal = null;
+const firstDraw = new FirstDraw(ty.scene);
+ty.beforePicture = () => firstDraw.step();
 setTimeout(prepareScene, 400);
 function demoUsers(now, road) {
   const edge = road?.edges?.[1];
@@ -7183,6 +7199,8 @@ function kb(e) {
         Ny === "replay" ? mapPose(zv.get("carrotNavi"), streamAge("carrotNavi", laneClock),
           null, Infinity, mapSpeed) : null,
       ], mapSpeed, laneClock);
+  // Still in the parked view: the streets of the simulation are ready before the drive begins.
+  if (simulatedScenery && !sceneryPose && $.scenery === "map" && My?.ego?.s > 30) simulatedScenery.prepare(My.ego.s);
   mapScenery.update({
     enabled: useSceneryMap,
     trackPassage: Ny === "live",
@@ -7394,4 +7412,5 @@ document.getElementById(`toastOk`).addEventListener(`click`, () => {
     camera: vehicleCamera,
     figures: () => roadUserFigures,
     weather: Xv,
+    firstDraw,
   });

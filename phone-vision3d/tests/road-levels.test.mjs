@@ -79,11 +79,12 @@ test("the slab comes down along the one road joined to it", () => {
   for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 50) assert.ok(p.getY(i) > 5.5);
 });
 
-test("a crossing marked as a point spans a street of known width only", () => {
+test("a crossing marked as a point spans the street as wide as it is drawn", () => {
   const n = net([[{ id: "a", highway: "secondary", lanes: "4" }, [[0, 0], [0, 50], [0, 90]]], [{ id: "b", highway: "secondary" }, [[90, 0], [90, 50], [90, 90]]]]);
   const line = crossingAcross(n, "0,50", 1);
   assert.ok(Math.abs(Math.hypot(line[0][0] - line[1][0], line[0][1] - line[1][1]) - 12.8) < 1e-6);
-  assert.equal(crossingAcross(n, "90,50", 1), null);
+  const plain = crossingAcross(n, "90,50", 1);
+  assert.ok(Math.abs(Math.hypot(plain[0][0] - plain[1][0], plain[0][1] - plain[1][1]) - 6.5) < 1e-6);
 });
 
 test("map answers keep bridge names and destinations, not street names", () => {

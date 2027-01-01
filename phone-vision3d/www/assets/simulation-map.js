@@ -124,6 +124,11 @@ export class SimulationMap {
         if (name === 'junction') {
           add({id: name + s, highway: 'secondary', lanes: '4'}, line([[0, 120], [0, 60], [0, middle], [0, -60], [0, -120]]), [null, null, name + s, null, null]);
           for (const ds of [-11, 11]) crossings.push([this.point(s + ds, this.roadEdges[0]), this.point(s + ds, this.roadEdges[1])]);
+          // Across the side street too, in line with the pavement.
+          for (const edge of this.roadEdges) {
+            const d = edge + Math.sign(edge) * 4.2;
+            crossings.push([this.point(s - 6.4, d), this.point(s + 6.4, d)]);
+          }
         } else if (name === 'overpass') {
           add({id: 'west' + s, highway: 'primary', lanes: '4'}, line([[24, 150], [18, 90]]), [null, 'west' + s]);
           add({id: name + s, highway: 'primary', lanes: '4', bridge: 'yes', layer: '1'}, line([[18, 90], [6, 30], [-6, -30], [-18, -90]]), ['west' + s, null, null, 'east' + s]);
