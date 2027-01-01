@@ -322,3 +322,10 @@ test("one simulation visits the town, coast, river bridge and both portal shapes
    assert.equal(visit(1045).bridge,0);
  }
 });
+
+import {driveFrame as portraitFrame} from "../www/assets/drive-view.mjs";
+test("portrait drive framing keeps the lower road visible without changing reverse",()=>{
+ assert.equal(portraitFrame(412,892).rise,892*.13);
+ assert.equal(portraitFrame(412,892,0).rise,0);
+ assert.equal(portraitFrame(892,412).zoom,1);
+});

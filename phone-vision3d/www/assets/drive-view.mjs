@@ -3,7 +3,7 @@
 const clamp01 = v => Math.max(0, Math.min(1, v));
 const smooth = t => t * t * (3 - 2 * t);
 
-export const TALL = { from: .8, full: .5, zoom: 1.28, rise: .15 };
+export const TALL = { from: .8, full: .5, zoom: 1.28, rise: .13 };
 
 // A tall screen used to give its upper half to empty sky. Magnify the drive
 // view there and move it up. Wide and square windows keep the earlier framing,

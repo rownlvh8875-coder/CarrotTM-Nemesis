@@ -387,7 +387,7 @@ var d = {
   PATH_END_BEFORE_LEAD_M: 3,
   LANE_FADE_START_M: 55,
   LANE_FADE_END_M: 150,
-  LANE_BEHIND_M: 12,
+  LANE_BEHIND_M: 22,
   ROAD_FALLBACK_MARGIN_M: 1.2,
   FOG_NEAR: 70,
   FOG_FAR: 185,
@@ -3382,7 +3382,9 @@ function Km(e, t, n, r, i, a = !0, o = d.CENTRE, s = d.LANES) {
 }
 var Z = (() => {
   let e = [];
-  for (let t = -d.LANE_BEHIND_M - 2; t < 30; t += 1) e.push(t);
+  // Cover the bottom ray of tall screens even at the low tunnel viewpoint.
+  for (let t = -d.LANE_BEHIND_M - 10; t < -14; t += 3) e.push(t);
+  for (let t = -14; t < 30; t += 1) e.push(t);
   for (let t = 30; t < 80; t += 2) e.push(t);
   for (let t = 80; t <= d.MAX_RANGE_M; t += 4) e.push(t);
   return e;
@@ -6202,7 +6204,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.21.0";
+const appVersion = "3.22.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
