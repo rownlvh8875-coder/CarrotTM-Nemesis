@@ -38,6 +38,9 @@ export function passengerShell(van) {
     [H-.045,roof-.02,backRoof-.134,backRoof+.17,.09,.061]]);
   block("Trim",0,H-.134,backRoof-(van ? .102:.144),roof*1.91,.034,.18);
   if(van)block("Taillight",0,H-.127,backRoof-.198,.56,.027,.024);
+  // Rear wiper and spindle sit just behind the lower edge of the glass.
+  block("Trim",.085,belt+.082,rear-.012,.54,.023,.027);
+  block("Trim",-.145,belt+.063,rear-.014,.073,.052,.036);
 
   const wiper=van ? .064:.149;
   block("Trim",-.14,belt+.087,wiper,.57,.026,.019);
@@ -152,6 +155,8 @@ export function passengerShell(van) {
       disk("Rim",radius*.695,h+.044,.012);
       disk("Trim",radius*.61,h+.051,.008);
       disk("Rim",radius*.171,h+.067,.022,12);
+      disk("Trim",radius*.116,h+.08,.009,12);
+      disk("Rim",radius*.064,h+.087,.007,10);
       const pt=(r,a,x)=>[side*x,radius+Math.cos(a)*r,z+Math.sin(a)*r];
       for(let i=0;i<10;i++){
         const a=i*Math.PI/5+(i%2 ? -.103 : .103);

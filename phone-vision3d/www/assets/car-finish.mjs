@@ -7,7 +7,7 @@ const finishes = {
 	diffuseColor.rgb *= mix(.46, 1.0, smoothstep(.12, .95, vCarHeight)) * mix(.74, 1.0, smoothstep(.05, .85, vCarUp));`,
   glass: `
     // Road-facing glass is darker than glass facing the sky.
-    diffuseColor.rgb *= mix(.78, 1.0, smoothstep(-.15,.65,vCarUp));`,
+    diffuseColor.rgb *= mix(.68, 1.0, smoothstep(-.15,.65,vCarUp)) * mix(.76,1.,smoothstep(.91,1.47,vCarHeight));`,
 };
 const mirrors = {
   paint: `
@@ -21,7 +21,7 @@ const mirrors = {
 	float horizon = carBounce.y - .15 * carBounce.x;
     float carBand = 1.0 - smoothstep(.03, .2, abs(horizon - .42));
     float rim = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
-	totalEmissiveRadiance += carSky * vInstOpacity * (.20 * smoothstep(-.15, .9, carBounce.y) + .14 * carBand + .12 * rim * rim) * mix(.62, 1.0, smoothstep(.86,1.48,vCarHeight));`,
+	totalEmissiveRadiance += carSky * vInstOpacity * (.20 * smoothstep(-.15, .9, carBounce.y) + .16 * carBand + .14 * rim * rim + .055 * smoothstep(.71,.79,horizon)) * mix(.62, 1.0, smoothstep(.86,1.48,vCarHeight));`,
 };
 
 export function carFinish(shader, kind, sky) {

@@ -80,3 +80,13 @@ test("repainting one radar observation cannot confirm braking",()=>{
   for(let t=0;t<=380;t+=10) assert.equal(b.update(lead(-2),t,1000+t),0);
   assert.equal(b.update(lead(-2),0,1400),0);
 });
+
+import {brakeBloom} from "../www/assets/lead-brake.mjs";
+test("brake bloom is bounded and dims faster than the core",()=>{
+ for(const night of [false,true]){
+   assert.equal(brakeBloom(0,night),0);
+   assert.ok(brakeBloom(.5,night)<.5*brakeBloom(1,night));
+   assert.ok(brakeBloom(1,night)<1);
+ }
+ assert.ok(brakeBloom(1,true)>brakeBloom(1,false));
+});

@@ -99,6 +99,7 @@ export class LeadBrakeGlow {
       this.lamp.renderOrder = 6;
       this.group.add(this.lamp);
     }
+    if (this.lamp) this.lamp.visible=!!shape;
     if (shape && !this.spots.has(shape)) this.spots.set(shape, lampSpots(shape.attributes.position));
     const spot = this.spots.get(shape) ?? { x: .7, y: .8, z: 0 };
     // A lamp far ahead still catches the eye: its halo shrinks less than the car.
@@ -108,7 +109,10 @@ export class LeadBrakeGlow {
       halo.scale.set(.95 * size, .7 * size, 1);
     });
     this.lampMat.opacity = strength;
-    this.haloMat.opacity = strength;
-    this.roadMat.opacity = (night ? .85 : .8) * strength;
+    this.haloMat.opacity = brakeBloom(strength,night);
+    this.roadMat.opacity = (night ? .74 : .52) * strength;
   }
 }
+
+// Preserve the red core. Bleed only around the brighter part of a pulse.
+export const brakeBloom=(strength,night)=>strength*(.42+strength*(night ? .46 : .25));
