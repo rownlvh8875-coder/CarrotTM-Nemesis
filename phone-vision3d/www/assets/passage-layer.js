@@ -190,7 +190,9 @@ export class PassageLayer {
     const lossMs = geometry.passageLossMs();
     const lossStart = !fixed ? now - lossMs : recovering ? this.state?.lossStart ?? null : null;
     const state = {kind, name: geometry.passageName(), entry, exit, estimated, held, recovering,
-      confirmedInside, lat: geometry.passageLat(), lon: geometry.passageLon(), heading: geometry.passageHeading(),
+      // The last confirmed fix stays inside for position recovery. Only
+      // keep the visual roof effects while the model still covers the ego.
+      confirmedInside, interiorLighting: confirmedInside && exit>0, lat: geometry.passageLat(), lon: geometry.passageLon(), heading: geometry.passageHeading(),
       alpha: geometry.passageAlpha(), lossStart};
     this.state = state;
     if(this.daylight) this.daylight.value = theme==='light' ? 1 : .08;
@@ -203,8 +205,9 @@ export class PassageLayer {
     this.material.opacity = state.alpha;
     this.mesh.visible = state.alpha > 0;
     const label = structureLabel(kind,state.name);
-    const distance = entry > 0 ? '입구 ' + Math.round(entry) + ' m' : '출구까지 ' + Math.max(0, Math.round(exit)) + ' m';
-    const tracking = recovering ? ' · 위치 복귀 중' : held ? ' · 위치 고정' : estimated ? ' · 위치 추정' : '';
+    const past = exit<=0 && confirmedInside && (held || estimated || recovering);
+    const distance = past ? '출구 통과 추정' : entry > 0 ? '입구 ' + Math.round(entry) + ' m' : '출구까지 ' + Math.max(0, Math.round(exit)) + ' m';
+    const tracking = recovering ? ' · 위치 복귀 중' : held ? ' · 위치 고정' : estimated && !past ? ' · 위치 추정' : '';
     const text = label + ' · ' + distance + tracking + (lossMs > 0 ? ' · 신호 끊김 ' + Math.floor(lossMs / 1000) + '초' : '');
     if (this.badge.textContent !== text) this.badge.textContent = text;
     // A cutting is only drawn. A tunnel is named once it is near enough to matter.
@@ -226,7 +229,7 @@ export class PassageLayer {
     this.badge.hidden = exit < 0;
     const text = (profile.underpass ? '모의 지하차도 · ' : '모의 터널 · ') + (entry>0 ? '입구 '+Math.round(entry) : '출구까지 '+Math.max(0,Math.round(exit))) + ' m';
     if(this.badge.textContent!==text) this.badge.textContent=text;
-    return this.state = {kind,entry,exit,alpha:1,confirmedInside:entry<=0 && exit>=0};
+    return this.state = {kind,entry,exit,alpha:1,confirmedInside:entry<=0 && exit>=0,interiorLighting:entry<=0 && exit>0};
   }
 
   draw(kind, entry, exit, profile=null) {

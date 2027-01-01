@@ -7248,10 +7248,10 @@ function kb(e) {
     u = quiet > d.STALL.showMs ? Ay : l >= 0.999 ? c : l <= 0.01 ? Ay : c.map((e) => ({ ...e, opacity: e.opacity * l })),
     f = my.update(u, sb, t);
   const braking = leadBrake.update(zv.get("radarState")?.leadOne, zv.age("radarState", e), e);
+  const tunnelLight = !!mapScenery.passageState?.interiorLighting;
   // Only on the drawing of the very car that was measured.
   leadBrakeGlow.update(f?.lead === 1 && Math.abs(f.xf - leadBrake.distance) < 4 ? (f.lampRise ? Math.min(1,braking*1.12) : braking) : 0, f, f && my.tailShape(f),
-    Zv === "dark" || !!mapScenery.passageState?.confirmedInside, at => Xe(f.xf, f.yl, 0, at), ny.wet.value);
-  const tunnelLight = !!mapScenery.passageState?.confirmedInside;
+    Zv === "dark" || tunnelLight, at => Xe(f.xf, f.yl, 0, at), ny.wet.value);
   const lampsOn = Zv === "dark" || tunnelLight;
   const ownSignal = !!(n?.leftBlinker || n?.rightBlinker) || (Ny === "live" ? laneChangeActive(e) : ot(zv.get("lateralPlan")).state >= 2);
   const joining = cutIn.update(u, tb.count > 1 ? ob : null, { speed: n?.vEgo ?? 0, steady: !Ty.reverse && !ownSignal }, e);
@@ -7305,7 +7305,7 @@ function kb(e) {
   ny.tunnelShade.value += (adapted-ny.tunnelShade.value)*(1-Math.exp(-Math.min(t,.1)*rate));
   ny.mouths = mapScenery.mouths();
   const rainNow = falling.update(overhead, {
-    shown: h || mapScenery.passageState?.confirmedInside ? 0 : a, speed: n?.vEgo ?? 0,
+    shown: h || tunnelLight ? 0 : a, speed: n?.vEgo ?? 0,
     quality: thermalEffects === d.QUALITY.levels.low ? "low" : thermalEffects === d.QUALITY.levels.medium ? "medium" : "high", light: Zv === "light",
   }, t);
   ny.wet.value = surfaceWet(ny.wet.value,rainNow,t,tunnelLight || h);

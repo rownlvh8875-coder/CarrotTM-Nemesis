@@ -286,3 +286,26 @@ test('render only offset ground barriers and do not count them as urban building
   assert.equal(view.levelOf(walls[0]),null);
  } finally {delete globalThis.document;}
 });
+
+test('estimated exit clears indoor lighting without dropping the GPS recovery track', async()=>{
+  const {PassageLayer}=await import('../www/assets/passage-layer.js');
+  const badge={hidden:true};
+  globalThis.document={getElementById:()=>badge};
+  try{
+    const layer=new PassageLayer(engine,new Group());
+    layer.use([{kind:"tunnel",name:"측정 터널",width:13,lanes:3,points:[ll(0,-80),ll(0,30)]}]);
+    const pose={source:"gps",lat:lat0,lon:lon0,heading:0};
+    const tick=(sec,fix=null)=>layer.update(true,fix,{speed:10,epoch:1,metres:sec*10},NaN,sec*1000,"light");
+    assert.equal(tick(0,pose).confirmedInside,true);
+    tick(1);assert.equal(tick(2).interiorLighting,true);
+    assert.match(badge.textContent,/출구까지 10 m/);
+    for(let sec=3;sec<=10;sec++)tick(sec);
+    assert.equal(layer.state.held,true);
+    assert.equal(layer.state.confirmedInside,true);
+    close(layer.state.exit,-50);
+    assert.doesNotMatch(badge.textContent,/출구까지 0 m/);
+    assert.match(badge.textContent,/출구 통과 추정.*신호 끊김/);
+    assert.equal(layer.state.interiorLighting,false);
+    layer.reset();
+  } finally {delete globalThis.document;}
+});
