@@ -45,6 +45,13 @@ export function passengerShell(van) {
   // Flush tailgate, recessed plate and lower valance.
   block("Trim",0,.375,-.009,width*.71,.092,.03);
   block("Rim",0,.332,-.024,width*.56,.031,.018);
+  // A stepped lower valance and inset corner reflectors, using existing batches.
+  for(const side of [-1,1]) {
+    const corner=side*width*.325;
+    block("Trim",corner,.451,-.009,.302,.074,.036);
+    block("Rim",corner,.408,-.026,.27,.012,.016);
+    block("Trim",side*.41,.286,.026,.029,.081,.173);
+  }
   block("Trim",0,.7,.019,.577,.166,.038);
   block("Rim",0,.702,-.006,.498,.114,.022);
   block("Rim",0,.836,.023,.126,.036,.035);
@@ -110,7 +117,7 @@ export function passengerShell(van) {
     block("Glass",side*(h+.088),belt+.147,mirror-.067,.153,.071,.017);
     block("Trim",side*(roof-.12),H+.014,(frontRoof+backRoof)/2,.053,.036,frontRoof-backRoof-.29);
     for(const z of [backRoof+.239,frontRoof-.23])block("Trim",side*(roof-.12),H-.018,z,.057,.061,.175);
-    block("Taillight",side*.643,.45,-.016,.23,.043,.029);
+    block("Taillight",side*width*.325,.45,-.029,.23,.043,.012);
     if(van) {
       // Pillar lights taper with the rear corners of the glass.
       for (let j=0;j<7;j++) {
@@ -140,14 +147,17 @@ export function passengerShell(van) {
         solid(mat,new Cylinder(r,r,w,n).rotateZ(Math.PI/2),side*x,radius,z);
       }
       disk("Tire",radius,h-.086,.243);
-      disk("Rim",radius*.685,h+.038,.017);
+      // Recess the wheel face and keep a thin bright rim around the spokes.
+      disk("Trim",radius*.805,h+.037,.009);
+      disk("Rim",radius*.695,h+.044,.012);
       disk("Trim",radius*.61,h+.051,.008);
       disk("Rim",radius*.171,h+.067,.022,12);
       const pt=(r,a,x)=>[side*x,radius+Math.cos(a)*r,z+Math.sin(a)*r];
       for(let i=0;i<10;i++){
-        const a=i*Math.PI/5;
+        const a=i*Math.PI/5+(i%2 ? -.103 : .103);
+        const sweep=i%2 ? .054 : -.054;
         panel("Rim",pt(.046,a-.185,h+.068),pt(.046,a+.185,h+.068),
-          pt(radius*.648,a+.228,h+.061),pt(radius*.648,a+.054,h+.061));
+          pt(radius*.648,a+sweep+.085,h+.061),pt(radius*.648,a+sweep-.085,h+.061));
       }
       for(let i=0;i<22;i++){
         const a=-1.868+i*3.736/22,b=a+3.736/22;
