@@ -31,7 +31,12 @@ export function riderHints(raw, width, height, rows, targets, light=255) {
   return spots.map(({id,person,cycle}) => ({id,person,cycle:Math.max(0,cycle-dark)}));
 }
 
-// The worker may filter or reorder targets. Preserve the sensor track key.
-export function cameraTargets(cars, lead) {
-  return cars.map(({id,xf,yl,weak,radar}) => ({id,xf,yl,weak,radar,primary:id===lead?.id}));
+// Resolve anonymous worker slots against this job, never the latest traffic list.
+export function trackHints(cars, hints) {
+  const result=[];
+  for (const hint of hints || []) {
+    const car=Number.isInteger(hint.id) && cars[hint.id];
+    if (car && !car.weak && car.radar!==false) result.push({...hint,id:car.id});
+  }
+  return result;
 }

@@ -1,5 +1,5 @@
 import {names} from "./vehicle-types.mjs";
-import {cameraTargets} from "./rider-hint.mjs";
+import {trackHints} from "./rider-hint.mjs";
 import {CameraFusion,frameTime,cropBudget} from "./camera-fusion.mjs";
 import {stablePreview} from "./detector-rules.mjs";
 import {cameraSchedule,thermalWindow} from "./camera-schedule.mjs";
@@ -277,7 +277,9 @@ export class VehicleCamera {
       // Forward only anonymous frame-local projections for scheduling. The
       // authoritative identities and timestamped observations stay here.
       const lead=cars.find(c=>c.lead===1);
-      const targets=!this.file ? cameraTargets(this.pending.cars,lead) : undefined;
+      const targets=!this.file ? this.pending.cars.map((c,id)=>({
+        id,xf:c.xf,yl:c.yl,primary:!!lead && c.id===lead.id
+      })) : undefined;
       // On repeated overruns keep one crop and avoid the second network.
       // Restore it only after a fast base frame. File preview is unaffected.
       const singleModel=!this.file && this.baseOnly;
@@ -347,7 +349,7 @@ export class VehicleCamera {
       this.recovery=now-at<470 ? this.recovery+1 : 0;
       if (this.recovery>=3) this.baseOnly=false;
     }
-    const matches=this.fusion.observe(cars,boxes,width,height,at,now,riders);
+    const matches=this.fusion.observe(cars,boxes,width,height,at,now,trackHints(cars,riders));
     if (this.users && users) {
       const radar=new Map(cars.filter(c=>c.radar).map(c=>[c.id,c]));
       this.horizon.observe(matches.filter(m=>radar.has(m.id)).map(m=>({xf:radar.get(m.id).xf,box:m.box})),width,height);
