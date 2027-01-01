@@ -170,24 +170,31 @@ async function run() {
       if(!source.ws.url.includes('gpsLocationExternal') || source.ws.url.includes('carrotNavi'))
         throw new Error('unexpected live services '+source.ws.url);
       recorder.start();
-      let frame=0;
+      let frame=0, knownFrames=0;
       const tick=()=>{
+        const speed=window.speedReady ? (knownFrames++<3 ? 5 : 0) : null;
         const buffer=new ArrayBuffer(65),v=new DataView(buffer);
         new Uint8Array(buffer).set([67,86,83,49,7,0,0,0]);
         v.setFloat64(8,window.jitter ? 37.000035 : 37,true); v.setFloat64(16,127,true);
-        v.setFloat32(24,frame<3 || window.jitter ? 5 : 0,true);
+        v.setFloat32(24,window.jitter ? 5 : speed ?? 0,true);
         v.setFloat32(28,window.jitter ? 170 : 0,true); v.setFloat32(32,1,true);
         v.setUint8(40,1); v.setFloat32(49,2,true);
         v.setFloat64(57,500000+frame*120,true);
         const t=performance.now();
         source.ws.onmessage({data:buffer});
         // Roll in first: a car that never moved has no known direction.
-        bus.push({t:t/1000,service:'carState',decoded:{gearShifter:'drive',vEgo:frame<3 ? 5 : 0}},t);
+        bus.push({t:t/1000,service:'carState',decoded:{gearShifter:'drive',vEgo:speed}},t);
         bus.push({t:t/1000,service:'modelV2',decoded:{...model,frameId:++frame}},t);
       };
       tick(); window.liveTimer=setInterval(tick,120);
     },frames.find(row=>row.service==='modelV2').decoded);
     await page.waitForFunction(()=>window.__cv.bus.get('modelV2')?.frameId>=8);
+    assert.equal(boxes.length,0,'GPS and forward gear without wheel speed must not request a map');
+    const start=await page.evaluate(()=>{
+      window.speedReady=true;
+      return window.__cv.bus.get('modelV2').frameId;
+    });
+    await page.waitForFunction(frame=>window.__cv.bus.get('modelV2').frameId>=frame+8,start);
     // The map comes up by itself; nothing in the settings was touched.
     await page.waitForFunction(()=>window.__cv.scenery.placed.visible,null,{timeout:12000});
     assert.match(await page.locator('#toastText').textContent(),/100 m 단위.*OpenStreetMap.*5 km 단위.*Open-Meteo.*길게 누르면 끌/);

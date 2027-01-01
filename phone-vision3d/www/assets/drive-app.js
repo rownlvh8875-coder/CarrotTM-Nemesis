@@ -7379,7 +7379,8 @@ function kb(e) {
   const mapSpeed = forwardGear && carStateAge >= 0 && carStateAge < 1500 ? n.vEgo : 0;
   networkMaps.update({
     fix: mapFix,
-    speedMps: (forwardGear || standing) && carStateAge < 650 ? mapSpeed : NaN,
+    // The render fallback of zero is not evidence of a stopped vehicle.
+    speedMps: n?.speedKnown && (forwardGear || standing) && carStateAge >= 0 && carStateAge < 650 ? mapSpeed : NaN,
     enabled: Ny === "live" && $.scenery === "map",
     now: laneClock,
   });
