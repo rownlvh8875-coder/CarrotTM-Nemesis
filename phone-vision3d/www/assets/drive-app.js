@@ -20,6 +20,7 @@ import { RoadUserFigures } from './road-user-figures.mjs';
 import { carFinish } from "./car-finish.mjs";
 import { LeadBrake, LeadBrakeGlow } from "./lead-brake.mjs";
 import { CutIn, CutInWay } from "./cut-in.mjs";
+import { kinds, shadeWidth, treeGeometry, paintTree, treeMaterial } from "./trees.mjs";
 import { SmallWindow } from "./small-window.mjs";
 import { NightLights } from "./night-lights.mjs";
 import { Backdrop, headLight, roadHaze } from "./backdrop.mjs";
@@ -239,11 +240,8 @@ var d = {
     oncomingMemS: 90,
     treeGapM: [5, 15],
     treeBackM: [5, 13],
-    coniferShare: 0.3,
-    buildingGapM: [34, 78],
-    buildingBackM: [16, 30],
-    tallShare: 0.35,
-    buildingMaxKph: 60,
+    pineShare: 0.22,
+    slimShare: 0.33,
     assumedExtraM: 7,
     clearAlongM: 7,
     clearAcrossM: 3.2,
@@ -251,7 +249,7 @@ var d = {
     growS: 0.35,
     maxInstances: 72,
     default: `full`,
-    shadow: { treeM: [5.6, 6.6], clearM: 0.3, strength: 1.3 },
+    shadow: { clearM: 0.3, strength: 1.3 },
   },
   SKY: { radiusM: 390, topDeg: 26, curve: 0.75 },
   ROAD_FLOW: {
@@ -5762,8 +5760,6 @@ var sv = class {
       (this.mesh.visible = !0);
   }
 };
-var cv = { treeBroad: 0, treeConifer: 1, buildingLow: 2, buildingTall: 3 };
-var lv = (e) => e >= 2;
 function uv(e) {
   let t = e >>> 0;
   return () => {
@@ -5786,30 +5782,16 @@ function dv(e = d.SCENERY) {
         s: a,
         side: i,
         back: n(e.treeBackM[0], e.treeBackM[1]),
-        kind: t() < e.coniferShare ? cv.treeConifer : cv.treeBroad,
+        kind: treeKind(t(), e),
         scale: n(0.78, 1.22),
         tall: n(0.85, 1.2),
         yaw: n(0, Math.PI * 2),
         shade: n(0.9, 1.08),
       });
-    for (
-      let a = n(0, e.buildingGapM[1]);
-      a < e.periodM;
-      a += n(e.buildingGapM[0], e.buildingGapM[1])
-    )
-      r.push({
-        s: a,
-        side: i,
-        back: n(e.buildingBackM[0], e.buildingBackM[1]),
-        kind: t() < e.tallShare ? cv.buildingTall : cv.buildingLow,
-        scale: n(0.85, 1.25),
-        tall: n(0.8, 1.2),
-        yaw: (Math.floor(t() * 2) * Math.PI) / 2,
-        shade: n(0.94, 1.05),
-      });
   }
   return r;
 }
+const treeKind = (share, { pineShare, slimShare }) => share < pineShare ? kinds.pine : share < pineShare + slimShare ? kinds.slim : kinds.broad;
 function fv(e, t, n = d.SCENERY) {
   let r = n.periodM,
     i = ((((e.s - t + n.behindM) % r) + r) % r) - n.behindM;
@@ -5817,17 +5799,6 @@ function fv(e, t, n = d.SCENERY) {
 }
 function pv(e, t, n, r = d.SCENERY) {
   return t + e.side * (e.back + (n ? r.assumedExtraM : 0));
-}
-function mv(e, t, n, r = d.SCENERY) {
-  return t !== `trees` && t !== `full` ? !1 : !lv(e) || (t === `full` && !(n > r.buildingMaxKph));
-}
-function hv(e, t = d.SCENERY) {
-  return lv(e.kind)
-    ? 0
-    : Math.min(
-        t.shadow.treeM[+(e.kind === cv.treeConifer)] * e.scale,
-        2 * (e.back - t.shadow.clearM),
-      );
 }
 function gv() {
   return { t: 0, left: -1 / 0, right: -1 / 0 };
@@ -5846,7 +5817,6 @@ function vv(e, t, n, r = d.SCENERY) {
     if (Math.abs(i.xf + 2 - e) < r.clearAlongM && Math.abs(i.yl - t) < r.clearAcrossM) return !0;
   return !1;
 }
-var yv = [`TreeBroad`, `TreeConifer`, `BuildingLow`, `BuildingTall`];
 function bv() {
   let e = document.createElement(`canvas`);
   (e.width = 64), (e.height = 64);
@@ -5861,61 +5831,14 @@ function bv() {
     }
   return t.putImageData(n, 0, 0), new ec(e);
 }
-// Flat facets make a tree the loudest thing beside the road. Shade the crown by
-// where a point sits on it: light on top, dark underneath.
-function roundFoliage(geometry) {
-  geometry.computeBoundingBox();
-  const { min, max } = geometry.boundingBox, at = geometry.attributes.position, up = geometry.attributes.normal;
-  const height = Math.max(0.01, max.y - min.y);
-  for (let i = 0; i < at.count; i += 1) up.setY(i, ((at.getY(i) - min.y) / height) * 2 - 1);
-}
-var xv = [`Trunk`, `Leaf`, `LeafDark`, `Wall`, `WallB`, `Window`, `Roof`];
 var Sv = Z.length;
-async function Cv(e) {
-  let t = await new fh().loadAsync(e);
-  t.scene.updateMatrixWorld(!0);
-  let n = [],
-    r = 0;
-  if (
-    (t.scene.traverse((e) => {
-      if (!e.isMesh || Array.isArray(e.material)) return;
-      let t = e,
-        i = -1;
-      for (; t && i < 0; )
-        (i = yv.findIndex((e) => t.name === e || t.name.startsWith(e))), (t = t.parent);
-      let a = xv.indexOf(String(e.material?.name || ``).split(`.`)[0]);
-      if (i < 0 || a < 0) return;
-      let o = e.geometry.index ? e.geometry.toNonIndexed() : e.geometry.clone();
-      o.applyMatrix4(e.matrixWorld), o.computeVertexNormals();
-      a === 1 || a === 2 ? roundFoliage(o) : 0;
-      let s = o.attributes.position.count,
-        c = new Float32Array(s * 3);
-      for (let e = 0; e < s; e += 1)
-        (c[e * 3] = a), (c[e * 3 + 1] = i), (c[e * 3 + 2] = o.attributes.normal.getY(e));
-      for (let e of Object.keys(o.attributes)) e !== `position` && o.deleteAttribute(e);
-      o.setAttribute(`meta`, new qa(c, 3)), n.push(o), (r += s / 3);
-    }),
-    !n.length)
-  )
-    throw Error(`${e}: no scenery meshes`);
-  let i = sh(n, !1),
-    a = i.attributes.meta,
-    o = new Float32Array(a.count);
-  for (let e = 0; e < a.count; e += 1) o[e] = a.getY(e);
-  return (
-    i.setAttribute(`shape`, new qa(o, 1)),
-    i.setAttribute(`color`, new qa(new Float32Array(a.count * 3), 3)),
-    console.info(`[model] ${e}: ${r} tris (decoration)`),
-    { geometry: i, triangles: r }
-  );
-}
 var wv = class {
   constructor(e, t) {
     let n = d.SCENERY;
     (this.world = e),
       (this.pattern = dv()),
       (this.grow = new Float32Array(this.pattern.length)),
-      (this.mesh = null),
+      (this.trees = null),
       (this.theme = t),
       (this.max = n.maxInstances),
       (this.side = [new Float32Array(Sv), new Float32Array(Sv)]),
@@ -5928,62 +5851,35 @@ var wv = class {
       (this.tint = new J()),
       (this.shown = 0);
   }
-  setModels({ geometry: e }) {
-    let t = new Vo({ vertexColors: !0, fog: !0 });
-    (t.onBeforeCompile = (e) => {
-      e.vertexShader = e.vertexShader
-        .replace(
-          `#include <common>`,
-          `#include <common>
-attribute float shape;
-attribute float iShape;`,
-        )
-        .replace(
-          `#include <begin_vertex>`,
-          `#include <begin_vertex>
-transformed *= step(abs(shape - iShape), 0.5);`,
-        );
-    }),
-      (this.iShape = new _s(new Float32Array(this.max), 1)),
-      this.iShape.setUsage(wr),
-      e.setAttribute(`iShape`, this.iShape),
-      (this.mesh = new Ts(e, t, this.max)),
-      this.mesh.instanceMatrix.setUsage(wr),
-      (this.mesh.frustumCulled = !1),
-      (this.mesh.count = 0),
-      (this.mesh.renderOrder = -4),
-      this.world.scene.add(this.mesh);
-    let n = new bl(1, 1);
-    n.rotateX(-Math.PI / 2),
-      (this.shadowMat = new Vo({
-        color: 0,
-        alphaMap: bv(),
-        transparent: !0,
-        depthWrite: !1,
-        opacity: 0,
-      })),
-      (this.shadows = new Ts(n, this.shadowMat, this.max)),
-      this.shadows.instanceMatrix.setUsage(wr),
-      (this.shadows.frustumCulled = !1),
-      (this.shadows.count = 0),
-      (this.shadows.renderOrder = -3),
-      this.world.scene.add(this.shadows),
-      this.setTheme(this.theme);
+  plant() {
+    const material = treeMaterial();
+    this.trees = Object.values(kinds).map(kind => {
+      const mesh = new Ts(treeGeometry(kind), material, this.max);
+      mesh.instanceMatrix.setUsage(wr);
+      mesh.setColorAt(0, this.tint.setScalar(1));
+      mesh.frustumCulled = false;
+      mesh.count = 0;
+      mesh.renderOrder = -4;
+      mesh.name = "trees";
+      this.world.scene.add(mesh);
+      return mesh;
+    });
+    const flat = new bl(1, 1);
+    flat.rotateX(-Math.PI / 2);
+    this.shadowMat = new Vo({ color: 0, alphaMap: bv(), transparent: true, depthWrite: false, opacity: 0 });
+    this.shadows = new Ts(flat, this.shadowMat, this.max);
+    this.shadows.instanceMatrix.setUsage(wr);
+    this.shadows.frustumCulled = false;
+    this.shadows.count = 0;
+    this.shadows.renderOrder = -3;
+    this.world.scene.add(this.shadows);
+    this.setTheme(this.theme);
   }
-  setTheme(e) {
-    if (((this.theme = e), !this.mesh)) return;
-    let t = this.mesh.geometry,
-      n = t.attributes.meta,
-      r = t.attributes.color,
-      i = xv.map((t) => new J(e.scenery[t]));
-    for (let e = 0; e < n.count; e += 1) {
-      let t = i[n.getX(e)],
-        a = n.getZ(e),
-        leaf = n.getX(e) === 1 || n.getX(e) === 2,
-        o = leaf ? 0.94 + 0.2 * a : a > 0.5 ? 1.07 : a < -0.3 ? 0.78 : 0.9 + 0.1 * a;
-      r.setXYZ(e, Math.min(1, t.r * o), Math.min(1, t.g * o), Math.min(1, t.b * o));
-    }
-    (r.needsUpdate = !0), (this.shadowMat.opacity = e.shadow * d.SCENERY.shadow.strength);
+  setTheme(theme) {
+    this.theme = theme;
+    if (!this.trees) return;
+    this.trees.forEach((mesh, kind) => paintTree(mesh.geometry, kind, theme.scenery, J));
+    this.shadowMat.opacity = theme.shadow * d.SCENERY.shadow.strength;
   }
   sideAt(e, t) {
     let n = this.side[e];
@@ -6011,7 +5907,8 @@ transformed *= step(abs(shape - iShape), 0.5);`,
       blocked = null,
     },
   ) {
-    if (!this.mesh) return;
+    if (!this.trees) return;
+    for (const mesh of this.trees) mesh.count = 0;
     this.turnOf = ((this.turnOf ?? 0) + 1) % 8;
     this.onRoad ??= new Uint8Array(this.pattern.length);
     let l = d.SCENERY,
@@ -6040,7 +5937,7 @@ transformed *= step(abs(shape - iShape), 0.5);`,
         h = u ? fv(r, n) : null,
         g = 0,
         _ = 0;
-      if (h !== null && mv(r.kind, o, s)) {
+      if (h !== null) {
         let e = r.side > 0 ? 0 : 1;
         (_ = pv(r, this.sideAt(e, h), r.side > 0 ? !!i?.left : !!i?.right)),
           // Looked up in turns; at once for one that is about to appear.
@@ -6058,39 +5955,25 @@ transformed *= step(abs(shape - iShape), 0.5);`,
       if (this.grow[e] < 0.02 || p >= this.max) continue;
       let v = this.grow[e];
       Xe(h, _, 0, this.pos);
-      let y = r.yaw;
-      if (lv(r.kind)) {
-        let e = r.side > 0 ? 0 : 1;
-        y += Math.atan2(this.sideAt(e, h + 4) - this.sideAt(e, h - 4), 8);
-      }
-      if (
-        (this.q.setFromAxisAngle(this.yAxis, y),
-        this.scl.set(r.scale * v, r.scale * r.tall * v, r.scale * v),
-        this.m4.compose(this.pos, this.q, this.scl),
-        this.mesh.setMatrixAt(p, this.m4),
-        this.mesh.setColorAt(p, this.tint.setScalar(r.shade)),
-        (this.iShape.array[p] = r.kind),
-        (p += 1),
-        !lv(r.kind))
-      ) {
-        let e = hv(r) * v;
-        (this.pos.y = d.GROUND_LIFT_M + 0.01),
-          this.scl.set(e, 1, e),
-          this.m4.compose(this.pos, this.q, this.scl),
-          this.shadows.setMatrixAt(m, this.m4),
-          (m += 1);
-      }
+      const mesh = this.trees[r.kind];
+      this.q.setFromAxisAngle(this.yAxis, r.yaw);
+      this.scl.set(r.scale * v, r.scale * r.tall * v, r.scale * v);
+      mesh.setMatrixAt(mesh.count, this.m4.compose(this.pos, this.q, this.scl));
+      mesh.setColorAt(mesh.count++, this.tint.setScalar(r.shade));
+      p += 1;
+      const shade = Math.min(shadeWidth[r.kind] * r.scale, 2 * (r.back - l.shadow.clearM)) * v;
+      this.pos.y = d.GROUND_LIFT_M + 0.01;
+      this.scl.set(shade, 1, shade);
+      this.shadows.setMatrixAt(m++, this.m4.compose(this.pos, this.q, this.scl));
     }
-    (this.mesh.count = p),
-      (this.shown = p),
-      (this.mesh.visible = p > 0),
-      (this.shadows.count = m),
-      (this.shadows.visible = m > 0),
-      m && (this.shadows.instanceMatrix.needsUpdate = !0),
-      p &&
-        ((this.mesh.instanceMatrix.needsUpdate = !0),
-        (this.iShape.needsUpdate = !0),
-        this.mesh.instanceColor && (this.mesh.instanceColor.needsUpdate = !0));
+    for (const mesh of this.trees) {
+      mesh.visible = mesh.count > 0;
+      if (mesh.visible) mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
+    }
+    this.shown = p;
+    this.shadows.count = m;
+    this.shadows.visible = m > 0;
+    if (m) this.shadows.instanceMatrix.needsUpdate = true;
   }
 };
 var Tv = [
@@ -6261,7 +6144,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.54.0";
+const appVersion = "2.55.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6391,13 +6274,7 @@ var xy = new y_();
 var Sy = new a_();
 var Cy = new b_(zv);
 Cy.setEnabled($.debug),
-  Cv(`./models/scenery.glb`)
-    .then((e) => {
-      dy.setModels(e), (gy.scenery = `${e.triangles}`);
-    })
-    .catch((e) =>
-      console.warn(`[model] scenery not loaded, the roadside stays bare:`, e.message || e),
-    ),
+  dy.plant(),
   Tg(`./models/car.glb`, `car`)
     .then(
       (e) => (
@@ -7218,12 +7095,12 @@ function kb(e) {
       bounds: ny.bounds,
       assumed: ny.assumed,
       objects: u,
-      // Trees are a backdrop like the hills: off the road, never where the map has
-      // houses and, on a real road, never on the side the oncoming lanes may be.
+      // Trees are a backdrop like the hills: off the road, never on a mapped street or
+      // in a house and, on a real road, never on the side the oncoming lanes may be.
       // Cars and people are only ever drawn when they were observed.
-      mode: thermalEffects.scenery === "off" || (Ny !== "sim" && mapScenery.placed.visible && mapScenery.built) ? "off" : "trees",
+      mode: thermalEffects.scenery === "off" ? "off" : "trees",
       limitKph: null,
-      blocked: mapScenery.placed.visible ? (forward, left) => mapScenery.onStreet(forward, left) : null,
+      blocked: mapScenery.placed.visible ? (forward, left) => mapScenery.onStreet(forward, left) || mapScenery.inHouse(forward, left) : null,
       closed: Ny === "sim" ? _v(fy, null, t) : { ..._v(fy, h ? null : s, t), left: !0 },
     }),
     !h && n && ((Vv = (Vv + n.vEgo * t) % Hv), ny.setTravel(Vv, n.vEgo, t),

@@ -17,7 +17,27 @@ export function addWindows(material, night, detail = { value: 1 }) {
     shader.vertexShader = shader.vertexShader.replace("void main() {", "attribute vec3 facade;\nvarying vec3 vFacade;\nvoid main() {\n\tvFacade = facade;");
     shader.fragmentShader = shader.fragmentShader.replace("void main() {", "varying vec3 vFacade;\nuniform float windowNight;\nuniform float wallDetail;\nvoid main() {")
       .replace("#include <color_fragment>", `#include <color_fragment>
-	if (vFacade.z > .5) {
+	if (abs(fract(vFacade.z) - .25) < .1 && vFacade.y < 1.0) {
+		// Ground floor with shops: glass from the floor up, and a sign board over each one.
+		float wide = vFacade.z > 1.5 ? 3.0 : 2.0, shop = floor(vFacade.x / wide);
+		vec2 at = vec2(fract(vFacade.x / wide), vFacade.y), px = max(fwidth(vec2(vFacade.x / wide, vFacade.y)), vec2(.0001));
+		float far = smoothstep(.2, .6, max(px.x, px.y));
+		vec4 own = fract(sin(shop * vec4(12.9898, 39.346, 63.726, 7.331) + 1.7) * 43758.5453);
+		vec2 board = smoothstep(vec2(.47, .125) + px * .5, vec2(.47, .125) - px * .5, abs(at - vec2(.5, .82)));
+		vec2 open = smoothstep(vec2(.455, .31) + px * .5, vec2(.455, .31) - px * .5, abs(at - vec2(.5, .35)));
+		float sign = mix(board.x * board.y, .23, far), glass = mix(open.x * open.y, .56, far);
+		vec3 paint = own.x < .2 ? vec3(.16, .38, .30) : own.x < .4 ? vec3(.17, .27, .45) : own.x < .55 ? vec3(.62, .23, .18) : own.x < .7 ? vec3(.80, .60, .26) : own.x < .85 ? vec3(.25, .26, .28) : vec3(.88, .87, .84);
+		// Something written, too small to read.
+		float bits = step(.35, fract(sin(floor(at.x * 26.0) * 91.7 + shop) * 437.58)) * (1.0 - smoothstep(.01, .05, px.x));
+		float text = bits * step(abs(at.x - .5), .12 + .16 * own.y) * step(abs(at.y - .82), .055);
+		vec3 board3 = mix(paint, own.x < .85 ? vec3(.95) : vec3(.2), text * .8);
+		float bar = (1.0 - smoothstep(.006, .006 + px.x, abs(fract(at.x * 3.0) - .5) / 3.0)) * (1.0 - far);
+		vec3 window = mix(mix(vec3(.30, .34, .38), vec3(.55, .62, .68), at.y * 1.2), vec3(.86), bar * .6);
+		diffuseColor.rgb = mix(mix(diffuseColor.rgb, window, glass), board3, sign);
+		float lights = step(own.z, .72) * windowNight;
+		totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(0.0), .8 * max(sign, glass));
+		totalEmissiveRadiance += lights * (glass * (1.0 - .6 * bar) * mix(vec3(.36, .25, .13), vec3(.24, .26, .27), step(.7, own.w)) * (.45 + .75 * at.y) + sign * board3 * .34);
+	} else if (vFacade.z > .5) {
 		vec2 size = vFacade.z > 1.5 ? vec2(.43, .33) : vec2(.24, .26);
 		vec2 blur = max(fwidth(vFacade.xy), vec2(.0001));
 		vec2 edge = 1.0 - smoothstep(size - blur * .5, size + blur * .5, abs(fract(vFacade.xy) - .5));

@@ -21,8 +21,7 @@ export const themes = {
     carGlass: "#0F1318", carTire: "#08090B", carTrim: "#14171B", carRim: "#6E767F",
     post: "#5C646E", shadow: .6,
     building: "#2B323B", mapRoad: "#272D35", deck: "#3C4550", sidewalk: "#2A3038", crossing: "#AEB8C2",
-    scenery: { Trunk: "#22262B", Leaf: "#264032", LeafDark: "#1C3126", Wall: "#1E232B",
-      WallB: "#181C22", Window: "#33404F", Roof: "#15191E" },
+    scenery: { Trunk: "#22262B", Leaf: "#2A4534", LeafDark: "#172A20", Pine: "#223B31", Ginkgo: "#344A30" },
   },
   light: {
     ...shared,
@@ -39,8 +38,7 @@ export const themes = {
     carGlass: "#3A424B", carTire: "#23272C", carTrim: "#454C54", carRim: "#B9C0C7",
     post: "#A7AEB6", shadow: .34,
     building: "#E4E7EA", mapRoad: "#4E5258", deck: "#A9AEB4", sidewalk: "#CFCBC0", crossing: "#F4F6F7",
-    scenery: { Trunk: "#7C7168", Leaf: "#6DA043", LeafDark: "#48803C", Wall: "#F2F4F6",
-      WallB: "#DDE1E6", Window: "#A9B7C7", Roof: "#CED3D9" },
+    scenery: { Trunk: "#7C7168", Leaf: "#7DB04C", LeafDark: "#3A6B35", Pine: "#4E8450", Ginkgo: "#95B94E" },
   },
 };
 

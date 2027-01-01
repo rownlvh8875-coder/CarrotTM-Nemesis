@@ -96,11 +96,12 @@ async function run() {
       const points=world.scene.getObjectByName('surroundings-building').geometry.getAttribute('position');
       let top=0;
       for(let i=0;i<points.count;i++) top=Math.max(top,points.getY(i));
-      return {source:scenery.pose.source, height:top, names:[...scenery.meshes.values()].map(m=>m.name).sort(),
+      return {source:scenery.pose.source, height:Math.round(top*10)/10, names:[...scenery.meshes.values()].map(m=>m.name).sort(),
         subscribed:[...config.SERVICES,...config.OPTIONAL_SERVICES].includes("carrotNavi"),
         route:!!(world.scene.getObjectByName('navigation-route') || world.scene.getObjectByName('navigation-turn'))};
     });
-    assert.deepEqual(map, {source:'gpsLocationExternal',height:14,
+    // The mapped 14 m and the small house on its roof.
+    assert.deepEqual(map, {source:'gpsLocationExternal',height:15.9,
       names:['surroundings-building','surroundings-crossing','surroundings-road'],subscribed:false,route:false});
     assert.equal(await page.locator('#turnProgress,#optNavVoicePip,[data-settings-open="navigation"]').count(),0);
     await page.waitForFunction(() => {

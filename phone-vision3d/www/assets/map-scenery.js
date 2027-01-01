@@ -329,11 +329,53 @@ function footprint(engine, item) {
   return new engine.ShapeGeometry(shape, 1);
 }
 
+function insideRing(x, y, ring) {
+  let inside = false;
+  for (let i = 0, k = ring.length - 1; i < ring.length; k = i++) {
+    const [ax, ay] = ring[i], [bx, by] = ring[k];
+    if (ay > y !== by > y && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside;
+  }
+  return inside;
+}
+
+const own = (item, salt) => { const v = Math.abs(Math.sin(((item.shade ?? .5) + salt) * 127.1) * 43758.5453); return v - Math.floor(v); };
+
+/** The small house with the stairs on a flat roof: its four corners, or null where it has no room. */
+export function roofHouse(item, scale) {
+  const ring = item.rings[0];
+  if (item.rings.length > 1 || item.height < 9 || item.facade === 'plain' || own(item, 2) > .8) return null;
+  let long = 0, along = [1, 0], area = 0, cx = 0, cy = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const [ax, ay] = ring[i], [bx, by] = ring[(i + 1) % ring.length], l = Math.hypot(bx - ax, by - ay);
+    if (l > long) { long = l; along = [(bx - ax) / l, (by - ay) / l]; }
+    const cross = (ax - ring[0][0]) * (by - ring[0][1]) - (bx - ring[0][0]) * (ay - ring[0][1]);
+    area += cross;
+    cx += (ax + bx - 2 * ring[0][0]) * cross;
+    cy += (ay + by - 2 * ring[0][1]) * cross;
+  }
+  // The middle of ring[0] and every edge, weighted: the centre of the area.
+  if (Math.abs(area) / 2 * scale * scale < 110) return null;
+  cx = ring[0][0] + cx / (3 * area); cy = ring[0][1] + cy / (3 * area);
+  const a = (2.4 + 1.6 * own(item, 3)) / scale, b = (1.8 + .8 * own(item, 4)) / scale, shift = (own(item, 5) - .5) * long * .35;
+  cx += along[0] * shift; cy += along[1] * shift;
+  const corners = [[-a, -b], [a, -b], [a, b], [-a, b]].map(([u, v]) => [cx + along[0] * u - along[1] * v, cy + along[1] * u + along[0] * v]);
+  return corners.every(([x, y]) => insideRing(x, y, ring)) ? corners : null;
+}
+
+/** Shops on the ground floor: in houses of more than one floor that are no flats or stores. */
+export const hasShops = item => (item.facade === 'office' || item.facade === 'neutral') && item.height >= 6 && own(item, 1) < .8;
+
+// Grey, the green paint that keeps many Korean roofs dry, concrete.
+const roofTones = [[.86, .91, .97], [.55, .77, .62], [.8, .79, .77]];
+
 function buildingGeometry(engine, item, scale) {
   const positions = [];
   const colors = [];
   const facade = [];
-  const y = item.height;
+  // The wall goes on a little above the roof.
+  const rim = item.height > 5 ? .8 : 0, y = item.height - rim;
+  const roof = roofTones[item.facade === 'office' || item.height > 24 ? own(item, 6) < .5 ? 0 : 2 : Math.floor(own(item, 6) * 2.99)];
+  const shops = hasShops(item), first = Math.floor(own(item, 7) * 40) * 6;
 
   const shade=item.shade ?? .5;
   const [red, green, blue] = wallTones[Math.min(wallTones.length - 1, Math.floor(shade * wallTones.length))];
@@ -343,7 +385,7 @@ function buildingGeometry(engine, item, scale) {
   for (let i = 0; i < (capIndex?.count ?? capPosition.count); i++) {
     const index = capIndex ? capIndex.getX(i) : i;
     positions.push(capPosition.getX(index), y, -capPosition.getY(index));
-    colors.push(0.86, 0.91, 0.97);
+    colors.push(...roof);
     facade.push(0, 0, 0);
   }
   cap.dispose();
@@ -360,9 +402,25 @@ function buildingGeometry(engine, item, scale) {
         positions.push(point[0], top ? y : 0.02, point[1]);
         const light = orientation * (top ? 1 : 0.73);
         colors.push(light*red, light*green, light*blue);
-        facade.push(along * fields.count, top ? item.levels ?? Math.max(1, Math.round(y / 3.3)) : 0, fields.type);
+        facade.push(first + along * fields.count, top ? item.levels ?? Math.max(1, Math.round(y / 3.3)) : 0, fields.type && shops && fields.count > 1 ? fields.type + .25 : fields.type);
+      }
+      if (rim) for (const [point, top] of [[a, false], [b, false], [a, true], [b, false], [b, true], [a, true]]) {
+        positions.push(point[0], top ? item.height : y, point[1]);
+        const light = orientation * 1.06;
+        colors.push(light*red, light*green, light*blue);
+        facade.push(0, 0, 0);
       }
     }
+  }
+  const house = roofHouse(item, scale);
+  if (house) {
+    const top = y + 2.7, at = house.map(([x, north]) => [x - item.center[0], -(north - item.center[1])]);
+    const add = (corner, height, light) => { positions.push(at[corner][0], height, at[corner][1]); colors.push(light*red, light*green, light*blue); facade.push(0, 0, 0); };
+    for (let i = 0; i < 4; i++) {
+      const k = (i + 1) % 4, light = i % 2 ? .84 : .95;
+      for (const [corner, height] of [[i, y], [k, y], [i, top], [k, y], [k, top], [i, top]]) add(corner, height, light);
+    }
+    for (const corner of [0, 1, 2, 0, 2, 3]) add(corner, top, 1);
   }
   const geometry = new engine.Geometry();
   geometry.setAttribute('position', new engine.Attribute(new Float32Array(positions), 3));
@@ -646,8 +704,7 @@ export class SceneryMapLayer {
       const path = item.rings?.[0] ?? [];
       for (let i = 1; i < path.length; i++) this.streets.push([...path[i - 1].slice(0, 2), ...path[i].slice(0, 2), item.width / 2]);
     }
-    // Houses beside the road: the backdrop leaves this place to the map.
-    this.built = candidates.some(({ item, distance }) => item.kind === "building" && distance < 70);
+    this.houses = [...keep].filter(item => item.kind === 'building');
     // Nearest first, spread over the next frames: a new district must not hold one up.
     this.waiting = [...keep].filter(item => !this.meshes.has(item));
     this.waitingScale = pose.scale;
@@ -715,6 +772,25 @@ export class SceneryMapLayer {
       const dx = bx - ax, dy = by - ay, reach = half + margin / pose.scale;
       const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
       if ((x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2 < reach * reach) return true;
+    }
+    return false;
+  }
+
+  // Or in a mapped house, or so close that branches would reach into its wall?
+  inHouse(forward, left, margin = 2) {
+    const pose = this.pose;
+    if (!this.placed.visible || !pose || !this.houses?.length) return false;
+    const sin = Math.sin(pose.course) / pose.scale, cos = Math.cos(pose.course) / pose.scale, near = margin / pose.scale;
+    const x = pose.x - this.map.origin[0] + sin * forward - cos * left, y = pose.y - this.map.origin[1] + cos * forward + sin * left;
+    for (const item of this.houses) {
+      if (Math.hypot(x - item.center[0], y - item.center[1]) > item.radius + near) continue;
+      if (insideRing(x, y, item.rings[0])) return true;
+      const ring = item.rings[0];
+      for (let i = 0; i < ring.length; i++) {
+        const [ax, ay] = ring[i], [bx, by] = ring[(i + 1) % ring.length], dx = bx - ax, dy = by - ay;
+        const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+        if ((x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2 < near * near) return true;
+      }
     }
     return false;
   }

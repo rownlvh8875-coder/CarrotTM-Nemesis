@@ -80,7 +80,7 @@ export class SimulationMap {
           this.point(back, farEdge), this.point(front, farEdge),
         ];
         const building = !taken && sceneryObject('building', true, [ring], height, 0);
-        if (building) features.push({...building, shade: variation(block, sign, 6), facade: town && variation(block, sign, 7) > .5 ? 'office' : 'home'});
+        if (building) features.push({...building, shade: variation(block, sign, 6), facade: town && variation(block, sign, 7) > .5 ? 'office' : town ? 'neutral' : 'home'});
       }
     }
     return features;
