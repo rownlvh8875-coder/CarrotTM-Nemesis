@@ -208,3 +208,18 @@ test("joined bridge stays level behind the car only while the road match is cont
   g.update(n,-40,-60,Math.PI/2,1);
   assert.equal(g.mode(by(n,"deck")),"over");
 });
+
+test("a bend vertex on a curved deck uses the outgoing heading without snapping to the lower road",()=>{
+  for(const reverse of [false,true]){
+    const curve=[[-10,-17],[0,0],[0,40]];
+    const n=net([[{...main,id:"curve",bridge:"yes",layer:"1",oneway:reverse?"-1":"yes"},reverse?curve.reverse():curve],
+      [main,[[8,-120],[8,120]]]]);
+    const g=go(n,0,0);
+    assert.equal(g.state.level,1);
+    assert.equal(g.state.unsure,true);
+    assert.equal(g.mode(by(n,"curve")),null);
+    assert.equal(g.match(n,-1,-2,0,1)[0].way.id,"curve");
+    assert.equal(g.match(n,0,0,Math.PI,1).length,0);
+    assert.equal(g.match(n,-9,-16,0,1).some(hit=>hit.way.id==="curve"),false);
+  }
+});

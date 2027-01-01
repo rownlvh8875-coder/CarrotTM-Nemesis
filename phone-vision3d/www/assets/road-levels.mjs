@@ -131,14 +131,31 @@ export class RoadGuide {
       if (x < b[0] - reach || x > b[2] + reach || y < b[1] - reach || y > b[3] + reach) continue;
       const hit = nearest(way, x, y);
       if (!hit) continue;
-      const away = Math.max(0, hit.away * scale - way.width / 2);
+      let away = Math.max(0, hit.away * scale - way.width / 2);
       if (away > catchRadius) continue;
       let step = 0, bend = Infinity;
       for (const s of way.direction ? [way.direction] : [1, -1]) {
         const angle = Math.abs(turn(course, hit.heading + (s < 0 ? Math.PI : 0)));
         if (angle < bend) { bend = angle; step = s; }
       }
-      if (bend > .45) continue;
+      // The incoming segment wins distance ties at a vertex. Check the
+      // outgoing tangent before rejecting a curved road at a level crossing.
+      if (bend > .45) {
+        const joint = hit.index + (step > 0 ? 1 : 0);
+        const p = way.points[joint], next = way.points[joint + step];
+        if (!next || bend > .8 || (next[0] === p[0] && next[1] === p[1])) continue;
+        const gap = Math.hypot(p[0]-x,p[1]-y) * scale;
+        if (gap > 9) continue;
+        const heading = net.heading(way,joint,step);
+        if (Math.abs(turn(hit.heading + (step < 0 ? Math.PI : 0),heading)) > .8) continue;
+        bend = Math.abs(turn(course,heading));
+        if (bend > .45) continue;
+        away = Math.max(0,gap - way.width / 2);
+        hit.index += step;
+        hit.t = step > 0 ? 0 : 1;
+        hit.away = gap / scale;
+        hit.heading = step > 0 ? heading : turn(Math.PI,heading);
+      }
       const known = way === this.way || this.state?.route.has(way);
       found.push({ way, step, hit, score: away + bend * 12 + (way.minor ? 3 : 0) - (known ? 3 : 0), raw: away + bend * 12 });
     }
