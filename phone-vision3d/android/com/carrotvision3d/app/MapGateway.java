@@ -102,6 +102,9 @@ public final class MapGateway {
         "way[\"barrier\"=\"wall\"][\"wall\"=\"noise_barrier\"]" + bounds + ";" +
         "way[\"road_marking\"=\"stop_line\"]" + bounds + ";" +
         "way[\"natural\"=\"water\"]" + bounds + ";" +
+        "relation[\"natural\"=\"water\"][\"type\"=\"multipolygon\"]" + bounds + ";" +
+        "way[\"waterway\"~\"^(riverbank|river|stream|canal)$\"]" + bounds + ";" +
+        "way[\"landuse\"=\"reservoir\"]" + bounds + ";" +
         "way[\"building\"]" + bounds + ";" +
         "relation[\"building\"][\"type\"=\"multipolygon\"]" + bounds + ";" +
         "way[\"footway\"~\"^(sidewalk|crossing)$\"]" + bounds + ";" +

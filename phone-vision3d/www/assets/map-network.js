@@ -250,7 +250,13 @@ function contains(ring, [x, y]) {
   return inside;
 }
 
+function waterTags(tags) {
+  return tags && (tags.natural==="water" || tags.waterway==="riverbank" || tags.landuse==="reservoir") &&
+    !tags.tunnel && !tags.indoor && !tags.covered && !tags.intermittent && Number(tags.layer??0)===0;
+}
+
 function osmKind(tags) {
+  if (waterTags(tags)) return "water";
   if (buildingFacade(tags)) return 'building';
   return tags?.footway === 'sidewalk' ? 'sidewalk' : null;
 }
@@ -271,9 +277,14 @@ export function overpassFeatures(data) {
   for (const element of data.elements) {
     const kind = osmKind(element.tags);
     if (element.type !== 'relation' || !kind || !Array.isArray(element.members)) continue;
+    if (kind==="water" && (element.members.length>256 || element.members.some(m=>
+      !["outer","inner"].includes(m.role) || !Array.isArray(m.geometry) || m.geometry.length<2 ||
+      m.geometry.length>2048 || m.geometry.some(p=>!p || !validPoint(p))))) continue;
     const outer = rings(element.members.filter(member => member.role === 'outer').map(member => osmPoints(member.geometry)));
     const inner = rings(element.members.filter(member => member.role === 'inner').map(member => osmPoints(member.geometry)));
     if (!outer.length) continue;
+    if(kind==="water" && [...outer,...inner].reduce((n,r)=>n+r.length-1,0)!==
+        element.members.reduce((n,m)=>n+m.geometry.length-1,0)) continue;
     const polygons = outer.map(ring => [ring, ...inner.filter(hole => contains(ring, hole[0]))]);
     features.push(osmFeature(kind, element.tags, 'MultiPolygon', polygons));
     for (const member of element.members) if (member.type === 'way') used.add(kind + '/' + member.ref);
@@ -291,11 +302,21 @@ export function overpassFeatures(data) {
     }
     if (element.type !== 'way') continue;
     const tags=element.tags ?? {};
-    if (tags.natural==='water' && !tags.tunnel && !tags.indoor && !tags.covered &&
-        !tags.intermittent && String(tags.layer??0)==='0') {
+    if (element.id!=null && used.has('water/'+element.id)) continue;
+    if (waterTags(tags)) {
       const points=osmPoints(element.geometry);
-      if (points.length<=512 && points.length>=4 && points.length===element.geometry.length && closed(points))
+      if (points.length<=2048 && points.length>=4 && points.length===element.geometry.length && closed(points))
         features.push({type:'Feature',geometry:{type:'Polygon',coordinates:[points]},properties:{kind:'water'}});
+      continue;
+    }
+    if (["river","stream","canal"].includes(tags.waterway)) {
+      const width=Number(String(tags.width??"").replace(/\s*m$/,""));
+      const points=osmPoints(element.geometry);
+      if (width>=1 && width<=150 && !tags.tunnel && !tags.covered && !tags.intermittent &&
+          !tags.bridge && !tags.indoor && Number(tags.layer??0)===0 && points.length>=2 &&
+          points.length<=512 && points.length===element.geometry.length)
+        features.push({type:"Feature",geometry:{type:"LineString",coordinates:points},
+          properties:{kind:"water",width}});
       continue;
     }
     if (tags.road_marking==='stop_line') {

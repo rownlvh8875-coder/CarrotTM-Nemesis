@@ -131,3 +131,18 @@ test("steady frames skip the scene walk while late nested groups still bend",()=
  const later=node();group.add(later);bendScene(scene,grade);
  assert.equal(visits,4);
 });
+
+import {overpassFeatures} from "../www/assets/map-network.js";
+const mapLine=(tags,pts)=>({type:"way",tags,geometry:pts.map(([lon,lat])=>({lon,lat}))});
+test("water combines banks around islands and omits waterways without measured width",()=>{
+ const pts=[[127,37],[127.01,37],[127.01,37.01],[127,37.01],[127,37]];
+ const member=(role,p)=>({...mapLine({},p),role});
+ const lake={type:"relation",tags:{natural:"water"},members:[
+   member("outer",pts.slice(0,3)),member("outer",pts.slice(2)),
+   member("inner",[[127.002,37.002],[127.004,37.002],[127.004,37.004],[127.002,37.002]])]};
+ const creek=width=>mapLine({waterway:"stream",width},pts.slice(0,2));
+ const result=parseSceneryMap(overpassFeatures({elements:[lake,creek("6 m"),creek(null)]}));
+ assert.equal(result.objects.length,2);
+ assert.equal(result.objects[0].rings.length,2);
+ assert.ok(result.objects[1].width>6);
+});

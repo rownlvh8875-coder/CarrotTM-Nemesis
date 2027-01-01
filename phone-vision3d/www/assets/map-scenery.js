@@ -255,8 +255,12 @@ export function parseSceneryMap(input) {
 
     for (const { lines, closed } of geometryParts(feature.geometry, kind)) {
       if (!Array.isArray(lines) || !lines.length) continue;
-      if(kind==='water' && (!closed || lines.length>12 || lines.some(line=>!Array.isArray(line) ||
-          line.length<4 || line.length>512 || line[0]?.[0]!==line.at(-1)?.[0] || line[0]?.[1]!==line.at(-1)?.[1]))) continue;
+      if(kind==='water' && !closed) {
+        const span=metres(tag('width'));
+        if (!(span>=1 && span<=150 && lines[0]?.length<=512)) continue;
+      }
+      if(kind==='water' && closed && (lines.length>12 || lines.some(line=>!Array.isArray(line) ||
+          line.length<4 || line.length>2048 || line[0]?.[0]!==line.at(-1)?.[0] || line[0]?.[1]!==line.at(-1)?.[1]))) continue;
       const paths = lines.map(line => pathCoordinates(line, closed));
       if(kind==='water' && paths.some(path=>!path)) continue;
       if (!paths[0]) continue;
@@ -296,7 +300,8 @@ export function parseSceneryMap(input) {
         }
         continue;
       }
-      const object = sceneryObject(kind, closed, rings, height, width / Math.cos(centerLat * radians));
+      const spanWidth=kind==='water'&&!closed ? metres(tag('width')) : width;
+      const object = sceneryObject(kind, closed, rings, height, spanWidth / Math.cos(centerLat * radians));
       if (!object) continue;
       if (kind==='building') buildingDetails(object,origin,p,levels);
       objects.push(object);
