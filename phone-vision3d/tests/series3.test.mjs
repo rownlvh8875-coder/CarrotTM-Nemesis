@@ -960,3 +960,11 @@ test("a rear hidden from the sampled list cannot inherit a pending crop on reapp
    assert.equal(car.cameraPaint,at===1001?123:undefined);
  }
 });
+
+test("exit exposure is continuous through 12 m/s even close to the portal",()=>{
+ const p={confirmedInside:true,exit:8};
+ const eye=v=>portalAdapt(.6,p,v);
+ assert.ok(Math.abs(eye(12)-eye(12.01))<.0001);
+ for(let v=12;v<36;v+=.1)assert.ok(eye(v+.1)<=eye(v)+1e-9);
+ assert.equal(portalAdapt(.6,{...p,recovering:true},24),.6);
+});

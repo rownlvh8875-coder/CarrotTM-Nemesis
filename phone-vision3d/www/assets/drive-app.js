@@ -3586,16 +3586,16 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
                 diffuseColor.rgb *= 1. + uFlowAmp.z * aggregate + .125*uGrade*relief;`,
                 `diffuseColor.rgb *= 1.0 + 0.34 * smoothstep(6.0, 70.0, vFlow.x);`,
                 // A wet road is darker and, seen at a flat angle, has the sky in it.
-                `float ripple = clamp(.77 + .42 * flowA + grain*.55, .48, 1.24);
+                `float tunnel = portals.z * smoothstep(-3.,7.,vFlow.x-portals.x) * smoothstep(-3.,14.,portals.y-vFlow.x);
+                float ripple = clamp(.77 + .42 * flowA + grain*.55, .48, 1.24);
                 float puddle = clamp(ripple * (1.0 - .16 * flowB),.32,1.);`,
-                `diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - .3 * uWet), uWetSky, uWet * puddle * (.14 + .42 * smoothstep(4.0, 55.0, vFlow.x)));`,
+                `diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - .3 * uWet), uWetSky, (1.-tunnel) * uWet * puddle * (.14 + .42 * smoothstep(4.0, 55.0, vFlow.x)));`,
                 `float shine = (1.-smoothstep(.2,1.5,abs(abs(vFlow.y)-1.1)))*smoothstep(1.,11.,vFlow.x)*(1.-smoothstep(18.,42.,vFlow.x));`,
                 `diffuseColor.rgb += vec3(.026,.025,.022)*uWet*ownLamp*shine*puddle;`,
                 `#ifdef USE_COLOR_ALPHA`,
                 `diffuseColor.rgb = mix(flowBase, diffuseColor.rgb, vColor.a);`,
                 `#endif`,
-                `float tunnel = portals.z * smoothstep(-3.,7.,vFlow.x-portals.x) * smoothstep(-3.,14.,portals.y-vFlow.x);
-                // Use travelled distance so concrete joints stay fixed as the car passes.
+                `// Use travelled distance so concrete joints stay fixed as the car passes.
                 float panel=abs(fract(vFlow.x/4.+3.*uFlow.z)-.5)*4.;
                 float px=max(.01,fwidth(vFlow.x));
                 float joint=(1.-smoothstep(.018,.025+px,panel))*(1.-smoothstep(.10,.65,px));
@@ -3604,7 +3604,11 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
                 float lampD=abs(fract((vFlow.x-portals.x)/9.)-.5);
                 float pool=(1.-smoothstep(.0,.48,lampD))*(1.-smoothstep(.8,3.,fwidth(vFlow.x)));
                 float sides=smoothstep(1.5,5.,abs(vFlow.y));
-                vec3 liningLight=vec3(.021,.019,.014)*pool*tunnel*(.35+sides);
+                // Twin diffuse reflections locked to the lining's nine-metre light spacing.
+                float streak=1.-smoothstep(.12,1.42,abs(abs(vFlow.y)-2.25));
+                float gloss=streak*streak*(.28+.72*pool)*(1.-smoothstep(.5,2.,px));
+                vec3 liningLight=tunnel*(vec3(.021,.019,.014)*pool*(.35+sides)
+                    +vec3(.019,.018,.015)*gloss*(.58+.85*uWet)*puddle);
                 diffuseColor.rgb = headLight(diffuseColor.rgb * (1.0-.42*tunnel-.08*tunnelShade)+liningLight, vFlow);`,
               ].join(`
 `),
@@ -6237,7 +6241,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.62.0";
+const appVersion = "3.63.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

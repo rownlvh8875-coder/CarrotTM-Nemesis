@@ -400,8 +400,11 @@ export function portalAdapt(eye,passage,speed){
  }
  if(!passage?.confirmedInside || passage.estimated || passage.recovering ||
     !Number.isFinite(passage.exit) || !(speed>12))return eye;
- const advance=Math.min(18,(speed-12)*.9);
- return eye*(.55+.45*portalExposure(passage.exit*18/(18+advance)));
+ // Ramp the additional lead distance in gently at the speed threshold.
+ const advance=Math.min(18,(speed-12)*.9)*portalExposure((speed-12)*3);
+ const weight=portalExposure((speed-12)*3);
+ return eye*(1-.45*weight*(1-portalExposure(passage.exit*18/(18+advance))));
+
 }
 
 // Fade the outside grass colour into the raised concrete shoulder only on
