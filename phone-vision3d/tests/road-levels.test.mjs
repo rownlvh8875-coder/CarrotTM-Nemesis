@@ -228,3 +228,13 @@ test("a bend vertex on a curved deck uses the outgoing heading without snapping 
     assert.equal(g.match(n,-9,-16,0,1).some(hit=>hit.way.id==="curve"),false);
   }
 });
+
+test("bridge soffit joints track curved metres and pier seams stay off the carriageway",()=>{
+  const item={width:9,center:[0,0],raise:1,way:{scale:.8},rings:[[[0,0,1],[3,4,1],[3,14,1]]],piers:[[3,4]]};
+  const g=deckGeometry({Geometry,Attribute},item),d=g.getAttribute("deckDetail"),p=g.getAttribute("position");
+  assert.equal(d.count,p.count);
+  for(let i=0;i<d.count;i++){
+    assert.equal(d.getX(i),i<48?[0,4,12][Math.floor(i/16)]:p.getY(i));
+    assert.equal(d.getY(i),i>=48?-1:i%16===0||i%16>=7?1:0);
+  }
+});

@@ -424,11 +424,26 @@ export function deckGeometry(engine, item) {
   }
   // Interpolate across the underside, leaving mapped piers outside the pattern.
   const section = new Float32Array(vertices.length/3);
+  // Metres along the deck follow its bends. The other component masks
+  // the underside (1), travelled surface (0) and surveyed supports (-1).
+  const detail = new Float32Array(section.length*2);
+  let station=0;
   for (let j=0;j<path.length;j++) {
     section.set(beamProfile,16*j);
+    if(j) station+=Math.hypot(path[j][0]-path[j-1][0],path[j][1]-path[j-1][1])*(item.way?.scale || 1);
+    for(let k=0;k<16;k++){
+      const i=2*(16*j+k);
+      detail[i]=station;
+      detail[i+1]=k===0 || k>=7 ? 1 : 0;
+    }
   }
   section.fill(1,path.length*16);
   const geometry = new engine.Geometry();
+  for(let i=path.length*16;i<section.length;i++){
+    detail[2*i]=vertices[3*i+1];
+    detail[2*i+1]=-1;
+  }
+  geometry.setAttribute("deckDetail",new engine.Attribute(detail,2));
   geometry.setAttribute("beamSide",new engine.Attribute(section,1));
   geometry.setAttribute("position", new engine.Attribute(new Float32Array(vertices), 3));
   geometry.setAttribute("color", new engine.Attribute(new Float32Array(colors), 3));
