@@ -114,3 +114,16 @@ test("a flickering camera-only distance is steady, a radar car is immediate", ()
   assert.equal(p.update(real, 5000), real);
   assert.equal(p.update(far, 5050), far, "no hole when only the camera still sees it");
 });
+
+test("chase view filters lane noise and bounds a jump at all refresh rates",async()=>{
+  const {followView}=await import("../www/assets/drive-view.mjs");
+  for(const fps of [15,30,60,90,120]){
+    const step=(x,target)=>followView(x,target,1/fps,3,2);
+    assert.ok(step(0,.02)<.02*(1-Math.exp(-3/fps)));
+    assert.ok(step(0,50)<=2/fps);
+    let x=0;
+    for(let i=0;i<fps*3;i++)x=step(x,1);
+    assert.ok(x>.98&&x<=1);
+    assert.ok(Number.isFinite(step(x,NaN)));
+  }
+});

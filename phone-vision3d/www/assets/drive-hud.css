@@ -344,3 +344,8 @@
 .signal-study summary { padding: 9px 0; font-weight:600; cursor:pointer; }
 .signal-study .hint { display:block; margin: 4px 0 10px; line-height:1.5; }
 .signal-study .hint:empty { display:none; }
+
+/* Keep numerals aligned and show an existing urgent cue without a colour tween. */
+.speed, .lead-value b, #cruise { font-variant-numeric: tabular-nums; }
+#leadTag[data-approach=now] { transition: none; }
+#leadTag[data-approach=now] .lead-value b { font-weight: 750; }

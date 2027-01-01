@@ -2,7 +2,7 @@ import { SteadyPose } from "./steady-pose.mjs";
 import { themes, pathBand, leadSpot } from "./fsd-look.mjs";
 import { farHaze, Hills, PathArrows } from "./road-dressing.mjs";
 import { connectKind, pickHost, scanDue, mayOpenPanel, ConnectCard, PhonePanel } from "./connect-flow.mjs";
-import { ApproachCue, LeadPresence, LeadReadout, driveFrame, leadLabel } from "./drive-view.mjs";
+import { ApproachCue, LeadPresence, LeadReadout, driveFrame, followView, leadLabel } from "./drive-view.mjs";
 import { bindUpdates, updateAllowed } from './phone-updates.mjs';
 import { SurroundingsPosition } from "./surroundings-position.mjs";
 import { startPhoneDiagnostics } from "./phone-diagnostics.js";
@@ -3157,11 +3157,10 @@ var Lm = class {
   }
   updateCamera(e, t, n) {
     let r = d.CAMERA,
-      i = 1 - Math.exp(-r.smoothing * Math.min(e, 0.1)),
       a = -t * r.followLateral * 0.5,
       o = -n * r.followLateral;
-    (this.camX += (a - this.camX) * i),
-      (this.lookX += (o - this.lookX) * i),
+    (this.camX = followView(this.camX,a,e,r.smoothing,2)),
+      (this.lookX = followView(this.lookX,o,e,r.smoothing,7)),
       (this.showcase = Om(this.showcase, this.parked, Math.min(e, 0.1))),
       (this.rev = km(this.rev, this.reverse, Math.min(e, 0.1))),
       this.easeLift(e),
@@ -6155,7 +6154,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.77.0";
+const appVersion = "2.78.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

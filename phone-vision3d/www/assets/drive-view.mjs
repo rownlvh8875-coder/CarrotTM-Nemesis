@@ -149,3 +149,15 @@ export class LeadPresence {
     return null;
   }
 }
+
+// Filter centimetre-scale lane noise in the camera only. A single discontinuous
+// lane estimate must not pan the view more than a continuous turn would.
+export function followView(current, target, dt, rate, maxRate) {
+  if (!Number.isFinite(target)) target=0;
+  const seconds=Math.min(.1, Math.max(0,dt));
+  const distance=target-current;
+  const gain=.35+.65*smooth(clamp01(Math.abs(distance)/.18));
+  const delta=distance*(1-Math.exp(-rate*gain*seconds));
+  const limit=maxRate*seconds;
+  return current+Math.max(-limit,Math.min(limit,delta));
+}
