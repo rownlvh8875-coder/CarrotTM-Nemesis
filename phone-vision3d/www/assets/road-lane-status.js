@@ -114,7 +114,7 @@ export class RoadLaneStatus {
     }
     if (this.total.textContent !== total) this.total.textContent = total;
     if (this.position.textContent !== position) this.position.textContent = position;
-    this.position.hidden = !position;
-    this.element.hidden = !total;
+    if (this.position.hidden !== !position) this.position.hidden = !position;
+    if (this.element.hidden !== !total) this.element.hidden = !total;
   }
 }

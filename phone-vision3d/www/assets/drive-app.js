@@ -5257,10 +5257,13 @@ var y_ = class {
     }
     const tone = level === 2 ? `now` : level === 1 ? `soon` : ``;
     card.dataset.approach !== tone && (card.dataset.approach = tone);
-    g_(card, !1), (card.style.opacity = n.toFixed(2));
+    g_(card, !1);
+    const opacity = String(+n.toFixed(2));
+    if (card.style.opacity !== opacity) card.style.opacity = opacity;
     if (e && frame) {
       const at = leadSpot({ x: e.x, y: e.y, ...this.leadSize, ...frame, dpr: window.devicePixelRatio || 1 });
-      card.style.transform = `translate3d(${at.x}px, ${at.y}px, 0)`;
+      const transform = `translate3d(${at.x}px, ${at.y}px, 0px)`;
+      if (card.style.transform !== transform) card.style.transform = transform;
     }
   }
 };
@@ -6151,7 +6154,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.69.0";
+const appVersion = "2.70.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6317,6 +6320,27 @@ function jy() {
   if (!e || e.xf.length < 2) return null;
   return (t) => t <= e.xf[e.xf.length - 1] ? Mt(e, t) : null;
 }
+// Shape the Korean lane labels in an isolated layout before the first
+// confirmed lane. Never touch the actual HUD, its timers or its live region.
+function prepareLaneText() {
+  const sample = document.createElement("div");
+  sample.className = "road-lane-status lane-text-sample";
+  sample.setAttribute("aria-hidden", "true");
+  sample.style.cssText = "position:fixed;left:0;top:0;visibility:hidden;contain:strict;width:350px;height:40px;pointer-events:none";
+  for (const [weight, text] of [[750,"2차로"],[600,"· 편도 3차로"],[700,"오른쪽 진출로 350 m"]]) {
+    const part = document.createElement("span");
+    part.style.fontWeight = weight;
+    part.textContent = text;
+    sample.append(part);
+  }
+  document.body.append(sample);
+  requestAnimationFrame(() => {
+    const done = () => requestAnimationFrame(() => sample.remove());
+    if (document.fonts) document.fonts.ready.then(done, done);
+    else done();
+  });
+}
+prepareLaneText();
 const roadLaneStatus = new RoadLaneStatus(document.getElementById("roadLaneStatus"));
 const laneDisplay = new LaneDisplay();
 const modelFrames = new ModelFrameClock();

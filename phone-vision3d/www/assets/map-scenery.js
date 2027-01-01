@@ -609,9 +609,9 @@ export class SceneryMapLayer {
     this.lastScan = -Infinity;
     this.pose = null;
     this.placed.visible = false;
-    this.badge.hidden = true;
+    if (!this.badge.hidden) this.badge.hidden = true;
     this.guide.reset();
-    this.notice.hidden = true;
+    if (!this.notice.hidden) this.notice.hidden = true;
   }
 
   // Rebuilt only when a house or a bridge came or went.
@@ -648,8 +648,9 @@ export class SceneryMapLayer {
     this.guide.update(covered ? null : this.map.net ?? null, x, y, pose.course, pose.scale);
     const notice = this.passage.badge.hidden ? this.guide.notice(speed) : null;
     if (notice && this.notice.textContent !== notice.text) this.notice.textContent = notice.text;
-    this.notice.dataset.kind = notice?.type ?? '';
-    this.notice.hidden = !notice;
+    const kind = notice?.type ?? '';
+    if (this.notice.dataset.kind !== kind) this.notice.dataset.kind = kind;
+    if (this.notice.hidden !== !notice) this.notice.hidden = !notice;
     const place = this.guide.state;
     this.aloft = !!place && !place.unsure && place.level > 0;
     this.underground = !!covered;
@@ -898,7 +899,7 @@ export class SceneryMapLayer {
       this.badge.textContent = badgeState === 'simulation' ? '시뮬레이션 지도' : badgeState === 'demo' ? '지도 데모' : badgeState === 'empty' ? '이 구간의 지도 요소 없음'
         : this.attribution || '주변 도로·건물';
     }
-    this.badge.hidden = false;
+    if (this.badge.hidden) this.badge.hidden = false;
   }
 }
 

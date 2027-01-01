@@ -114,3 +114,23 @@ test("the lane count appears once steady and does not blink", () => {
   status.display({ now, driving: true, changing: true, guideCount: null }, null);
   assert.equal(element.hidden, true, "the old position goes at once in a lane change");
 });
+
+test("stable lane labels do not invalidate the HUD every render frame",()=>{
+  let writes=0;
+  function part() {
+    return new Proxy({hidden:true,textContent:""},{
+      set(target,name,value) { writes++; target[name]=value; return true; }
+    });
+  }
+  const total=part(),position=part(),element=part();
+  element.querySelector=q=>q.includes("total") ? total : q.includes("position") ? position : null;
+  const hud=new RoadLaneStatus(element);
+  hud.paint("2차로","편도 3차로");
+  writes=0;
+  for(let i=0;i<120;i++) hud.paint("2차로","편도 3차로");
+  assert.equal(writes,0);
+  hud.paint("편도 3차로","");
+  assert.ok(position.hidden && !element.hidden);
+  hud.paint("","");
+  assert.equal(element.hidden,true);
+});

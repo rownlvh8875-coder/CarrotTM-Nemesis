@@ -90,6 +90,9 @@ async function main() {
       else await page.waitForFunction(() => !document.querySelector("#revNote").hidden);
       await page.waitForTimeout(1500);
       assert.equal(await page.locator("#stale").isHidden(), true);
+      // Lane text preparation must not leave a second HUD or an active label behind.
+      await page.waitForFunction(() => !document.querySelector(".lane-text-sample"));
+      assert.equal(await page.locator("#roadLaneStatus").count(), 1);
 
       if (name === "away") {
         // Nothing is said while it stands, one message when it has left, and that goes by itself.
