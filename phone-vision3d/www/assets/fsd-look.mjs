@@ -107,7 +107,10 @@ export function roadLift(x, grade) {
 
 // Apply one vertical profile after instancing, including ground and contact shadows.
 const attached = new WeakSet();
+const sceneUpdates = new WeakMap();
 export function bendScene(scene, grade) {
+  const flush=sceneUpdates.get(scene);
+  if (flush) return flush();
   function attach(material) {
     if (!material || attached.has(material) || material.isShaderMaterial) return;
     attached.add(material);
@@ -126,8 +129,21 @@ export function bendScene(scene, grade) {
     };
     material.needsUpdate = true;
   }
-  scene.traverse(node => {
+  // Delay material inspection until construction and custom shader setup finish.
+  const pending=new Set(), watched=new WeakSet();
+  const added=event=>pending.add(event.child);
+  const inspect=node=>{
+    if (!watched.has(node)) {
+      watched.add(node);
+      node.addEventListener("childadded",added);
+    }
     if (Array.isArray(node.material)) node.material.forEach(attach);
     else if (node.material) attach(node.material);
+  };
+  scene.traverse(inspect);
+  sceneUpdates.set(scene,()=>{
+    if (!pending.size) return;
+    for(const node of pending) if(node.parent) node.traverse(inspect);
+    pending.clear();
   });
 }

@@ -148,7 +148,7 @@ export class SimulationMap {
           add({id: name + s, highway: 'primary', lanes: '4', bridge: 'yes', layer: '1'}, line([[18, 90], [6, 30], [-6, -30], [-18, -90]]), ['west' + s, null, null, 'east' + s]);
           add({id: 'east' + s, highway: 'primary', lanes: '4'}, line([[-18, -90], [-24, -150]]), ['east' + s, null]);
         } else {
-          const out = [[0, middle], ...Array.from({length: 16}, (_, i) => [18 + i * 10, lane + 1.4 - 54 * (i / 15) ** 2.4])];
+          const out = [[0, middle], ...Array.from({length: 16}, (_, i) => [18 + i * (this.structures ? 5.5 : 10), lane + 1.4 - 54 * (i / 15) ** 2.4])];
           const path = name === 'exit' ? out : out.map(([ds, d]) => [-ds, d]).reverse();
           add({id: name + s, highway: 'trunk_link', oneway: 'yes'}, line(path),
             path.map((_, i) => i === (name === 'exit' ? 0 : path.length - 1) ? name + s : null));

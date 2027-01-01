@@ -108,3 +108,26 @@ test("lookahead is bounded by samples and lane changes ease to neutral",()=>{
  for(let i=0;i<160;i++)laneGlance(v,.03,false,2);
  assert.ok(Math.abs(v.glance)<.001);
 });
+
+import {bendScene} from "../www/assets/fsd-look.mjs";
+test("steady frames skip the scene walk while late nested groups still bend",()=>{
+ let visits=0;
+ const node=()=>({children:[],addEventListener(k,fn){this.onadd=fn},
+   add(child){child.parent=this;this.children.push(child);this.onadd?.({child})},
+   traverse(f){visits++;f(this);for(const c of this.children)c.traverse(f)}});
+ const scene=node(), grade={value:.4};
+ bendScene(scene,grade);
+ for(let n=0;n<100;n++)bendScene(scene,grade);
+ assert.equal(visits,1);
+ const group=node(), mesh=node();
+ scene.add(group);group.add(mesh);
+ mesh.material={customProgramCacheKey:()=>"unit",onBeforeCompile(){}};
+ bendScene(scene,grade);
+ assert.equal(visits,3);
+ const shader={uniforms:{},vertexShader:"#include <project_vertex>"};
+ mesh.material.onBeforeCompile(shader,{});
+ assert.equal(shader.uniforms.roadLiftGrade,grade);
+ assert.match(shader.vertexShader,/roadAhead/);
+ const later=node();group.add(later);bendScene(scene,grade);
+ assert.equal(visits,4);
+});
