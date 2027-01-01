@@ -86,7 +86,7 @@ import {
 } from "./three-runtime.js";
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate, portalLight } from "./passage-layer.js";
-import { SimulationMap, nextExit, structurePreview, structureZone } from "./simulation-map.js";
+import { SimulationMap, nextExit, structurePreview, structureZone, onTownStreet } from "./simulation-map.js";
 import { FirstDraw } from "./first-draw.mjs";
 import { edgeRelief } from "./surface-roads.mjs";
 import { SceneryMapLayer, mapPose, mapPosition, connectScenerySettings } from "./map-scenery.js";
@@ -6202,7 +6202,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.20.0";
+const appVersion = "3.21.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6550,10 +6550,9 @@ var Py = !1;
 function Fy(e, t = {}) {
   if (e === `live`) return new Ke(zv, { host: t.host ?? $.host, tracks: $.tracks });
   if (e === `replay`) return new Te(zv, { url: t.url ?? null, file: t.file ?? null, rate: $.rate });
-  let n = new ge(zv, { tracks: $.tracks, intro: !t.structures && !Fv.has(`simStart`) });
-  n.structures = !!t.structures;
+  let n = new ge(zv, { tracks: $.tracks, intro: false });
   return (
-    !n.structures && Fv.has(`simStart`) &&
+    Fv.has(`simStart`) &&
       n.fastForward(Math.max(0, Math.min(600, Number(Fv.get(`simStart`)) || 0))),
     n
   );
@@ -6568,7 +6567,6 @@ function Iy(e, t = {}) {
   ty.contextView.range=ty.contextView.bend=ty.contextView.glance=0;
   replayScenery = t.mapDemo ?? null;
   simulatedScenery = e === "sim" ? new SimulationMap(te, w) : null;
-  if (simulatedScenery) simulatedScenery.structures = !!t.structures;
   selectBackdrop();
   mapScenery.resetPose();
   passageMotion.reset();
@@ -6584,7 +6582,13 @@ function Iy(e, t = {}) {
     My.start();
   // Open on the road, not on the turn away from the parked view.
   if (e === "live") ty.showcase = 0;
-  if (e === "sim" && My.structures) {
+  if (e === "sim") {
+    // Leave the live location notice unacknowledged until the user returns.
+    const toast = document.getElementById("toast");
+    if (toast.dataset.notice === "map") {
+      toast.hidden = true;
+      delete toast.dataset.notice;
+    }
     Ty.parked = Ty.want = false;
     ty.setParked(false,true);
     ty.insideView = 0;
@@ -7002,10 +7006,6 @@ const phonePanel = new PhonePanel({
   onBlocked: () => Vy("정차 후 길게 누르면 설정이 열립니다.", 2500),
   allowed: () => mayOpenPanel(Ny, zv.get("carState")?.vEgo, zv.age("carState", performance.now())),
 });
-document.getElementById("panelStructures").addEventListener("click", () => {
-  phonePanel.close();
-  Iy("sim", {structures:true});
-});
 const checkSignalReview = bindSignalReview(phonePanel, document.getElementById("reviewFile"),
   document.getElementById("reviewStatus"), () => Wv.active);
 // Before the first area is requested: what is sent, and where to switch it off.
@@ -7131,7 +7131,7 @@ function demoUsers(now, road) {
   return [["person", 1.6, 46, 0], ["person", 2.3, 46, 1.4], ["bike", -.6, 71, 30]].map(([kind, side, loop, start], id) => {
     const xf = loop - ((Vv + start) % loop) + (id === 1 ? .7 : 0);
     return { id, kind, along: id === 0 ? 1.3 : id === 1 ? -1.3 : 4, xf, yl: Mt(edge, xf) - side, opacity: .8 * Math.min(1, Math.max(0, (40 - xf) / 4)) };
-  }).filter(user => user.opacity > 0 && user.xf > 1);
+  }).filter(user => user.opacity > 0 && user.xf > 1 && onTownStreet(My.ego.s + user.xf));
 }
 const weatherLine = document.getElementById("weatherLine");
 function updateWeatherLine(now) {
@@ -7160,7 +7160,7 @@ function kb(e) {
   cb(o),
     (ny.kerbsOn = thermalEffects.scenery !== "off"),
     (ny.centreOn = $.centreLine !== !1);
-  const preview = Ny==="sim" && My?.structures ? structurePreview(My) : null;
+  const preview = Ny==="sim" ? structurePreview(My) : null;
   ny.bridgeSpan = preview ? preview.bridge : (Ny !== "live" || zv.age("modelV2",e) < d.STALL.fadeMs) && mapScenery.placed.visible && !mapScenery.passageState?.confirmedInside
     ? ownSpan(mapScenery.guide.state) : 0;
   ny.grade.value += ((painted && !waiting ? ny.gradeTarget || 0 : 0)-ny.grade.value)*(1-Math.exp(-t*3));
@@ -7206,7 +7206,7 @@ function kb(e) {
     g = h ? null : at(zv.get(`selfdriveState`));
   __(Wy, "is-fading", !h && quiet > d.STALL.fadeMs && Number.isFinite(quiet));
   const people = Ny === "live" ? vehicleCamera.users.sample(e, n?.vEgo ?? 0, u)
-    : Ny === "sim" && !preview && Fv.get("people") !== "0" ? demoUsers(e, o) : Ay;
+    : Ny === "sim" && Fv.get("people") !== "0" ? demoUsers(e, o) : Ay;
   shownUsers = people;
   if (people.length && !roadUserFigures) roadUserFigures = new RoadUserFigures(ty.scene, ey().roadUser);
   roadUserFigures?.update(people, h || quiet > d.STALL.fadeMs ? 0 : l, (xf, yl, at) => Xe(xf, yl, 0, at), t);

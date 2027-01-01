@@ -197,14 +197,15 @@ export class PassageLayer {
     const {entry,exit} = profile;
     this.active = true;
     if(this.daylight) this.daylight.value = theme==='light' ? 1 : .08;
-    this.draw(passageKinds.tunnel,entry,exit,profile);
+    const kind = profile.underpass ? passageKinds.underpass : passageKinds.tunnel;
+    this.draw(kind,entry,exit,profile);
     this.material.color.set(theme === 'light' ? '#7f888b' : '#577081');
     this.material.opacity = 1;
     this.mesh.visible = true;
     this.badge.hidden = exit < 0;
-    const text = '모의 터널 · ' + (entry>0 ? '입구 '+Math.round(entry) : '출구까지 '+Math.max(0,Math.round(exit))) + ' m';
+    const text = (profile.underpass ? '모의 지하차도 · ' : '모의 터널 · ') + (entry>0 ? '입구 '+Math.round(entry) : '출구까지 '+Math.max(0,Math.round(exit))) + ' m';
     if(this.badge.textContent!==text) this.badge.textContent=text;
-    return this.state = {kind:passageKinds.tunnel,entry,exit,alpha:1,confirmedInside:entry<=0 && exit>=0};
+    return this.state = {kind,entry,exit,alpha:1,confirmedInside:entry<=0 && exit>=0};
   }
 
   draw(kind, entry, exit, profile=null) {

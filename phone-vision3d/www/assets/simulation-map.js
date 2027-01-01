@@ -94,14 +94,14 @@ export class SimulationMap {
   // The sidewalk ends at the corner of a street and leaves room for a ramp.
   paved(station, sign) {
     const at = ((station % circuit) + circuit) % circuit;
-    if (this.structures && at>=675 && at<=886) return false;
+    if ((at>=675 && at<=886) || at>=984 || (at>=52 && at<=200)) return false;
     return Math.abs(at - places.junction) > 15 && !(sign < 0 && (at > places.exit - 4 && at < places.exit + 150 || at > places.merge - 150 && at < places.merge + 4));
   }
 
   // Blocks that a side road or a ramp runs through stay free of houses.
   taken(station, sign) {
     const at = ((station % circuit) + circuit) % circuit, near = (from, to) => at + blockLength > from && at < to;
-    return (this.structures && (near(48,202) || near(665,891))) || near(places.junction - 12, places.junction + 12) || near(places.overpass - 16, places.overpass + 16) ||
+    return near(48,202) || near(665,891) || near(983,1056) || (sign>0 && (near(240,380) || near(429,642))) || near(places.junction - 12, places.junction + 12) || near(places.overpass - 16, places.overpass + 16) ||
       sign < 0 && (near(places.exit - 10, places.exit + 150) || near(places.merge - 150, places.merge + 10));
   }
 
@@ -118,9 +118,36 @@ export class SimulationMap {
     };
     const main = [], mainKeys = [], joints = new Map();
     for (let loop = Math.floor(from / circuit) - 1; loop <= Math.ceil(to / circuit); loop++) {
+      // Keep the coast, railway and town on the same repeating route.
+      // Only create complete features within the sampled road buffer.
+      const base = loop * circuit;
+      const pt = (at, side) => this.point(base + at, side);
+      const fits = (a,b) => base+a >= from && base+b < to;
+      if (fits(432,636)) {
+        const shore = [];
+        for (let i=0; i<=17; i++) shore.push(pt(432+12*i, 14+2*Math.sin(i*.55)));
+        for (let i=17; i>=0; i--) shore.push(pt(432+12*i, 115));
+        objects.push({...sceneryObject('water',true,[shore],0,0), marine:true});
+        for(let s=432; s<636; s+=12) {
+          const rail=[pt(s,8.8),pt(s+12,8.8),pt(s+12,9),pt(s,9)];
+          objects.push({...sceneryObject('rail',true,[rail],.85,.2), barrier:'guard_rail'});
+        }
+      }
+      if (fits(245,374)) {
+        for(const [kind,side] of [['track',15],['bank',19]]) {
+          const points=Array.from({length:13},(_,i)=>pt(245+10*i,side));
+          objects.push(sceneryObject(kind,false,[points],0,2));
+        }
+        const island=[pt(249,-8),pt(265,-8),pt(257,-9.5)];
+        objects.push(sceneryObject('island',true,[island],0,0));
+        for (let s=250; s<=370; s+=30) {
+          objects.push({...sceneryObject('lamp',false,[[pt(s,9)]],6,0),barrier:'lamp',lit:true});
+        }
+        net.signs.set('m'+(base+308),{traffic_sign:'KR:133'});
+      }
       // The demonstration route alone has a synthetic river crossing.
       const bank = loop*circuit+705;
-      if(this.structures && bank>=from && bank+144<to) {
+      if(bank>=from && bank+144<to) {
         const ring=[];
         for(const side of [1,-1]) for(let k=0;k<=12;k++) {
           const t=side>0?k:12-k;
@@ -143,14 +170,14 @@ export class SimulationMap {
             crossings.push([this.point(s - 6.4, d), this.point(s + 6.4, d)]);
           }
         } else if (name === 'overpass') {
-          if(this.structures) piers.push(...line([[6,30],[2.2,11],[-2.2,-11],[-6,-30]]));
+          piers.push(...line([[6,30],[2.2,11],[-2.2,-11],[-6,-30]]));
           add({id: 'west' + s, highway: 'primary', lanes: '4'}, line([[24, 150], [18, 90]]), [null, 'west' + s]);
           add({id: name + s, highway: 'primary', lanes: '4', bridge: 'yes', layer: '1'}, line([[18, 90], [6, 30], [-6, -30], [-18, -90]]), ['west' + s, null, null, 'east' + s]);
           add({id: 'east' + s, highway: 'primary', lanes: '4'}, line([[-18, -90], [-24, -150]]), ['east' + s, null]);
         } else {
-          const out = [[0, middle], ...Array.from({length: 16}, (_, i) => [18 + i * (this.structures ? 5.5 : 10), lane + 1.4 - 54 * (i / 15) ** 2.4])];
+          const out = [[0, middle], ...Array.from({length: 16}, (_, i) => [18 + i * 5.5, lane + 1.4 - 54 * (i / 15) ** 2.4])];
           const path = name === 'exit' ? out : out.map(([ds, d]) => [-ds, d]).reverse();
-          add({id: name + s, highway: 'trunk_link', destination: this.structures && name==='exit' ? '모의 분기' : '', oneway: 'yes'}, line(path),
+          add({id: name + s, highway: 'trunk_link', destination: name==='exit' ? '모의 분기' : '', oneway: 'yes'}, line(path),
             path.map((_, i) => i === (name === 'exit' ? 0 : path.length - 1) ? name + s : null));
         }
       }
@@ -203,13 +230,20 @@ export class SimulationMap {
 export function structurePreview(source) {
   const at = source.ego.s % circuit;
   const bridge = at >= 675 && at < 886 ? 886-at : 0;
-  const entry = 65-at, exit = 196-at;
-  const tunnel = exit > -24 ? {entry, exit,
+  const underpass = at >= 970;
+  const entry = (underpass ? 994 : 65)-at, exit = (underpass ? 1032 : 196)-at;
+  const tunnel = exit > -24 ? {entry, exit, underpass,
     center: x => -source.toEgo(source.ego.s+x,0).yl} : null;
   return {bridge,tunnel};
 }
 
 export function structureZone(s) {
   const at = ((s % circuit) + circuit) % circuit;
-  return (at>=48 && at<=202) || (at>=379 && at<=421) || (at>=665 && at<=891);
+  return at>=983 || (at>=48 && at<=202) || (at>=379 && at<=421) || (at>=665 && at<=891);
+}
+
+// Simulated pedestrians should not walk inside a portal, on a ramp or on the river.
+export function onTownStreet(s) {
+  const at = s % circuit;
+  return (at >= 240 && at <= 370) || (at >= 430 && at <= 560);
 }

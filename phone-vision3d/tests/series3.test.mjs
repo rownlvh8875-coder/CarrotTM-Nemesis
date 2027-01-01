@@ -296,3 +296,29 @@ test("a winding coastline can form two distinct bays in one tile",()=>{
  assert.ok(polygons.some(poly=>poly.every(([x,y])=>y>2)));
  assert.ok(polygons.some(poly=>poly.every(([x,y])=>x>=2 && y<=1.4)));
 });
+
+import {SimulationMap,onTownStreet,structurePreview} from "../www/assets/simulation-map.js";
+test("one simulation visits the town, coast, river bridge and both portal shapes on successive laps",()=>{
+ const map = new SimulationMap(()=>0,[5.85,-5.85]);
+ for(const base of [0,1056,2112]){
+   const visit=at=>{
+     const s=base+at;
+     map.pose({s,d:0,vd:0,v:25});
+     return structurePreview({ego:{s}});
+   };
+   assert.equal(visit(100).tunnel.underpass,false);
+   assert.equal(onTownStreet(base+100),false);
+   assert.equal(visit(300).tunnel,null);
+   assert.equal(onTownStreet(base+300),true);
+   assert.equal(map.map.net.signs.get("m"+(base+308)).traffic_sign,"KR:133");
+   for(const k of ["crossing","deck","lamp","island","track","bank"])assert.ok(map.map.objects.some(o=>o.kind===k),k);
+   visit(500);
+   assert.ok(map.map.objects.some(o=>o.marine));
+   assert.ok(map.map.objects.some(o=>o.kind==="rail"));
+   assert.ok(visit(750).bridge>0);
+   assert.ok(map.map.objects.some(o=>o.kind==="water"&&!o.marine));
+   assert.equal(onTownStreet(base+750),false);
+   assert.equal(visit(1005).tunnel.underpass,true);
+   assert.equal(visit(1045).bridge,0);
+ }
+});

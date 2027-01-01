@@ -87,6 +87,9 @@ const cases = {
     assert.equal(await page.locator("#simBar").isVisible(), false);
     await page.locator("#connectSim").click();
     await page.locator("#simBar").waitFor();
+    assert.equal(await page.evaluate(() => document.getElementById("panelStructures") === null), true);
+    assert.equal(await page.locator("#toast").isVisible(), false);
+    await page.waitForFunction(() => window.__cv.scenery.passage.mesh.visible);
     await page.locator("#simExit").click();
     await page.locator("#connect[data-kind=searching]").waitFor();
     await page.waitForTimeout(1500);
