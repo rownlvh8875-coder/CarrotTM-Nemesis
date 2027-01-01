@@ -150,3 +150,27 @@ test("a tunnel removes distant turn reminders but never an imminent turn",()=>{
  assert.equal(primaryTurn(now,tunnel),now);
  assert.ok(primaryTurn({near:false},{...tunnel,held:true}));
 });
+
+test("different tracks cannot share the lead estimate confirmation window",()=>{
+  const p=new LeadPresence();
+  const a={id:0,t:40,rangeOnly:true}, b={id:1,t:14,rangeOnly:true};
+  p.update(a,0);p.update(a,250);p.update(a,500);
+  assert.equal(p.update(b,600),null);
+  p.update(b,850);p.update(b,1050);
+  assert.equal(p.update(b,1200),b);
+  p.update(null,1600);
+  assert.equal(p.update(a,1650),null);
+  const measured={id:2,t:15,rangeOnly:false};
+  assert.equal(p.update(measured,1660),measured);
+  assert.equal(p.update(b,1670),null);
+  assert.equal(p.update(measured,1680),measured);
+  assert.equal(p.update({...measured,rangeOnly:true},1700)?.t,15);
+});
+
+test("no lead estimate survives a clock reset or a render pause beyond hold",()=>{
+  const p=new LeadPresence(), a={id:1,t:29,rangeOnly:true};
+  for(let i=0;i<=600;i+=100)p.update(a,i);
+  assert.equal(p.update(a,2200),null);
+  for(let i=2300;i<=2800;i+=100)p.update(a,i);
+  assert.equal(p.update(null,0),null);
+});

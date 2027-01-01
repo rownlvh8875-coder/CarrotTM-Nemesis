@@ -124,12 +124,16 @@ export class LeadPresence {
   constructor() { this.reset(); }
 
   reset() {
-    this.since = this.seenAt = this.shownAt = null;
+    this.since = this.seenAt = this.shownAt = this.trackId = null;
     this.kept = null;
   }
 
-  // lead: { metres, rangeOnly, ... } or null. Returns what to show, or null.
+  // Only bridge momentary losses on the same tracked vehicle. The clock can
+  // jump on a replay seek or a resume with no frames in between.
   update(lead, now) {
+    if ((this.seenAt !== null && (now < this.seenAt || now-this.seenAt > LEAD_HOLD.keepMs)) ||
+        (lead && this.trackId != null && lead.id !== this.trackId)) this.reset();
+    if (lead) this.trackId = lead.id;
     if (lead && !lead.rangeOnly) {
       this.since = this.seenAt = this.shownAt = now;
       this.kept = null;
