@@ -97,6 +97,7 @@ public final class MapGateway {
     // Return ordinary roads as well as passages in the same bounded request.
     return "[out:json][timeout:15];(" + road + bounds + ";" +
         "node[\"highway\"~\"^(crossing|traffic_signals)$\"]" + bounds + ";" +
+        "node[\"man_made\"=\"bridge_pier\"]" + bounds + ";" +
         "way[\"building\"]" + bounds + ";" +
         "relation[\"building\"][\"type\"=\"multipolygon\"]" + bounds + ";" +
         "way[\"footway\"~\"^(sidewalk|crossing)$\"]" + bounds + ";" +

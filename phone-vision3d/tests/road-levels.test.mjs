@@ -152,3 +152,15 @@ test("parapets stay off uncertain decks and fade at a measured end", async()=>{
   assert.equal(parapet(70,67,1),3/7);
   assert.equal(parapet(0,-8,1),0);
 });
+
+test("mapped piers attach only beneath one unambiguous deck",async()=>{
+  const {assignPiers}=await import("../www/assets/road-levels.mjs");
+  const d={kind:"deck",width:10,center:[0,0],radius:15,way:{scale:1,level:1},raise:1,rings:[[[-15,0,1],[15,0,1]]]};
+  assignPiers([d,{...d,way:{scale:1,level:2}}],[[0,0]]);
+  assert.equal(d.piers,undefined);
+  assignPiers([d],[[0,0],[2,17]]);
+  assert.deepEqual(d.piers,[[0,0]]);
+  const geo=deckGeometry({Geometry,Attribute},d);
+  assert.equal(geo.attributes.position.count,40);
+  assert.ok(geo.attributes.position.array.every(Number.isFinite));
+});

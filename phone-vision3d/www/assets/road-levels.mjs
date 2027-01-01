@@ -344,6 +344,20 @@ export function deckGeometry(engine, item) {
       indices.push(q, r, q + 8, r, r + 8, q + 8);
     }
   }
+  if (item.raise === 1) for (const [x,y] of item.piers ?? []) {
+    const base=vertices.length/3;
+    for(let k=0;k<8;k++){
+      const a=k*Math.PI/4;
+      for(const h of [0,rise-.9,rise]){
+        const radius=(h===rise?1.5:.74)/item.way.scale;
+        vertices.push(x-item.center[0]+radius*Math.cos(a),h,item.center[1]-y+radius*Math.sin(a));
+        const light=(.72+.2*Math.cos(a))*(h===rise?.55:1);
+        colors.push(light,light,light);
+      }
+      const p=base+k*3,q=base+(k+1)%8*3;
+      for(let i=0;i<2;i++) indices.push(p+i,q+i,p+i+1,q+i,q+i+1,p+i+1);
+    }
+  }
   const geometry = new engine.Geometry();
   geometry.setAttribute("position", new engine.Attribute(new Float32Array(vertices), 3));
   geometry.setAttribute("color", new engine.Attribute(new Float32Array(colors), 3));
@@ -409,4 +423,21 @@ export function parapet(span,x,reliability) {
   const edge = Math.min(1,Math.max(0,(reliability-.5)*2));
   const end = Math.min(1,Math.max(0,(span-x)/7));
   return span>0 ? edge*end : 0;
+}
+
+// Do not generate regularly spaced supports. A mapped pier must fall inside
+// one known full-height span, away from the taper and stacked alternatives.
+export function assignPiers(items, points) {
+  const decks=items.filter(d=>d.kind==="deck" && d.way.level>0);
+  for(const [x,y] of points) {
+    let owner;
+    for(const d of decks) {
+      if (Math.hypot(x-d.center[0],y-d.center[1])>d.radius+d.width/2) continue;
+      const path=d.rings[0], hit=nearest({points:path},x,y);
+      if (!hit || hit.away>d.width/2 || Math.min(path[hit.index][2],path[hit.index+1][2])<.999) continue;
+      if (owner && owner.way!==d.way) {owner=null;break;}
+      owner=d;
+    }
+    if(owner) (owner.piers ??= []).push([x,y]);
+  }
 }

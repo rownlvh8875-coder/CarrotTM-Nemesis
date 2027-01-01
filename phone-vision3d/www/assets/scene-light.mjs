@@ -104,7 +104,7 @@ export function shadeGeometry(engine, items, scale) {
       }
       for (let i = 0; i < n; i++) quad(inner[i], outer[i], outer[(i + 1) % n], inner[(i + 1) % n]);
     } else if (item.kind === "deck" && item.raise > 0) {
-      const path = item.rings[0].filter(p => p[2] >= .999), half = item.width / 2, soft = 2.2 / scale;
+      const path = item.rings[0].filter(p => p[2] >= .999), half = item.width / 2, soft = Math.min(half*.8,(1.7 + .5*item.raise) / scale);
       let before = null;
       for (let i = 0; i < path.length && path.length > 1; i++) {
         const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;

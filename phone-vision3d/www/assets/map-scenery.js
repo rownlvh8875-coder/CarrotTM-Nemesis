@@ -1,5 +1,5 @@
 import { themes } from './fsd-look.mjs';
-import { RoadNet, RoadGuide, roadWay, signalPoint, deckPath, deckSections, deckGeometry, junctionPatches, crossingAcross } from './road-levels.mjs';
+import { RoadNet, RoadGuide, roadWay, signalPoint, deckPath, deckSections, deckGeometry, assignPiers, junctionPatches, crossingAcross } from './road-levels.mjs';
 import { wallFields, addWindows, shadeGeometry } from './scene-light.mjs';
 import { goreGeometry, hatchGeometry } from './ramp-gore.mjs';
 import {nearLane, conflictsWithLane, surfaceRoad, roadWidth, roadSections, roadGeometry, markedCrossing, crossingPoint, crossingGeometry} from './surface-roads.mjs';
@@ -173,7 +173,7 @@ export function parseSceneryMap(input) {
   const objects = [];
   const passages = [];
   const count = { building: 0, sidewalk: 0, passage: 0, road: 0, crossing: 0, bridge: 0 };
-  const net = new RoadNet(), crossingPoints = [], signals = [];
+  const net = new RoadNet(), crossingPoints = [], signals = [], piers = [];
   let roadPoints=0;
   let origin = null;
   let passagePoints = 0;
@@ -181,6 +181,7 @@ export function parseSceneryMap(input) {
     if (feature?.type !== 'Feature') continue;
     const p = feature.properties || {};
     if (feature.geometry?.type === 'Point') {
+      if (p.man_made === 'bridge_pier' && piers.length < 128 && validPosition(...feature.geometry.coordinates)) piers.push(feature.geometry.coordinates);
       if (signalPoint(p) && validPosition(...feature.geometry.coordinates)) signals.push(feature.geometry.coordinates);
       if (crossingPoint(p) && validPosition(...feature.geometry.coordinates)) crossingPoints.push(feature.geometry.coordinates);
       continue;
@@ -272,6 +273,10 @@ export function parseSceneryMap(input) {
   }
   if (origin) net.signals = signals.map(([lon, lat]) => mercator(lon, lat)).map(([x, y]) => [x - origin[0], y - origin[1]]);
   addRoadLevels(net, objects, count, crossingPoints);
+  if (origin && piers.length) assignPiers(objects, piers.map(([lon,lat])=>{
+    const [x,y]=mercator(lon,lat);
+    return [x-origin[0],y-origin[1]];
+  }));
   if (!objects.length && !passages.length) throw new Error('도로·건물·보도 또는 차량용 터널·절개지 좌표를 찾지 못했습니다.');
   return {
     origin, objects, passages, count, net,
@@ -557,10 +562,10 @@ export class SceneryMapLayer {
     // Two passes would rebuild both materials in every frame.
     this.deck.forceSinglePass = this.crossing.forceSinglePass = true;
     this.deck.onBeforeCompile = shader => {
-      shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying float vAway;\nvoid main() {')
-        .replace('#include <project_vertex>', '#include <project_vertex>\n\tvAway = -mvPosition.z;');
-      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying float vAway;\nvoid main() {')
-        .replace('#include <color_fragment>', '#include <color_fragment>\n\tdiffuseColor.a *= smoothstep(30.0, 58.0, vAway);\n\tif (diffuseColor.a < 0.01) discard;');
+      shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying float vAway, vSide;\nvoid main() {')
+        .replace('#include <project_vertex>', '#include <project_vertex>\n\tvAway = -mvPosition.z; vSide = mvPosition.x;');
+      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying float vAway, vSide;\nvoid main() {')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n\tdiffuseColor.a *= smoothstep(5.0, 16.0, vAway) * mix(smoothstep(15.0, 36.0, vAway), 1.0, smoothstep(0.20, 0.65, abs(vSide)/max(1.0,vAway)));\n\tif (diffuseColor.a < 0.01) discard;');
     };
     // Empty and unseen: lets the app prepare every material before the first house, crossing or bridge.
     // The same attributes as the real shapes: the shader depends on them.
