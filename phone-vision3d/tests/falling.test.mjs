@@ -37,5 +37,5 @@ test("it starts and ends softly, one kind after the other, never in a tunnel", (
   run(rain, { quality: "low" }, .1); assert.ok(falling.geometry.drawRange.count < many / 2);
 });
 test("the simulated drive has dry road, rain and snow", () => {
-  assert.deepEqual([10, 60, 80, 100, 118].map(t => fallingDemo(t).kind), [null, "rain", null, "snow", null]);
+  assert.deepEqual([10, 78, 95, 108, 118].map(t => fallingDemo(t).kind), [null, "rain", null, "snow", null]);
 });

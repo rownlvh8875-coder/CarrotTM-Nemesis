@@ -2,6 +2,7 @@ import { themes } from './fsd-look.mjs';
 import { RoadNet, RoadGuide, roadWay, signalPoint, deckPath, deckSections, deckGeometry, junctionPatches, crossingAcross } from './road-levels.mjs';
 import { wallFields, addWindows, shadeGeometry } from './scene-light.mjs';
 import {nearLane, conflictsWithLane, surfaceRoad, roadWidth, roadSections, roadGeometry, markedCrossing, crossingPoint, crossingGeometry} from './surface-roads.mjs';
+import { addStreetLook, streetJoints, streetMouths } from './street-marks.mjs';
 import { passageTags } from './passage-tags.js';
 import { PassageLayer } from './passage-layer.js';
 
@@ -109,6 +110,7 @@ export function sceneryObject(kind, closed, rings, height, width) {
 
 // Bridges, the inside of junctions and crossings marked as points. They need the finished road net.
 export function addRoadLevels(net, objects, count, crossingPoints = []) {
+  streetJoints(net);
   for (const way of net.ways) {
     if (!way.deck) continue;
     count.bridge++;
@@ -139,15 +141,19 @@ export function addRoadLevels(net, objects, count, crossingPoints = []) {
 }
 
 function patchGeometry(engine, item) {
-  const vertices = [0, -.008, 0], colors = [1, 1, 1], indices = [];
+  const vertices = [0, -.0045, 0], colors = [1, 1, 1], lay = [0, 0, 0, 0], indices = [], scale = item.way?.scale ?? 1;
   for (let i = 0; i <= 20; i++) {
-    vertices.push(Math.cos(i * Math.PI / 10) * item.radius, -.008, -Math.sin(i * Math.PI / 10) * item.radius);
+    const x = Math.cos(i * Math.PI / 10) * item.radius, y = Math.sin(i * Math.PI / 10) * item.radius;
+    vertices.push(x, -.0045, -y);
+    lay.push(x * scale, y * scale, 0, 0);
     colors.push(1, 1, 1);
     if (i) indices.push(0, i, i + 1);
   }
   const geometry = new engine.Geometry();
   geometry.setAttribute('position', new engine.Attribute(new Float32Array(vertices), 3));
   geometry.setAttribute('color', new engine.Attribute(new Float32Array(colors), 3));
+  geometry.setAttribute('lay', new engine.Attribute(new Float32Array(lay), 4));
+  geometry.setAttribute('clear', new engine.Attribute(new Float32Array(lay.length / 4), 1));
   geometry.setIndex(indices);
   return geometry;
 }
@@ -330,7 +336,7 @@ function buildingGeometry(engine, item, scale) {
   const y = item.height;
 
   const shade=item.shade ?? .5;
-  const red=.90+.19*shade, blue=1.06-.23*shade;
+  const [red, green, blue] = wallTones[Math.min(wallTones.length - 1, Math.floor(shade * wallTones.length))];
   const cap = footprint(engine, item);
   const capPosition = cap.getAttribute('position');
   const capIndex = cap.getIndex();
@@ -353,7 +359,7 @@ function buildingGeometry(engine, item, scale) {
       for (const [point, top, along] of [[a, false, 0], [b, false, 1], [a, true, 0], [b, false, 1], [b, true, 1], [a, true, 0]]) {
         positions.push(point[0], top ? y : 0.02, point[1]);
         const light = orientation * (top ? 1 : 0.73);
-        colors.push(light*red, light, light*blue);
+        colors.push(light*red, light*green, light*blue);
         facade.push(along * fields.count, top ? item.levels ?? Math.max(1, Math.round(y / 3.3)) : 0, fields.type);
       }
     }
@@ -366,13 +372,23 @@ function buildingGeometry(engine, item, scale) {
   return geometry;
 }
 
-function sidewalkGeometry(engine, item) {
+// Quiet paints of Korean houses: cream, white, beige, pale blue, light brick.
+const wallTones = [[1.03, .99, .90], [1.02, 1.02, 1.01], [1, .93, .82], [.90, .96, 1.03], [.99, .87, .78]];
+
+function sidewalkGeometry(engine, item, scale = 1) {
   // A diffuse GPS or an old footway must not cover the observed road.
-  if (item.closed) return footprint(engine, item).rotateX(-Math.PI / 2).translate(0, -0.005, 0);
+  if (item.closed) {
+    const plain = footprint(engine, item).rotateX(-Math.PI / 2).translate(0, -0.005, 0), n = plain.getAttribute('position').count;
+    plain.setAttribute('lay', new engine.Attribute(new Float32Array(n * 4), 4));
+    plain.setAttribute('clear', new engine.Attribute(new Float32Array(n), 1));
+    return plain;
+  }
   const positions = [];
+  const lay = [];
   const indices = [];
   const path = item.rings[0];
-  const half = item.width / 2;
+  const half = item.width / 2, side = half * scale;
+  let along = 0;
   for (let i = 0; i < path.length; i++) {
     const before = path[Math.max(0, i - 1)];
     const after = path[Math.min(path.length - 1, i + 1)];
@@ -383,6 +399,8 @@ function sidewalkGeometry(engine, item) {
     const y = path[i][1] - item.center[1];
     positions.push(x - dy / length * half, -0.005, -(y + dx / length * half),
       x + dy / length * half, -0.005, -(y - dx / length * half));
+    if (i) along += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]) * scale;
+    lay.push(-side, along, side, -1, side, along, side, -1);
     if (i) {
       const a = (i - 1) * 2;
       indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
@@ -390,6 +408,8 @@ function sidewalkGeometry(engine, item) {
   }
   const geometry = new engine.Geometry();
   geometry.setAttribute('position', new engine.Attribute(new Float32Array(positions), 3));
+  geometry.setAttribute('lay', new engine.Attribute(new Float32Array(lay), 4));
+  geometry.setAttribute('clear', new engine.Attribute(new Float32Array(lay.length / 4), 1));
   geometry.setIndex(indices);
   return geometry;
 }
@@ -447,6 +467,10 @@ export class SceneryMapLayer {
     this.crossing = new engine.BasicMaterial({color:'#ced5dc', side:2, transparent:true, opacity:.76, depthWrite:false});
     this.road = new engine.BasicMaterial({color: '#303943', vertexColors:true, side:2});
     this.sidewalk = new engine.BasicMaterial({color: '#626b75', side: 2});
+    this.wet = { value: 0 };
+    this.wetSky = { value: [.6, .65, .7] };
+    addStreetLook(this.road, this);
+    addStreetLook(this.sidewalk, this, { paving: true });
     // A road overhead clears away before it comes between the camera and the car.
     this.deck = new engine.BasicMaterial({color: '#3a434e', vertexColors:true, side:2, transparent:true});
     // Two passes would rebuild both materials in every frame.
@@ -459,9 +483,9 @@ export class SceneryMapLayer {
     };
     // Empty and unseen: lets the app prepare every material before the first house, crossing or bridge.
     // The same attributes as the real shapes: the shader depends on them.
-    for (const [material, ...names] of [[this.wall, 'color', 'normal', 'facade'], [this.shade, 'color'], [this.road, 'color'], [this.sidewalk], [this.crossing], [this.deck, 'color']]) {
+    for (const [material, ...names] of [[this.wall, 'color', 'normal', 'facade'], [this.shade, 'color'], [this.road, 'color', 'lay', 'clear'], [this.sidewalk, 'lay', 'clear'], [this.crossing], [this.deck, 'color']]) {
       const empty = new engine.Geometry();
-      const size = name => material === this.shade && name === 'color' ? 4 : 3;
+      const size = name => name === 'lay' || material === this.shade && name === 'color' ? 4 : name === 'clear' ? 1 : 3;
       for (const name of ['position', ...names]) empty.setAttribute(name, new engine.Attribute(new Float32Array(3 * size(name)), size(name)));
       const ready = new engine.Mesh(empty, material);
       ready.visible = false;
@@ -597,6 +621,7 @@ export class SceneryMapLayer {
       keep.add(item);
     }
     this.removeMeshes(keep);
+    this.ownWays = (this.map.net?.ways ?? []).filter(way => way.joints?.length && this.guide.own(way));
     // Other mapped roads near the car: no tree may stand on them.
     this.streets = [];
     for (const item of keep) {
@@ -609,6 +634,11 @@ export class SceneryMapLayer {
     // Nearest first, spread over the next frames: a new district must not hold one up.
     this.waiting = [...keep].filter(item => !this.meshes.has(item));
     this.waitingScale = pose.scale;
+  }
+
+  // Where streets and ramps meet the own road ahead: there its kerb is open.
+  mouths() {
+    return this.placed.visible && this.pose && !this.underground && this.ownWays?.length ? streetMouths(this.ownWays, this.pose, this.map.origin) : null;
   }
 
   // Shapes for at most this many milliseconds, but always one.
@@ -747,7 +777,7 @@ export class SceneryMapLayer {
       }
       material.opacity = alpha;
     }
-    this.crossing.opacity=alpha*.6;
+    this.crossing.opacity=alpha*.8;
     this.deck.opacity=alpha;
     this.shade.opacity=alpha*this.shadeLevel;
     const badgeState = state || this.placed.visible ? this.source : 'empty';

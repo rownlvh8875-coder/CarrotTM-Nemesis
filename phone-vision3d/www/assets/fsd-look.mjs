@@ -8,7 +8,7 @@ const shared = {
 export const themes = {
   dark: {
     ...shared,
-    sky: "#1D232B", skyTop: "#0B0E13", ground: "#141B18", hill: "#161C22",
+    sky: "#25364A", skyTop: "#0A1122", ground: "#17241C", hill: "#1A2738",
     road: "#262C34", kerb: "#101419", verge: "#1B211F",
     lane: "#F3F6F9", edge: "#8793A0",
     roadFlow: .10, roadGrain: .16,
@@ -20,14 +20,14 @@ export const themes = {
     carBody: "#8C959F", leadBody: "#D5DBE1",
     carGlass: "#0F1318", carTire: "#08090B", carTrim: "#14171B", carRim: "#6E767F",
     post: "#5C646E", shadow: .6,
-    building: "#2B323B", mapRoad: "#20262D", deck: "#3C4550", sidewalk: "#1B2027", crossing: "#AEB8C2",
-    scenery: { Trunk: "#22262B", Leaf: "#22332A", LeafDark: "#1A2821", Wall: "#1E232B",
+    building: "#2B323B", mapRoad: "#272D35", deck: "#3C4550", sidewalk: "#2A3038", crossing: "#AEB8C2",
+    scenery: { Trunk: "#22262B", Leaf: "#264032", LeafDark: "#1C3126", Wall: "#1E232B",
       WallB: "#181C22", Window: "#33404F", Roof: "#15191E" },
   },
   light: {
     ...shared,
-    sky: "#E8EDF0", skyTop: "#B9D0E6", ground: "#A3B589", hill: "#93A9B8",
-    road: "#4C5056", kerb: "#BFC3BE", verge: "#A9AF9A",
+    sky: "#DDEBF6", skyTop: "#74B0E8", ground: "#93B56C", hill: "#7C9FBC",
+    road: "#4C5056", kerb: "#BFC3BE", verge: "#A3B38A",
     lane: "#FFFFFF", edge: "#D3D8DD",
     roadFlow: .08, roadGrain: .15,
     pathIdle: "#A4ADB8", text: "#1D1D1F", muted: "rgba(60,60,67,0.80)",
@@ -38,8 +38,8 @@ export const themes = {
     carBody: "#C6CBD1", leadBody: "#F7F9FB",
     carGlass: "#3A424B", carTire: "#23272C", carTrim: "#454C54", carRim: "#B9C0C7",
     post: "#A7AEB6", shadow: .34,
-    building: "#E4E7EA", mapRoad: "#6A6E74", deck: "#A9AEB4", sidewalk: "#C2C5C0", crossing: "#F4F6F7",
-    scenery: { Trunk: "#7C7168", Leaf: "#6F9155", LeafDark: "#4F7549", Wall: "#F2F4F6",
+    building: "#E4E7EA", mapRoad: "#4E5258", deck: "#A9AEB4", sidewalk: "#CFCBC0", crossing: "#F4F6F7",
+    scenery: { Trunk: "#7C7168", Leaf: "#6DA043", LeafDark: "#48803C", Wall: "#F2F4F6",
       WallB: "#DDE1E6", Window: "#A9B7C7", Roof: "#CED3D9" },
   },
 };

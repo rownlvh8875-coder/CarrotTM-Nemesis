@@ -1,6 +1,7 @@
 // The map is a ground reference. Never turn an overpass, ramp on another
 // level, underground road, parking aisle or path into a surface intersection.
 import { isMotorRoad } from "./passage-tags.js";
+import { atJoints, finePath, laneCode } from "./street-marks.mjs";
 
 export function surfaceRoad(p) {
   const get=key=>p?.[key] ?? p?.tags?.[key];
@@ -61,9 +62,14 @@ export function roadSections(points,scale) {
 
 // Bound miters at sharp turns. Elevation is between the background plane
 // and sensor asphalt. No directions, lane markings or inferred stop lines.
-export function roadGeometry(engine,item) {
-  const path=item.rings[0],half=item.width*.5;
-  const vertices=[], colors=[], indices=[];
+export function roadGeometry(engine,item,scale=item.way?.scale ?? 1) {
+  const way=item.way,reach=item.radius+item.width+30/scale;
+  const joints=(way?.joints ?? []).filter(({point,arms}) => arms && Math.hypot(point[0]-item.center[0],point[1]-item.center[1])<reach);
+  const path=finePath(item.rings[0],joints,scale),half=item.width*.5;
+  // A street of lower rank lies a little deeper, so that two lines never fight for one place.
+  const ground=way?.link ? -.015 : way?.minor ? -.0125 : -.010, code=laneCode(way);
+  const vertices=[], colors=[], indices=[], lay=[], clear=[];
+  let along=0;
   function normal(a,b) {
     const dx=b[0]-a[0], dy=b[1]-a[1], len=Math.hypot(dx,dy)||1;
     return [-dy/len,dx/len];
@@ -77,10 +83,16 @@ export function roadGeometry(engine,item) {
     const edge=i===0?b:a;
     const extent=half/Math.max(.65,nx*edge[0]+ny*edge[1]);
     const x=p[0]-item.center[0], y=p[1]-item.center[1];
-    for(const step of [-1,-.91,.91,1]) {
-      vertices.push(x+nx*extent*step,-.010,-y-ny*extent*step);
-      const tint=Math.abs(step)===1?1.28:1;
+    if(i) along+=Math.hypot(p[0]-path[i-1][0],p[1]-path[i-1][1])*scale;
+    const {extra,open,steep,lines}=atJoints(p[0],p[1],joints,scale);
+    const wide=extra.map(m => 1+m/(half*scale)),kerb=wide.map((w,k) => Math.min(.09*steep[k],w*.5));
+    for(const [step,side,outer] of [[-wide[0],0,1],[kerb[0]-wide[0],0,0],[wide[1]-kerb[1],1,0],[wide[1],1,1]]) {
+      const edge=outer && !open[side];
+      vertices.push(x+nx*extent*step,ground+(edge ? .002 : 0),-y-ny*extent*step);
+      const tint=edge?1.5:1;
       colors.push(tint,tint,tint);
+      lay.push(step*half*scale,along,half*scale,code);
+      clear.push(lines);
     }
     if (i) for(let k=0;k<3;k++){
       const base=(i-1)*4+k;
@@ -90,6 +102,8 @@ export function roadGeometry(engine,item) {
   const geo=new engine.Geometry();
   geo.setAttribute('position',new engine.Attribute(new Float32Array(vertices),3));
   geo.setAttribute('color',new engine.Attribute(new Float32Array(colors),3));
+  geo.setAttribute('lay',new engine.Attribute(new Float32Array(lay),4));
+  geo.setAttribute('clear',new engine.Attribute(new Float32Array(clear),1));
   geo.setIndex(indices);
   return geo;
 }

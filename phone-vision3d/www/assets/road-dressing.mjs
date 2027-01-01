@@ -5,14 +5,23 @@ import { hillHeight, chevrons, chevronSpots } from "./fsd-look.mjs";
 
 const steps = 160, radius = 370;
 
+/** The colour the ground fades to far away. */
+export const farHaze = look => new Color(look.sky).lerp(new Color(look.ground), .3);
+
 export class Hills {
   constructor(scene, theme) {
     const at = [], index = [];
     for (let i = 0; i <= steps; i++) {
       const angle = i / steps * Math.PI * 2, x = Math.sin(angle) * radius, z = Math.cos(angle) * radius;
       // The foot has the colour of the haze, so the far edge of the ground does not show.
-      at.push(x, -2, z, x, 9, z, x, hillHeight(angle), z);
+      at.push(x, -2, z, x, 9, z, x, hillHeight(angle) * 1.25, z);
       if (i < steps) for (const v of [3 * i, 3 * i + 1]) index.push(v, v + 3, v + 1, v + 1, v + 3, v + 4);
+    }
+    // A lower, greener range in front of the blue one.
+    for (let i = 0; i <= steps; i++) {
+      const angle = i / steps * Math.PI * 2, x = Math.sin(angle) * radius * .92, z = Math.cos(angle) * radius * .92, v = 3 * (steps + 1 + i);
+      at.push(x, -2, z, x, 5, z, x, 4 + hillHeight(angle * 2 + 1.3) * .5, z);
+      if (i < steps) for (const k of [v, v + 1]) index.push(k, k + 3, k + 1, k + 1, k + 3, k + 4);
     }
     const shape = new Geometry();
     shape.setAttribute("position", new Attribute(new Float32Array(at), 3));
@@ -27,9 +36,10 @@ export class Hills {
   }
 
   setTheme(theme) {
-    const colour = this.mesh.geometry.attributes.color, sky = new Color(theme.sky), top = new Color(theme.hill);
+    const colour = this.mesh.geometry.attributes.color, top = new Color(theme.hill);
+    const near = new Color(theme.hill).lerp(new Color(theme.ground), .55), haze = farHaze(theme), foot = haze.clone().lerp(near, .3);
     for (let i = 0; i < colour.count; i++) {
-      const c = i % 3 === 2 ? top : sky;
+      const front = i >= colour.count / 2, c = i % 3 === 2 ? front ? near : top : front && i % 3 === 1 ? foot : haze;
       colour.setXYZ(i, c.r, c.g, c.b);
     }
     colour.needsUpdate = true;

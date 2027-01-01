@@ -1,6 +1,6 @@
 import { SteadyPose } from "./steady-pose.mjs";
 import { themes, pathBand, leadSpot } from "./fsd-look.mjs";
-import { Hills, PathArrows } from "./road-dressing.mjs";
+import { farHaze, Hills, PathArrows } from "./road-dressing.mjs";
 import { connectKind, pickHost, scanDue, mayOpenPanel, ConnectCard, PhonePanel } from "./connect-flow.mjs";
 import { ApproachCue, LeadPresence, LeadReadout, driveFrame, leadLabel } from "./drive-view.mjs";
 import { bindUpdates, updateAllowed } from './phone-updates.mjs';
@@ -20,6 +20,8 @@ import { RoadUserFigures } from './road-user-figures.mjs';
 import { carFinish } from "./car-finish.mjs";
 import { LeadBrake, LeadBrakeGlow } from "./lead-brake.mjs";
 import { CutIn, CutInWay } from "./cut-in.mjs";
+import { Backdrop } from "./backdrop.mjs";
+import { mouthAt } from "./street-marks.mjs";
 import { duskLook } from "./dusk.mjs";
 import { junctionAhead, pictureService, SignalPictures } from "./signal-pictures.mjs";
 import { dry, Falling, fallingDemo, fallingNow, greyShare, greySky } from "./falling.mjs";
@@ -249,7 +251,7 @@ var d = {
     default: `full`,
     shadow: { treeM: [5.6, 6.6], clearM: 0.3, strength: 1.3 },
   },
-  SKY: { radiusM: 390, topDeg: 38, curve: 0.7 },
+  SKY: { radiusM: 390, topDeg: 26, curve: 0.75 },
   ROAD_FLOW: {
     cellsM: [7, 19],
     laneM: 3.4,
@@ -2982,6 +2984,7 @@ var Lm = class {
       this.ground.position.set(0, -0.02, -250),
       (this.ground.renderOrder = -10),
       this.scene.add(this.ground),
+      (this.backdrop = new Backdrop(this.sky.material, this.groundMat)),
       (this.hills = new Hills(this.scene, t)),
       (this.frameAvg = 1 / 60),
       (this.slowFor = 0),
@@ -3011,7 +3014,7 @@ var Lm = class {
       o.copy(t).lerp(r, Math.max(0, Math.min(1, s / n.topDeg)) ** n.curve),
         a.setXYZ(e, o.r, o.g, o.b);
     }
-    (a.needsUpdate = !0), this.hemi.groundColor.set(e.ground), this.hills?.setTheme(look);
+    (a.needsUpdate = !0), this.hemi.groundColor.set(e.ground), this.hills?.setTheme({ ...look, ground: e.ground }), this.backdrop?.setHaze(farHaze({ ...look, ground: e.ground }));
     let s = e === d.THEMES.light;
     (this.hemi.intensity = s ? 0.45 : 0.35), (this.scene.environmentIntensity = s ? 0.36 : 0.3);
   }
@@ -3672,7 +3675,7 @@ vFlow = vec2(-position.z, -position.x);`,
       a += 1;
       let r = Jm(n, Z, this.rsEdges[t]),
         i = 0.9 * Math.max(0.3, Math.min(1, (2.5 - n.std) / 1.8));
-      this.lines.setRibbon(4 + t, r, o, o, this.edgeColor, (e, t) => i * Xm(t));
+      this.lines.setRibbon(4 + t, r, o, o, this.edgeColor, (e, x) => i * Xm(x) * (1 - 0.8 * mouthAt(this.mouths, x, t)));
     }
     (this.edgeCount = a), this.lines.commit(), this.updateKerbs(e);
     let s = this.boundary(e, `left`),
@@ -3710,7 +3713,11 @@ vFlow = vec2(-position.z, -position.x);`,
         m = -1;
       if (d) for (let e = 0; e < qm; e += 1) f.valid[e] && (m = e);
       let h = (1 + t * 3) * l;
+      const side = t, shut = top, stone = this.kerbOpen ??= new J(), plain = s, upper = c;
       for (let e = 0; e < qm; e += 1) {
+        // A street or a ramp joins here: asphalt instead of a kerb.
+        const open = m < 1 ? 0 : mouthAt(this.mouths, Z[Math.min(e, m)], side), top = shut * (1 - open);
+        const s = open ? stone.copy(plain).lerp(this.roadColor, open) : plain, c = open ? (this.vergeOpen ??= new J()).copy(upper).lerp(this.roadColor, open) : upper;
         let t = h + e * 2,
           r = t + l,
           u = r + l;
@@ -3732,12 +3739,12 @@ vFlow = vec2(-position.z, -position.x);`,
           w = f.yl[d] + S * a,
           T = Z[d] + x * o,
           E = f.yl[d] + S * o;
-        n.writeVert(t, C, w, 0, s, 0),
-          n.writeVert(t + 1, C, w, top, c, 0),
-          n.writeVert(r, C, w, top, c, 0),
-          n.writeVert(r + 1, T, E, top, c, 0),
-          n.writeVert(u, T, E, top, c, 0),
-          n.writeVert(u + 1, T, E, 0, s, 0);
+        n.writeVert(t, C, w, 0, s, open),
+          n.writeVert(t + 1, C, w, top, c, open),
+          n.writeVert(r, C, w, top, c, open),
+          n.writeVert(r + 1, T, E, top, c, open),
+          n.writeVert(u, T, E, top, c, open),
+          n.writeVert(u + 1, T, E, 0, s, open);
       }
     }
   }
@@ -6249,7 +6256,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "2.51.0";
+const appVersion = "2.52.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7213,7 +7220,14 @@ function kb(e) {
     }),
     !h && n && ((Vv = (Vv + n.vEgo * t) % Hv), ny.setTravel(Vv, n.vEgo, t),
       Number.isFinite(n.steerDeg) &&
-        ty.hills.turn(-(n.vEgo * t * Math.tan((n.steerDeg / (Oy.steerRatio || 15)) * Math.PI / 180)) / santaFe.wheelbase));
+        ty.hills.turn((n.vEgo * t * Math.tan((n.steerDeg / (Oy.steerRatio || 15)) * Math.PI / 180)) / santaFe.wheelbase));
+  ty.backdrop.move(h || !n ? 0 : n.vEgo * t, h || !Number.isFinite(n?.steerDeg) ? 0 : (n.vEgo * t * Math.tan((n.steerDeg / (Oy.steerRatio || 15)) * Math.PI / 180)) / santaFe.wheelbase, t);
+  const overhead = fallingHere();
+  // Without an answer of the weather service some fair weather clouds are only scenery.
+  ty.backdrop.setting({ cover: overhead === dry ? .32 : overhead.cloud, night: Zv !== "light", low: thermalEffects === d.QUALITY.levels.low }, t);
+  ny.mouths = mapScenery.mouths();
+  mapScenery.wet.value = ny.wet.value;
+  mapScenery.wetSky.value = ny.wetSky.value;
   ny.wet.value = falling.update(fallingHere(), {
     shown: h || mapScenery.passageState?.confirmedInside ? 0 : a, speed: n?.vEgo ?? 0,
     quality: thermalEffects === d.QUALITY.levels.low ? "low" : thermalEffects === d.QUALITY.levels.medium ? "medium" : "high", light: Zv === "light",

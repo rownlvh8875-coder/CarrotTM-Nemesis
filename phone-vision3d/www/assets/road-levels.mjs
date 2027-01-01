@@ -55,13 +55,14 @@ export function roadWay(p) {
   const deck = elevatedRoad(p), covered = passageTags(p);
   const under = !!covered && covered.kind !== "cutting";
   const layer = Number(get("layer") ?? 0) || 0;
-  const oneway = String(get("oneway") ?? "");
+  const oneway = String(get("oneway") ?? ""), lanes = Number(get("lanes"));
   return {
     kind, link: kind.endsWith("_link"), minor: minor.has(kind), deck: !!deck,
     level: under ? Math.min(-1, layer) : deck ? deck.layer : layer,
     // A bridge without a layer: the car can be on it, nothing can be said about its height.
     vague: !!deck && deck.layer === 0,
     name: deck?.name ?? "", width: roadWidth(p), measured: get("lanes") != null || get("width") != null,
+    lanes: Number.isInteger(lanes) && lanes >= 1 && lanes <= 10 ? lanes : null,
     direction: oneway === "-1" ? -1 : ["yes", "1", "true"].includes(oneway) || kind === "motorway" ? 1 : 0,
     arrows: { "1": laneArrows(get("turn:lanes:forward") ?? (oneway && oneway !== "no" ? get("turn:lanes") : null)),
       "-1": laneArrows(get("turn:lanes:backward")) },
@@ -356,7 +357,8 @@ export function junctionPatches(net) {
     if (list.length < 2 && net.arms(key) < 3) continue;
     const street = list.filter(({ way }) => way.level === 0 && !way.deck);
     if (street.length !== list.length || net.arms(key) < 3) continue;
-    const width = Math.max(...street.map(({ way }) => way.width));
+    // The widest street covers itself: the disc only has to reach across the next one.
+    const width = street.map(({ way }) => way.width).sort((a, b) => b - a)[Math.min(1, street.length - 1)];
     const { way, index } = street[0];
     patches.push({ way, point: way.points[index], radius: Math.min(16, width * .455) });
   }

@@ -61,11 +61,11 @@ export class SimulationMap {
         const sign = Math.sign(edge);
         const sidewalkCenter = edge + sign * 1.9;
         const pavement = [];
-        for (let offset = 2; offset <= blockLength - 2; offset += 4) {
-          pavement.push(this.point(station + offset, sidewalkCenter));
+        for (let offset = 0; offset <= blockLength; offset += 4) {
+          if (this.paved(station + offset, sign)) pavement.push(this.point(station + offset, sidewalkCenter));
         }
         const taken = this.taken(station, sign);
-        const sidewalk = !taken && sceneryObject('sidewalk', false, [pavement], 0, 2);
+        const sidewalk = pavement.length > 1 && sceneryObject('sidewalk', false, [pavement], 0, 2);
         if (sidewalk) features.push(sidewalk);
 
         const setback = edge + sign * (10.5 + 2.7 * variation(block, sign, 1));
@@ -78,10 +78,16 @@ export class SimulationMap {
           this.point(back, farEdge), this.point(front, farEdge),
         ];
         const building = !taken && sceneryObject('building', true, [ring], height, 0);
-        if (building) features.push(building);
+        if (building) features.push({...building, shade: variation(block, sign, 6)});
       }
     }
     return features;
+  }
+
+  // The sidewalk ends at the corner of a street and leaves room for a ramp.
+  paved(station, sign) {
+    const at = ((station % circuit) + circuit) % circuit;
+    return Math.abs(at - places.junction) > 15 && !(sign < 0 && (at > places.exit - 4 && at < places.exit + 150 || at > places.merge - 150 && at < places.merge + 4));
   }
 
   // Blocks that a side road or a ramp runs through stay free of houses.

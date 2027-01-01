@@ -19,8 +19,8 @@ export function fallingNow(current) {
 }
 
 /** The simulated drive shows both for a while. */
-export const fallingDemo = time => time >= 50 && time < 72 ? { kind: "rain", amount: .7, cloud: 1 }
-  : time >= 90 && time < 112 ? { kind: "snow", amount: .7, cloud: 1 } : dry;
+export const fallingDemo = time => time >= 72 && time < 84 ? { kind: "rain", amount: .7, cloud: 1 }
+  : time >= 104 && time < 114 ? { kind: "snow", amount: .7, cloud: 1 } : dry;
 
 /** How grey the sky is, 0 to 1: more with more rain. */
 export const greyShare = falling => falling.kind ? .55 + .3 * falling.amount : Math.max(0, falling.cloud - .7) * 1.3;
