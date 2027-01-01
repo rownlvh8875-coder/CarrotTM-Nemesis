@@ -380,3 +380,18 @@ test("near an exit camera disagreement suppresses only the affected outer stroke
   assert.equal(branchPaint({...hd,resolvedByLane:true},lanes,guide,true),null);
   assert.equal(hd.marks.length,2);
 });
+
+test("reuse filtered ramp paint across refreshes but recheck geometry and lane evidence",()=>{
+  const hd={matched:true,error:.2,marks:[0,1,2,3].map(cameraLane=>({cameraLane,x:[2,4],y:[5,5]}))};
+  const guide={events:[{type:"merge",side:"왼쪽",distance:12}]};
+  const lines=[{prob:.9,xf:[0,4],yl:[5,6]}];
+  const first=branchPaint(hd,lines,guide);
+  assert.deepEqual(first.marks,hd.marks.slice(1));
+  assert.equal(branchPaint(hd,lines,guide),first);
+  lines[0].yl[1]=5;
+  assert.equal(branchPaint(hd,lines,guide),hd);
+  guide.events[0].side="오른쪽";
+  assert.deepEqual(branchPaint(hd,lines,guide).marks,hd.marks.slice(0,3));
+  const fresh={...hd,marks:hd.marks.map(m=>({...m}))};
+  assert.equal(branchPaint(fresh,lines,guide).marks[0],fresh.marks[0]);
+});

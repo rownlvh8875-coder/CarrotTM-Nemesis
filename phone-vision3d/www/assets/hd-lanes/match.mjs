@@ -297,6 +297,10 @@ export function fitHdLanes(tile, pose, rawLanes, hint) {
 }
 
 
+// Fits are immutable per model frame. Re-evaluate camera evidence on each
+// refresh, but preserve HdPaint's identity check for an unchanged subset.
+const filteredPaint = new WeakMap();
+
 // At mapped tapers, never let a map-only outer stripe cut across an
 // opening. Leave the original camera rendering and estimator untouched.
 export function branchPaint(hd, lines, guide, changing) {
@@ -327,7 +331,13 @@ export function branchPaint(hd, lines, guide, changing) {
     }
     return true;
   };
-  if(hd.marks.every(keep)) return hd;
-  const marks=hd.marks.filter(keep);
-  return marks.length ? {...hd,marks} : null;
+  let omit=0;
+  for (const mark of hd.marks) if (!keep(mark)) omit |= 1 << mark.cameraLane;
+  if (!omit) return hd;
+  const cached=filteredPaint.get(hd);
+  if (cached?.omit===omit) return cached.result;
+  const marks=hd.marks.filter(mark=>!(omit & (1 << mark.cameraLane)));
+  const result=marks.length ? {...hd,marks} : null;
+  filteredPaint.set(hd,{omit,result});
+  return result;
 }
