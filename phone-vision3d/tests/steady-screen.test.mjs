@@ -153,3 +153,16 @@ for (const interruption of ["change", "conflict"]) test("a lane "+interruption+"
   tick(3200);
   assert.equal(element.hidden,false);
 });
+
+test("HD paint follows camera/map conflict and lane change suppression, then resumes",()=>{
+  const hud=new RoadLaneStatus({querySelector:()=>({})});
+  const hd={matched:true,laneInfo:{total_lanes:3,current_lane:2}};
+  const frame={now:100,driving:true,changing:false,guideCount:null};
+  let lane=1;
+  hud.estimator.estimate=()=>({total_lanes:3,current_lane:lane,confidence:.9});
+  assert.equal(hud.display(frame,hd),null);
+  lane=2;
+  assert.equal(hud.display({...frame,changing:true},hd),null);
+  assert.equal(hud.display(frame,hd),hd);
+  assert.equal(hud.display({...frame,driving:false},hd),null);
+});

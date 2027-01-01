@@ -7425,7 +7425,7 @@ function kb(e) {
   if (roadActive && Ny !== "sim") laneTrial.observe(laneFrameRevision, laneHint, hd);
   const laneGuide = roadActive && useSceneryMap && !changingLanes && mapScenery.placed.visible &&
     !mapScenery.underground && !mapScenery.guide.state?.unsure ? mapScenery.guide.state : null;
-  roadLaneStatus.display({
+  const paintCandidate = roadLaneStatus.display({
     now: modelClock, driving: !r && !h && !Ty.reverse && carStateAge < 500 && forwardGear,
     changing: changingLanes, guideCount: null,
     bus: laneGuide?.bus,
@@ -7434,9 +7434,13 @@ function kb(e) {
   const branch = mapScenery.placed.visible && !mapScenery.underground ? mapScenery.guide.state : null;
   directionBoard.update(roadActive && !Ty.reverse && !h && carStateAge<500 ? branch : null,
     mapScenery.pose,mapScenery.map?.origin,Zv);
-  hdPaint.update(branchPaint(hd,laneObservation?.lanes,branch,changingLanes), Vv);
-  if (hdStatus.dataset.status !== hd.status) hdStatus.dataset.status = hd.status;
-  const hdExplanation = hd.resolvedByLane ? "정밀차선 · 추정 차로로 후보 확인" : hdLabels[hd.status] || "";
+  const paintResult = branchPaint(paintCandidate,laneObservation?.lanes,branch,changingLanes);
+  hdPaint.update(paintResult, Vv);
+  const paintStatus = hd.matched && !paintResult ? "suppressed" : hd.status;
+  if (hdStatus.dataset.status !== paintStatus) hdStatus.dataset.status = paintStatus;
+  const hdExplanation = paintStatus === "suppressed"
+    ? (changingLanes ? "콤마 차선 · 차로 변경 중" : "콤마 차선 · 지도 일치 확인 중")
+    : hd.resolvedByLane ? "정밀차선 · 추정 차로로 후보 확인" : hdLabels[hd.status] || "";
   if (hdStatus.textContent !== hdExplanation) hdStatus.textContent = hdExplanation;
   if (
     (T !== wy.parkedView && ((wy.parkedView = T), Wy.classList.toggle(`is-parked`, T)),

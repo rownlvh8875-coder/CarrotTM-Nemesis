@@ -55,7 +55,7 @@ export class RoadLaneStatus {
     this.arrows = arrows;
     if (!driving) {
       this.reset();
-      return;
+      return null;
     }
     const camera = this.estimator.estimate(now, changing);
     const value = changing ? camera : fuseMap(camera, map?.matched ? map.laneInfo : null);
@@ -75,6 +75,8 @@ export class RoadLaneStatus {
     if (shown?.position) this.paint(shown.position + '차로', '편도 ' + shown.count + '차로', shown);
     else if (shown) this.paint('편도 ' + shown.count + '차로', '', shown);
     else this.paint(guideCount === null ? '' : '내비 안내 ' + guideCount + '차로', '');
+    // Only a usable map may replace the camera stripes in the 3D scene.
+    return invalid ? null : map;
   }
 
   // Lane marks fade in and out many times a minute. Show a count once it has
