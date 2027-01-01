@@ -35,12 +35,20 @@ export function passageYawRate(pose, age) {
   return Math.abs(yaw) <= 1.2 ? yaw : NaN;
 }
 
+// Cross-section in local metres. Only mapped tunnels receive a rounded crown.
+export function crown(kind, half, u) {
+  return kind === passageKinds.tunnel
+    ? 4.7 + Math.min(2.3, half * .35) * (1 - u*u) : 4.7;
+}
+
 export class PassageLayer {
   constructor(engine, scene) {
     this.badge = document.getElementById('passageStatus');
-    this.material = new engine.BasicMaterial({color: '#758998', transparent: true, side: 2});
+    this.material = new engine.BasicMaterial({color: '#758998', vertexColors:true, transparent:true, side:2, forceSinglePass:true});
     const shape = new engine.Geometry();
-    this.positions = new engine.Attribute(new Float32Array(1100 * 3), 3);
+    this.positions = new engine.Attribute(new Float32Array(1600 * 3), 3);
+    this.tints = new engine.Attribute(new Float32Array(this.positions.array.length), 3);
+    shape.setAttribute('color', this.tints);
     shape.setAttribute('position', this.positions);
     shape.setDrawRange(0, 0);
     this.mesh = new engine.Mesh(shape, this.material);
@@ -130,8 +138,11 @@ export class PassageLayer {
     const covered = kind !== passageKinds.cutting;
     const height = covered ? 4.7 : 2.4;
     let i = 0;
-    const writeQuad = (a, b, c, d) => {
-      for (const v of [a, b, c, a, c, d]) this.positions.setXYZ(i++, ...v);
+    const writeQuad = (a, b, c, d, tone = 1) => {
+      for (const v of [a, b, c, a, c, d]) {
+        this.tints.setXYZ(i, tone,tone,tone);
+        this.positions.setXYZ(i++, ...v);
+      }
     };
     const cross = x => {
       const center = -geometry.centerLeft(x);
@@ -150,14 +161,25 @@ export class PassageLayer {
       }
       if (covered) for (const x of [entry, exit]) {
         if (x < -24 || x > 126) continue;
-        const a = cross(x);
-        const b = cross(x + (x === entry ? .8 : -.8));
-        writeQuad(a[1], a[2], b[2], b[1]);
-        const lip = p => [p[0], p[1]+.42, p[2]];
-        writeQuad(a[1], lip(a[1]), lip(a[2]), a[2]);
+        const center = -geometry.centerLeft(x), floor = geometry.floorHeight(x);
+        const steps = kind === passageKinds.tunnel ? 12 : 1;
+        const depth = Math.min(.85, (exit-entry)/3) * (x === entry ? 1 : -1);
+        const rim = (u,outer=0,z=0) => [center + (width+outer)*u, floor+crown(kind,width,u)+outer, -x-z];
+        for (let j=0;j<steps;j++) {
+          const u=2*j/steps-1, v=2*(j+1)/steps-1;
+          writeQuad(rim(u),rim(v),rim(v,.58),rim(u,.58),1.45);
+          writeQuad(rim(u),rim(v),rim(v,0,depth),rim(u,0,depth),.5);
+          writeQuad(rim(u,.58),rim(v,.58),rim(v,.58,depth),rim(u,.58,depth),1.8);
+        }
+        for(const side of [-1,1]) {
+          const base=[center+side*width,floor,-x];
+          const outer=[base[0]+side*.58,floor,-x];
+          writeQuad(base,outer,rim(side,.58),rim(side),1.28);
+          writeQuad(outer,[outer[0],floor,-x-depth],rim(side,.58,depth),rim(side,.58),.65);
+        }
       }
     }
-    this.positions.needsUpdate = true;
+    this.tints.needsUpdate = this.positions.needsUpdate = true;
     this.mesh.geometry.setDrawRange(0, i);
   }
 }

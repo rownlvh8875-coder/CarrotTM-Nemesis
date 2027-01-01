@@ -167,3 +167,11 @@ test('Three scene submits portal and walls, keeps nearby scenery on tracking los
     tick(92000,pose,1500,{trackPassage:false}); assert.equal(view.passageState,null);
   } finally { delete globalThis.document; }
 });
+
+test("tunnel crown joins the walls and leaves underpasses flat",async()=>{
+  const {crown}=await import("../www/assets/passage-layer.js");
+  assert.equal(crown(4,6,-1),4.7);
+  assert.equal(crown(4,6,1),4.7);
+  assert.ok(crown(4,6,0)>6);
+  assert.equal(crown(5,6,0),4.7);
+});
