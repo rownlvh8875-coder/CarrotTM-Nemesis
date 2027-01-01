@@ -854,3 +854,11 @@ test("a diverging gore ends exactly at either physical limit in both directions"
   assert.ok(Math.abs(slope>.1 ? width-5 : run-75)<1e-6);
  }
 });
+
+import {frontSteer} from "../www/assets/car-finish.mjs";
+test("inside front wheel turns more and mirrors across the centre",()=>{
+ assert.ok(frontSteer(.1,-.8,2.8)>.1 && frontSteer(.1,.8,2.8)<.1);
+ assert.equal(frontSteer(.1,-.8,2.8),-frontSteer(-.1,.8,2.8));
+ assert.equal(frontSteer(0,.8,3),0);
+ assert.equal(frontSteer(.1,.8,0),.1);
+});

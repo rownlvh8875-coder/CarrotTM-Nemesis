@@ -14,7 +14,7 @@ const mirrors = {
 	// A narrow shoulder reflection follows the view, even on flat body panels.
     vec3 reflected = reflect(-normalize(vViewPosition), normal);
     float sillGlint = (1.0-smoothstep(.01,.11,abs(vCarHeight-.79))) * (1.-smoothstep(.1,.52,abs(vCarUp)));
-    totalEmissiveRadiance += carSky * vInstOpacity * sillGlint * .046;
+    totalEmissiveRadiance += carSky * vInstOpacity * sillGlint * .060;
     float shoulder = 1.0 - smoothstep(.015,.16,abs(reflected.y-.12));
     float carEdge = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);
 	totalEmissiveRadiance += carSky * vInstOpacity * (carEdge * .34 + shoulder * .085) * smoothstep(.3, .9, vCarHeight);`,
@@ -59,6 +59,14 @@ export function axleAngle(speed, yawRear, yawFront, length) {
   const bend = yawFront-yawRear;
   if (!(speed>1 && length>=3 && length<=6 && Math.abs(bend)<.36)) return 0;
   return Math.max(-.13,Math.min(.13,Math.atan(.6*bend))) * Math.min(1,(speed-1)/3);
+}
+
+// Approximate Ackermann steering using the model's actual wheel sites.
+// Positive yaw turns toward -X. Rear wheels retain their roll axis.
+export function frontSteer(central,x,wheelbase) {
+  if (!central || !(wheelbase>1 && wheelbase<5)) return central;
+  const slope=Math.tan(central);
+  return Math.atan(slope/(1+x*slope/wheelbase));
 }
 
 // Dampen only rotation. The measured rear bumper, range and brake indication

@@ -19,7 +19,7 @@ import { TrafficTracker, trafficDefaults } from './traffic-tracker.mjs';
 import { TrafficPlan, sceneVehicles } from './traffic-plan.mjs';
 import { VehicleCamera } from './vehicle-camera.mjs';
 import { RoadUserFigures } from './road-user-figures.mjs';
-import { carFinish, projectedShade, axleAngle, trafficYaw } from "./car-finish.mjs";
+import { carFinish, projectedShade, axleAngle, frontSteer, trafficYaw } from "./car-finish.mjs";
 import { LeadBrake, LeadBrakeGlow } from "./lead-brake.mjs";
 import { CutIn, CutInWay } from "./cut-in.mjs";
 import { kinds, shadeWidth, treeGeometry, paintTree, treeMaterial, uploadTrees } from "./trees.mjs";
@@ -4331,6 +4331,7 @@ var Pg = class {
       this.scene.remove(e), e.geometry.dispose(), e.dispose?.();
     (this.meshes = []), (this.wheelMeshes = []), (this.length = e.length);
     let n = this.spin ? Eg(e,true) : null;
+    this.wheelbase=n ? Math.abs(n.sites[2].z-n.sites[0].z) : 0;
     (this.sites = n ? n.sites : []), n && (this.radius = n.sites[0].r);
     for (let e of n ? n.wheelParts : []) {
       let t = e.geometry;
@@ -4380,7 +4381,7 @@ var Pg = class {
     for(const panel of this.paintedParts)panel.setColorAt(e,r);
     if (this.wheelMeshes.length)
       for (let r = 0; r < 4; r += 1) {
-        this.wWorld.multiplyMatrices(t, Mg(this.sites[r], i, this.wLocal, r<2 ? steer : 0));
+        this.wWorld.multiplyMatrices(t, Mg(this.sites[r], i, this.wLocal, r<2 ? frontSteer(steer,this.sites[r].x,this.wheelbase) : 0));
         const wheel=this.wheelMeshes[0];
         wheel.setMatrixAt(e*4+r,this.wWorld);
         wheel.geometry.attributes.instanceOpacity.array[e*4+r]=n;
@@ -6236,7 +6237,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.55.0";
+const appVersion = "3.56.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

@@ -129,8 +129,17 @@ export function passengerShell(van) {
     const lip=van ? .14 : .24;
     block("Body",side*(roof-.04)*.5,H-.038,backRoof-.25*lip,roof-.04,.052,lip);
     block("Trim",side*(roof-.04)*.5,H-.072,backRoof-.32*lip,roof-.04,.017,lip*.8);
-    block("Trim",side*(roof-.12),H+.014,(frontRoof+backRoof)/2,.053,.036,frontRoof-backRoof-.29);
-    for(const z of [backRoof+.239,frontRoof-.23])block("Trim",side*(roof-.12),H-.018,z,.057,.061,.175);
+    // Low flush rain channels on a van, raised two-tone rails on an SUV.
+    const span=frontRoof-backRoof-.29, mid=(frontRoof+backRoof)/2;
+    const edge=side*(roof-.137);
+    if (van) {
+      block("Trim",edge,H-.006,mid,.036,.018,span);
+      block("Body",edge+side*.035,H-.012,mid,.036,.024,span);
+    } else {
+      block("Trim",edge,H+.019,mid,.056,.041,span);
+      block("Rim",edge,H+.042,mid,.047,.009,span-.28);
+      for(const z of [backRoof+.239,frontRoof-.23])block("Trim",edge,H-.014,z,.064,.085,.188);
+    }
     block("Taillight",side*width*.325,.45,-.029,.23,.043,.012);
     if(van) {
       // Pillar lights taper with the rear corners of the glass.
