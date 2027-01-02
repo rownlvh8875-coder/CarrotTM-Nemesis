@@ -72,3 +72,32 @@ export function exitGaze(cue,heading,end,speed,yaw){
   const release=Math.min(1,(a+b-.012)/.14,into/.09);
   return cue*(1-.32*release);
 }
+
+// Scene axes are right and rearward. Angle is clockwise from north.
+export function dayVector(memory,light,offset,heading,day,cloud,dt){
+  const ok=Number.isFinite(heading) && day?.height>0 && Number.isFinite(day.bearing);
+  const angle=ok?day.bearing-heading*Math.PI/180:0;
+  const a=ok?Math.min(day.height,82)*Math.PI/180:0;
+  const k=ok?Math.min(1,day.height/12)*(1-.72*Math.max(0,Math.min(1,cloud))):0;
+  const reach=12*Math.cos(a),right=Math.sin(angle)*reach,back=-Math.cos(angle)*reach;
+  const step=1-Math.exp(-Math.max(0,Math.min(dt,.1))*3);
+  memory.x=(memory.x??-5)*(1-step)+step*(right*k-5*(1-k));
+  memory.z=(memory.z??9)*(1-step)+step*(back*k+9*(1-k));
+  memory.y=(memory.y??12)*(1-step)+step*(12-k*7*(1-Math.sin(a)));
+  light.set(memory.x,memory.y,memory.z);
+  // A small displaced penumbra leaves the contact under the tyres.
+  offset.x+=(-right*k*.006-offset.x)*step;
+  offset.z+=(-back*k*.006-offset.z)*step;
+}
+export function shadeProgram(mat,uniform){
+  const compile=mat.onBeforeCompile,key=mat.customProgramCacheKey();
+  mat.customProgramCacheKey=()=>key+"-contact-direction";
+  mat.onBeforeCompile=function(shader,renderer){
+    compile.call(this,shader,renderer);
+    shader.uniforms.sunOffset=uniform;
+    shader.vertexShader=shader.vertexShader
+      .replace("#include <common>","#include <common>\nuniform vec3 sunOffset;")
+      .replace("#include <project_vertex>","#include <project_vertex>\ngl_Position += projectionMatrix * (viewMatrix * vec4(sunOffset,0.));");
+  };
+  return mat;
+}

@@ -35,6 +35,7 @@ import { leadEnvelope } from "./drive-view.mjs";
 import {bendNeighbour} from "./live-finish.mjs";
 import {branchDivider} from "./live-finish.mjs";
 import {exitGaze} from "./live-finish.mjs";
+import {dayVector,shadeProgram} from "./live-finish.mjs";
 import {advanceWidth} from "./live-finish.mjs";
 import {sceneryBudget,fixtureContrast,sideMotion,settleWidth,cornerOpening,turnPaint} from "./live-detail.mjs";
 import {accessView,restBody,garageSignal} from "./facilities.mjs";
@@ -4110,6 +4111,7 @@ var mg = {
 var hg = 8006172;
 // Sky in the paint and glass of the cars around, one colour for all of them.
 const paintSky = { value: new J() };
+const sunOffset={value:new W()},dayLight={};
 function gg(e, finish = "") {
   return (
     (e.onBeforeCompile = (e) => {
@@ -4567,9 +4569,9 @@ var Fg = class {
       (this.scl = new W(1, 1, 1)),
       (this.yAxis = new W(0, 1, 0)),
       (this.materials = _g(t, { instanced: !0 })),
-      (this.shadowMat = gg(
+      (this.shadowMat = shadeProgram(gg(
         new Vo({ color: 0, alphaMap: bg(), transparent: !0, depthWrite: !1, opacity: t.shadow }),
-      )),
+      ),sunOffset)),
       (this.near = new Pg(e.scene, this.materials, this.shadowMat, this.max, { spin: !0 })),
       (this.wheelAngle = new Map()),
       (this.headings = new Map()),
@@ -4791,13 +4793,13 @@ var Wg = class {
       this.setColor(d.EGO_COLORS[0].hex),
       this.materials.Taillight.emissive.set(Ig),
       (this.tailColor = new J(t.carTail)),
-      (this.shadowMat = new Vo({
+      (this.shadowMat = shadeProgram(new Vo({
         color: 0,
         alphaMap: bg(),
         transparent: !0,
         depthWrite: !1,
         opacity: t.shadow + 0.1,
-      })),
+      }),sunOffset)),
       (this.blinkMat = new Vo({ color: Lg })),
       (this.blinkers = { left: null, right: null }),
       (this.dims = { ...d.EGO_DIMS }),
@@ -5600,7 +5602,7 @@ var b_ = class {
   }
 };
 var x_ = Math.PI / 180;
-function S_(e, t, n) {
+function S_(e, t, n, day) {
   let r = e / 864e5 - 10957.5,
     i = (357.529 + 0.98560028 * r) * x_,
     a = (280.459 + 0.98564736 * r + 1.915 * Math.sin(i) + 0.02 * Math.sin(2 * i)) * x_,
@@ -5609,6 +5611,8 @@ function S_(e, t, n) {
     c = Math.asin(Math.sin(o) * Math.sin(a)),
     l = ((18.697374558 + 24.06570982441908 * r) * 15 + n) * x_ - s,
     u = t * x_;
+  if(day)day.bearing=Math.atan2(-Math.cos(c)*Math.sin(l),
+    Math.cos(u)*Math.sin(c)-Math.sin(u)*Math.cos(c)*Math.cos(l));
   return Math.asin(Math.sin(u) * Math.sin(c) + Math.cos(u) * Math.cos(c) * Math.cos(l)) / x_;
 }
 function C_(e, t = `dark`, n = d.AUTO_THEME) {
@@ -6446,7 +6450,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.62.0";
+const appVersion = "4.63.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7758,6 +7762,13 @@ function kb(e) {
   const mapFix = liveRoad && !document.hidden
     ? gps || mapPosition(null, Infinity, vehicle, vehicleAge, mapScenery.passage.independent)
     : null;
+  const solarFix=liveRoad && gps && !tunnelLight && !Ty.reverse && Zv==="light" &&
+    carStateAge<300 && n?.speedKnown ? surroundings.measured(laneClock,n.vEgo) : null;
+  if(solarFix && (!(laneClock-dayLight.at<20000) || !dayLight.at)){
+    dayLight.at=laneClock;
+    dayLight.height=S_(Date.now(),solarFix.lat,solarFix.lon,dayLight);
+  }
+  dayVector(dayLight,ty.sun.position,sunOffset.value,solarFix?.heading,dayLight,skyGrey,t);
   const standing = [`P`, `N`].includes(n?.gear) && Math.abs(n.vEgo) < 1 && !h && !Ty.reverse &&
     carStateAge >= 0 && carStateAge < 1500 && Ny !== `sim`;
   const mapSpeed = forwardGear && carStateAge >= 0 && carStateAge < 1500

@@ -69,3 +69,21 @@ test("commercial roof details use existing batches and stay within body limits",
     }
   }
 });
+
+import {dayVector,shadeProgram} from "../www/assets/live-finish.mjs";
+test("sun and contact offset turn in opposite directions, missing heading resets",()=>{
+  const m={},light={set(){}},p={x:0,z:0};
+  function settle(h){
+    for(let i=0;i<160;i++)dayVector(m,light,p,h,{bearing:Math.PI/2,height:30},0,.08);
+  }
+  settle(0);assert.ok(m.x>9 && p.x<0);
+  settle(90);assert.ok(m.z< -9 && p.z>0 && Math.abs(p.x)<.001);
+  settle(null);assert.ok(Math.abs(m.z-9)<.001 && Math.abs(p.z)<.001);
+});
+test("directional shadow preserves the instance opacity hook",()=>{
+  const m={customProgramCacheKey:()=>"test",onBeforeCompile(s){s.uniforms.opacity=true;}};
+  const s={vertexShader:"#include <common>\n#include <project_vertex>",uniforms:{}};
+  shadeProgram(m,{}).onBeforeCompile(s);
+  assert.ok(s.uniforms.opacity && s.uniforms.sunOffset);
+  assert.match(s.vertexShader,/vec4\(sunOffset,0\./);
+});
