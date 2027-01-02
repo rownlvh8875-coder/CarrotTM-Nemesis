@@ -173,6 +173,12 @@ export class SimulationMap {
           }
         } else if (name === 'overpass') {
           piers.push(...line([[6,30],[2.2,11],[-2.2,-11],[-6,-30]]));
+          // Demonstration only: a narrow inlet runs under the outer pier
+          // and shares the coast edge. Keep the through carriageway dry.
+          const inlet=line([[-15,112],[-12,87],[-19,62],[-17,48],[-11,35],[-6,29],
+            [1,25],[9,23],[16,22],[24,19],[32,14],[32,43],[21,41],[14,37],
+            [9,36],[4,38],[-1,44],[-4,57],[3,82],[5,112]]);
+          objects.push(sceneryObject("water",true,[inlet],0,0));
           add({id: 'west' + s, highway: 'primary', lanes: '4'}, line([[24, 150], [18, 90]]), [null, 'west' + s]);
           add({id: name + s, highway: 'primary', lanes: '4', bridge: 'yes', layer: '1'}, line([[18, 90], [6, 30], [-6, -30], [-18, -90]]), ['west' + s, null, null, 'east' + s]);
           add({id: 'east' + s, highway: 'primary', lanes: '4'}, line([[-18, -90], [-24, -150]]), ['east' + s, null]);

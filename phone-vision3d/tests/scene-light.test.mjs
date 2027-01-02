@@ -86,3 +86,18 @@ test("building foot has bounded directional shade",()=>{
  assert.ok(Math.min(...alpha)>=.27 && Math.max(...alpha)<=.41);
  assert.ok(Math.max(...alpha)-Math.min(...alpha)>.04);
 });
+
+test("water polygons and mapped supports share a metric origin, cleared when the deck leaves",async()=>{
+ const {waterMetres,waterSupports}=await import("../www/assets/map-scenery.js");
+ const corner=(x,z)=>({count:1,getX:()=>x,getZ:()=>z});
+ const a=waterMetres(corner(4,6),[10,20],.75);
+ const b=waterMetres(corner(-6,-4),[20,10],.75);
+ assert.deepEqual(a,b);
+ const out=new Float32Array(8);
+ const deck={kind:"deck",raise:1,piers:[[14,14]]};
+ waterSupports([{...deck,raise:2,piers:[[0,0]]},deck],.75,out);
+ assert.deepEqual(out.slice(0,2),a);
+ assert.ok(out.slice(2).every(x=>x===1e4));
+ waterSupports([],1,out);
+ assert.ok(out.every(x=>x===1e4));
+});

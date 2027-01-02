@@ -647,6 +647,7 @@ export class SceneryMapLayer {
     // Water stays between the ground and street mesh. Anchor small ripples
     // to each mapped polygon, and average them away at distance.
     this.waterClock = {value:0};
+    this.waterPiers = {value:new Float32Array(8).fill(1e4)};
     this.waterDetail = {value:1};
     const waves = marine => shader => {
       // Three sets alpha to one for its opaque queue. Retain map fade.
@@ -654,13 +655,14 @@ export class SceneryMapLayer {
         '#include <opaque_fragment>\ngl_FragColor.a=opacity;');
       shader.uniforms.swell={value:marine?1:0};
       shader.uniforms.waterTime=this.waterClock;
+      shader.uniforms.waterPiers=this.waterPiers;
       shader.uniforms.reflectedSky=this.wetSky;
       shader.uniforms.waterFine=this.waterDetail;
       shader.uniforms.waterNight=this.night;
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 waterXY; varying float waterRange;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nwaterXY=position.xz;')
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 waterMap; varying vec2 waterXY; varying float waterRange;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nwaterXY=waterMap;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nwaterRange=max(0.,-mvPosition.z);');
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 waterXY; varying float waterRange; uniform float waterNight, waterFine, waterTime, swell; uniform vec3 reflectedSky;')
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 waterXY; varying float waterRange; uniform vec2 waterPiers[4]; uniform float waterNight, waterFine, waterTime, swell; uniform vec3 reflectedSky;')
         .replace('#include <color_fragment>', [
           '#include <color_fragment>',
           'float skyWeight=smoothstep(8.,125.,waterRange);',
@@ -673,6 +675,14 @@ export class SceneryMapLayer {
           'float nearWater=1.-smoothstep(.38,2.35,fwidth(phase));',
           'float ripple=.67*sin(phase)+.33*sin(phase*.5+p.x*.63-waterTime*3.);',
           'float glint=smoothstep(.69,.98,ripple);',
+          // Water fragments only. No projected support is drawn on dry land.
+          'float radius2=100.;',
+          'for(int j=0;j<4;j++){vec2 delta=waterXY-waterPiers[j]; radius2=min(radius2,dot(delta,delta));}',
+          'float radius=sqrt(radius2);',
+          'float edge=(1.-smoothstep(1.,7.,radius))*smoothstep(.45,1.1,radius);',
+          'float ring=sin(6.*radius-waterTime*4.+ripple*.46);',
+          'diffuseColor.rgb*=1.-.29*(1.-smoothstep(.4,3.5,radius))+.14*edge*ring*nearWater;',
+          'diffuseColor.rgb+=reflection*edge*nearWater*smoothstep(.64,1.,ring)*.054;',
           // Broad, distant wave fronts survive the fine ripple cutoff.
           'float swellPhase=p.y*.84+p.x*.24+waterTime;',
           'float band=(1.-smoothstep(.4,2.2,fwidth(swellPhase)))*sin(swellPhase);',
@@ -705,9 +715,9 @@ export class SceneryMapLayer {
     };
     // Empty and unseen: lets the app prepare every material before the first house, crossing or bridge.
     // The same attributes as the real shapes: the shader depends on them.
-    for (const [material, ...names] of [[this.furniture,'color'], [this.wall, 'color', 'normal', 'facade'], [this.shade, 'color'], [this.road, 'color', 'lay', 'clear'], [this.sidewalk, 'lay', 'clear'], [this.crossing], [this.water], [this.glassWall], [this.sea], [this.deck, 'color', 'beamSide', 'deckDetail']]) {
+    for (const [material, ...names] of [[this.furniture,'color'], [this.wall, 'color', 'normal', 'facade'], [this.shade, 'color'], [this.road, 'color', 'lay', 'clear'], [this.sidewalk, 'lay', 'clear'], [this.crossing], [this.water,'waterMap'], [this.glassWall], [this.sea,'waterMap'], [this.deck, 'color', 'beamSide', 'deckDetail']]) {
       const empty = new engine.Geometry();
-      const size = name => name === 'deckDetail' ? 2 : name === 'lay' || material === this.shade && name === 'color' ? 4 : name === 'clear' || name === 'beamSide' ? 1 : 3;
+      const size = name => name === 'deckDetail' || name === 'waterMap' ? 2 : name === 'lay' || material === this.shade && name === 'color' ? 4 : name === 'clear' || name === 'beamSide' ? 1 : 3;
       for (const name of ['position', ...names]) empty.setAttribute(name, new engine.Attribute(new Float32Array(3 * size(name)), size(name)));
       const ready = new engine.Mesh(empty, material);
       ready.visible = false;
@@ -763,6 +773,7 @@ export class SceneryMapLayer {
 
   clearShade() {
     this.shaded = null;
+    this.waterPiers?.value.fill(1e4);
     if (!this.shadeMesh) return;
     this.origin.remove(this.shadeMesh);
     this.shadeMesh.geometry.dispose();
@@ -775,6 +786,7 @@ export class SceneryMapLayer {
     if (this.shaded?.length === items.length && items.every((item, i) => item === this.shaded[i])) return;
     this.clearShade();
     this.shaded = items;
+    if(this.waterPiers) waterSupports(items,scale,this.waterPiers.value);
     if (!items.length) return;
     this.shadeMesh = new this.engine.Mesh(shadeGeometry(this.engine, items, scale), this.shade);
     this.shadeMesh.name = 'surroundings-shade';
@@ -950,7 +962,12 @@ export class SceneryMapLayer {
       const mesh = new this.engine.Mesh(shape(this.engine,item,pose.scale), building ? (item.glazed ? this.glassWall : this.wall) : item.kind==='water' ? (item.marine ? this.sea : this.water) : crossing || hatch ? this.crossing : road || gore ? this.road : this.sidewalk);
       mesh.name='surroundings-'+item.kind;
       if(road || item.kind==='sidewalk') mesh.renderOrder=-6;
-      if (item.kind==='water') { mesh.geometry.translate(0,-.009,0); mesh.renderOrder=-9; }
+      if (item.kind==='water') {
+        mesh.geometry.translate(0,-.009,0);
+        mesh.geometry.setAttribute("waterMap", new this.engine.Attribute(
+          waterMetres(mesh.geometry.getAttribute("position"),item.center,pose.scale),2));
+        mesh.renderOrder=-9;
+      }
       if (gore) mesh.renderOrder = -6.5;
       // Under the road the camera sees: a shifted position never paints the own lane.
       if (hatch) mesh.renderOrder = -5.2;
@@ -1371,6 +1388,29 @@ export function treeExclusions(items, scale) {
     }
   }
   return boxes;
+}
+
+// A common metric origin keeps waves continuous across adjacent polygons.
+export function waterMetres(position,center,scale) {
+  const xy=new Float32Array(position.count*2);
+  for(let i=0;i<position.count;i++){
+    xy[2*i]=(center[0]+position.getX(i))*scale;
+    xy[2*i+1]=(position.getZ(i)-center[1])*scale;
+  }
+  return xy;
+}
+
+// Map meshes arrive nearest first. Only use supports the deck actually draws.
+export function waterSupports(items,scale,out) {
+  out.fill(1e4);
+  let i=0;
+  for(const item of items) if(item.kind==="deck" && item.raise===1 && item.piers){
+    for(const [x,y] of item.piers){
+      if(i>=out.length)return;
+      if(!Number.isFinite(x+y))continue;
+      out[i++]=x*scale; out[i++]=-y*scale;
+    }
+  }
 }
 
 // All animated terms have integer phase multipliers, including the half wave.
