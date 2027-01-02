@@ -109,3 +109,18 @@ test("station pole, timetable case and pictogram share one scaled mesh",()=>{
  assert.ok(p.every((v,i)=>i%3===1 || Math.abs(v*.8)<.41));
  assert.equal(p.length,g.color.array.length);
 });
+
+import {NightLights} from "../www/assets/night-lights.mjs";
+test("wet streaks respect bike width and the available gap to a nearby leader",()=>{
+ const lights=new NightLights({add(){}},null,(x,y,at)=>at.set(-y,0,-x));
+ const sample=car=>{
+   lights.update([{vAbs:9,xf:20,yl:0,opacity:1,...car}],true,1,1);
+   const m=lights.mesh.instanceMatrix.array;
+   return [m[0],m[10]];
+ };
+ const [w,l]=sample({});
+ assert.ok(sample({vehicleType:"bike"})[0]<w*.65);
+ assert.ok(sample({vehicleType:"bus"})[0]>w);
+ assert.ok(sample({lead:1,xf:3})[1]<l*.6);
+ assert.equal(sample({lead:1,xf:20})[1],l);
+});

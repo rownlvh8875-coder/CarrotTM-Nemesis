@@ -23,7 +23,7 @@ export class NightLights {
       shader.uniforms.reflectionWet=this.wet;
       shader.fragmentShader=shader.fragmentShader
         .replace("#include <common>","#include <common>\nuniform float reflectionWet;")
-        .replace("#include <map_fragment>","#include <map_fragment>\n#ifdef USE_MAP\nfloat side=abs(vMapUv.x-.5); float strip=1.-smoothstep(.018,.17,abs(side-.17)); float pairLight = smoothstep(.25,.7,vColor.g/max(.001,vColor.r)); diffuseColor.a *= mix(mix(1.,.56+.76*strip,pairLight),.38+.98*strip,reflectionWet);\n#endif");
+        .replace("#include <map_fragment>","#include <map_fragment>\n#ifdef USE_MAP\nfloat side=abs(vMapUv.x-.5); float strip=1.-smoothstep(.018,.17,abs(side-.17)); float pairLight = smoothstep(.25,.7,vColor.g/max(.001,vColor.r)); float soft=1.-smoothstep(.015,.085,fwidth(vMapUv.y)); float streak=1.-smoothstep(.012,.14,abs(side-.16)+.035*abs(vMapUv.y-.52)); diffuseColor.a *= mix(mix(1.,.56+.76*strip,pairLight),.38+.98*strip+soft*.17*streak,reflectionWet);\n#endif");
     };
     this.mesh.setColorAt(0, new Color(0, 0, 0));
     this.mesh.count = 0;
@@ -43,14 +43,20 @@ export class NightLights {
     if (this.level > .02) for (const car of cars) {
       const light = n < most && carLight(car);
       if (!light) continue;
-      const [matrix, at, turn, size, up, colour] = this.parts, long = (light.coming ? 11 : 5.5) * (1+.58*wet);
+      const [matrix, at, turn, size, up, colour] = this.parts;
+      const span=car.vehicleType==="bike"?.46:
+        car.vehicleType==="bus" || car.vehicleType==="heavy"?1.16:1;
+      const length=(light.coming ? 11 : 5.5)*(1+.58*wet);
+      // Clip the pool before it washes over the viewer in a short queue.
+      const long=car.lead && !light.coming && Number.isFinite(car.xf) ?
+        Math.min(length,Math.max(.9,car.xf*1.05)) : length;
       turn.setFromAxisAngle(up, car.lightYaw ?? car.yaw ?? 0);
       // On our side of the near bumper.
       at.set(0, 0, long * .36).applyQuaternion(turn);
       const x = at.x, z = at.z;
       this.place(car.xf, car.yl, at);
       at.x += x; at.z += z; at.y = .033;
-      this.mesh.setMatrixAt(n, matrix.compose(at, turn, size.set((light.coming ? 4.6 : 3.4)*(1-.24*wet), 1, long)));
+      this.mesh.setMatrixAt(n, matrix.compose(at, turn, size.set(span*(light.coming ? 4.6 : 3.4)*(1-.24*wet), 1, long)));
       colour.setRGB(1, light.coming ? .86 : .07, light.coming ? .62 : .04).multiplyScalar(light.strength * this.level * (1+.16*wet));
       this.mesh.setColorAt(n++, colour);
     }

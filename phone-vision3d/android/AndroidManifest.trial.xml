@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.carrotvision3d.stm.traffictrial" android:versionName="4.65.0" android:versionCode="286">
+    package="com.carrotvision3d.stm.traffictrial" android:versionName="4.66.0" android:versionCode="287">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
     <application android:theme="@style/AppTheme" android:label="당근 TM 시험판"

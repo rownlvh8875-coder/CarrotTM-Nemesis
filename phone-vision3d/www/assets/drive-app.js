@@ -3690,7 +3690,7 @@ wearAt=trackCoord; vFlow = vec2(-position.z, -position.x); railY=position.y; roa
                 `float footprint = mix(abs(vFlow.y),abs(wearAt.x),measuredWear);
                 float lampWidth=1.03+.45*smoothstep(8.,28.,vFlow.x);
                 float shine = (1.-smoothstep(.2,lampWidth,abs(footprint-1.1)))*smoothstep(1.,11.,vFlow.x)*(1.-smoothstep(18.,42.,vFlow.x));`,
-                `diffuseColor.rgb += vec3(.034,.032,.029)*uWet*ownLamp*shine*puddle*(.77+.32*flowB)*(1.-.54*shoulder);`,
+                `diffuseColor.rgb += vec3(.034,.032,.029)*uWet*ownLamp*shine*puddle*(.77+.32*flowB+.18*wheelWear*polish)*(1.-.54*shoulder);`,
                 `#ifdef USE_COLOR_ALPHA`,
                 `diffuseColor.rgb = mix(flowBase, diffuseColor.rgb, vColor.a);`,
                 `#endif`,
@@ -6451,7 +6451,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.65.0";
+const appVersion = "4.66.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
