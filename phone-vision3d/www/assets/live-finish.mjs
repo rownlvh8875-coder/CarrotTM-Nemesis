@@ -44,3 +44,17 @@ export function bendNeighbour(rows,cars,now,centre,yaw){
   }
   for(const [id,r] of rows)if(r.time!==now)rows.delete(id);
 }
+
+// T junctions open one side only. Use a weak, existing lane stroke, never
+// draw a turn across a shared through lane or an absent connecting road.
+export function branchDivider(m,arrows,pos,mask){
+  if(!m || !!m[2]===!!m[3] || !mask || !arrows)return 0;
+  let bits=0;
+  for(let i=0;i<4;i++){
+    if(!(mask & (1<<i)))continue;
+    const j=pos+i-2;
+    const lane=m[2]?arrows[j-1]:arrows[j];
+    if(lane?.length===1 && lane[0]===(m[2]?"left":"right"))bits|=1<<i;
+  }
+  return bits;
+}

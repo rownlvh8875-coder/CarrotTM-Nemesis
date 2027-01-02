@@ -30,3 +30,15 @@ test("bend correction follows centre but never delays inward motion or a lead",(
   assert.equal(run(168,5.53,1,6),5.53);
   assert.equal(rows.size,0);
 });
+
+import {branchDivider} from "../www/assets/live-finish.mjs";
+import {divergingMask} from "../www/assets/live-road.mjs";
+test("one-sided opening affects only its turn separator when map and model agree",()=>{
+  const arrows=[["left"],["through"],["right"]];
+  const mask=divergingMask({arrows},{position:2,count:3},{current_lane:2,total_lanes:3,confidence:.9});
+  assert.equal(branchDivider([22,6,true,false],arrows,2,mask),2);
+  assert.equal(branchDivider([22,6,false,true],arrows,2,mask),4);
+  assert.equal(branchDivider([22,6,true,true],arrows,2,mask),0);
+  arrows[0].push("through");
+  assert.equal(branchDivider([22,6,true,false],arrows,2,mask),0);
+});

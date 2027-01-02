@@ -33,6 +33,7 @@ import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
 import { leadEnvelope } from "./drive-view.mjs";
 import {bendNeighbour} from "./live-finish.mjs";
+import {branchDivider} from "./live-finish.mjs";
 import {advanceWidth} from "./live-finish.mjs";
 import {sceneryBudget,fixtureContrast,sideMotion,settleWidth,cornerOpening,turnPaint} from "./live-detail.mjs";
 import {accessView,restBody,garageSignal} from "./facilities.mjs";
@@ -3794,7 +3795,9 @@ wearAt=trackCoord; vFlow = vec2(-position.z, -position.x); railY=position.y; roa
       const row=this.openings[side];
       for(let k=0;k<row.length;k++)row[k]=cornerOpening(junction,side,Z[k],row[k]);
     }
-    this.turnMask=this.crossOpening ? divergingMask(this.busGuide,roadLaneStatus.held,roadLaneStatus.result) : 0;
+    const splits=junction ? divergingMask(this.busGuide,roadLaneStatus.held,roadLaneStatus.result) : 0;
+    this.turnMask=this.crossOpening ? splits : branchDivider(this.branchOpening,
+      this.busGuide?.arrows,roadLaneStatus.held?.position,splits);
     const frameDt=t;
     const measured = this.laneGate.on.map((on, index) => on && observation?.lanes[index]?.prob >= 0.5);
     this.tracksKnown=this.coast && measured[1] && measured[2] && r[1]>.1 && r[2]>.1 &&
@@ -3816,7 +3819,7 @@ wearAt=trackCoord; vFlow = vec2(-position.z, -position.x); railY=position.y; roa
       const blue = this.busGuide && measured[t] && i[t]<.01 && a.prob>=.72 &&
         busDivider(this.busGuide,roadLaneStatus.held,roadLaneStatus.result,t);
       const margin=blue?lineHalf*1.18:lineHalf;
-      this.lines.setRibbon(t, o, margin, margin, c, (e,x) => s * ribbonFade[e]*endPaint(x,Z[o.count-1])*junctionFade(this.crossOpening,this.turnMask,t,x,a.prob)*sideStreetFade(this.branchOpening,t,x,a.prob)*turnPaint(this.crossOpening,this.turnMask,t,x,a.prob),
+      this.lines.setRibbon(t, o, margin, margin, c, (e,x) => s * ribbonFade[e]*endPaint(x,Z[o.count-1])*junctionFade(this.crossOpening,this.turnMask,t,x,a.prob)*sideStreetFade(this.branchOpening,t,x,a.prob)*turnPaint(junction,this.turnMask,t,x,a.prob),
         blue ? (_,x)=>this.busMix.copy(c).lerp(this.busTint,.84*(1-Ym(16,32,x))) : null);
     }
     const widthPath=this.coast && e.path?.xf.length>1 ? (this.widthPath=Jm(e.path,Z,this.widthPath)) : null;
@@ -6442,7 +6445,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.59.0";
+const appVersion = "4.60.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
