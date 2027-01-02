@@ -19,3 +19,18 @@ test("corners never overshoot measured lateral extrema",()=>{
  assert.ok(endPaint(32,35)>0 && endPaint(32,35)<1);
  assert.equal(endPaint(7,7),1);
 });
+
+import {curveLens} from "../www/assets/drive-view.mjs";
+test("curve lens keeps the horizon quiet on a straight and frees manual controls",()=>{
+ const run=(hz,turn,tall=true,v=9)=>{
+  const a={};
+  for(let i=0;i<hz*2;i++)curveLens(a,1/hz,turn,v,tall,true);
+  return a.spread;
+ };
+ assert.equal(run(60,.01),0);
+ assert.equal(run(60,.3,true,0),0);
+ assert.ok(run(30,.4)>run(30,.4,false));
+ assert.ok(run(60,.4)>run(60,.4,true,31));
+ assert.ok(Math.abs(run(30,-.4)-run(120,.4))<.001);
+ assert.equal(curveLens({spread:.09},.02,.3,12,true,false),0);
+});

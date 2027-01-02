@@ -4,7 +4,7 @@ import { SteadyPose } from "./steady-pose.mjs";
 import { themes, pathBand, leadSpot, gradeCue, GradeWindow, bendScene, roadLift } from "./fsd-look.mjs";
 import { farHaze, Hills, PathArrows } from "./road-dressing.mjs";
 import { connectKind, pickHost, scanDue, mayOpenPanel, ConnectCard, PhonePanel } from "./connect-flow.mjs";
-import { endPaint, bendInnovation, suspension } from "./drive-view.mjs";
+import { curveLens, endPaint, bendInnovation, suspension } from "./drive-view.mjs";
 import { ApproachCue, LeadPresence, LeadReadout, driveFrame, followView, leadLabel, retainedLabel, adaptView, primaryTurn, curvePreview, fusedBend, orbitRoad, previewYaw, pathAim, cornerView, cornerStrength, liftEye, crossingNearRight, laneGlance, sampleRibbon, roadFraming } from "./drive-view.mjs";
 import { bindUpdates, updateAllowed } from './phone-updates.mjs';
 import { SurroundingsPosition } from "./surroundings-position.mjs";
@@ -3141,7 +3141,8 @@ var Lm = class {
       view = driveFrame(e, t, this.driveShare);
     n.shiftY -= view.rise;
     // Zoom leaves the field of view, which the chase camera steers by, as it was.
-    (this.camera.zoom = view.zoom),
+    (this.baseZoom = view.zoom),
+      (this.camera.zoom = view.zoom/(1+(this.contextView?.spread||0))),
       (this.camera.fov = n.fov),
       n.shiftX || n.shiftY
         ? this.camera.setViewOffset(e, t, -n.shiftX, -n.shiftY, e, t)
@@ -6310,7 +6311,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.83.0";
+const appVersion = "3.84.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7466,6 +7467,11 @@ function kb(e) {
   roadFraming(ty.contextView,t,viewSpeed,inChange,down,ty.height>ty.width,
     autoView || (down>0 && !waiting && !h && !r && ty.driveOrbit.automatic &&
       !ty.driveOrbit.touching && laneClock>=ty.driveOrbit.manualUntil));
+  const spread=curveLens(ty.contextView,t,bend,viewSpeed,ty.height>ty.width,autoView && !inChange);
+  const zoom=(ty.baseZoom||1)/(1+spread);
+  if(Math.abs(ty.camera.zoom-zoom)>.00015){
+    ty.camera.zoom=zoom;ty.camera.updateProjectionMatrix();
+  }
   ty.updateCamera(t, ab(tb, 10), ab(tb, d.CAMERA.lookAhead));
   let T = ty.showcase > 0.5;
   const forwardGear = ["D", "S", "L", "B", "E", "M"].includes(n?.gear);

@@ -403,3 +403,16 @@ export function endPaint(x,end){
   const fade=smooth(clamp01((end-x)/Math.min(7,end*.19)));
   return 1-(1-fade)*smooth(clamp01((end-9)/6))*smooth(clamp01((95-end)/20));
 }
+
+// Adjust projection separately from the orbit pivot. Widen portrait more
+// than landscape, without stacking the full effect on a slow junction lift.
+export function curveLens(view,dt,bend,speed,tall,active){
+  if(!active){view.spread=0;return 0;}
+  const turn=Number.isFinite(bend)?smooth(clamp01((Math.abs(bend)-.05)/.31)):0;
+  const moving=Number.isFinite(speed)?smooth(clamp01((speed-.6)/4)):0;
+  const fast=smooth(clamp01(((speed||0)-12)/16));
+  const target=turn*moving*(tall?.079:.043)*(1-.42*fast);
+  view.spread=followView(view.spread||0,target,dt,7,.117);
+  if(!target&&view.spread<.0002)view.spread=0;
+  return view.spread;
+}
