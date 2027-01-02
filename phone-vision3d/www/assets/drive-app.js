@@ -4,7 +4,7 @@ import { SteadyPose } from "./steady-pose.mjs";
 import { themes, pathBand, leadSpot, gradeCue, GradeWindow, bendScene, roadLift } from "./fsd-look.mjs";
 import { farHaze, Hills, PathArrows } from "./road-dressing.mjs";
 import { connectKind, pickHost, scanDue, mayOpenPanel, ConnectCard, PhonePanel } from "./connect-flow.mjs";
-import { suspension } from "./drive-view.mjs";
+import { bendInnovation, suspension } from "./drive-view.mjs";
 import { ApproachCue, LeadPresence, LeadReadout, driveFrame, followView, leadLabel, retainedLabel, adaptView, primaryTurn, curvePreview, fusedBend, orbitRoad, previewYaw, pathAim, cornerView, cornerStrength, liftEye, crossingNearRight, laneGlance, sampleRibbon, roadFraming } from "./drive-view.mjs";
 import { bindUpdates, updateAllowed } from './phone-updates.mjs';
 import { SurroundingsPosition } from "./surroundings-position.mjs";
@@ -88,6 +88,7 @@ import {
 } from "./three-runtime.js";
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate, portalLight, portalAdapt, enclosedVerge } from "./passage-layer.js";
+import { demoTurn, demoBend, demoPace, demoBlink, lapType, lapLength } from "./demo-corners.mjs";
 import { SimulationMap, nextExit, structurePreview, structureZone, onTownStreet } from "./simulation-map.js";
 import { FirstDraw } from "./first-draw.mjs";
 import { edgeRelief } from "./surface-roads.mjs";
@@ -554,7 +555,7 @@ function M(e) {
     return (e = (e + Math.imul(e ^ (e >>> 7), 61 | e)) ^ e), ((e ^ (e >>> 14)) >>> 0) / 4294967296;
   };
 }
-var te = (e) =>
+var te = (e) => demoBend(e) +
   -(2600 / (2 * Math.PI * 1100)) * Math.cos((2 * Math.PI * e) / 2600) -
   (1100 / (2 * Math.PI * 1800)) * Math.cos((2 * Math.PI * e) / 1100 + 1.3);
 var ne = (e) => Math.max(0, 3068 - 26 * e);
@@ -565,7 +566,7 @@ var re = [
 ];
 var ie = 44;
 var ae = 28;
-var le = (e) =>
+var le = (e) => demoBend(e,true) +
   Math.sin((2 * Math.PI * e) / 2600) / 1100 + Math.sin((2 * Math.PI * e) / 1100 + 1.3) / 1800;
 var ue = (e) => (1 - Math.cos(Math.PI * Math.max(0, Math.min(1, e)))) / 2;
 var de = (e, t, n, r = 1) => Math.min(ue((e - t) / r), ue((n - e) / r));
@@ -694,14 +695,14 @@ var ge = class {
     let a = { ego: !0, s: n.s, v: n.v, d: n.d },
       o = [...this.agents, a],
       s = this.leadAgent(),
-      c = 0.45 * (k - n.v);
+      c = Math.min(.45*(k-n.v),.95*(demoPace(n.s+n.v*.85)-n.v));
     if (s) {
       let e = 1.25 + 0.32 * Math.sin((2 * Math.PI * this.time) / 37),
         t = s.s - n.s;
       c = Math.min(c, 0.12 * (t - (4 + e * n.v)) + 0.6 * (s.v - n.v));
     }
     (n.a += (Math.max(-3, Math.min(1.2, c)) - n.a) * Math.min(1, e * 4)),
-      (n.v = Math.max(22.5, Math.min(k, n.v + n.a * e))),
+      (n.v = Math.max(lapType(n.s)?4:22.5, Math.min(k, n.v + n.a * e))),
       (n.s += n.v * e);
     let l = this.midLead();
     for (let t of this.agents) {
@@ -734,9 +735,10 @@ var ge = class {
               : t.vDesBase + 0.9 * Math.sin((2 * Math.PI * this.time) / 31 + t.phase);
       let i = this.brakes.get(t.id);
       i && (r -= i.amount);
-      let a = this.idm(t, r, o, 1.2);
+      const pace=demoPace(t.s+t.v*.85);
+      let a = Math.min(this.idm(t, r, o, 1.2),pace<k ? Math.max(-4,pace-t.v) : 2);
       const before = t.v;
-      (t.v = Math.max(15, t.v + a * e)), (t.s += t.v * e), (t.a = (t.v - before) / e);
+      (t.v = Math.max(lapType(t.s) ? 3 : 15, t.v + a * e)), (t.s += t.v * e), (t.a = (t.v - before) / e);
     }
     this.agents = this.agents.filter((e) => {
       let t = e.s - n.s;
@@ -769,6 +771,10 @@ var ge = class {
     return Math.max(-4, Math.min(2, l));
   }
   egoLaneChange(e) {
+    if(lapType(this.ego.s))return {d:0,state:0,dir:0,blinker:demoBlink(this.ego.s)};
+    // The original time loop no longer lines up with the street after a slow
+    // turn. Run both changes as one distance-based pair on the straight.
+    if(this.ego.s>=3*lapLength)e=65+(this.ego.s%lapLength-436)/25;
     for (let t of [
       { pre: 65, start: 66.5, fin: 70.5, end: 71, from: 1, to: 0, dir: 1 },
       { pre: 80, start: 81.5, fin: 85.5, end: 86, from: 0, to: 1, dir: 2 },
@@ -885,19 +891,41 @@ var ge = class {
   modelLine(e, t) {
     let n = this.buildTable(),
       r = [];
-    for (let t = 0; t < n.N; t += 1) {
+    // End every ribbon at the same forward station. No floating
+    // paint beyond a short inner edge, folded samples or int16 clipping.
+    if(n.horizon===undefined){
+      let horizon=0;
+      for(let j=n.n0+1;j<n.N;j++){
+        const theta=n.th[j]-n.psi;
+        if(Math.abs(theta)>1.19)break;
+        const dx=n.px[j],dy=n.py[j]-this.ego.d;
+        const x=n.cos*dx+n.sin*dy,y=n.cos*dy-n.sin*dx;
+        if(Math.abs(y)+6*Math.abs(Math.cos(theta))>32.5)break;
+        const inner=x-6*Math.abs(Math.sin(theta));
+        if(inner<=horizon)break;
+        horizon=inner;
+      }
+      n.horizon=horizon;
+    }
+    const stop=Math.min(n.horizon,t.at(-1)-T);
+    for (let t = n.n0-4; t < n.N; t += 1) {
       let i = n.s + (t - n.n0) * A;
-      r.push(this.toEgo(i, typeof e == `function` ? e(i) : e));
+      const point=this.toEgo(i, typeof e == `function` ? e(i) : e);
+      if(t>n.n0 && (Math.abs(point.th)>1.2 || point.xf<=r.at(-1).xf))break;
+      r.push(point);
+      if(t>n.n0 && point.xf>=stop)break;
     }
     let i = { x: [], y: [], z: [] },
       a = 0;
     for (let e of t) {
       let t = e - T;
+      if(t>stop||t>r.at(-1).xf)break;
       for (; a < r.length - 2 && r[a + 1].xf < t; ) a += 1;
       let n = r[a],
         o = r[a + 1],
         s = (t - n.xf) / Math.max(0.001, o.xf - n.xf),
         c = n.yl + (o.yl - n.yl) * s;
+      if(Math.abs(c)>32.6)break;
       i.x.push(fe(e)), i.y.push(pe(-c)), i.z.push(pe(E));
     }
     return i;
@@ -1009,7 +1037,7 @@ var ge = class {
     let e = this.loopT(),
       t = this.egoLaneChange(e),
       n = this.ego.d;
-    n = t.state >= 1 ? (t.dir === 1 ? S[0] : S[1]) : e >= 71 && e < 80 ? S[0] : S[1];
+    n = t.state >= 1 ? (t.dir === 1 ? S[0] : S[1]) : t.d;
     let r = this.ego.s,
       i = this.ego.d;
     return (e) => n + (i - n) * Math.exp(-Math.max(0, e - r) / 22);
@@ -1042,7 +1070,7 @@ var ge = class {
       x = (e, t) => {
         if (!e) return { prob: 0.02 + this.rand() * 0.02, x: [0], y: [0], v: [0] };
         let n = this.toEgo(e.s, e.d);
-        return n.xf > 140
+        return Math.abs(n.th)>1.16 || n.xf > 140
           ? { prob: 0.03, x: [0], y: [0], v: [0] }
           : {
               prob: t,
@@ -1089,7 +1117,7 @@ var ge = class {
       n = [];
     for (let e of this.agents) {
       let r = this.toEgo(e.s, e.d);
-      r.xf < -20 ||
+      Math.abs(r.th)>1.16 || r.xf < -20 ||
         r.xf > 160 ||
         n.push({ a: e, xf: r.xf, yl: r.yl, vRel: e.v - t.v, trackId: e.id, moving: !0 });
     }
@@ -1261,7 +1289,7 @@ var ge = class {
   }
   buildCarrotMan() {
     return { activeCarrot: 2, xPosLat: 0, xPosLon: 0, xPosSpeed: this.ego.v * 3.6, trafficState: 0,
-      nRoadLimitSpeed: this.loopT() > 45 && this.loopT() < 75 ? 80 : 100,
+      nRoadLimitSpeed: lapType(this.ego.s) && this.ego.s%lapLength<410 ? 50 : this.loopT() > 45 && this.loopT() < 75 ? 80 : 100,
       xTurnInfo: nextExit(this.ego.s) < 700 ? 4 : -1, xDistToTurn: Math.round(nextExit(this.ego.s)) };
   }
   buildLiveCalibration() {
@@ -2636,8 +2664,21 @@ var At = class {
   }
   reset() {
     this.lines.clear();
+    this.innovation=0;
+  }
+  headingError(line,key,time){
+    const old=this.lines.get(key);
+    if(!old || !(line?.prob>.6 && time>old.t && time-old.t<160))return 0;
+    const lo=this.jumpAt,hi=lo+2,x=this.grid[lo],y=this.grid[hi];
+    if(!(y>x&&line.xf[0]<=x&&line.xf.at(-1)>=y&&old.seen[lo]===old.t&&old.seen[hi]===old.t))return 0;
+    const delta=Dt(line.xf,line.yl,y,0).v-Dt(line.xf,line.yl,x,0).v;
+    return Math.atan2(delta,y-x)-Math.atan2(old.y[hi]-old.y[lo],y-x);
   }
   push(e, t) {
+    const change=bendInnovation(this.headingError(e?.lanes?.[1],"lane1",t),
+      this.headingError(e?.lanes?.[2],"lane2",t));
+    this.response=change*this.innovation>0?Math.min(Math.abs(change),Math.abs(this.innovation)):0;
+    this.innovation=change;
     return (
       e && {
         ...e,
@@ -2681,8 +2722,9 @@ var At = class {
         let t = this.gains[e],
           n = o.y[e] + o.v[e] * l,
           i = d.v - n;
-        (o.y[e] = n + t.alpha * i),
-          (o.v[e] = Math.max(-r.maxRateMps, Math.min(r.maxRateMps, o.v[e] + (t.beta * i) / l))),
+        const fast=this.response || 0;
+        (o.y[e] = n + (t.alpha+.43*fast) * i),
+          (o.v[e] = (1-.78*fast)*Math.max(-r.maxRateMps, Math.min(r.maxRateMps, o.v[e] + (t.beta * i) / l))),
           (o.z[e] += t.alpha * (g - o.z[e]));
       }
       (o.seen[e] = n), f.push(c), p.push(o.y[e]), m.push(o.z[e]);
@@ -6268,7 +6310,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.79.0";
+const appVersion = "3.80.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7492,7 +7534,7 @@ function kb(e) {
     observedLeft: observedLaneCenter,
   });
   turnLine.show(forwardGear && !h && !Ty.reverse && !T && carStateAge < 1500
-    ? primaryTurn(turnGuide(vehicle, vehicleAge, n.vEgo, mapScenery.placed.visible && !mapScenery.guide.state?.unsure ? mapScenery.guide.state?.events : []), mapScenery.passageState) : null);
+    ? (Ny==='sim' ? demoTurn(My?.ego?.s) : null) ?? primaryTurn(turnGuide(vehicle, vehicleAge, n.vEgo, mapScenery.placed.visible && !mapScenery.guide.state?.unsure ? mapScenery.guide.state?.events : []), mapScenery.passageState) : null);
   if (standing && mapScenery.placed.visible) parkedMap.seenAt = laneClock;
   parkedMap.on = standing && laneClock - parkedMap.seenAt < 3000;
   const changingLanes = laneChangeActive(laneClock);

@@ -136,3 +136,38 @@ test("S transition is continuous and releases the old side on reversal",()=>{
  });
  assert.ok(runs.every(a=>a<0)&&Math.max(...runs)-Math.min(...runs)<.01);
 });
+
+import {demoPace,demoBend,demoBlink,lapLength as L} from "../www/assets/demo-corners.mjs";
+test("one tour joins both directions, the S bend and the rotary continuously",()=>{
+ for(const lap of [0,L,2*L]){
+  for(let i=0;i<L;i+=.5){
+   const s=i+lap;
+   const derivative=(demoBend(s+.001)-demoBend(s-.001))/.002;
+   assert.ok(Math.abs(derivative-demoBend(s,true))<.00001);
+   assert.ok(Math.abs(demoPace(s+.5)-demoPace(s))<.12);
+  }
+  assert.ok(Math.abs(demoBend(lap+L-.01))<1e-7);
+ }
+ assert.equal(demoBlink(L+220),1);assert.equal(demoBlink(L+327),2);
+ assert.equal(demoPace(L+220),7);
+ assert.ok(demoBend(L+260)>1.56 && demoBend(L+365)===0);
+ assert.ok(demoBend(L+500)>.3 && demoBend(L+595)<-.3);
+ assert.ok(demoBend(2*L+320,true)>.03);
+});
+
+import {demoTurn} from "../www/assets/demo-corners.mjs";
+test("the next fork cannot preempt an unfinished turn in the demo",()=>{
+ assert.equal(demoTurn(205),null);
+ assert.equal(demoTurn(L+100).text,"좌회전 90 m");
+ assert.equal(demoTurn(L+201).text,"좌회전 중");
+ assert.equal(demoTurn(L+301).text,"우회전 중");
+ assert.equal(demoTurn(L+360),null);
+ assert.equal(demoTurn(2*L+267).arrow,"round");
+});
+
+import {bendInnovation} from "../www/assets/drive-view.mjs";
+test("matched heading changes accelerate both boundaries, not lateral jitter",()=>{
+ assert.equal(bendInnovation(.2,.2),1);
+ assert.equal(bendInnovation(-.28,-.24),-1);
+ for(const pair of [[.2,-.2],[.25,.01],[.025,.018],[NaN,.3],[.18,0]])assert.equal(bendInnovation(...pair),0);
+});

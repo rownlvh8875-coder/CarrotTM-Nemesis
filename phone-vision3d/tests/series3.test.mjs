@@ -298,20 +298,26 @@ test("a winding coastline can form two distinct bays in one tile",()=>{
 });
 
 import {SimulationMap,onTownStreet,structurePreview} from "../www/assets/simulation-map.js";
-test("one simulation visits the town, coast, river bridge and both portal shapes on successive laps",()=>{
+test("one simulation alternates town, turns and rotary, revisiting the river and both portals",()=>{
  const map = new SimulationMap(()=>0,[5.85,-5.85]);
- for(const base of [0,1056,2112]){
+ for(const base of [0,1056,2112,3168]){
+   const section=base/1056%3;
    const visit=at=>{
      const s=base+at;
      map.pose({s,d:0,vd:0,v:25});
      return structurePreview({ego:{s}});
    };
-   assert.equal(visit(100).tunnel.underpass,false);
+   if(section)assert.equal(visit(100).tunnel,null);
+   else assert.equal(visit(100).tunnel.underpass,false);
    assert.equal(onTownStreet(base+100),false);
    assert.equal(visit(300).tunnel,null);
-   assert.equal(onTownStreet(base+300),true);
+   assert.equal(onTownStreet(base+300),!section);
+   if(section===1)assert.equal(map.map.objects.filter(o=>o.kind==='crossing').length,4);
+   else if(section===2)assert.ok(map.map.objects.some(o=>o.kind==='island'));
+   else {
    assert.equal(map.map.net.signs.get("m"+(base+308)).traffic_sign,"KR:133");
    for(const k of ["crossing","deck","lamp","island","track","bank"])assert.ok(map.map.objects.some(o=>o.kind===k),k);
+   }
    visit(500);
    assert.ok(map.map.objects.some(o=>o.marine));
    assert.ok(map.map.objects.some(o=>o.kind==="rail"));

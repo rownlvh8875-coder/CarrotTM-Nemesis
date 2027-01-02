@@ -1,3 +1,4 @@
+import { lapType } from './demo-corners.mjs';
 import { sceneryObject, addRoadLevels } from './map-scenery.js';
 import { RoadNet, roadWay, assignPiers } from './road-levels.mjs';
 
@@ -60,6 +61,14 @@ export class SimulationMap {
     const start = chunk * chunkLength;
     for (let block = start / blockLength; block < (start + chunkLength) / blockLength; block++) {
       const station = block * blockLength;
+      // Continue the synthetic asphalt beneath the sensor ribbons.
+      // Beyond their shared horizon only this unmarked map surface remains.
+      const at=station%circuit;
+      if(lapType(station) && at>=88 && at<660){
+        const path=Array.from({length:12},(_,i)=>this.point(station+i*4,0));
+        features.push(sceneryObject('road',false,[path],0,
+          Math.abs(this.roadEdges[0]-this.roadEdges[1])-.12));
+      }
       for (const edge of this.roadEdges) {
         const sign = Math.sign(edge);
         const sidewalkCenter = edge + sign * 1.9;
@@ -95,6 +104,7 @@ export class SimulationMap {
   // The sidewalk ends at the corner of a street and leaves room for a ramp.
   paved(station, sign) {
     const at = ((station % circuit) + circuit) % circuit;
+    if(lapType(station) && at>178 && at<402)return false;
     if ((at>=675 && at<=886) || at>=984 || (at>=52 && at<=200)) return false;
     return Math.abs(at - places.junction) > 15 && !(sign < 0 && (at > places.exit - 4 && at < places.exit + 150 || at > places.merge - 150 && at < places.merge + 4));
   }
@@ -102,6 +112,7 @@ export class SimulationMap {
   // Blocks that a side road or a ramp runs through stay free of houses.
   taken(station, sign) {
     const at = ((station % circuit) + circuit) % circuit, near = (from, to) => at + blockLength > from && at < to;
+    if(lapType(station)&&near(165,410))return true;
     return near(48,202) || near(665,891) || near(983,1056) || (sign>0 && (near(240,380) || near(429,642))) || near(places.junction - 12, places.junction + 12) || near(places.overpass - 16, places.overpass + 16) ||
       sign < 0 && (near(places.exit - 10, places.exit + 150) || near(places.merge - 150, places.merge + 10));
   }
@@ -134,7 +145,35 @@ export class SimulationMap {
           objects.push({...sceneryObject('rail',true,[rail],.85,.2), barrier:'guard_rail'});
         }
       }
-      if (fits(245,374)) {
+      if(loop%3===1){
+        // Continue the two tangents through each bend to form the other
+        // two arms of the intersection. Keep markings across straight lanes.
+        for(const at of [220,327]){
+          if(!fits(at-38,at+38))continue;
+          const s=base+at;
+          joints.set(s,'turn'+s);
+          for(const side of [-1,1]){
+            const edge=at+side*30;
+            const p=pt(edge,0),theta=this.roadHeading(base+edge);
+            const toward=d=>[p[0]-side*d*Math.cos(theta),p[1]-side*d*Math.sin(theta)];
+            add({id:'arm'+s+'-'+side,highway:'secondary',lanes:'3'},[p,toward(22),toward(78)],[null,null,null]);
+            crossings.push(this.roadEdges.map(d=>pt(at+side*34,d)));
+          }
+        }
+      }
+      if(loop%3===2 && fits(263,337)){
+        const [x,y]=pt(300,27.7);
+        const ring=Array.from({length:40},(_,i)=>{
+          const a=i*Math.PI/20;
+          return [x+17*Math.cos(a),y+17*Math.sin(a)];
+        });
+        objects.push(sceneryObject('island',true,[ring],0,0));
+        for(const at of [279,321]) {
+          const arm=[pt(at,0),pt(at,-16),pt(at,-48)];
+          add({id:'rotary'+(base+at),highway:'secondary',lanes:'2'},arm,[null,null,null]);
+        }
+      }
+      if (!lapType(base) && fits(245,374)) {
         for(const [kind,side] of [['track',15],['bank',19]]) {
           const points=Array.from({length:13},(_,i)=>pt(245+10*i,side));
           objects.push(sceneryObject(kind,false,[points],0,2));
@@ -159,6 +198,7 @@ export class SimulationMap {
         if (river) objects.push(river);
       }
       for (const [name, at] of Object.entries(places)) {
+        if(lapType(base) && (name==='junction'||name==='overpass'))continue;
         const s = loop * circuit + at;
         if (s < from + 170 && name === 'merge' || s < from + 30 || s > to - 190) continue;
         if (name !== 'overpass') joints.set(s, name + s);
@@ -191,7 +231,12 @@ export class SimulationMap {
       }
     }
     const stops = new Set(joints.keys());
-    for (let s = from; s <= to - sampleStep; s += 22) stops.add(s);
+    for (let s = from; s <= to - sampleStep; s += 22) {
+      stops.add(s);
+      if(lapType(s)&&s%circuit>=154&&s%circuit<=396){
+        for(let d=4;d<22&&s+d<=to-sampleStep;d+=4)stops.add(s+d);
+      }
+    }
     for (const s of [...stops].sort((a, b) => a - b)) { main.push(this.point(s, middle)); mainKeys.push(joints.get(s) ?? 'm' + s); }
     add({id: 'main', highway: 'trunk', oneway: 'yes', lanes: '3'}, main, mainKeys);
     addRoadLevels(net, objects, { bridge: 0, crossing: 0 });
@@ -240,7 +285,7 @@ export function structurePreview(source) {
   const bridge = at >= 675 && at < 886 ? 886-at : 0;
   const underpass = at >= 970;
   const entry = (underpass ? 994 : 65)-at, exit = (underpass ? 1032 : 196)-at;
-  const tunnel = exit > -24 ? {entry, exit, underpass,
+  const tunnel = (underpass||!lapType(source.ego.s)) && exit > -24 ? {entry, exit, underpass,
     center: x => -source.toEgo(source.ego.s+x,0).yl} : null;
   // Preview a crest at each end of the river crossing.
   return {bridge,tunnel,slope:previewSlope(at+22),farSlope:previewSlope(at+54)};
@@ -254,6 +299,7 @@ export function structureZone(s) {
 // Simulated pedestrians should not walk inside a portal, on a ramp or on the river.
 export function onTownStreet(s) {
   const at = s % circuit;
+  if(lapType(s)&&at<425)return false;
   return (at >= 240 && at <= 370) || (at >= 430 && at <= 560);
 }
 

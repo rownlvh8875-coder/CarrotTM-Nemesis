@@ -384,3 +384,10 @@ export function suspension(m,dt,speed,steer,base){
   m.steer=speed>.5 ? followView(m.steer,target,dt,24,4) : target;
   m.roll=followView(m.roll,-.0139*Math.tanh(ay/3.8),dt,18,.08);
 }
+
+// Only accelerate the display filter when both visible boundaries have
+// changed heading together. A parallel translation is not a corner.
+export function bendInnovation(a,b){
+  if(!Number.isFinite(a)||!Number.isFinite(b)||a*b<=0||Math.abs(a-b)>.14)return 0;
+  return Math.sign(a)*smooth(clamp01((Math.min(Math.abs(a),Math.abs(b))-.035)/.115));
+}
