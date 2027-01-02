@@ -112,3 +112,14 @@ test("sign supports clear both the driver and the mapped carriageway",()=>{
  booth475((...q)=>canopy.push(q.slice(0,4)),{angle:0,span:12},1);
  assert.ok(canopy.filter(q=>q.every(([x,y])=>y>=4.7&&y<5.01&&Math.abs(x)<6)).length>=4);
 });
+
+import {shadowDiffusion} from "../www/assets/scene-light.mjs";
+test("bridge and building shadows soften with haze but keep contact",()=>{
+ let v=1;
+ for(let i=0;i<60;i++)v=shadowDiffusion(v,1,1,1,true,.05);
+ assert.ok(v>.59 && v<.65);
+ assert.equal(shadowDiffusion(1,0,0,0,false,.1),1);
+ assert.equal(shadowDiffusion(undefined,NaN,NaN,NaN,false,NaN),1);
+ const step=shadowDiffusion(v,0,0,0,false,.5);
+ assert.ok(step>v && step<v+.1);
+});

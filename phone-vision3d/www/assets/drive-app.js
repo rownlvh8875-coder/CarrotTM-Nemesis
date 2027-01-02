@@ -6456,7 +6456,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.75.0";
+const appVersion = "4.76.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7809,6 +7809,7 @@ function kb(e) {
   // Still in the parked view: the streets of the simulation are ready before the drive begins.
   if (simulatedScenery && !sceneryPose && $.scenery === "map" && My?.ego?.s > 30) simulatedScenery.prepare(My.ego.s);
   mapScenery.update({
+    mist:liveRoad ? ty.mist : 0, cover:liveRoad && overhead!==dry ? greyShare(overhead) : 0,
     workBudget:sceneryBudget(ty.frameAvg,phoneDiagnostics.effectiveQuality==="low",liveRoad),
     enabled: useSceneryMap,
     demo: preview?.tunnel,

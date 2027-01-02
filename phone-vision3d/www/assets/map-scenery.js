@@ -1,7 +1,7 @@
 import { themes } from './fsd-look.mjs';
 import {waterGloss} from "./live-road.mjs";
 import { structureNotice, RoadNet, RoadGuide, roadWay, signalPoint, deckPath, connectedDeck, deckGeometry, assignPiers, junctionPatches, crossingAcross } from './road-levels.mjs';
-import { glassPanels, frontageCode, wallFields, addWindows, shadeGeometry } from './scene-light.mjs';
+import { shadowDiffusion, glassPanels, frontageCode, wallFields, addWindows, shadeGeometry } from './scene-light.mjs';
 import { goreGeometry, hatchGeometry } from './ramp-gore.mjs';
 import {nearLane, conflictsWithLane, surfaceRoad, roadWidth, roadSections, roadGeometry, markedCrossing, crossingPoint, crossingGeometry} from './surface-roads.mjs';
 import { addStreetLook, streetJoints, streetMouths } from './street-marks.mjs';
@@ -1090,7 +1090,7 @@ export class SceneryMapLayer {
     return false;
   }
 
-  update({ enabled, speed = 0, pose, now, dt, low, theme, trackPassage, demo, motion, yawRate, observedLeft, viewCone, wideStreet=false, workBudget }) {
+  update({ enabled, speed = 0, pose, now, dt, low, theme, trackPassage, demo, motion, yawRate, observedLeft, viewCone, wideStreet=false, mist, cover, workBudget }) {
     if (!enabled || !this.map) {
       if (this.passage.active) this.passage.reset();
       this.hidePose();
@@ -1184,7 +1184,8 @@ export class SceneryMapLayer {
     if(this.sea)this.sea.opacity=alpha*.92;
     if(this.water)this.water.opacity=alpha*.86;
     this.deck.opacity=alpha;
-    this.shade.opacity=alpha*this.shadeLevel;
+    this.diffusion=shadowDiffusion(this.diffusion,mist,this.wet?.value,cover,theme!=="light",dt);
+    this.shade.opacity=alpha*this.shadeLevel*this.diffusion;
     const badgeState = state || this.placed.visible ? this.source : 'empty';
     if (this.badge.dataset.state !== badgeState || this.attribution !== this.map.attribution) {
       this.badge.dataset.state = badgeState;

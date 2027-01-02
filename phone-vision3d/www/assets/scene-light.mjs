@@ -232,6 +232,14 @@ export function frontageCode(type, shops, floors, count) {
   return type===1 && floors>=5 && count>=3 ? 1.45 : type;
 }
 
+// Regional weather affects contrast, never the positions of mapped objects.
+export function shadowDiffusion(previous=1,mist,wet,cover,night,dt) {
+  const unit=x=>Number.isFinite(x)?Math.max(0,Math.min(1,x)):0;
+  const scatter=Math.max(unit(mist),unit(wet)*.75,unit(cover)*.65);
+  const target=1-(night?.12:0)-scatter*(night?.26:.34);
+  return previous+(target-previous)*(1-Math.exp(-Math.min(.1,unit(dt))*2.4));
+}
+
 export function deckShadeShift(nx,ny,level,fade){
  return Math.min(1,level*.65)*fade*(nx*.62-ny*.39);
 }
