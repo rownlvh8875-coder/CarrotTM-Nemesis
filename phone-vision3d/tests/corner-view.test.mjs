@@ -120,3 +120,19 @@ test("steering load rolls only outward with a small bound and settles",()=>{
  for(let i=0;i<60;i++)suspension(m,1/60,0,.2,2.76);
  assert.ok(Math.abs(m.roll)<.0001);
 });
+
+test("S transition is continuous and releases the old side on reversal",()=>{
+ const next=a=>curvePreview(x=>x<10?0:x<27?a:a-.18,19,40);
+ assert.ok(next(.03)>0 && next(-.03)<0);
+ assert.ok(Math.abs(next(.0251)-next(.0249))<.001);
+ const runs=[30,60,120].map(fps=>{
+   const v={arc:.102};
+   for(let i=0;i<fps*.4;i++){
+    const prev=v.arc;
+    previewYaw(v,1/fps,13,-.32,true);
+    assert.ok(Math.abs(prev-v.arc)<=.361/fps);
+   }
+   return v.arc;
+ });
+ assert.ok(runs.every(a=>a<0)&&Math.max(...runs)-Math.min(...runs)<.01);
+});

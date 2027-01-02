@@ -213,7 +213,10 @@ export function curvePreview(heading,speed,end) {
         Math.abs(first-second)>.6*Math.abs(far-start)) return 0;
     return Math.max(-.45,Math.min(.45,far-start));
   }
-  if(first*second<0 && Math.abs(first)>.025) return first;
+  if(first*second<0){
+    const hold=smooth(clamp01(Math.abs(first)/.025));
+    return first+(.25*first+.75*second)*(1-hold);
+  }
   return .75*(far-start)+.5*first;
 }
 
@@ -321,7 +324,8 @@ export function orbitRoad(pose,centerZ,yaw){
 export function previewYaw(view,dt,speed,bend,on) {
   const amount=on && Number.isFinite(speed) && Number.isFinite(bend) ?
     smooth(clamp01((speed-.6)/3))*Math.tanh(bend*5.6)*.105 : 0;
-  view.arc=followView(view.arc||0,amount,dt,9,.25);
+  const reverse=view.arc*amount<0;
+  view.arc=followView(view.arc||0,amount,dt,reverse?16:9,reverse?.36:.25);
   return view.arc;
 }
 export function pathAim(offset,arc){
