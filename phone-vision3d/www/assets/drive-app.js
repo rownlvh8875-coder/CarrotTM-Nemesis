@@ -31,7 +31,7 @@ import { FramePace, ageAt } from "./frame-pace.mjs";
 import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
-import { sampleOpenings } from "./live-road.mjs";
+import { coastWidth, sampleOpenings } from "./live-road.mjs";
 import { duskLook, duskAmount } from "./dusk.mjs";
 import { bindSignalReview } from "./signal-panel.mjs";
 import { pictureService, SignalPictures } from "./signal-pictures.mjs";
@@ -3762,6 +3762,7 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
         this.lines.commit(),
         (this.edgeCount = 0),
         (this.laneCount = 0),
+        this.widthMemory=null,
         this.shoulders.forEach(row=>row.fill(NaN)),
         this.laneGate.on.fill(false),
         this.laneGate.level.fill(0),
@@ -3813,6 +3814,12 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
     (this.edgeCount = a), this.lines.commit(), this.updateKerbs(e);
     let s = this.boundary(e, `left`),
       c = this.boundary(e, `right`);
+    if (this.coast && e.path?.xf.length>1) {
+      const path = this.widthPath = Jm(e.path,Z,this.widthPath);
+      const widths = this.widthMemory ??= [{},{}];
+      coastWidth(widths[0],this.assumed.left?null:s,s,path,1,t);
+      coastWidth(widths[1],this.assumed.right?null:c,c,path,-1,t);
+    } else this.widthMemory=null;
     if (((this.bounds = s && c ? { left: s, right: c } : null), s && c)) {
       let e = this.rsL;
       for (let t = 0; t < Z.length; t += 1)
@@ -6388,7 +6395,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.16.0";
+const appVersion = "4.17.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6787,6 +6794,7 @@ function Iy(e, t = {}) {
   falling.kind = null;
   falling.mesh.visible = false;
   ny.nearProfile.reset();ny.farProfile.reset();
+  ny.widthMemory=null;
   ty.terrainLift.value = ty.terrainLift.far.value = ny.gradeTarget = ny.farTarget = 0;
   ty.insideView = 0;
   if ($.theme==="auto") { Zv=$v(); Ly(); }
@@ -7434,6 +7442,7 @@ function kb(e) {
   ty.terrainLift.far.value += (far-ty.terrainLift.far.value)*blend*.9;
   ny.bridgeAmount += (Number(ny.bridgeSpan>0)-ny.bridgeAmount)*(1-Math.exp(-Math.min(.1,t)*5));
   let s = Bv.traffic(tb.count > 1 ? ob : null);
+  ny.coast = Ny==="live" && !waiting && modelAge<200;
   (ny.traffic = ny.centreOn ? s : null), ny.update(painted, t, laneObservation);
   const street=Ny==="sim" && My instanceof ge && citySection(My.ego.s) && !!painted;
   const routeMix=Ny==="sim" && My instanceof ge && painted ? tourWeight(My.ego.s) : 0;

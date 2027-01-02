@@ -156,3 +156,22 @@ export function sampleOpenings(grid,rows,mouths){
     }
   }
 }
+
+// Only the unmarked road fill may coast through a short boundary dropout.
+export function coastWidth(memory, edge, fallback, path, sign, dt) {
+  memory.age = edge ? 0 : (memory.age ?? 1) + Math.max(0, dt);
+  const weight = Math.min(1, (0.85 - memory.age) / 0.6);
+  if (!path || weight <= 0) return;
+  const widths = memory.widths ??= new Float32Array(path.yl.length);
+  for (let i=0; i<widths.length; ++i) {
+    const centre = path.yl[i];
+    if (edge) {
+      const w = sign*(edge.yl[i]-centre);
+      widths[i] = edge.valid[i] && path.valid[i] && w>=1.5 && w<=12 ? w : 0;
+    } else if (fallback?.valid[i] && widths[i] && path.valid[i]) {
+      const old = sign*(fallback.yl[i]-centre);
+      const target = Math.abs(old-7)<.001 ? widths[i] : Math.max(old-1, widths[i]);
+      fallback.yl[i] += sign*(target-old)*weight;
+    }
+  }
+}
