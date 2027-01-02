@@ -31,7 +31,7 @@ import { FramePace, ageAt } from "./frame-pace.mjs";
 import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
-import { coastWidth, sampleOpenings } from "./live-road.mjs";
+import { branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
 import { duskLook, duskAmount } from "./dusk.mjs";
 import { bindSignalReview } from "./signal-panel.mjs";
 import { pictureService, SignalPictures } from "./signal-pictures.mjs";
@@ -3791,7 +3791,7 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
             ? this.lineColor.copy(this.laneColor).lerp(this.centreColor, i[t])
             : this.laneColor;
       const lineHalf=n*(1+(this.divider===true ? .35:0)*i[t]);
-      this.lines.setRibbon(t, o, lineHalf, lineHalf, c, (e,x) => s * ribbonFade[e]*endPaint(x,Z[o.count-1])*insideCrossing(this.crossOpening,x,a.prob));
+      this.lines.setRibbon(t, o, lineHalf, lineHalf, c, (e,x) => s * ribbonFade[e]*endPaint(x,Z[o.count-1])*insideCrossing(this.crossOpening,x,a.prob)*sideStreetFade(this.branchOpening,t,x,a.prob));
     }
     let a = 0,
       o = d.EDGE_WIDTH_M / 2;
@@ -6395,7 +6395,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.18.0";
+const appVersion = "4.19.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7442,6 +7442,7 @@ function kb(e) {
   ty.terrainLift.far.value += (far-ty.terrainLift.far.value)*blend*.9;
   ny.bridgeAmount += (Number(ny.bridgeSpan>0)-ny.bridgeAmount)*(1-Math.exp(-Math.min(.1,t)*5));
   let s = Bv.traffic(tb.count > 1 ? ob : null);
+  ny.branchOpening = Ny==="live" && !waiting && modelAge<200 && !ny.crossOpening && mapScenery.placed.visible && !mapScenery.underground ? branchMouth(mapScenery.guide.state,ny.mouths) : null;
   ny.coast = Ny==="live" && !waiting && modelAge<200;
   (ny.traffic = ny.centreOn ? s : null), ny.update(painted, t, laneObservation);
   const street=Ny==="sim" && My instanceof ge && citySection(My.ego.s) && !!painted;

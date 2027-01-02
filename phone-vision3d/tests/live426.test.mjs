@@ -23,3 +23,18 @@ test("shortened far hill fades as a bend hides 70 m, rejects inconsistent sides"
   assert.equal(cue(64,-.05),0);
   assert.equal(cue(64,0),0);
 });
+
+import {sideStreetFade,branchMouth} from "../www/assets/live-road.mjs";
+test("branch softens only weak paint facing its opening on the matched level",()=>{
+  const g={level:0,events:[{type:"junction",distance:18}]};
+  for (const left of [true,false]) {
+    const m=[20,6,left,!left], index=left?0:3;
+    assert.equal(branchMouth(g,[m]),m);
+    assert.equal(branchMouth({...g,level:1},[m]),null);
+    assert.equal(branchMouth({...g,unsure:true},[m]),null);
+    assert.ok(sideStreetFade(m,index,20,.48)<.6);
+    for(const i of [1,2,3-index]) assert.equal(sideStreetFade(m,i,20,.48),1);
+    assert.equal(sideStreetFade(m,index,20,.85),1);
+    assert.equal(sideStreetFade(m,index,31,.4),1);
+  }
+});

@@ -175,3 +175,23 @@ export function coastWidth(memory, edge, fallback, path, sign, dt) {
     }
   }
 }
+
+// A one-sided mouth must not erase through lanes, even if an opposite road is nearby.
+export function branchMouth(guide,mouths) {
+  if (!guide || guide.level!==0 || guide.unsure || guide.uncertain || !mouths?.length) return null;
+  let best=null, error=5;
+  for (const event of guide.events??[]) {
+    if (event.type!=="junction" || !(event.distance>=0 && event.distance<55)) continue;
+    for (const m of mouths) {
+      const d=Math.abs(m[0]-event.distance);
+      if (!!m[2]===!!m[3] || !(m[1]>=3 && m[1]<=14 && d<error)) continue;
+      best=m; error=d;
+    }
+  }
+  return best;
+}
+export function sideStreetFade(m,index,x,prob) {
+  if (!m || index!==(m[2]?0:3)) return 1;
+  const mix=Math.max(0,Math.min(1,m[0]/5,(55-m[0])/10));
+  return 1-mix*(1-insideCrossing(m,x,prob));
+}
