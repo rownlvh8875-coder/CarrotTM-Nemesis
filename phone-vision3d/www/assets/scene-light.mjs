@@ -70,6 +70,7 @@ export function addWindows(material, night, detail = { value: 1 }) {
         float basePanel = 1.-smoothstep(.05,.16+px.y,at.y);
         float frameDetail = (1.-far)*wallDetail;
         window *= 1.-(.22*door+.27*overhang)*(1.-far);
+        window *= 1.-frameDetail*.16*(1.-smoothstep(.09,.27,at.y));
         window *= 1.-frameDetail*(.28*transom+.22*basePanel+.13*recess);
         window += vec3(.06,.065,.07)*frameDetail*recess*step(.5,at.y);
         window += vec3(.066,.08,.09)*skyLine*(1.-windowNight)*(1.-far);
@@ -124,7 +125,10 @@ export function addWindows(material, night, detail = { value: 1 }) {
             pane *= mix(vec3(1.),vec3(.79,.9,.96),clear*.7);
             float balconyPost=1.-smoothstep(.018,.029+blur.x,abs(fract(vFacade.x/3.)-.5)*3.);
             float shadeBand=smoothstep(.22,.32,floorY)*(1.-smoothstep(.68,.8,floorY));
-            pane *= 1.-gate*(.42*balconyPost+.085*shadeBand);
+            float recessBay=1.-smoothstep(.08,.20+blur.x,abs(fract(vFacade.x/4.)-.5)*4.);
+            float apron=smoothstep(.08,.13,floorY)*(1.-smoothstep(.24,.31,floorY));
+            diffuseColor.rgb*=1.-gate*(.16*recessBay+.12*apron);
+            pane *= 1.-gate*(.42*balconyPost+.085*shadeBand+.15*recessBay);
             pane = mix(pane,vec3(.41,.46,.49),gate*max(railing,.65*picket*front));
             glass *= 1.-gate*.52*railing;
         } else if(abs(vFacade.z-1.1)<.02 && clear>.01) {
@@ -136,7 +140,10 @@ export function addWindows(material, night, detail = { value: 1 }) {
             diffuseColor.rgb*=mix(vec3(1.),vec3(.92,.72,.62)+jointLine*.12,clear*(.43+.57*closeUp));
         } else if (vFacade.z>1.5) {
             float mullion = 1.-smoothstep(.018,.018+blur.x,abs(fract(vFacade.x)-.5));
-            diffuseColor.rgb *= 1.-clear*mullion*.16;
+            float officeSpandrel=1.-smoothstep(.065,.14+blur.y,abs(fract(vFacade.y+.5)-.5));
+            diffuseColor.rgb *= 1.-clear*(mullion*.16+.23*officeSpandrel);
+            float fin=1.-smoothstep(.016,.06+blur.x,abs(fract(vFacade.x)-.08));
+            pane *= 1.-.24*clear*fin;
             float skyBand = smoothstep(.26,.92,fract(vFacade.y*.18+.07*vFacade.x));
             pane *= mix(vec3(1.),vec3(.64,.82,.96)+skyBand*.18,clear*(.8-.56*windowNight));
         }

@@ -541,7 +541,11 @@ function buildingGeometry(engine, item, scale) {
     const add = (corner, height, light) => { positions.push(at[corner][0], height, at[corner][1]); colors.push(light*red, light*green, light*blue); facade.push(0, 0, 0); };
     for (let i = 0; i < 4; i++) {
       const k = (i + 1) % 4, light = i % 2 ? .84 : .95;
-      for (const [corner, height] of [[i, y], [k, y], [i, top], [k, y], [k, top], [i, top]]) add(corner, height, light);
+      // Split the existing stairwell wall for a dark plinth and roof trim.
+      for(const [a,b,shade] of [[y,y+.24,.64],[y+.24,top-.17,1],[top-.17,top,.74]]){
+        add(i,a,light*shade);add(k,a,light*shade);add(i,b,light*shade);
+        add(k,a,light*shade);add(k,b,light*shade);add(i,b,light*shade);
+      }
     }
     for (const corner of [0, 1, 2, 0, 2, 3]) add(corner, top, 1);
   }

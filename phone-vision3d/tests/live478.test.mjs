@@ -77,3 +77,12 @@ test("long light pools and heavy vehicle footprints follow a crest",()=>{
  }
  assert.equal(gradeSlices(100),12);
 });
+
+import {addWindows} from "../www/assets/scene-light.mjs";
+test("facade depth uses the existing detail fade and no extra textures",()=>{
+ const m={},s={uniforms:{},vertexShader:"void main() {",fragmentShader:"void main() {\n#include <color_fragment>\n}"};
+ addWindows(m,{value:0});m.onBeforeCompile(s);
+ assert.match(s.fragmentShader,/recessBay/);
+ assert.match(s.fragmentShader,/officeSpandrel/);
+ assert.doesNotMatch(s.fragmentShader,/texture2D|undefined/);
+});
