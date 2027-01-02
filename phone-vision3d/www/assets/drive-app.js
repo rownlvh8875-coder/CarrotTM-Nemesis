@@ -34,6 +34,7 @@ import { branchPaint } from './hd-lanes/match.mjs';
 import { leadEnvelope } from "./drive-view.mjs";
 import {bendNeighbour} from "./live-finish.mjs";
 import {branchDivider} from "./live-finish.mjs";
+import {exitGaze} from "./live-finish.mjs";
 import {advanceWidth} from "./live-finish.mjs";
 import {sceneryBudget,fixtureContrast,sideMotion,settleWidth,cornerOpening,turnPaint} from "./live-detail.mjs";
 import {accessView,restBody,garageSignal} from "./facilities.mjs";
@@ -6445,7 +6446,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.60.0";
+const appVersion = "4.61.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7703,7 +7704,10 @@ function kb(e) {
     santaFe.wheelbase,measuredYaw) : 0;
   const cameraCue=curveMemory(ty.contextView.curveHold??={},rawBend,measuredYaw,laneClock,
     Ny==="live" && autoView && !inChange && modelAge<200 && viewSpeed>2);
-  const bend=gazeBend(ty.contextView,t,cameraCue,viewSpeed,autoView && !inChange);
+  const framingCue=liveRoad && autoView && !inChange && modelAge<160 &&
+    ny.tracksKnown && !ny.crossOpening && !ny.branchOpening && eb.count>4 ?
+    exitGaze(cameraCue,sb,Math.min(d.REF_MAX_M,Z[eb.count-1]),viewSpeed,measuredYaw) : cameraCue;
+  const bend=gazeBend(ty.contextView,t,framingCue,viewSpeed,autoView && !inChange);
   laneGlance(ty.contextView,t,inChange,inChange ? ot(zv.get("lateralPlan")).dir : 0);
   adaptView(ty.contextView,t,viewSpeed,bend,contextGuide?.events,autoView);
   if (ty.driveOrbit.touching || laneClock<ty.driveOrbit.manualUntil) ty.contextView.arc=0;

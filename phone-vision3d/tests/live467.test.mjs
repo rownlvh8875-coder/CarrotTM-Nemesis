@@ -42,3 +42,16 @@ test("one-sided opening affects only its turn separator when map and model agree
   arrows[0].push("through");
   assert.equal(branchDivider([22,6,true,false],arrows,2,mask),0);
 });
+
+import {exitGaze} from "../www/assets/live-finish.mjs";
+test("the gaze unwinds before a reverse bend but does not change direction",()=>{
+  for(const d of [-1,1]){
+    const cue=.24*d;
+    const curve=x=>d*(x<=14?x:28-x)*.015;
+    const out=exitGaze(cue,curve,40,10,-d*.21);
+    assert.ok(out*d>.16 && out*d<.22);
+    assert.equal(exitGaze(cue,curve,18,10,-d*.21),cue);
+    assert.equal(exitGaze(cue,curve,40,10,d*.21),cue);
+    assert.equal(exitGaze(cue,x=>d*x*.01,40,10,-d*.21),cue);
+  }
+});

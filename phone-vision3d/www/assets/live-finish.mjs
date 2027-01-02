@@ -58,3 +58,17 @@ export function branchDivider(m,arrows,pos,mask){
   }
   return bits;
 }
+
+// Begin unwinding the automatic view as the next stretch straightens or
+// turns back. Never initiate a turn or look past the current bend.
+export function exitGaze(cue,heading,end,speed,yaw){
+  if(!(speed>3 && speed<38 && end>21 && Math.abs(cue)>.075 &&
+      Math.abs(yaw)<.72 && cue*yaw<0))return cue;
+  const far=Math.min(end-1,Math.max(21,14+speed*1.2));
+  const start=heading(4),mid=heading(far*.58),late=heading(far*.8),last=heading(far);
+  const direction=Math.sign(cue),into=direction*(mid-start);
+  const a=direction*(mid-late),b=direction*(late-last);
+  if(!(into>.035 && into<.58 && a>.006 && b>.006 && a+b<.55))return cue;
+  const release=Math.min(1,(a+b-.012)/.14,into/.09);
+  return cue*(1-.32*release);
+}
