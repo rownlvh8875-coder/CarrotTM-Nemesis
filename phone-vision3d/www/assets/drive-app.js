@@ -4,7 +4,7 @@ import { SteadyPose } from "./steady-pose.mjs";
 import { themes, pathBand, leadSpot, gradeCue, GradeWindow, bendScene, roadLift } from "./fsd-look.mjs";
 import { farHaze, Hills, PathArrows } from "./road-dressing.mjs";
 import { connectKind, pickHost, scanDue, mayOpenPanel, ConnectCard, PhonePanel } from "./connect-flow.mjs";
-import { ApproachCue, LeadPresence, LeadReadout, driveFrame, followView, leadLabel, retainedLabel, adaptView, primaryTurn, curvePreview, fusedBend, orbitRoad, previewYaw, pathAim, cornerView, cornerStrength, liftEye, laneGlance, sampleRibbon, roadFraming } from "./drive-view.mjs";
+import { ApproachCue, LeadPresence, LeadReadout, driveFrame, followView, leadLabel, retainedLabel, adaptView, primaryTurn, curvePreview, fusedBend, orbitRoad, previewYaw, pathAim, cornerView, cornerStrength, liftEye, crossingNearRight, laneGlance, sampleRibbon, roadFraming } from "./drive-view.mjs";
 import { bindUpdates, updateAllowed } from './phone-updates.mjs';
 import { SurroundingsPosition } from "./surroundings-position.mjs";
 import { startPhoneDiagnostics } from "./phone-diagnostics.js";
@@ -3187,7 +3187,7 @@ var Lm = class {
     this.driveOrbit.apply(t, e, this.camera.fov);
     if (!this.parked && !this.reverse && this.contextView) {
       const amount=(1-t.b)*(1-this.insideView);
-      const k=(this.contextView.range+(this.contextView.width||0))*amount;
+      const k=(this.contextView.range+(this.contextView.width||0)+(this.contextView.clearance||0))*amount;
       // Dolly around the same bumper pivot without sliding the ego across the screen.
       const dx=(t.px-e.camX)*k, dy=(t.py-.72)*k, dz=(t.pz-e.centerZ)*k;
       t.px+=dx; t.py+=dy; t.pz+=dz;
@@ -6254,7 +6254,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.74.0";
+const appVersion = "3.75.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6622,7 +6622,7 @@ function Iy(e, t = {}) {
   ty.driveOrbit.reset(performance.now());
   my.headings.clear();
   my.nextHeadings.clear();
-  ty.contextView.corner=ty.contextView.lift=ty.contextView.arc=ty.contextView.pitch=ty.contextView.width=0;
+  ty.contextView.clearance=ty.contextView.corner=ty.contextView.lift=ty.contextView.arc=ty.contextView.pitch=ty.contextView.width=0;
   ty.contextView.range=ty.contextView.bend=ty.contextView.glance=0;
   replayScenery = t.mapDemo ?? null;
   simulatedScenery = e === "sim" ? new SimulationMap(te, w) : null;
@@ -7405,7 +7405,8 @@ function kb(e) {
   else previewYaw(ty.contextView,t,viewSpeed,bend,autoView && !inChange);
   const turnStrength=autoView && !inChange ? cornerStrength(viewSpeed,bend,n?.steerDeg,measuredYaw) : 0;
   cornerView(ty.contextView,t,turnStrength,ty.driveOrbit.touching ||
-    laneClock<ty.driveOrbit.manualUntil || !ty.driveOrbit.automatic);
+    laneClock<ty.driveOrbit.manualUntil || !ty.driveOrbit.automatic,
+    turnStrength<0 && crossingNearRight(mapScenery,contextGuide));
   roadFraming(ty.contextView,t,viewSpeed,inChange,down,ty.height>ty.width,
     autoView || (down>0 && !waiting && !h && !r && ty.driveOrbit.automatic &&
       !ty.driveOrbit.touching && laneClock>=ty.driveOrbit.manualUntil));

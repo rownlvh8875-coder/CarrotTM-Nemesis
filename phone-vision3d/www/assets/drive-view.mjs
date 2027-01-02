@@ -342,10 +342,12 @@ export function cornerStrength(speed,bend,wheel,yaw) {
   const strength=smooth(clamp01((Math.abs(bend)-.07)/.21));
   return side*strength*smooth(clamp01((speed-.9)/2.1))*(1-smooth(clamp01((speed-9)/7)));
 }
-export function cornerView(view,dt,strength,manual) {
-  const left=Math.max(0,strength);
-  view.corner=manual ? 0 : followView(view.corner||0,left,dt,5,1.7);
-  view.lift=manual ? 0 : followView(view.lift||0,left*.105,dt,6,.18);
+export function cornerView(view,dt,strength,manual,crossing=false) {
+  const right=Math.max(0,-strength);
+  const height=Math.max(0,strength)*.105+right*(crossing ? .158:.127);
+  view.clearance=manual ? 0 : followView(view.clearance||0,right*(crossing ? .086:.052),dt,8,.15);
+  view.corner=manual ? 0 : followView(view.corner||0,strength,dt,5,1.7);
+  view.lift=manual ? 0 : followView(view.lift||0,height,dt,6,.18);
 }
 // Rotate both points about the same lateral axis through the ego centre.
 export function liftEye(p,centerZ,angle){
@@ -354,4 +356,20 @@ export function liftEye(p,centerZ,angle){
   const py=p.py-.72, pz=p.pz-centerZ, ty=p.ty-.72, tz=p.tz-centerZ;
   p.py=.72+py*c+pz*s; p.pz=centerZ+pz*c-py*s;
   p.ty=.72+ty*c+tz*s; p.tz=centerZ+tz*c-ty*s;
+}
+
+// Only visible crossings on the matched ground-level road affect framing.
+// A crossing can widen an existing turn, never initiate one.
+export function crossingNearRight(layer,guide) {
+  if (!guide || guide.unsure || guide.level!==0 || !layer?.pose || !layer.placed?.visible ||
+      layer.underground || !layer.map?.origin) return false;
+  const {x,y,course,scale}=layer.pose;
+  const s=Math.sin(course)*scale,c=Math.cos(course)*scale;
+  for(const item of layer.meshes.keys()){
+    if(item.kind!=="crossing" || item.stopLine) continue;
+    const dx=layer.map.origin[0]+item.center[0]-x,dy=layer.map.origin[1]+item.center[1]-y;
+    const right=dx*c-dy*s, ahead=dx*s+dy*c;
+    if(right>=-2 && right<18 && ahead>=-1 && ahead<22 && right*right+ahead*ahead<484)return true;
+  }
+  return false;
 }

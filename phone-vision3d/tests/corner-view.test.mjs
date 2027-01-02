@@ -62,3 +62,22 @@ test("a slow measured left turn raises the eye without moving its pivot",()=>{
  cornerView(v,.02,1,true);
  assert.equal(v.lift,0);assert.equal(v.corner,0);
 });
+
+import {crossingNearRight} from "../www/assets/drive-view.mjs";
+test("only a nearby right crossing increases a confirmed right turn",()=>{
+ const item={kind:"crossing",center:[9,4]},layer={map:{origin:[0,0]},pose:{x:0,y:0,scale:1,course:0},meshes:new Map([[item,{}]]),placed:{visible:true}};
+ assert.ok(crossingNearRight(layer,{level:0}));
+ assert.equal(crossingNearRight(layer,{level:1}),false);
+ assert.equal(crossingNearRight(layer,{level:0,unsure:true}),false);
+ for(const point of [[-9,4],[9,-5],[1,26]]){
+  item.center=point;
+  assert.equal(crossingNearRight(layer,{level:0}),false);
+ }
+ const a={},b={};
+ for(let j=0;j<150;j++){
+   cornerView(a,1/60,-1,false,true);cornerView(b,1/60,-1,false,false);
+ }
+ assert.ok(a.corner<-.9 && a.lift>b.lift && a.clearance>b.clearance);
+ cornerView(a,.05,-1,true,true);
+ assert.equal(a.clearance,0);
+});
