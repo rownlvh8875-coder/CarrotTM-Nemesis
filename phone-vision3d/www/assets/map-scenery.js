@@ -1,7 +1,7 @@
 import { themes } from './fsd-look.mjs';
 import {waterGloss} from "./live-road.mjs";
 import { structureNotice, RoadNet, RoadGuide, roadWay, signalPoint, deckPath, deckSections, deckGeometry, assignPiers, junctionPatches, crossingAcross } from './road-levels.mjs';
-import { frontageCode, wallFields, addWindows, shadeGeometry } from './scene-light.mjs';
+import { glassPanels, frontageCode, wallFields, addWindows, shadeGeometry } from './scene-light.mjs';
 import { goreGeometry, hatchGeometry } from './ramp-gore.mjs';
 import {nearLane, conflictsWithLane, surfaceRoad, roadWidth, roadSections, roadGeometry, markedCrossing, crossingPoint, crossingGeometry} from './surface-roads.mjs';
 import { addStreetLook, streetJoints, streetMouths } from './street-marks.mjs';
@@ -500,7 +500,8 @@ function buildingGeometry(engine, item, scale) {
         positions.push(point[0], top ? y : 0.02, point[1]);
         const light = orientation * (top ? 1 : 0.73);
         colors.push(light*red, light*green, light*blue);
-        facade.push(first + along * fields.count, top ? item.levels ?? Math.max(1, Math.round(y / 3.3)) : 0, frontageCode(fields.type, shops, item.facade==='home' ? item.levels : 0, fields.count));
+        if(item.barrier==="noise_barrier") facade.push(along*fields.count,top?Math.max(1,Math.round(y/.72)):0,-1);
+        else facade.push(first + along * fields.count, top ? item.levels ?? Math.max(1, Math.round(y / 3.3)) : 0, frontageCode(fields.type, shops, item.facade==='home' ? item.levels : 0, fields.count));
       }
       if (rim) for (const [point, top] of [[a, false], [b, false], [a, true], [b, false], [b, true], [a, true]]) {
         positions.push(point[0], top ? item.height : y, point[1]);
@@ -641,6 +642,7 @@ export class SceneryMapLayer {
     this.wall = new engine.StandardMaterial({ roughness: 1, vertexColors: true, side: 2 });
     this.night = { value: 0 };
     this.wallDetail = { value: 1 };
+    this.glassWall.onBeforeCompile=glassPanels;
     addWindows(this.wall, this.night, this.wallDetail);
     // Soft shade on the ground, one mesh for everything that stands there.
     this.shade = new engine.BasicMaterial({color: '#ffffff', vertexColors: true, transparent: true, depthWrite: false, side: 2, forceSinglePass: true});
@@ -723,7 +725,7 @@ export class SceneryMapLayer {
     };
     // Empty and unseen: lets the app prepare every material before the first house, crossing or bridge.
     // The same attributes as the real shapes: the shader depends on them.
-    for (const [material, ...names] of [[this.furniture,'color'], [this.wall, 'color', 'normal', 'facade'], [this.shade, 'color'], [this.road, 'color', 'lay', 'clear'], [this.sidewalk, 'lay', 'clear'], [this.crossing], [this.water,'waterMap'], [this.glassWall], [this.sea,'waterMap'], [this.deck, 'color', 'beamSide', 'deckDetail']]) {
+    for (const [material, ...names] of [[this.furniture,'color'], [this.wall, 'color', 'normal', 'facade'], [this.shade, 'color'], [this.road, 'color', 'lay', 'clear'], [this.sidewalk, 'lay', 'clear'], [this.crossing], [this.water,'waterMap'], [this.glassWall,'facade'], [this.sea,'waterMap'], [this.deck, 'color', 'beamSide', 'deckDetail']]) {
       const empty = new engine.Geometry();
       const size = name => name === 'deckDetail' || name === 'waterMap' ? 2 : name === 'lay' || material === this.shade && name === 'color' ? 4 : name === 'clear' || name === 'beamSide' ? 1 : 3;
       for (const name of ['position', ...names]) empty.setAttribute(name, new engine.Attribute(new Float32Array(3 * size(name)), size(name)));
@@ -1327,7 +1329,7 @@ export function furnitureGeometry(engine,item,scale) {
     if(rail){
       const a=at(0,0),b=at(1,0);
       const length=Math.hypot(b[0]-a[0],b[2]-a[2])*scale;
-      const count=Math.min(12,Math.max(1,Math.round(length/3.6)));
+      const count=Math.min(8,Math.max(1,Math.round(length/3.6)));
       for(let k=0;k<count;k++){
         const t=(k+.5)/count, w=Math.min(.4/count,.09/Math.max(.2,length));
         const post=(u,y)=>{
@@ -1336,6 +1338,15 @@ export function furnitureGeometry(engine,item,scale) {
             (p[2]+r[2])*(1-u)/2+(q[2]+s[2])*u/2];
         };
         quad(post(t-w,0),post(t+w,0),post(t+w,h*.65),post(t-w,h*.65),steel);
+        // A small reflective finish on each existing guard rail post.
+        if (k%2===0 && length>1) for (const face of [0,3]) {
+          const patch=(u,y)=>{
+            const v=at(face,y), q=at(3-face,y), other=at(face===0?1:2,y);
+            return [v[0]+(other[0]-v[0])*u+.045*(v[0]-q[0]),y,
+              v[2]+(other[2]-v[2])*u+.045*(v[2]-q[2])];
+          };
+          quad(patch(t-w,h*.78),patch(t+w,h*.78),patch(t+w,h*.96),patch(t-w,h*.96),[.96,.91,.72]);
+        }
         const cross=(u,y)=>[a[0]+(b[0]-a[0])*t+(b[2]-a[2])*u,y,
           a[2]+(b[2]-a[2])*t-(b[0]-a[0])*u];
         quad(cross(-w,0),cross(w,0),cross(w,h*.65),cross(-w,h*.65),steel);

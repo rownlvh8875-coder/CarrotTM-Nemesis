@@ -202,3 +202,14 @@ export function approachingAxis(car,length,yaw) {
   if (!Number.isFinite(yaw) || !(length>0 && length<=16)) return null;
   return {xf:car.xf-length*Math.cos(yaw), yl:car.yl-length*Math.sin(yaw)};
 }
+
+// Camera slots 1 and 2 bound the current lane. Only tint an internal
+// divider between designated and ordinary lanes, never a road edge.
+export function busDivider(guide,steady,result,index) {
+  const bus=guide?.bus, pos=steady?.position;
+  if (!bus || guide.unsure || guide.uncertain || !Number.isInteger(pos) ||
+      bus.length!==steady.count || pos<1 || pos>bus.length ||
+      result?.total_lanes!==bus.length || result.current_lane!==pos || !(result.confidence>=.8)) return false;
+  const right=pos+index-2;
+  return right>0 && right<bus.length && bus[right-1]!==bus[right];
+}

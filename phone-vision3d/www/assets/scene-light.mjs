@@ -10,6 +10,22 @@ export function wallFields(facade, metres) {
   return { type: metres < field * .8 ? 0 : type, count: Math.max(1, Math.round(metres / field)) };
 }
 
+// Decorative joints only on mapped noise barriers. At distance the
+// panel pattern dissolves instead of producing flickering stripes.
+const acousticPanels = `
+  if(vFacade.z<-.5){
+    vec2 gridWall=abs(fract(vFacade.xy+.5)-.5);
+    vec2 pxWall=max(fwidth(vFacade.xy),vec2(.001));
+    vec2 seamWall=(1.-smoothstep(vec2(.009),vec2(.014)+pxWall,gridWall))*(1.-smoothstep(vec2(.035),vec2(.22),pxWall));
+    diffuseColor.rgb*=1.-.44*seamWall.x-.18*seamWall.y;
+    diffuseColor.a=mix(diffuseColor.a,1.,.34*seamWall.x*diffuseColor.a);
+  }`;
+
+export function glassPanels(shader) {
+  shader.vertexShader=shader.vertexShader.replace("void main() {","attribute vec3 facade; varying vec3 vFacade; void main() { vFacade=facade;");
+  shader.fragmentShader="varying vec3 vFacade;\n"+shader.fragmentShader.replace("#include <color_fragment>","#include <color_fragment>\n"+acousticPanels);
+}
+
 export function addWindows(material, night, detail = { value: 1 }) {
   material.onBeforeCompile = shader => {
     shader.uniforms.windowNight = night;
@@ -17,7 +33,8 @@ export function addWindows(material, night, detail = { value: 1 }) {
     shader.vertexShader = shader.vertexShader.replace("void main() {", "attribute vec3 facade;\nvarying vec3 vFacade;\nvoid main() {\n\tvFacade = facade;");
     shader.fragmentShader = shader.fragmentShader.replace("void main() {", "varying vec3 vFacade;\nuniform float windowNight;\nuniform float wallDetail;\nvoid main() {")
       .replace("#include <color_fragment>", `#include <color_fragment>
-	if(vFacade.z>.1) diffuseColor.rgb*=mix(.81,1.,smoothstep(.0,.82,vFacade.y));
+	${acousticPanels}
+    if(vFacade.z>.1) diffuseColor.rgb*=mix(.81,1.,smoothstep(.0,.82,vFacade.y));
 	if (abs(fract(vFacade.z) - .25) < .1 && vFacade.y < 1.0) {
 		// Ground floor with shops: glass from the floor up, and a sign board over each one.
 		float wide = vFacade.z > 1.5 ? 3.0 : 2.0, shop = floor(vFacade.x / wide);

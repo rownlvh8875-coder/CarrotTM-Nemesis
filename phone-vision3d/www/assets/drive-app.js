@@ -31,7 +31,7 @@ import { FramePace, ageAt } from "./frame-pace.mjs";
 import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
-import { approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
+import { busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
 import { duskLook, duskAmount } from "./dusk.mjs";
 import { bindSignalReview } from "./signal-panel.mjs";
 import { pictureService, SignalPictures } from "./signal-pictures.mjs";
@@ -3563,6 +3563,7 @@ var Qm = class {
       (this.rsEdges = [0, 1].map(() => Jm(null))),
       (this.rsL = Jm(null)),
       (this.rsR = Jm(null)),
+      (this.busTint = new J(0x2193e8)), (this.busMix = new J()),
       (this.laneColor = new J()),
       (this.centre = Wm()),
       (this.centreOn = !0),
@@ -3791,7 +3792,10 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
             ? this.lineColor.copy(this.laneColor).lerp(this.centreColor, i[t])
             : this.laneColor;
       const lineHalf=n*(1+(this.divider===true ? .35:0)*i[t]);
-      this.lines.setRibbon(t, o, lineHalf, lineHalf, c, (e,x) => s * ribbonFade[e]*endPaint(x,Z[o.count-1])*insideCrossing(this.crossOpening,x,a.prob)*sideStreetFade(this.branchOpening,t,x,a.prob));
+      const blue = this.busGuide && measured[t] && i[t]<.01 && a.prob>=.72 &&
+        busDivider(this.busGuide,roadLaneStatus.held,roadLaneStatus.result,t);
+      this.lines.setRibbon(t, o, lineHalf, lineHalf, c, (e,x) => s * ribbonFade[e]*endPaint(x,Z[o.count-1])*insideCrossing(this.crossOpening,x,a.prob)*sideStreetFade(this.branchOpening,t,x,a.prob),
+        blue ? (_,x)=>this.busMix.copy(c).lerp(this.busTint,.84*(1-Ym(16,32,x))) : null);
     }
     let a = 0,
       o = d.EDGE_WIDTH_M / 2;
@@ -6397,7 +6401,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.21.0";
+const appVersion = "4.22.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7444,6 +7448,8 @@ function kb(e) {
   ty.terrainLift.far.value += (far-ty.terrainLift.far.value)*blend*.9;
   ny.bridgeAmount += (Number(ny.bridgeSpan>0)-ny.bridgeAmount)*(1-Math.exp(-Math.min(.1,t)*5));
   let s = Bv.traffic(tb.count > 1 ? ob : null);
+  ny.busGuide = Ny==="live" && !waiting && modelAge<200 && mapScenery.placed.visible &&
+    !mapScenery.underground && !laneChangeActive(e) && !Ty.reverse ? mapScenery.guide.state : null;
   ny.branchOpening = Ny==="live" && !waiting && modelAge<200 && !ny.crossOpening && mapScenery.placed.visible && !mapScenery.underground ? branchMouth(mapScenery.guide.state,ny.mouths) : null;
   ny.coast = Ny==="live" && !waiting && modelAge<200;
   (ny.traffic = ny.centreOn ? s : null), ny.update(painted, t, laneObservation);

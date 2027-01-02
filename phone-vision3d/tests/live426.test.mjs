@@ -86,3 +86,22 @@ test("split occlusion blocks a body vote without double counting a single side",
  assert.equal(masked(box(3,85,143,194)),false);
  assert.equal(masked(box(3,180,255,149)),false);
 });
+
+import {busDivider} from "../www/assets/live-road.mjs";
+test("blue divider needs a steady, consistent count and a bus designation change",()=>{
+ const guide={bus:[true,false,false]}, steady={position:2,count:3}, seen={current_lane:2,total_lanes:3,confidence:.84};
+ const show=(i,g=guide,r=seen)=>busDivider(g,steady,r,i);
+ assert.equal(show(1),true);
+ for(const i of [0,2,3]) assert.equal(show(i),false);
+ assert.equal(show(1,{...guide,uncertain:true}),false);
+ assert.equal(show(1,guide,{...seen,current_lane:1}),false);
+ assert.equal(show(1,guide,{...seen,confidence:.71}),false);
+});
+
+import {glassPanels} from "../www/assets/scene-light.mjs";
+test("glass wall posts use the existing facade coordinates with distance filtering",()=>{
+ const s={vertexShader:"void main() {",fragmentShader:"#include <color_fragment>"};
+ glassPanels(s);
+ assert.match(s.vertexShader,/vFacade=facade/);
+ assert.match(s.fragmentShader,/fwidth\(vFacade.xy\)/);
+});
