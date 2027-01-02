@@ -218,6 +218,8 @@ export class RoadGuide {
         distance = remaining*Math.hypot(point[0]-back[0],point[1]-back[1])*scale;
       } else distance += Math.hypot(point[0]-at[0],point[1]-at[1])*scale;
       line.push(point);
+      if(net.tolls?.has(way.keys[index]) && surfaceNode(net,way.keys[index]))
+        events.push({type:"toll",distance,point});
       const sign=net.signs?.get(way.keys[index]);
       if(sign && way.level===0 && !way.deck && !way.vague && net.arms(way.keys[index])<=2 &&
           net.nodes.get(way.keys[index])?.every(node=>node.way.level===0 && !node.way.deck && !node.way.vague)){
@@ -376,9 +378,10 @@ export class RoadGuide {
     const metres = d => (d >= 1000 ? (d / 1000).toFixed(1) + " km" : Math.max(10, Math.round(d / 10) * 10) + " m");
     const reach = Math.min(reachAhead, Math.max(150, speed * 18));
     // The nearest one comes first.
-    const limit = { exit: reach, merge: Math.min(300, reach), junction: Math.min(200, reach) };
+    const limit = { toll: reach, exit: reach, merge: Math.min(300, reach), junction: Math.min(200, reach) };
     const next = s.events.filter(e => e.distance > 12 && e.distance <= (limit[e.type] ?? 0) && (e.type !== "exit" || e.major))
       .sort((a, b) => a.distance - b.distance)[0];
+    if(next?.type==="toll")return {type:"toll",text:"요금소 "+metres(next.distance)};
     const [exit, merge, junction] = ["exit", "merge", "junction"].map(type => next?.type === type && next);
     if (exit) return { type: "exit", text: `${exit.side} 진출로 ${metres(exit.distance)}` + (exit.destination ? ` · ${exit.destination} 방면` : "") };
     if (merge) return { type: "merge", text: `${merge.side} 합류 ${metres(merge.distance)}` };
@@ -390,6 +393,7 @@ export class RoadGuide {
 }
 
 // The mapped bridge, and up to 45 m of the road joined to each end, coming down.
+import {surfaceNode} from "./facilities.mjs";
 export function deckPath(net, way, scale) {
   let points = way.points.map(p => [p[0], p[1], 1, 1]);
   for (const end of [0, way.points.length - 1]) {

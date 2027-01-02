@@ -300,6 +300,11 @@ export function overpassFeatures(data,box) {
         if(tags[key]!=null)p[key]=tags[key];
       features.push({type:"Feature",geometry:{type:"Point",coordinates:[element.lon,element.lat]},properties:p});
     }
+    if(element.type==="node" && element.tags?.barrier==="toll_booth" && validPoint(element) &&
+        !element.tags.tunnel && !element.tags.bridge && Number(element.tags.layer??0)===0){
+      features.push({type:"Feature",geometry:{type:"Point",coordinates:[element.lon,element.lat]},properties:{kind:"toll"}});
+      continue;
+    }
     if(element.type==="node" && ["street_lamp","bus_stop"].includes(element.tags?.highway) && validPoint(element) &&
         !element.tags.tunnel && !element.tags.bridge && Number(element.tags.layer??0)===0){
       features.push({type:"Feature",geometry:{type:"Point",coordinates:[element.lon,element.lat]},

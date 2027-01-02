@@ -204,6 +204,10 @@ export function parseSceneryMap(input) {
           count.lamp=(count.lamp||0)+1;
         }
       }
+      if(p.kind==="toll" && validPosition(...feature.geometry.coordinates)){
+        net.tolls??=new Map();
+        if(net.tolls.size<256)net.tolls.set(feature.geometry.coordinates.join(),true);
+      }
       if(p.kind==="regulatory" && net.signs.size<512 && validPosition(...feature.geometry.coordinates)) {
         const key=feature.geometry.coordinates.join();
         net.signs.set(key,net.signs.has(key)?null:p);
