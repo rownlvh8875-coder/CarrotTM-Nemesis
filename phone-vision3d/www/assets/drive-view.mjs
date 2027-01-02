@@ -171,7 +171,10 @@ export function followView(current, target, dt, rate, maxRate) {
 // widens the view but never points the driver down a particular branch.
 export function adaptView(view,dt,speed,bend,events,enabled) {
   const active=enabled && Number.isFinite(speed) && speed>=0;
-  const tight=active && Number.isFinite(bend) ? smooth(clamp01((Math.abs(bend)-.048)/.18)) : 0;
+  const magnitude=active && Number.isFinite(bend) ? Math.abs(bend) : 0;
+  const tight=smooth(clamp01((magnitude-.048)/.18));
+  // Small, sustained bends shift the eye before changing the field of view.
+  const gentle=.18*smooth(clamp01((magnitude-.014)/.045));
   const fast=active ? smooth(clamp01((speed-20)/11)) : 0;
   const slow=active ? 1-smooth(clamp01((speed-2)/8)) : 0;
   let crossing=0, split=0;
@@ -188,7 +191,7 @@ export function adaptView(view,dt,speed,bend,events,enabled) {
   const bias=wide-.034*slow*(1-crossing);
   const seconds=Math.min(.1,Math.max(0,dt));
   view.range=followView(view.range,bias,seconds,4.6,.10);
-  view.bend=followView(view.bend,Math.sign(bend||0)*tight*.65,seconds,3.6,.94);
+  view.bend=followView(view.bend,Math.sign(bend||0)*(gentle+(.65-gentle)*tight),seconds,3.6,.94);
   return view;
 }
 
@@ -199,11 +202,17 @@ export function primaryTurn(turn,passage) {
 
 // Look farther at road speed, but don't swing into the second half of an S bend.
 export function curvePreview(heading,speed,end) {
-  if (!(speed>1 && end>=18)) return 0;
+  if (!(speed>1 && end>=10)) return 0;
   const stop=Math.min(end,Math.max(20,Math.min(42,16+speed*.95)));
-  const start=heading(6), mid=heading((stop+6)/2), far=heading(stop);
-  if (![start,mid,far].every(Number.isFinite) || Math.abs(far-start)>.65) return 0;
+  const near=Math.min(6,stop*.3);
+  const start=heading(near), mid=heading((stop+near)/2), far=heading(stop);
+  if (![start,mid,far].every(Number.isFinite)) return 0;
   const first=mid-start, second=far-mid;
+  if (stop<18 || Math.abs(far-start)>.65) {
+    if (first*second<=0 || Math.max(Math.abs(first),Math.abs(second))>.85 ||
+        Math.abs(first-second)>.6*Math.abs(far-start)) return 0;
+    return Math.max(-.45,Math.min(.45,far-start));
+  }
   if(first*second<0 && Math.abs(first)>.025) return first;
   return .75*(far-start)+.5*first;
 }
