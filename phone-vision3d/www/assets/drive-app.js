@@ -88,7 +88,7 @@ import {
 } from "./three-runtime.js";
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate, portalLight, portalAdapt, enclosedVerge } from "./passage-layer.js";
-import { demoTurn, demoBend, demoPace, demoBlink, lapType, lapLength } from "./demo-corners.mjs";
+import { DemoCrossing, demoTurn, demoBend, demoPace, demoBlink, lapType, lapLength } from "./demo-corners.mjs";
 import { SimulationMap, nextExit, structurePreview, structureZone, onTownStreet } from "./simulation-map.js";
 import { FirstDraw } from "./first-draw.mjs";
 import { edgeRelief } from "./surface-roads.mjs";
@@ -612,6 +612,7 @@ var ge = class {
   reset() {
     (this.rand = M(this.seed)),
       (this.time = 0),
+      (this.crossing = new DemoCrossing()),
       (this.ego = { s: 0, v: 26, a: 0, d: 0, dPrev: 0, vd: 0, ad: 0 }),
       (this.agents = []),
       (this.nextTrackId = 1),
@@ -701,9 +702,13 @@ var ge = class {
         t = s.s - n.s;
       c = Math.min(c, 0.12 * (t - (4 + e * n.v)) + 0.6 * (s.v - n.v));
     }
-    (n.a += (Math.max(-3, Math.min(1.2, c)) - n.a) * Math.min(1, e * 4)),
-      (n.v = Math.max(lapType(n.s)?4:22.5, Math.min(k, n.v + n.a * e))),
-      (n.s += n.v * e);
+    const limit=this.crossing.limit(n.s,e),v0=n.v;
+    const city=this.crossing.at!==null;
+    n.a += (Math.max(-3, Math.min(1.2,c))-n.a)*Math.min(1,e*4);
+    n.v=Math.min(limit,Math.max(city?0:lapType(n.s)?4:22.5,Math.min(k,n.v+n.a*e)));
+    if(this.crossing.waiting)n.v=0;
+    if(city)n.a=(n.v-v0)/e;
+    n.s+=n.v*e;
     let l = this.midLead();
     for (let t of this.agents) {
       let r;
@@ -738,7 +743,16 @@ var ge = class {
       const pace=demoPace(t.s+t.v*.85);
       let a = Math.min(this.idm(t, r, o, 1.2),pace<k ? Math.max(-4,pace-t.v) : 2);
       const before = t.v;
-      (t.v = Math.max(lapType(t.s) ? 3 : 15, t.v + a * e)), (t.s += t.v * e), (t.a = (t.v - before) / e);
+      t.v=Math.max(city?0:lapType(t.s)?3:15,t.v+a*e);
+      if(city && t.crossingAt!==this.crossing.at){
+        t.crossingAt=this.crossing.at;
+        t.beforeWalk=t.s>n.s+5;
+      }
+      if(city && this.crossing.elapsed<10 && !t.beforeWalk){
+        const stop=t.lane===1?this.crossing.at-9:this.crossing.at;
+        t.v=Math.min(t.v,Math.sqrt(4*Math.max(0,stop-t.s)));
+      }
+      t.s+=t.v*e;t.a=(t.v-before)/e;
     }
     this.agents = this.agents.filter((e) => {
       let t = e.s - n.s;
@@ -807,6 +821,7 @@ var ge = class {
     for (let e of [6, 46, 86])
       t(`C${e}`, e, () => {
         let t = this.ego;
+        if(lapType(t.s)===1 && t.s%lapLength<360)return;
         this.agents = this.agents.filter(
           (e) => !(e.lane === 2 && !e.lc && e.s - t.s > -12 && e.s - t.s < 55),
         );
@@ -951,7 +966,7 @@ var ge = class {
       carrotCruise: 0,
       gearStep: 0,
       useLaneLineSpeed: 0,
-      brakeLights: n.a < -0.8,
+      brakeLights: this.crossing.waiting || n.a < -0.8,
       leftBlindspot: a(1),
       rightBlindspot: a(-1),
       leftLaneLine: 1,
@@ -1062,7 +1077,7 @@ var ge = class {
       d = [a, i, o, s].map((e) => this.modelLine(e, f)),
       m = w.map((e) => this.modelLine(e, f)),
       h = t.v,
-      g = p.map((e) => Math.max(0, h * e + 0.5 * t.a * e * e * 0.2));
+      g = p.map((e) => Math.max(2.4*e, h * e + 0.5 * t.a * e * e * 0.2));
     for (let e = 1; e < g.length; e += 1) g[e] <= g[e - 1] && (g[e] = g[e - 1] + 0.01);
     let _ = this.modelLine(this.pathOffsets(), g),
       v = this.leadAgent(),
@@ -3916,7 +3931,7 @@ var $m = class {
   setEngaged(e) {
     this.engaged = !!e;
   }
-  update(e, t, n = 1 / 60, r = 0) {
+  update(e, t, n = 1 / 60, r = 0, stop = Infinity) {
     let i = d.PATH;
     this.level += (+!!this.engaged - this.level) * (1 - Math.exp(-Math.min(n, 0.1) / i.easeS));
     let a = i.band,
@@ -3929,7 +3944,7 @@ var $m = class {
     }
     let c = Jm(e, Z, this.rs),
       l = e.xf[e.xf.length - 1],
-      u = Math.min(l, 110);
+      u = Math.min(l, 110, stop);
     t != null && (u = Math.min(u, t - d.PATH_END_BEFORE_LEAD_M));
     let f = -2.5;
     (u = Math.max(-2, u)),
@@ -4930,18 +4945,21 @@ var Wg = class {
       this.group.add(this.groundGlow);
   }
   pool(dt,centre,end){
-    if(!this.groundGlow || !this.groundGlow.visible)return;
+    if(!this.groundGlow || !this.groundGlow.visible || this.lamp<.005)return;
     const pos=this.groundGlow.geometry.attributes.position;
     const gain=1-Math.exp(-Math.min(.1,dt)*8);
+    let changed=false;
     for(let row=0;row<=10;row++){
       const left=4+2*row,distance=-pos.getZ(left);
       const target=beamOffset(distance,centre,end);
       const shift=this.beamShift[row]+(target-this.beamShift[row])*gain;
+      if(Math.abs(shift-this.beamShift[row])<.00025)continue;
+      changed=true;
       this.beamShift[row]=shift;
       const half=(this.dims.width+4.4)*.5*(1+.9*(1-row/10));
       pos.setX(left,shift-half);pos.setX(left+1,shift+half);
     }
-    pos.needsUpdate=true;
+    if(changed)pos.needsUpdate=true;
   }
   placeWheels(steer=0) {
     let e = this.wheels;
@@ -4993,11 +5011,15 @@ var Wg = class {
       let e = this.groundGlow.geometry.attributes.color,
         t = (0.42 - 0.27 * this.dim) * i * (1+.27*(this.roadWet||0)),
         n = (.42-.12*(this.world.insideView||0))*a;
-      for (let n = 0; n < 4; n += 1)
-        e.setXYZ(n, this.brakeCol.r * t, this.brakeCol.g * t, this.brakeCol.b * t);
-      for (let t = 4; t < e.count; t += 1)
-        e.setXYZ(t, this.headCol.r * n, this.headCol.g * n, this.headCol.b * n);
-      (e.needsUpdate = !0), (this.groundGlow.visible = i > 0.01 || a > 0.01);
+      if(e!==this.poolColor || Math.abs(t-this.redLevel)>.0002 || Math.abs(n-this.whiteLevel)>.0002){
+        this.poolColor=e;this.redLevel=t;this.whiteLevel=n;
+        for (let n = 0; n < 4; n += 1)
+          e.setXYZ(n, this.brakeCol.r * t, this.brakeCol.g * t, this.brakeCol.b * t);
+        for (let t = 4; t < e.count; t += 1)
+          e.setXYZ(t, this.headCol.r * n, this.headCol.g * n, this.headCol.b * n);
+        e.needsUpdate=true;
+      }
+      this.groundGlow.visible=i>.01 || a>.01;
     }
     for (let e of this.halos) e.visible = e.material.opacity > 0.01;
     for (let r of [`left`, `right`]) {
@@ -6328,7 +6350,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.89.0";
+const appVersion = "3.90.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7278,6 +7300,11 @@ const firstDraw = new FirstDraw(ty.scene);
 ty.beforePicture = () => firstDraw.step();
 setTimeout(prepareScene, 400);
 function demoUsers(now, road) {
+  const person=My.crossing?.pedestrian();
+  if(person){
+    const point=My.toEgo(My.crossing.at+10,person.yl);
+    return [{...person,xf:point.xf,yl:point.yl}];
+  }
   const edge = road?.edges?.[1];
   if (!edge) return Ay;
   return [["person", 1.6, 46, 0], ["person", 2.3, 46, 1.4], ["bike", -.6, 71, 30]].map(([kind, side, loop, start], id) => {
@@ -7378,7 +7405,8 @@ function kb(e) {
   const ownSignal = !!(n?.leftBlinker || n?.rightBlinker) || (Ny === "live" ? laneChangeActive(e) : ot(zv.get("lateralPlan")).state >= 2);
   const joining = cutIn.update(u, tb.count > 1 ? ob : null, { speed: n?.vEgo ?? 0, steady: !Ty.reverse && !ownSignal }, e);
   cutInWay.update(joining && u.find(car => car.id === joining.id), tb.count > 1 ? ob : null, n?.vEgo ?? 0, t, (xf, yl, at) => Xe(xf, yl, d.GROUND_LIFT_M + .012, at));
-  ry.update(o?.path, f && f.leadBlend > 0.5 ? f.xf : null, t, Vv);
+  ry.update(o?.path, f && f.leadBlend > 0.5 ? f.xf : null, t, Vv,
+    Ny === "sim" && My?.crossing ? My.crossing.pathEnd(My.ego.s) : Infinity);
   let p = modelAge,
     m = My?.connection ?? { state: `idle`, text: `` };
   const laneClock = performance.now();
@@ -7559,7 +7587,7 @@ function kb(e) {
     observedLeft: observedLaneCenter,
   });
   turnLine.show(forwardGear && !h && !Ty.reverse && !T && carStateAge < 1500
-    ? (Ny==='sim' ? demoTurn(My?.ego?.s) : null) ?? primaryTurn(turnGuide(vehicle, vehicleAge, n.vEgo, mapScenery.placed.visible && !mapScenery.guide.state?.unsure ? mapScenery.guide.state?.events : []), mapScenery.passageState) : null);
+    ? (Ny==='sim' ? (My.crossing?.waiting ? {text:"횡단보도 정차",arrow:"right",toward:"",near:true} : demoTurn(My?.ego?.s)) : null) ?? primaryTurn(turnGuide(vehicle, vehicleAge, n.vEgo, mapScenery.placed.visible && !mapScenery.guide.state?.unsure ? mapScenery.guide.state?.events : []), mapScenery.passageState) : null);
   if (standing && mapScenery.placed.visible) parkedMap.seenAt = laneClock;
   parkedMap.on = standing && laneClock - parkedMap.seenAt < 3000;
   const changingLanes = laneChangeActive(laneClock);

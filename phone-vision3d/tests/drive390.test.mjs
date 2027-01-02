@@ -108,3 +108,27 @@ test("road user height shading stays normalized on every shared mesh",()=>{
   assert.ok(color.array.some(x=>x<.1)&&color.array.some(x=>x>.9));
  }
 });
+
+import {DemoCrossing,lapLength} from "../www/assets/demo-corners.mjs";
+test("one complete pedestrian crossing per city lap with the ego stationary",()=>{
+ for(const dt of [.01,1/30,1/60]){
+  const stop=new DemoCrossing();
+  let x=254,duration=0,previous=7;
+  for(let k=0;k<25/dt;k++){
+   const limit=stop.limit(x+lapLength,dt);
+   const person=stop.pedestrian();
+   const speed=Math.min(7,limit);
+   assert.ok((previous-speed)/dt<2.5);
+   previous=speed;
+   if(person){
+    duration+=dt;
+    assert.ok(stop.pathEnd(x+lapLength)<5.04);
+    assert.ok(Math.abs(x-283)<.04 && Math.abs(person.yl)<=7.5);
+   }else x+=Math.min(7,limit)*dt;
+  }
+  assert.ok(x>295 && Math.abs(duration-10)<.05);
+  assert.equal(stop.limit(2*lapLength,dt),Infinity);
+  assert.equal(stop.at,null);
+  assert.equal(stop.pathEnd(x+lapLength),Infinity);
+ }
+});

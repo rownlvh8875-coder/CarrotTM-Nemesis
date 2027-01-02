@@ -61,3 +61,34 @@ export function demoTurn(s){
   }
   return null;
 }
+
+// The crosswalk is on the outgoing arm of the demo city block, ten
+// metres past the stop. Keep this clock local to the synthetic source.
+export class DemoCrossing{
+  reset(){this.at=null;this.elapsed=0;this.waiting=false;}
+  constructor(){this.reset();}
+  limit(s,dt){
+    const x=s%lapLength;
+    if(lapType(s)!==1||x<252||x>358){
+      if(this.at!==null)this.reset();
+      return Infinity;
+    }
+    if(this.at===null)this.at=s-x+283;
+    const brake=1.65, gap=Math.max(0,this.at-s);
+    // Discrete stopping distance for steps of dt, using the new speed.
+    if(this.elapsed>0 || gap<=.25*brake*dt*dt)this.elapsed+=dt;
+    this.waiting=this.elapsed>0 && this.elapsed<10;
+    if(this.elapsed>=10)return Infinity;
+    const halfStep=brake*dt*.5;
+    return this.waiting?0:Math.sqrt(2*brake*gap+halfStep*halfStep)-halfStep;
+  }
+  pathEnd(s){
+    return this.at===null||this.elapsed>=10?Infinity:Math.max(0,this.at-s)+5;
+  }
+  pedestrian(){
+    if(!this.waiting)return null;
+    const t=this.elapsed;
+    return {id:12,kind:"person",along:0,side:1.5,
+      yl:1.5*(t-5),opacity:.8*Math.min(1,t*2,(10-t)*2)};
+  }
+}
