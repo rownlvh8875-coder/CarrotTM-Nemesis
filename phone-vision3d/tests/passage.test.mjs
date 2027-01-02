@@ -149,7 +149,13 @@ test('Three scene submits portal and walls, keeps nearby scenery on tracking los
     assert.equal(coords.getZ(12),-1);
     assert.equal(coords.getZ(18),2);
     close(coords.getX(0),70-24);
-    close(coords.getX(2)-coords.getX(0),5);
+    // The 12-panel arch plus bed, walls and kerbs use 17 quads per bay.
+    const pitch=17*6;
+    const bay=i=>coords.getX(i*pitch+2)-coords.getX(i*pitch);
+    for(let i=0;i<2;i++) close(bay(i),6);
+    for(let i=2;i<20;i++) close(bay(i),3);
+    for(let i=20;i<30;i++) close(bay(i),8.4);
+    close(coords.getX(29*pitch+2),70+126);
     for (let ms=16; ms<=960; ms+=16) tick(ms,null,15*ms/1000);
     assert.equal(scans,3); // initial, then 336 ms and 672 ms, despite 60 estimated frames
     for (let sec=1; sec<=90; sec++) {
