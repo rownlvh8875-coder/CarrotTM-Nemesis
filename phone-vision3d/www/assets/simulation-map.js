@@ -158,6 +158,14 @@ export class SimulationMap {
             objects.push(sceneryObject('sidewalk',false,[[pt(front,sign*7),pt(back,sign*7)]],0,2.2));
           }
         }
+        // Pairs are spaced along the pavement, not over the crossing.
+        for(const at of [138,169,257,283,373,403]){
+          if(!fits(at-2,at+2))continue;
+          for(const side of [-1,1]){
+            const lamp=sceneryObject('lamp',false,[[pt(at,side*7.6)]],5.8,0);
+            objects.push({...lamp,barrier:'lamp',lit:true});
+          }
+        }
         // Continue the two tangents through each bend to form the other
         // two arms of the intersection. Keep markings across straight lanes.
         for(const at of [220,327]){

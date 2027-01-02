@@ -38,7 +38,15 @@ export function addWindows(material, night, detail = { value: 1 }) {
         float door = 1.-smoothstep(.108,.12+px.x,abs(at.x-mix(.21,.79,step(.5,own.w))));
         float overhang = smoothstep(.46,.66,at.y);
         float skyLine = 1.-smoothstep(.02,.12+px.y,abs(at.y-.43-.07*at.x));
+        // Recessed shop entrances with a narrow transom, threshold and
+        // side jambs. Suppress details smaller than the projected pixel.
+        float recess = 1.-smoothstep(.17,.20+px.x,abs(at.x-.5));
+        float transom = 1.-smoothstep(.013,.021+px.y,abs(at.y-.54));
+        float basePanel = 1.-smoothstep(.05,.16+px.y,at.y);
+        float frameDetail = (1.-far)*wallDetail;
         window *= 1.-(.22*door+.27*overhang)*(1.-far);
+        window *= 1.-frameDetail*(.28*transom+.22*basePanel+.13*recess);
+        window += vec3(.06,.065,.07)*frameDetail*recess*step(.5,at.y);
         window += vec3(.066,.08,.09)*skyLine*(1.-windowNight)*(1.-far);
         diffuseColor.rgb = mix(mix(diffuseColor.rgb, window, glass), board3, sign);
 		float lights = step(own.z, .72) * windowNight;
@@ -89,6 +97,9 @@ export function addWindows(material, night, detail = { value: 1 }) {
             float front = smoothstep(.12,.19,floorY)*(1.-smoothstep(.34,.39,floorY));
             float gate = clear*(1.-smoothstep(.025,.13,blur.x))*step(1.,vFacade.y);
             pane *= mix(vec3(1.),vec3(.79,.9,.96),clear*.7);
+            float partition=1.-smoothstep(.018,.029+blur.x,abs(fract(vFacade.x/3.)-.5)*3.);
+            float shadeBand=smoothstep(.22,.32,floorY)*(1.-smoothstep(.68,.8,floorY));
+            pane *= 1.-gate*(.42*partition+.085*shadeBand);
             pane = mix(pane,vec3(.41,.46,.49),gate*max(railing,.65*picket*front));
             glass *= 1.-gate*.52*railing;
         } else if(abs(vFacade.z-1.1)<.02 && clear>.01) {
