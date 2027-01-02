@@ -114,7 +114,7 @@ export function sceneryObject(kind, closed, rings, height, width) {
 }
 
 // Bridges, the inside of junctions and crossings marked as points. They need the finished road net.
-import {boothSite,boothShape} from "./facilities.mjs";
+import {boothSite,boothShape,onAccess} from "./facilities.mjs";
 export function addRoadLevels(net, objects, count, crossingPoints = []) {
   streetJoints(net);
   for(const key of net.tolls?.keys()??[]){
@@ -934,6 +934,8 @@ export class SceneryMapLayer {
       budget[item.kind]--;
       keep.add(item);
     }
+    this.onAccess=false;
+    for(const item of keep)if(onAccess(item,x0,y0,pose.scale)){this.onAccess=true;break;}
     this.removeMeshes(keep);
     this.ownWays = (this.map.net?.ways ?? []).filter(way => way.joints?.length && this.guide.own(way) && !(way.level > 0 && this.guide.state?.unsure));
     // Other mapped roads near the car: no tree may stand on them.

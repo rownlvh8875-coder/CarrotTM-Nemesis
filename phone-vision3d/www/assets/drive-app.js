@@ -32,6 +32,7 @@ import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
 import { leadEnvelope } from "./drive-view.mjs";
+import {accessView} from "./facilities.mjs";
 import { fitDrawingBuffer, lensTransition, wearSection, trafficMotion, divergingMask, junctionFade, doubleBend, regainEdge, busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
 import { vehicleSky, duskLook, duskAmount } from "./dusk.mjs";
 import { bindSignalReview } from "./signal-panel.mjs";
@@ -6425,7 +6426,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.42.0";
+const appVersion = "4.43.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7664,13 +7665,15 @@ function kb(e) {
       !ty.driveOrbit.touching && laneClock>=ty.driveOrbit.manualUntil));
   const spread=curveLens(ty.contextView,t,bend,viewSpeed,ty.height>ty.width,autoView && !inChange);
   const turnMouth=ny.crossOpening || (ny.branchOpening?.[turnStrength>0?2:3]?ny.branchOpening:null);
+  const parkingView=accessView(ty.contextView,t,viewSpeed,Ny==="live" && autoView && !inChange && liveRoad,
+    mapScenery.placed.visible && mapScenery.onAccess && !mapScenery.underground);
   const crossLift=turnMouth && autoView && !inChange && Math.abs(turnStrength)>.05
     ? Math.min(1,Math.max(0,(32-turnMouth[0])/22))*Math.abs(turnStrength)*.045 : 0;
   ty.contextView.crossLift=autoView ? (ty.contextView.crossLift||0)+
-    (crossLift-(ty.contextView.crossLift||0))*(1-Math.exp(-t*6)) : 0;
+    (crossLift+.16*parkingView-(ty.contextView.crossLift||0))*(1-Math.exp(-t*6)) : 0;
   const ramp=rampView(ty.contextView,contextGuide,viewSpeed,t,
     Ny==="live" && autoView && !inChange && !mapScenery.underground,ty.height>ty.width);
-  const lens=Ny==="live" ? lensTransition(ty.contextView,Math.max(spread,ramp),viewSpeed,t,autoView) : Math.max(spread,ramp);
+  const lens=Ny==="live" ? lensTransition(ty.contextView,Math.max(spread,ramp,.095*parkingView),viewSpeed,t,autoView) : Math.max(spread,ramp);
   const zoom=(ty.baseZoom||1)/(1+lens);
   if(Math.abs(ty.camera.zoom-zoom)>.00015){
     ty.camera.zoom=zoom;ty.camera.updateProjectionMatrix();

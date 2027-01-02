@@ -105,3 +105,20 @@ export function parkingKind(tags){
      (tags.parking && tags.parking!=="surface") || tags.location==="underground")return null;
   return tags.amenity==="parking_space"?"stall":tags.amenity==="parking"?"lot":null;
 }
+
+export function onAccess(item,x,y,scale){
+  if(item.kind!=="access")return false;
+  const p=item.rings[0],limit=item.width/2+.6/scale;
+  for(let i=1;i<p.length;i++){
+    const [a,b]=p[i-1],dx=p[i][0]-a,dy=p[i][1]-b;
+    const t=Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy||1)));
+    if(Math.hypot(x-a-dx*t,y-b-dy*t)<limit)return true;
+  }
+  return false;
+}
+export function accessView(view,dt,speed,auto,inside){
+  if(!auto || !Number.isFinite(speed) || speed<0)return view.access=0;
+  const target=inside?Math.min(1,Math.max(0,(6-speed)/3)):0;
+  view.access=(view.access||0)+(target-(view.access||0))*(1-Math.exp(-Math.min(.08,dt)*3));
+  return view.access;
+}

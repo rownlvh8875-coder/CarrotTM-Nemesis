@@ -75,3 +75,13 @@ test("only explicit ground stalls get lines",()=>{
  const draw=kind=>groundDetail({Geometry,Attribute,Shape,ShapeGeometry},m.objects.find(i=>i.kind===kind),.8);
  assert.ok(draw("stall").attributes.position.count>draw("lot").attributes.position.count);
 });
+
+import {onAccess,accessView} from "../www/assets/facilities.mjs";
+test("low speed view needs the aisle and releases on touch",()=>{
+ const i={kind:"access",width:5,rings:[[[0,-10],[0,100]]]},v={};
+ assert.ok(onAccess(i,0,2,1));assert.ok(!onAccess(i,5,2,1));
+ assert.equal(accessView(v,.05,10,true,true),0);
+ const a=accessView(v,.05,2,true,true);
+ assert.ok(a>0 && a<.2 && accessView(v,.05,2,true,false)<a);
+ assert.equal(accessView(v,.05,2,false,true),0);
+});
