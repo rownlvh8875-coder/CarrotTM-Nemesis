@@ -648,8 +648,9 @@ export class SceneryMapLayer {
         .replace('#include <color_fragment>','#include <color_fragment>\n diffuseColor.rgb *= mix(1.,.28,isDusk); if(vColor.r>.94) diffuseColor.rgb+=vec3(.81,.7,.4)*isDusk;');
     };
     this.canopy=new engine.BasicMaterial({color:0xffffff,vertexColors:true,side:2,transparent:true,forceSinglePass:true,depthWrite:false});
+    const tintFurniture=this.furniture.onBeforeCompile;
     this.canopy.onBeforeCompile=shader=>{
-      this.furniture.onBeforeCompile(shader);
+      tintFurniture(shader);
       shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a*=smoothstep(14.,30.,1./gl_FragCoord.w);\n#include <opaque_fragment>');
     };
     this.glassWall = new engine.BasicMaterial({color:0x84b2c6,transparent:true,opacity:.47,depthWrite:false,side:2,forceSinglePass:true});
