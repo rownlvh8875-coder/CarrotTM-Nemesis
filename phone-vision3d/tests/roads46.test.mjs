@@ -41,3 +41,20 @@ test("the simulated car chooses a clear slot or yields; it is never the lead",()
  }
  assert.equal(last,-3.5);
 });
+
+import {highwayFrame,exitLane,branchCentre} from "../www/assets/demo-interchange.mjs";
+test("coastal expressway has two opposing lanes behind the median and two exits",()=>{
+ for(const [s,y] of exitLane().slice(1))assert.equal(y,branchCentre(590+s));
+ const cars=[],sim={ego:{s:511,v:17},time:14,toEgo:(s,d)=>({xf:s-511,yl:d,th:0})};
+ let vertices=0;
+ const strip={mesh:{},commit(){},writeVert(k,x,y,h,col,a){
+  assert.ok(k>=0&&k<2800&&Number.isFinite(x+y+h+a));
+  vertices++;
+ }};
+ highwayFrame(strip,sim,100,cars,{});
+ assert.equal(vertices,2800);
+ assert.ok(cars.length>=2&&cars.every(c=>c.oncoming&&c.yl>7&&c.yl<14&&c.vAbs<0));
+ sim.ego.s=701;
+ highwayFrame(strip,sim,100,cars,{});
+ assert.equal(strip.mesh.visible,false);
+});

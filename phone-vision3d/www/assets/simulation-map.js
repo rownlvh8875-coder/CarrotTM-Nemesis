@@ -1,4 +1,4 @@
-import {approachLane} from "./demo-interchange.mjs";
+import {approachLane,exitLane} from "./demo-interchange.mjs";
 import {edgeAt,laneShift} from './demo-boulevard.mjs';
 import { lapType } from './demo-corners.mjs';
 import { sceneryObject, addRoadLevels } from './map-scenery.js';
@@ -106,6 +106,7 @@ export class SimulationMap {
   // The sidewalk ends at the corner of a street and leaves room for a ramp.
   paved(station, sign) {
     const at = ((station % circuit) + circuit) % circuit;
+    if(at>=424&&at<=675)return false;
     if(lapType(station)===1 && at>=80&&at<=455)return false;
     if(lapType(station) && at>178 && at<402)return false;
     if ((at>=675 && at<=886) || at>=984 || (at>=52 && at<=200)) return false;
@@ -118,7 +119,7 @@ export class SimulationMap {
     if(lapType(station)===1&&near(65,455))return true;
     if(lapType(station)&&near(165,410))return true;
     return near(48,202) || near(665,891) || near(983,1056) || (sign>0 && (near(240,380) || near(429,642))) || near(places.junction - 12, places.junction + 12) || near(places.overpass - 16, places.overpass + 16) ||
-      sign < 0 && (near(places.exit - 10, places.exit + 150) || near(places.merge - 150, places.merge + 10));
+      sign < 0 && (near(places.exit - 108, places.exit + 150) || near(places.merge - 150, places.merge + 10));
   }
 
   // The same road net a downloaded map gives, for the stretch in memory.
@@ -141,11 +142,11 @@ export class SimulationMap {
       const fits = (a,b) => base+a >= from && base+b < to;
       if (fits(432,636)) {
         const shore = [];
-        for (let i=0; i<=17; i++) shore.push(pt(432+12*i, 14+2*Math.sin(i*.55)));
+        for (let i=0; i<=17; i++) shore.push(pt(432+12*i, 19+2*Math.sin(i*.55)));
         for (let i=17; i>=0; i--) shore.push(pt(432+12*i, 115));
         objects.push({...sceneryObject('water',true,[shore],0,0), marine:true});
         for(let s=432; s<636; s+=12) {
-          const rail=[pt(s,8.8),pt(s+12,8.8),pt(s+12,9),pt(s,9)];
+          const rail=[pt(s,14.8),pt(s+12,14.8),pt(s+12,15),pt(s,15)];
           objects.push({...sceneryObject('rail',true,[rail],.85,.2), barrier:'guard_rail'});
         }
       }
@@ -274,9 +275,9 @@ export class SimulationMap {
           add({id: name + s, highway: 'primary', lanes: '4', bridge: 'yes', layer: '1'}, line([[18, 90], [6, 30], [-6, -30], [-18, -90]]), ['west' + s, null, null, 'east' + s]);
           add({id: 'east' + s, highway: 'primary', lanes: '4'}, line([[-18, -90], [-24, -150]]), ['east' + s, null]);
         } else {
-          const out = [[0, middle], ...Array.from({length: 16}, (_, i) => [18 + i * 5.5, lane + 1.4 - 54 * (i / 15) ** 2.4])];
+          const out = exitLane();
           const path = name === 'exit' ? out : [...approachLane().slice(0,-8),[0,middle]];
-          add({id: name + s, highway: 'trunk_link', destination: name==='exit' ? '모의 분기' : '', oneway: 'yes'}, line(path),
+          add({id: name + s, highway: 'trunk_link', lanes:name==='exit'?'2':'1', width:name==='exit'?'6.9':'4.2', destination: name==='exit' ? '모의 분기' : '', oneway: 'yes'}, line(path),
             path.map((_, i) => i === (name === 'exit' ? 0 : path.length - 1) ? name + s : null));
         }
       }

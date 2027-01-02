@@ -56,3 +56,78 @@ export function mergeCar(sim,cars){
     streetYaw:Math.atan2(q.yl-p.yl,q.xf-p.xf),streetSteer:0,braking:state.held,
     opacity:alpha,vAbs:v,vRel:v-cruise,wheelSpeed:v,vyl:0,lead:0,leadBlend:0,bodyBlend:0});
 }
+
+// The exit starts with an auxiliary lane and a second branch. Both
+// ribbons, the paint and the map use the same right-hand approach.
+export const branchCentre=x=>-8.95-.0048*Math.max(0,x-590)**2;
+export function exitLane(){
+  return [[0,0],...Array.from({length:24},(_,i)=>{
+    const d=12+4*i;
+    return [d,branchCentre(590+d)];
+  })];
+}
+const yellow={r:.98,g:.58,b:.03},mint={r:.04,g:.65,b:.31},pink={r:.97,g:.16,b:.42};
+const concrete={r:.32,g:.34,b:.37},shade={r:.16,g:.17,b:.19};
+export function highwayFrame(mesh,sim,count,cars,road){
+  const x=sim?.ego.s%1056;
+  mesh.mesh.visible=x>=300&&x<=700 || x>=760&&x<=983;
+  if(!mesh.mesh.visible)return;
+  const base=sim.ego.s-x,first=2*Math.floor(x/2)-24;
+  const grey=road.surfaceColor,white=road.laneColor;
+  for(let j=0;j<count;j++){
+    const s=first+2*j,p=sim.toEgo(base+s,0);
+    const sn=Math.sin(p.th),cs=Math.cos(p.th);
+    const fade=blend((168-s+x)/40)*blend((s-x+24)/10);
+    const vertex=(k,y,h,col,a)=>mesh.writeVert(k,p.xf-y*sn,p.yl+y*cs,h,col,a*fade);
+    const strip=(i,y,w,h,col,a,h2=h)=>{
+      const k=(i*count+j)*2;
+      vertex(k,y+w,h,col,a);vertex(k+1,y-w,h2,col,a);
+    };
+    const coast=blend((s-450)/19)*blend((670-s)/20);
+    strip(0,10,4.1,.01,grey,coast);
+    strip(1,6.2,.05,.78,shade,coast,0);
+    strip(2,6.42,.18,.78,concrete,coast);
+    strip(3,6.65,.05,0,shade,coast,.78);
+    strip(4,7.03,.07,.026,yellow,coast);
+    strip(5,10.4,.072,.026,white,coast*(s%10<6?1:0));
+    strip(6,13.82,.08,.026,white,coast);
+    const growth=blend((s-484)/54), branch=branchCentre(s);
+    const alpha=growth*blend((656-s)/22);
+    const centre=-5.6+(branch+5.6)*growth;
+    strip(7,centre,3.45*growth,.009,grey,alpha);
+    strip(8,centre-3.22*growth,.079,.026,white,alpha);
+    strip(9,centre,.078,.027,white,alpha*(s%10<6?1:0));
+    strip(10,centre+1.58,.195,.03,mint,alpha*growth);
+    strip(11,centre-1.58,.195,.03,pink,alpha*growth);
+    const open=s>=905&&s<=958||s>=522&&s<=590;
+    strip(13,-5.28,.095,.03,white,open&&s%10<6?1:0);
+    strip(12,centre+3.22,.075,.026,white,alpha*blend((s-589)/11));
+  }
+  mesh.commit();
+  if(road.lines?.col){
+    for(const lane of [3,5])for(let j=0;j<count;j++){
+      const station=x-road.lines.pos[6*(lane*count+j)+2];
+      if(station>=904&&station<=959||station>=521&&station<=591){
+        const k=8*(lane*count+j);
+        road.lines.col[k+3]=road.lines.col[k+7]=0;
+      }
+    }
+  }
+  // Each oncoming car travels in station space, independent of ego speed.
+  for(let i=0;i<7&&cars.length<16;i++){
+    const s=666-((sim.time*(i%2?23:26)+i*31)%218);
+    const d=s-x,alpha=blend((s-466)/18)*blend((655-s)/20)*blend((d+16)/12)*blend((137-d)/32);
+    if(!(alpha>.01))continue;
+    const side=i%2?8.72:12.12;
+    const p=sim.toEgo(base+s,side),q=sim.toEgo(base+s-4.6,side);
+    const speed=i%2?23:26;
+    cars.push({id:'coast'+i,sensorId:'coast'+i,vehicleType:'car',xf:p.xf,yl:p.yl,
+      streetYaw:Math.atan2(q.yl-p.yl,q.xf-p.xf),streetSteer:0,oncoming:true,
+      vAbs:-speed,vRel:-speed-sim.ego.v,wheelSpeed:speed,vyl:0,opacity:alpha,lead:0,leadBlend:0,bodyBlend:0});
+  }
+}
+
+export function onMotorway(station,left){
+  const s=station%1056;
+  return s>=441&&s<=675 && (left>0?left<16:left>branchCentre(s)-5);
+}

@@ -89,7 +89,7 @@ import {
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate, portalLight, portalAdapt, enclosedVerge } from "./passage-layer.js";
 import { gazeBend } from "./drive-view.mjs";
-import { mergeCar } from "./demo-interchange.mjs";
+import { mergeCar, highwayFrame, onMotorway } from "./demo-interchange.mjs";
 import { cityGuide } from "./demo-boulevard.mjs";
 import { leadMetres, demoAxles, joinStreet, tourWeight, citySection, streetFrame, tourTraffic, tourBend, straightPath, bendBuffer } from "./demo-street.mjs";
 import { DemoCrossing, demoTurn, demoBend, cityYaw, demoPace, demoBlink, lapType, lapLength } from "./demo-corners.mjs";
@@ -6374,7 +6374,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.3.0";
+const appVersion = "4.4.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6426,6 +6426,10 @@ var ty = new Lm(document.getElementById(`view`), ey(), {
   },
 });
 var ny = new Qm(ty, ey());
+const highwayBands=new Zm(14,ny.lineMat);
+highwayBands.mesh.visible=false;
+highwayBands.mesh.renderOrder=1;
+ty.scene.add(highwayBands.mesh);
 const streetArms = new Zm(40,ny.lineMat);
 streetArms.mesh.visible=false;
 streetArms.mesh.renderOrder=1;
@@ -7420,7 +7424,8 @@ function kb(e) {
   if(Ny==="sim" && My instanceof ge && painted){
     c=tourTraffic(My,c,simulatedScenery);
     mergeCar(My,c);
-  }
+    highwayFrame(highwayBands,My,qm,c,ny);
+  }else highwayBands.mesh.visible=false;
   if(n && street && lapType(My.ego.s)===1 && cityGuide(My.ego.s%lapLength)){
     // The sensor demo drives three parallel tracks. Only the cars actually
     // sharing the simulated street should illuminate its blind spot panels.
@@ -7492,7 +7497,7 @@ function kb(e) {
       // Cars and people are only ever drawn when they were observed.
       mode: thermalEffects.scenery === "off" || street && My.ego.s%lapLength<430 ? "off" : "trees",
       limitKph: null,
-      blocked: mapScenery.placed.visible ? (forward, left) => (preview && structureZone(My.ego.s+forward)) || mapScenery.onStreet(forward, left) || mapScenery.inHouse(forward, left) : null,
+      blocked: mapScenery.placed.visible ? (forward, left) => (preview && (structureZone(My.ego.s+forward) || onMotorway(My.ego.s+forward,left))) || mapScenery.onStreet(forward, left) || mapScenery.inHouse(forward, left) : null,
       closed: Ny === "sim" ? _v(fy, null, t) : { ..._v(fy, h ? null : s, t), left: !0 },
     }),
     !h && n && ((Vv = (Vv + n.vEgo * t) % Hv), ny.setTravel(Vv, n.vEgo, t),
