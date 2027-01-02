@@ -93,3 +93,16 @@ test("IC noses stop before a projection doubles back or swaps sides",()=>{
    assert.equal(cut.length,10);
  }
 });
+
+import {connectedDeck,deckGeometry} from "../www/assets/road-levels.mjs";
+test("bent bridge sections share both the girder profile and joint phase",()=>{
+ const pieces=connectedDeck([[0,0,1],[60,0,1],[120,0,1],[160,38,1]],1);
+ assert.equal(pieces.length,2);
+ const [a,b]=pieces.map(part=>deckGeometry({Geometry,Attribute},{...part,way:{scale:1},raise:1,width:10,center:[0,0],rings:[part.path]}));
+ const k=a.attributes.position.count-16;
+ for(let i=0;i<16;i++){
+   for(const key of ["getX","getY","getZ"])assert.equal(a.attributes.position[key](k+i),b.attributes.position[key](i));
+   assert.equal(a.attributes.deckDetail.getX(k+i),b.attributes.deckDetail.getX(i));
+ }
+ a.dispose();b.dispose();
+});

@@ -447,6 +447,18 @@ export function deckSections(points, scale) {
   return sections;
 }
 
+// A chunk boundary is not a turn. Use the same neighbour points and
+// distance along the way for the last and first section at a seam.
+export function connectedDeck(points,scale){
+  const chunks=deckSections(points,scale);
+  let metres=0;
+  return chunks.map((path,i)=>{
+    const part={path,prior:chunks[i-1]?.at(-2),next:chunks[i+1]?.[1],station:metres};
+    for(let k=1;k<path.length;k++) metres+=Math.hypot(path[k][0]-path[k-1][0],path[k][1]-path[k-1][1])*scale;
+    return part;
+  });
+}
+
 // Lane widths are not a measure of the physical concrete curb.
 export function railInset(halfWidth) {
   return Math.min(.14,.32/Math.max(1,halfWidth));
@@ -458,7 +470,7 @@ export function deckGeometry(engine, item) {
   const path = item.rings[0], half = item.width / 2, rise = deckHeight * Math.min(3, item.raise);
   const vertices = [], colors = [], indices = [];
   for (let i = 0; i < path.length; i++) {
-    const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)];
+    const a = path[i-1] ?? item.prior ?? path[i], b = path[i+1] ?? item.next ?? path[i];
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / length, ny = (b[0] - a[0]) / length;
     const p = path[i], top = p[2] * (rise + .9), low = Math.max(0,top-.9);
     const lip = .8*Math.min(1, p[2]*6);
@@ -501,7 +513,7 @@ export function deckGeometry(engine, item) {
   // Metres along the deck follow its bends. The other component masks
   // the underside (1), travelled surface (0) and surveyed supports (-1).
   const detail = new Float32Array(section.length*2);
-  let station=0;
+  let station=item.station??0;
   for (let j=0;j<path.length;j++) {
     section.set(beamProfile,16*j);
     if(j) station+=Math.hypot(path[j][0]-path[j-1][0],path[j][1]-path[j-1][1])*(item.way?.scale || 1);

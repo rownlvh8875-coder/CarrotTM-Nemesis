@@ -1,6 +1,6 @@
 import { themes } from './fsd-look.mjs';
 import {waterGloss} from "./live-road.mjs";
-import { structureNotice, RoadNet, RoadGuide, roadWay, signalPoint, deckPath, deckSections, deckGeometry, assignPiers, junctionPatches, crossingAcross } from './road-levels.mjs';
+import { structureNotice, RoadNet, RoadGuide, roadWay, signalPoint, deckPath, connectedDeck, deckGeometry, assignPiers, junctionPatches, crossingAcross } from './road-levels.mjs';
 import { glassPanels, frontageCode, wallFields, addWindows, shadeGeometry } from './scene-light.mjs';
 import { goreGeometry, hatchGeometry } from './ramp-gore.mjs';
 import {nearLane, conflictsWithLane, surfaceRoad, roadWidth, roadSections, roadGeometry, markedCrossing, crossingPoint, crossingGeometry} from './surface-roads.mjs';
@@ -120,9 +120,9 @@ export function addRoadLevels(net, objects, count, crossingPoints = []) {
     if (!way.deck) continue;
     count.bridge++;
     const width = way.width / way.scale;
-    for (const section of deckSections(deckPath(net, way, way.scale), way.scale)) {
+    for (const {path:section,prior,next,station} of connectedDeck(deckPath(net, way, way.scale), way.scale)) {
       const deck = objects.length < maxObjects && sceneryObject('deck', false, [section], 0, width);
-      if (deck) objects.push({...deck, way});
+      if (deck) objects.push({...deck, way,prior,next,station});
     }
   }
   for (const { point, radius, way } of junctionPatches(net)) {

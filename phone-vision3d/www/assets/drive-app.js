@@ -3700,7 +3700,9 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
                 // Twin diffuse reflections locked to the lining's nine-metre light spacing.
                 float streak=1.-smoothstep(.12,1.42,abs(abs(vFlow.y)-2.25));
                 float gloss=streak*streak*(.28+.72*pool)*(1.-smoothstep(.5,2.,px));
-                vec3 liningLight=tunnel*(vec3(.021,.019,.014)*pool*(.35+sides)
+                float mouthDist=min(vFlow.x-portals.x,portals.y-vFlow.x);
+                float mouthLight=portals.z*smoothstep(-1.,3.,mouthDist)*(1.-smoothstep(3.,15.,mouthDist));
+                vec3 liningLight=mouthLight*uWetSky*.038+tunnel*(vec3(.021,.019,.014)*pool*(.35+sides)
                     +vec3(.019,.018,.015)*gloss*(.58+.85*uWet)*puddle);
                 diffuseColor.rgb = headLight(diffuseColor.rgb * (1.0-.42*tunnel-.08*tunnelShade)+liningLight, vFlow);`,
               ].join(`
@@ -6413,7 +6415,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.33.0";
+const appVersion = "4.34.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
