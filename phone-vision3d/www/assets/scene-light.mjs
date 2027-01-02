@@ -97,9 +97,9 @@ export function addWindows(material, night, detail = { value: 1 }) {
             float front = smoothstep(.12,.19,floorY)*(1.-smoothstep(.34,.39,floorY));
             float gate = clear*(1.-smoothstep(.025,.13,blur.x))*step(1.,vFacade.y);
             pane *= mix(vec3(1.),vec3(.79,.9,.96),clear*.7);
-            float partition=1.-smoothstep(.018,.029+blur.x,abs(fract(vFacade.x/3.)-.5)*3.);
+            float balconyPost=1.-smoothstep(.018,.029+blur.x,abs(fract(vFacade.x/3.)-.5)*3.);
             float shadeBand=smoothstep(.22,.32,floorY)*(1.-smoothstep(.68,.8,floorY));
-            pane *= 1.-gate*(.42*partition+.085*shadeBand);
+            pane *= 1.-gate*(.42*balconyPost+.085*shadeBand);
             pane = mix(pane,vec3(.41,.46,.49),gate*max(railing,.65*picket*front));
             glass *= 1.-gate*.52*railing;
         } else if(abs(vFacade.z-1.1)<.02 && clear>.01) {
