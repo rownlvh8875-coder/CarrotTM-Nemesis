@@ -73,6 +73,16 @@ export function sceneryBudget(avg,low,active){
   const pressure=Math.min(1,Math.max(0,(avg-.017)/.013));
   return base*(1-pressure*.55);
 }
+export function remainingBuild(budget,scanMs,active){
+  return active && scanMs>0 ? Math.max(0,budget-scanMs) : budget;
+}
+
+// Shed optional classification only. No changes to detector deadlines.
+export function pressuredUntil(previous,now,interval,workerMs){
+  if(interval>.024 && workerMs>=270)return now+1400;
+  return previous>now && previous-now<=1400 ? previous : 0;
+}
+
 export function cameraCrops(limit,pressure,workerMs,warm){
   if(!warm || !(pressure>.022 && workerMs>=200))return limit;
   return Math.min(limit,1);

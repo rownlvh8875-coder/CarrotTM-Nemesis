@@ -123,3 +123,20 @@ test("bridge and building shadows soften with haze but keep contact",()=>{
  const step=shadowDiffusion(v,0,0,0,false,.5);
  assert.ok(step>v && step<v+.1);
 });
+
+import {remainingBuild, pressuredUntil} from "../www/assets/live-detail.mjs";
+test("map scans consume geometry time but cannot starve the next mesh",()=>{
+ assert.equal(remainingBuild(2.5,3,true),0);
+ assert.equal(remainingBuild(2.5,1,true),1.5);
+ assert.equal(remainingBuild(1.4,3,false),1.4);
+ assert.equal(remainingBuild(1.4,NaN,true),1.4);
+});
+test("worker and display pressure must coincide, recovery ignores clock resets",()=>{
+ assert.equal(pressuredUntil(0,20,.017,440),0);
+ assert.equal(pressuredUntil(0,20,.03,120),0);
+ const stop=pressuredUntil(0,20,.03,320);
+ assert.ok(stop>20);
+ assert.equal(pressuredUntil(stop,510,.017,120),stop);
+ assert.equal(pressuredUntil(stop,stop,.017,120),0);
+ assert.equal(pressuredUntil(stop,0,.017,120),0);
+});

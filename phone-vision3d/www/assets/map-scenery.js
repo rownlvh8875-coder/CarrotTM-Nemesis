@@ -1,6 +1,7 @@
 import { themes } from './fsd-look.mjs';
 import {waterGloss} from "./live-road.mjs";
 import { structureNotice, RoadNet, RoadGuide, roadWay, signalPoint, deckPath, connectedDeck, deckGeometry, assignPiers, junctionPatches, crossingAcross } from './road-levels.mjs';
+import {remainingBuild} from "./live-detail.mjs";
 import { shadowDiffusion, glassPanels, frontageCode, wallFields, addWindows, shadeGeometry } from './scene-light.mjs';
 import { goreGeometry, hatchGeometry } from './ramp-gore.mjs';
 import {nearLane, conflictsWithLane, surfaceRoad, roadWidth, roadSections, roadGeometry, markedCrossing, crossingPoint, crossingGeometry} from './surface-roads.mjs';
@@ -1133,13 +1134,16 @@ export class SceneryMapLayer {
     const local = this.pose;
     if(this.wideStreet!==wideStreet){this.wideStreet=wideStreet;this.lastScan=-Infinity;}
     const narrow=low && viewCone>0 && viewCone<1;
+    let scanMs=0;
     if (now - this.lastScan > 320 || (this.narrow && !narrow) || belowSurface(state) !== !!this.underground) {
       this.narrow=narrow;
+      const start=performance.now();
       this.scan(local, low, observedLeft, speed,viewCone);
+      scanMs=performance.now()-start;
       this.lastScan = now;
     }
     if (this.waiting) {
-      this.buildWaiting(workBudget??(low ? 1.4 : 2.5));
+      this.buildWaiting(remainingBuild(workBudget??(low ? 1.4 : 2.5),scanMs,trackPassage));
       // Everything stands: now the shade around it, once.
       if (!this.waiting.length) {
         this.waiting = null;
