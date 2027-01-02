@@ -6375,7 +6375,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.5.0";
+const appVersion = "4.6.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6431,7 +6431,7 @@ const highwayBands=new Zm(14,ny.lineMat);
 highwayBands.mesh.visible=false;
 highwayBands.mesh.renderOrder=1;
 ty.scene.add(highwayBands.mesh);
-const streetArms = new Zm(40,ny.lineMat);
+const streetArms = new Zm(42,ny.lineMat);
 streetArms.mesh.visible=false;
 streetArms.mesh.renderOrder=1;
 ty.scene.add(streetArms.mesh);

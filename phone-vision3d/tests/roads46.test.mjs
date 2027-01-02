@@ -84,3 +84,18 @@ test("flyover cars require a raised deck and never enter ground traffic",()=>{
  item.raise=0;
  assert.equal(upperTraffic(sim,layer,cars,5.6),cars);
 });
+
+import {busStopMotion,islandWidth,edgeAt,boulevardCars} from "../www/assets/demo-boulevard.mjs";
+test("city bus stops at its island, outer traffic and buildings stay beyond it",()=>{
+ for(let x=90;x<192;x+=.25){
+   const bus=busStopMotion(x,11),next=busStopMotion(x+.01,11);
+   assert.ok(Math.abs((bus.station-next.station)*1100-bus.speed)<.003);
+   assert.ok(edgeAt(x,1)>7+islandWidth(x)+2);
+   if(x>=119&&x<=134)assert.deepEqual(bus,{station:151,speed:0});
+ }
+ const rows=boulevardCars({ego:{s:1178,v:11},agents:[]},1056,
+   (s,side=0,th=0)=>({xf:s-122,yl:side,th}),[]);
+ const bus=rows.find(c=>c.vehicleType==='bus');
+ assert.ok(bus.oncoming&&bus.braking&&bus.yl===3.5);
+ assert.ok(rows.some(c=>c.id.startsWith('pass')&&c.yl>9));
+});

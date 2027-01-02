@@ -1,7 +1,7 @@
 // The simulator owns a continuous route, unlike a forward-facing sensor.
 // Use distance along that route even when a turn has several points at the
 // same forward depth. All layers share one render-time pose.
-import {urbanMix,laneShift,tangent,boulevardCars} from "./demo-boulevard.mjs";
+import {islandWidth,urbanMix,laneShift,tangent,boulevardCars} from "./demo-boulevard.mjs";
 import {lapLength,lapType} from "./demo-corners.mjs";
 
 export function citySection(s) {
@@ -65,7 +65,7 @@ export function streetFrame(road,sim,count,extra,map){
   const city=lapType(s)===1 && s%lapLength<455;
   const base=s-s%lapLength, surface=road.surface,lines=road.lines;
   const asphalt=road.surfaceColor, white=road.laneColor;
-  const gold={r:1,g:.55,b:.025};
+  const gold={r:1,g:.55,b:.025},blue={r:.018,g:.26,b:1},paving={r:.63,g:.62,b:.55};
   const start=Math.floor(s/2)*2-26;
   const finalMark=20*5;
   const activeRows=Math.min(count,finalMark);
@@ -83,19 +83,26 @@ export function streetFrame(road,sim,count,extra,map){
     const toTurn=city?Math.min(Math.abs(at-base-220),Math.abs(at-base-327)):Infinity;
     const fade=Math.max(0,Math.min(1,(172-d)/42));
     const x=at-base,mix=city?urbanMix(x):0, shift=laneShift(x)*mix;
-    pair(surface,k,p,sin,cos,shift+3.5*mix,5.85+3.4*mix,0,asphalt,1);
+    const bay=city?islandWidth(x):0;
+    pair(surface,k,p,sin,cos,shift+3.5*mix+bay/2,5.85+3.4*mix+bay/2,0,asphalt,1);
     if(city){
       const mid=shift+5.25;
       const alpha=mix*fade*Math.min(1,Math.max(0,(toTurn-31)/3));
-      pair(lines,k+8*count,p,sin,cos,mid+3.5,.066,.021,white,alpha*(at%10<6?.94:0));
-      pair(lines,k+10*count,p,sin,cos,mid+7,.075,.021,white,alpha);
+      const dedicated=x>=104&&x<=184;
+      pair(lines,k+8*count,p,sin,cos,mid+3.5,.083,.021,dedicated?blue:white,
+        alpha*(dedicated?1:at%10<6?.94:0));
+      const stop=x>=118&&x<=160?alpha:0;
+      pair(extra,k+78*count,p,sin,cos,mid+3.5+bay/2,Math.max(0,bay/2-.21),.16,paving,stop);
+      pair(extra,k+80*count,p,sin,cos,mid+3.5+bay-.16,.06,.17,gold,stop);
+      pair(extra,k+82*count,p,sin,cos,mid+3.66,.06,.17,gold,stop);
+      pair(lines,k+10*count,p,sin,cos,mid+7+bay,.075,.021,white,alpha);
       pair(extra,k+40*count,p,sin,cos,mid+.23,.075,.023,gold,alpha);
     }
     // Dim, short guide marks on the arc; outer paint opens for side streets.
     const guide=toTurn<30;
     for(let line=0;line<4;line++){
       const inside=line===1||line===2;
-      const a=inside?(guide?0:.98*(mix>.9&&toTurn>48&&at%10>=6?0:1)):Math.min(1,Math.max(0,(toTurn-30)/3));
+      const a=city&&line===3&&x>=140&&x<=146?0:inside?(guide?0:.98*(mix>.9&&toTurn>48&&at%10>=6?0:1)):Math.min(1,Math.max(0,(toTurn-30)/3));
       const width=.075;
       pair(lines,k+line*count*2,p,sin,cos,shift+5.25-line*3.5,width,.021,line===0&&mix>.5?gold:white,a*fade);
     }
@@ -183,7 +190,7 @@ export function streetFrame(road,sim,count,extra,map){
       }
       closeStrip(extra,cursor,k+count*2);
     }
-    extra.geometry.setDrawRange(0,39*(count-1)*6);
+    extra.geometry.setDrawRange(0,42*(count-1)*6);
     extra.commit();
   }
   surface.commit();lines.commit();

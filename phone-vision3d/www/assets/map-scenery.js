@@ -1273,6 +1273,19 @@ export function furnitureGeometry(engine,item,scale) {
   }
   const h=item.height, steel=[.23,.26,.3], cap=[.61,.65,.68];
   if(item.kind==="stop"){
+    if(item.demoCanopy){
+      const dx=item.demoCanopy[0]-item.center[0],dz=item.center[1]-item.demoCanopy[1];
+      const n=Math.hypot(dx,dz)||1;
+      const p=(u,v,h)=>[(dx*u-dz*v)/n,h,(dz*u+dx*v)/n];
+      const blue=[.025,.19,.51];
+      for(const u of [2,5,8]){
+        quad(p(u,-.10,.15),p(u,.10,.15),p(u,.10,2.7),p(u,-.10,2.7),steel);
+        quad(p(u-.08,0,.15),p(u+.08,0,.15),p(u+.08,0,2.7),p(u-.08,0,2.7),steel);
+      }
+      for(const side of [-.92,.92])
+        quad(p(1,side,2.55),p(9,side,2.55),p(9,side,2.78),p(1,side,2.78),blue);
+      quad(p(1,-.92,2.78),p(9,-.92,2.78),p(9,.92,2.78),p(1,.92,2.78),cap);
+    }
     // A small two-sided bus pictogram at the mapped post, never a stop line.
     for(const [x,z] of [[1/scale,0],[0,1/scale]]){
       const face=(w,a,b,off,c)=>{

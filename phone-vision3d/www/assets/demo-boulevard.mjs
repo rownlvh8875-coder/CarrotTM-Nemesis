@@ -5,9 +5,18 @@ const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 export const urbanMix=x=>smooth((x-65)/55)*smooth((455-x)/52);
 export {laneShift};
 
-export const edgeAt=(x,sign)=>laneShift(x)+(sign>0?12.75:-5.75);
+// Island between the opposing centre bus lane and the general lane.
+// Use the same offsets for the buildings, traffic, asphalt and paint.
+export const islandWidth=x=>2.6*smooth((x-98)/24)*smooth((180-x)/24);
+export function busStopMotion(x,speed){
+  const approach=Math.max(0,119-x), leaving=Math.max(0,x-134);
+  const travel=t=>t<33?t*t/66:t-16.5;
+  return {station:151+1.05*(travel(approach)-travel(leaving)),
+    speed:speed*1.05*Math.min(1,(approach+leaving)/33)};
+}
+export const edgeAt=(x,sign)=>laneShift(x)+(sign>0?12.75+islandWidth(x):-5.75);
 export function cityGuide(x){
-  if(x<120||x>404)return null;
+  if(x<100||x>404)return null;
   return {position:Math.round(laneShift(x)/3.5)+2,
     arrows:x<196||x>260&&x<303?[["left"],["through"],["through","right"]]:null};
 }
@@ -36,7 +45,7 @@ export function boulevardCars(sim,base,at,cast){
   const add=(id,p,v,alpha,opposite=false,type='car',steer=0)=>{
     const opacity=alpha*smooth((135-Math.hypot(p.xf,p.yl))/36)*smooth((p.xf+24)/14);
     if(opacity<.01)return;
-    out.push({id,sensorId:id,vehicleType:type,xf:p.xf,yl:p.yl,streetYaw:p.th,streetSteer:steer,
+    out.push({id,sensorId:id,vehicleType:type,...(id==="cityBus"?{cameraPaint:0x2076bd,paintMix:.78}:{}),xf:p.xf,yl:p.yl,streetYaw:p.th,streetSteer:steer,
       oncoming:opposite,vAbs:opposite?-v:v,vRel:(opposite?-v:v)-sim.ego.v,vyl:0,
       wheelSpeed:v,opacity,lead:0,bodyBlend:0,leadBlend:0,braking:v<.1});
   };
@@ -68,7 +77,12 @@ export function boulevardCars(sim,base,at,cast){
   for(let i=0;i<5&&early>0;i++){
     const lane=i%2, side=3.5+3.5*lane;
     const s=189-(x-136)*1.28-i*25;
-    if(s>100&&s<=196)add('pass'+i,at(s,side,Math.PI),sim.ego.v*1.28,
+    if(!i){
+      const bus=busStopMotion(x,sim.ego.v);
+      if(bus.station<=196&&bus.station>105)add('cityBus',at(bus.station,3.5,Math.PI),bus.speed,
+        early*smooth((196-bus.station)/12)*smooth((bus.station-105)/15),true,'bus');
+    }
+    if(lane&&s>100&&s<=196)add('pass'+i,at(s,side+islandWidth(s),Math.PI),sim.ego.v*1.28,
       early*smooth((s-100)/20)*smooth((196-s)/13),true);
     add('queue'+i,tangent(incoming,64+10*Math.floor(i/2)+lane*3,side,Math.PI),0,early,true);
   }

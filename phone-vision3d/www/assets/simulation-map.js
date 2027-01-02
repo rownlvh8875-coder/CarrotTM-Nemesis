@@ -152,6 +152,11 @@ export class SimulationMap {
         }
       }
       if(loop%3===1){
+        if(fits(140,146)){
+          objects.push({...sceneryObject("stop",false,[[pt(136,6.55)]],3.1,.72),barrier:"stop",demoCanopy:pt(145,6.55)});
+          const alley=[pt(143,-8.65),pt(143,-28),pt(143,-47)];
+          objects.push(sceneryObject("road",false,[alley],0,5.7));
+        }
         const outside=(at,sign,d)=>pt(at,edgeAt(at,sign)+sign*d);
         // Keep the approaches and the block between junctions on the same
         // fixed survey as the curve. Leave all four sight triangles clear.
