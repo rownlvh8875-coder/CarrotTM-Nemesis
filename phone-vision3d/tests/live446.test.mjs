@@ -53,3 +53,14 @@ test("a looping ramp reaches the lower deck only at a real join",()=>{
  road(n,[[0,0],[0,-40]],bridge);
  assert.equal(deckPath(n,high,1)[0].length,4);
 });
+
+import {groundDetail} from "../www/assets/map-scenery.js";
+test("private service paths stay out of the road matcher, gates require a node",()=>{
+ const t={highway:"service",service:"driveway",width:"5"};
+ const m=scene(way(t,line),node({barrier:"lift_gate"}),way({...t,layer:"-1"},line));
+ assert.equal(m.net.ways.length,0);
+ assert.equal(m.count.access,1);
+ const i=m.objects.find(i=>i.kind==="access");
+ assert.equal(i.gates.length,1);
+ assert.ok(groundDetail({Geometry,Attribute},i,.8).attributes.position.array.includes(1));
+});

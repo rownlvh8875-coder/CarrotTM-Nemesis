@@ -92,3 +92,9 @@ export function stackProfile(net,way,path,scale){
   }
   return samples;
 }
+
+export function accessPath(t){
+  return t.highway==="service" && ["driveway","parking_aisle"].includes(t.service) &&
+    t.area!=="yes" && !t.indoor && !t.covered && !t.tunnel && !t.bridge &&
+    Number(t.layer??0)===0 && Number(t.level??0)===0;
+}

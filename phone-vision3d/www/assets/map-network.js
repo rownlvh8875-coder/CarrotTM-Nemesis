@@ -270,6 +270,7 @@ function osmFeature(kind, tags, type, coordinates) {
 
 const validPoint = p => Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) < 85 && Math.abs(p.lon) <= 180;
 
+import {accessPath} from "./facilities.mjs";
 export function overpassFeatures(data,box) {
   const coast=[];
   if (!Array.isArray(data?.elements) || data.remark) throw new Error(reason('UPSTREAM_ERROR'));
@@ -300,6 +301,11 @@ export function overpassFeatures(data,box) {
         if(tags[key]!=null)p[key]=tags[key];
       features.push({type:"Feature",geometry:{type:"Point",coordinates:[element.lon,element.lat]},properties:p});
     }
+    if(element.type==="node" && ["gate","lift_gate"].includes(element.tags?.barrier) && validPoint(element) &&
+        !element.tags.indoor && !element.tags.tunnel && Number(element.tags.layer??0)===0 && Number(element.tags.level??0)===0){
+      features.push({type:"Feature",geometry:{type:"Point",coordinates:[element.lon,element.lat]},properties:{kind:"gate"}});
+      continue;
+    }
     if(element.type==="node" && element.tags?.barrier==="toll_booth" && validPoint(element) &&
         !element.tags.tunnel && !element.tags.bridge && Number(element.tags.layer??0)===0){
       features.push({type:"Feature",geometry:{type:"Point",coordinates:[element.lon,element.lat]},properties:{kind:"toll"}});
@@ -323,6 +329,13 @@ export function overpassFeatures(data,box) {
     }
     if (element.type !== 'way') continue;
     const tags=element.tags ?? {};
+    if(accessPath(tags)){
+      const pts=osmPoints(element.geometry);
+      if(pts.length>=2 && pts.length<=512 && pts.length===element.geometry.length)
+        features.push({type:"Feature",properties:{kind:"access",width:tags.width,service:tags.service},
+          geometry:{type:"LineString",coordinates:pts}});
+      continue;
+    }
     const detail=tags["area:highway"]==="traffic_island" ? "island" :
       tags.man_made==="embankment" ? "bank" : ["rail","light_rail","tram"].includes(tags.railway) ? "track" : "";
     if(detail){

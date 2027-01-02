@@ -183,6 +183,9 @@ export function parseSceneryMap(input) {
   const passages = [];
   const count = { building: 0, sidewalk: 0, passage: 0, road: 0, crossing: 0, bridge: 0 };
   const net = new RoadNet(), crossingPoints = [], signals = [], piers = [];
+  const gates=new Set();
+  for(const f of data.features)if(f?.properties?.kind==="gate" && f.geometry?.type==="Point" &&
+      Array.isArray(f.geometry.coordinates) && gates.size<256)gates.add(f.geometry.coordinates.join());
   let roadPoints=0;
   let origin = null;
   let passagePoints = 0, wallSections = 0;
@@ -222,7 +225,7 @@ export function parseSceneryMap(input) {
       if (crossingPoint(p) && validPosition(...feature.geometry.coordinates)) crossingPoints.push(feature.geometry.coordinates);
       continue;
     }
-    if(["track","bank","island"].includes(p.kind)){
+    if(["access","track","bank","island"].includes(p.kind)){
       const area=p.kind==="island", geo=feature.geometry;
       if((area ? geo.type!=="Polygon" || geo.coordinates?.length!==1 : geo.type!=="LineString") ||
          p.bridge || p.tunnel || Number(p.layer??0)!==0)continue;
@@ -232,10 +235,15 @@ export function parseSceneryMap(input) {
       origin??=mercator(...points[0]);
       const scale=Math.cos(points[0][1]*radians);
       const line=points.map(point=>{const [x,y]=mercator(...point);return [x-origin[0],y-origin[1]]});
+      const posts=p.kind==="access"?line.filter((_,i)=>gates.has(points[i].join())):[];
       for(const section of area?[line]:roadSections(line,scale)){
         if((count[p.kind]||0)>=128 || objects.length>=maxObjects)break;
         const item=sceneryObject(p.kind,area,[section],0,1);
         if(item && (!area || item.radius*scale<=36)){
+          if(p.kind==="access"){
+            item.width=Math.max(2.5,Math.min(8,metres(p.width)??(p.service==="driveway"?3.8:5)))/scale;
+            item.gates=section.filter(p=>posts.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<.001));
+          }
           objects.push(item);count[p.kind]=(count[p.kind]||0)+1;
         }
       }
@@ -848,6 +856,7 @@ export class SceneryMapLayer {
     // Surface markings must not cross the floor of a tunnel. Retain the
     // surrounding skyline for the open cross-section and the exit view.
     if (this.underground) return item.kind === 'building' && !item.barrier ? 'flat' : null;
+    if(item.kind==="access")return this.aloft || this.guide.state?.unsure ? null : 'flat';
     if (["toll","bank","track","island"].includes(item.kind) || item.stopLine || item.barrier)
       return this.aloft || !this.guide.state || this.guide.state.unsure ? null : 'flat';
     if (item.kind === 'water') return 'flat';
@@ -898,9 +907,10 @@ export class SceneryMapLayer {
       this.city = cityShare(candidates.filter(({ distance, item }) => !item.barrier && distance < 100).map(({ item }) => item), pose.scale);
       this.parkedScan=speed===0 ? {objects,x0,y0,course:pose.course,scale:pose.scale,range,cone,candidates} : null;
     }
-    const budget = { toll:low?4:12, track:low?3:7, bank:low?2:6, island:low?3:7, stop:low?2:6, lamp:low?5:14, rail:low?6:16, water:low?2:6, gore:low?1:3, hatch:low?1:3, deck:low?8:16, patch:low?8:16, crossing:low?6:12, road: low ? 24 : 48, building: low ? 24 : 45, sidewalk: low ? 18 : 32 };
+    const budget = { access:low?4:12, toll:low?4:12, track:low?3:7, bank:low?2:6, island:low?3:7, stop:low?2:6, lamp:low?5:14, rail:low?6:16, water:low?2:6, gore:low?1:3, hatch:low?1:3, deck:low?8:16, patch:low?8:16, crossing:low?6:12, road: low ? 24 : 48, building: low ? 24 : 45, sidewalk: low ? 18 : 32 };
     const keep = new Set();
     for (const { item, distance } of candidates) {
+      if(item.kind==='access' && (speed>12 || distance>80))continue;
       if (budget[item.kind] <= 0) continue;
       // Paint on the ground is too flat to be seen from far away.
       if (item.edges && distance > 120) continue;
@@ -933,7 +943,7 @@ export class SceneryMapLayer {
         const a = item.edges[i], middle = e => [(e[0][0] + e[1][0]) / 2, (e[0][1] + e[1][1]) / 2];
         this.streets.push([...middle(a), ...middle(b), b[3] / 2 / pose.scale]);
       });
-      if (item.kind !== 'road' && item.kind !== 'deck' || item.way && this.guide?.own(item.way)) continue;
+      if (item.kind !== 'access' && item.kind !== 'road' && item.kind !== 'deck' || item.way && this.guide?.own(item.way)) continue;
       const path = item.rings?.[0] ?? [];
       for (let i = 1; i < path.length; i++) this.streets.push([...path[i - 1].slice(0, 2), ...path[i].slice(0, 2), item.width / 2]);
     }
@@ -957,7 +967,7 @@ export class SceneryMapLayer {
     for (const item of this.waiting) {
       if (done && performance.now() >= end) break;
       done++;
-      if(["bank","track","island"].includes(item.kind)){
+      if(["access","bank","track","island"].includes(item.kind)){
         const mesh=new this.engine.Mesh(groundDetail(this.engine,item,pose.scale),this.furniture);
         mesh.position.set(item.center[0],0,-item.center[1]);
         mesh.renderOrder=-7;
@@ -1443,7 +1453,23 @@ export function groundDetail(engine,item,scale) {
       }
       indices.push(start,start+1,start+2,start+2,start+1,start+3);
     };
-    if(item.kind==="bank"){
+    if(item.kind==="access"){
+      const r=item.width*scale/2;
+      band(-r,r,-.015,[.22,.24,.26]);
+      for(const side of [-1,1]){
+        const w=r*side;
+        band(w-.06,w+.06,-.01,[.51,.53,.54]);
+        for(const at of [i-1,i]){
+          if(!item.gates.includes(item.rings[0][at]) || at===i-1 && i>1)continue;
+          const [e,n]=item.rings[0][at],base=vertices.length/3;
+          for(const j of [-.11,.11])for(const h of [0,1]){
+            vertices.push(e+nx*(w+j)-item.center[0],h,item.center[1]-n-ny*(w+j));
+            colors.push(...(h?[.89,.54,.06]:[.16,.17,.19]));
+          }
+          indices.push(base,base+1,base+2,base+1,base+2,base+3);
+        }
+      }
+    }else if(item.kind==="bank"){
       // Keep the two shoulders inside the measured bank strip.
       band(-.58,-.42,-.009,[.18,.24,.128]);
       band(-.42,.12,-.008,[.25,.32,.19]);
