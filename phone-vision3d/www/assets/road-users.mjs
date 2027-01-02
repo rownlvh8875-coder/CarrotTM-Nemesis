@@ -87,7 +87,23 @@ export class HorizonTrim {
 
 export class RoadUsers {
   constructor() { this.count = 0; this.clear(); }
-  clear() { this.tracks = []; this.last = -Infinity; }
+  clear() { this.tracks = []; this.last = -Infinity; this.turns=[]; }
+
+  // Gyro is positive to the right; the camera's left axis moves the
+  // opposite way. Integrate over capture times, not worker completion.
+  delta(from,to) {
+    if (!(to>from && to-from<=500)) return NaN;
+    let end=to, angle=0;
+    for(let i=this.turns.length-1;i>=0;i--){
+      const p=this.turns[i];
+      if(p.at>end) continue;
+      if(end-p.at>100 || !(Math.abs(p.rate)<=.18)) return NaN;
+      angle+=p.rate*(end-Math.max(p.at,from))*.001;
+      if(p.at<=from) return angle;
+      end=p.at;
+    }
+    return NaN;
+  }
 
   observe(boxes, w, h, at, now, speed, horizon=0) {
     if (!(at > this.last) || !(now-at >= 0 && now-at <= 700)) return;
@@ -109,6 +125,15 @@ export class RoadUsers {
       if (taken.has(track) || taken.has(s)) continue;
       taken.add(track).add(s);
       const dt = (at-track.at)/1000, x = track.xf+(v-speed)*dt, off = s.place.xf-x;
+      const yaw=this.delta(track.at,at);
+      const drift=yaw*(track.xf+s.place.xf)*.5;
+      const step=(s.place.yl-track.rawY-drift)/dt;
+      const valid=dt>=.08 && at-track.at<=450 && now-at<=450 && Math.abs(off)<1.6 &&
+        speed>=.3 && speed<=12 && Math.abs(step)>=.55 && Math.abs(step)<=3.5;
+      track.streak=valid ? (step*track.step>0 ? track.streak+1 : 1) : 0;
+      track.step=valid ? (track.streak>1 ? track.step*.5+step*.5 : step) : 0;
+      track.rawY=s.place.yl;
+      if(Number.isFinite(drift) && Math.abs(drift)<1.4) track.yl+=drift;
       track.xf = x+off*.45;
       track.yl += (s.place.yl-track.yl)*.5;
       track.v = Math.max(-9,Math.min(25,v+off*.12/Math.max(.1,dt)));
@@ -119,11 +144,14 @@ export class RoadUsers {
     // Until it is confirmed, one miss starts the count again.
     this.tracks = this.tracks.filter(t => taken.has(t) || (t.shown && at-t.seen < 1200));
     for (const s of seen) if (!taken.has(s) && s.box.score >= .45 && this.tracks.length < 12)
-      this.tracks.push({id:++this.count,kind:s.box.kind,...s.place,v:0,at,seen:at,hits:1,shown:false,opacity:0,drawn:now});
+      this.tracks.push({id:++this.count,kind:s.box.kind,...s.place,rawY:s.place.yl,v:0,at,seen:at,hits:1,shown:false,opacity:0,drawn:now});
   }
 
   /** Where they are now. Between pictures the own car's movement carries them on. */
-  sample(now, speed, cars) {
+  sample(now, speed, cars, yaw=NaN) {
+    const turns=this.turns;
+    if(!turns.length || now>turns.at(-1).at) turns.push({at:now,rate:yaw});
+    while(turns.length && now-turns[0].at>1300) turns.shift();
     const out = [];
     for (const t of this.tracks) {
       if (t.hits >= 3) t.shown = true;
@@ -136,11 +164,11 @@ export class RoadUsers {
       t.x = t.x === undefined || Math.abs(x-t.x) > 6 ? x : t.x-(speed-t.v)*dt+(x-t.x+(speed-t.v)*dt)*Math.min(1,dt*7);
       const before = t.y ?? t.yl;
       t.y = t.y === undefined ? t.yl : t.y+(t.yl-t.y)*Math.min(1,dt*7);
-      // Steps are drawn only for a movement that lasts. Across the road it can be told
-      // from the own car's turning only while that car stands.
+      // While moving require three successive, consistent lateral measurements.
       const calm = Math.min(1,dt/.8);
       t.pace = (t.pace ?? 0)+(t.v-(t.pace ?? 0))*calm;
-      t.side = Math.abs(speed) < .3 ? (t.side ?? 0)+((dt > 0 ? (t.y-before)/dt : 0)-(t.side ?? 0))*calm : 0;
+      t.side = Math.abs(speed) < .3 ? (t.side ?? 0)+((dt > 0 ? (t.y-before)/dt : 0)-(t.side ?? 0))*calm :
+        t.streak>=3 && age<=450 && speed<=12 && Math.abs(yaw)<=.18 ? t.step : 0;
       const clear = t.hits >= 5, least = t.moving ? .5 : .8;
       const along = clear && Math.abs(t.pace) > least ? t.pace : 0, side = clear && Math.abs(t.side) > least ? t.side : 0;
       t.moving = along !== 0 || side !== 0;

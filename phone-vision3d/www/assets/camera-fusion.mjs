@@ -588,13 +588,19 @@ export function obscuredRears(matches, targets) {
   const range = new Map(targets.map(t=>[t.id,t.xf]));
   for (const m of matches) {
     const b=m.box, w=b.r-b.x, h=b.b-b.y;
+    let leftCover=0,rightCover=0;
     if (!(w>0 && h>0)) continue;
     for (const n of matches) {
       const front=n.box;
       if (m===n || n.bridge || !(front.score>=.65 && n.cost<=.8 &&
           range.get(n.id)+2<range.get(m.id) && front.b>b.b+.05*h)) continue;
       const overlap=Math.min(front.r,b.r)-Math.max(front.x,b.x);
-      if (overlap>=.4*w && front.y<=b.b-.3*h) {
+      if (!(overlap>0 && front.y<=b.b-.3*h)) continue;
+      // Two distinct foreground vehicles can each cover less than 40%
+      // while together hiding most of the rear. Count each edge once.
+      if(front.x<=b.x) leftCover=Math.max(leftCover,overlap);
+      if(front.r>=b.r) rightCover=Math.max(rightCover,overlap);
+      if (overlap>=.4*w || leftCover+rightCover>=.55*w) {
         hidden.add(m.id);
         break;
       }

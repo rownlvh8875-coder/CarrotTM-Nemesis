@@ -55,3 +55,34 @@ test("opposing traffic follows a measured pair while its front stays on radar",(
  car.observation.lost=true;
  assert.equal(laneBodyYaw(car,5,lanes,at,0,true),0);
 });
+
+import {RoadUsers} from "../www/assets/road-users.mjs";
+test("motion of a person relative to a moving car requires repeated yaw-corrected steps",()=>{
+ function run(walk,yaw,drop=false){
+   const users=new RoadUsers();
+   let rows;
+   for(let t=0;t<=1600;t+=20){
+     if(t%200===0){
+       const xf=18-4*t/1000, yl=2+walk*t/1000+(18-2*t/1000)*yaw*t/1000;
+       const scale=770/(xf+1.5), b=267+1.4*scale, x=510-yl*scale;
+       users.observe([{x:x-8,r:x+8,y:b-1.65*scale,b,score:.96,kind:"person"}],1000,600,t,t,4);
+     }
+     rows=users.sample(t,4,[],drop?NaN:yaw);
+   }
+   return rows[0].side;
+ }
+ assert.equal(run(0,.08),0);
+ assert.ok(run(-1.45,.08)<-.8);
+ assert.equal(run(-1.45,.08,true),0);
+});
+
+import {obscuredRears} from "../www/assets/camera-fusion.mjs";
+test("split occlusion blocks a body vote without double counting a single side",()=>{
+ const targets=[{id:1,xf:20},{id:2,xf:12},{id:3,xf:14}];
+ const box=(id,x,r,b)=>({id,cost:.3,box:{score:.91,x,r,b,y:50}});
+ const rear=box(1,110,210,150),left=box(2,80,140,200);
+ const masked=third=>obscuredRears([rear,left,third],targets).has(1);
+ assert.ok(masked(box(3,180,255,194)));
+ assert.equal(masked(box(3,85,143,194)),false);
+ assert.equal(masked(box(3,180,255,149)),false);
+});

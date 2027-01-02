@@ -6397,7 +6397,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.20.0";
+const appVersion = "4.21.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7513,7 +7513,7 @@ function kb(e) {
   let h = Pv(p, m, My?.recovery, Ny),
     g = h || (Ny === 'live' && streamAge('selfdriveState', e) >= 1000) ? null : at(zv.get(`selfdriveState`));
   __(Wy, "is-fading", !h && quiet > d.STALL.fadeMs && Number.isFinite(quiet));
-  const people = Ny === "live" ? vehicleCamera.users.sample(e, n?.vEgo ?? 0, u)
+  const people = Ny === "live" ? vehicleCamera.users.sample(e, n?.vEgo ?? 0, u, carStateAge<250 && modelAge<200 ? measuredYaw : NaN)
     : Ny === "sim" && Fv.get("people") !== "0" ? demoUsers(e, o) : Ay;
   shownUsers = people;
   if (people.length && !roadUserFigures) roadUserFigures = new RoadUserFigures(ty.scene, ey().roadUser);
