@@ -63,3 +63,16 @@ export function fixtureContrast(speed,active){
   const t=Math.min(1,Math.max(0,(speed-10)/21));
   return 1-.38*t*t*(3-2*t);
 }
+
+// Moving average is measured in seconds. Budget only map construction;
+// never defer live sensor samples or delay a radar update.
+export function sceneryBudget(avg,low,active){
+  const base=low?1.4:2.5;
+  if(!active || !Number.isFinite(avg))return base;
+  const pressure=Math.min(1,Math.max(0,(avg-.017)/.013));
+  return base*(1-pressure*.55);
+}
+export function cameraCrops(limit,pressure,workerMs,warm){
+  if(!warm || !(pressure>.022 && workerMs>=200))return limit;
+  return Math.min(limit,1);
+}

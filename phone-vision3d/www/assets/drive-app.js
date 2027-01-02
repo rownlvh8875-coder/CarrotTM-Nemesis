@@ -32,7 +32,7 @@ import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
 import { leadEnvelope } from "./drive-view.mjs";
-import {fixtureContrast,sideMotion,settleWidth,cornerOpening,turnPaint} from "./live-detail.mjs";
+import {sceneryBudget,fixtureContrast,sideMotion,settleWidth,cornerOpening,turnPaint} from "./live-detail.mjs";
 import {accessView,restBody,garageSignal} from "./facilities.mjs";
 import { fitDrawingBuffer, lensTransition, wearSection, trafficMotion, divergingMask, junctionFade, doubleBend, regainEdge, busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
 import { vehicleSky, duskLook, duskAmount } from "./dusk.mjs";
@@ -6437,7 +6437,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.55.0";
+const appVersion = "4.56.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7526,6 +7526,7 @@ function kb(e) {
   const stopped = liveRoad && n?.speedKnown && Math.abs(n.vEgo) <= .25 && streamAge("carState", e) < 500;
   const laneClock = performance.now();
   const measuredYaw=passageYawRate(zv.get("livePose"),zv.age("livePose",laneClock));
+  vehicleCamera.displayInterval=liveRoad?ty.frameAvg:0;
   vehicleCamera.update(c, liveRoad ? My.host : "",
     thermalEffects === d.QUALITY.levels.low ? "low" : thermalEffects === d.QUALITY.levels.medium ? "medium" : "high",
     Ny === "live" && !stopped, n?.vEgo ?? 0, liveRoad ? measuredYaw : NaN);
@@ -7753,6 +7754,7 @@ function kb(e) {
   // Still in the parked view: the streets of the simulation are ready before the drive begins.
   if (simulatedScenery && !sceneryPose && $.scenery === "map" && My?.ego?.s > 30) simulatedScenery.prepare(My.ego.s);
   mapScenery.update({
+    workBudget:sceneryBudget(ty.frameAvg,phoneDiagnostics.effectiveQuality==="low",liveRoad),
     enabled: useSceneryMap,
     demo: preview?.tunnel,
     trackPassage: Ny === "live",

@@ -1086,7 +1086,7 @@ export class SceneryMapLayer {
     return false;
   }
 
-  update({ enabled, speed = 0, pose, now, dt, low, theme, trackPassage, demo, motion, yawRate, observedLeft, viewCone, wideStreet=false }) {
+  update({ enabled, speed = 0, pose, now, dt, low, theme, trackPassage, demo, motion, yawRate, observedLeft, viewCone, wideStreet=false, workBudget }) {
     if (!enabled || !this.map) {
       if (this.passage.active) this.passage.reset();
       this.hidePose();
@@ -1135,7 +1135,7 @@ export class SceneryMapLayer {
       this.lastScan = now;
     }
     if (this.waiting) {
-      this.buildWaiting(low ? 1.4 : 2.5);
+      this.buildWaiting(workBudget??(low ? 1.4 : 2.5));
       // Everything stands: now the shade around it, once.
       if (!this.waiting.length) {
         this.waiting = null;

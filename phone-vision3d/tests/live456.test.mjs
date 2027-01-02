@@ -95,3 +95,13 @@ test("wet reflection follows lamp separation but stays narrow",()=>{
  assert.ok(reflectionWidth(.6,1)<reflectionWidth(.92,1));
  assert.ok(reflectionWidth(.2,1)>=.68 && reflectionWidth(4,1)<=1);
 });
+
+import {sceneryBudget,cameraCrops} from "../www/assets/live-detail.mjs";
+test("map work scales down in a slow frame and only secondary camera crops are capped",()=>{
+ assert.equal(sceneryBudget(.016,false,true),2.5);
+ assert.equal(sceneryBudget(.045,true,false),1.4);
+ assert.ok(sceneryBudget(.034,true,true)>.5 && sceneryBudget(.034,true,true)<1);
+ assert.equal(cameraCrops(2,.03,260,true),1);
+ assert.equal(cameraCrops(2,.016,260,true),2);
+ assert.equal(cameraCrops(4,.03,260,false),4);
+});

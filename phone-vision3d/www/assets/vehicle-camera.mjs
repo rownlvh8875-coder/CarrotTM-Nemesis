@@ -1,3 +1,4 @@
+import {cameraCrops} from "./live-detail.mjs";
 import {PortalExposure} from "./camera-profile.mjs";
 import {names} from "./vehicle-types.mjs";
 import {trackHints} from "./rider-hint.mjs";
@@ -278,7 +279,7 @@ export class VehicleCamera {
       const plan=cameraSchedule(this.cropLimit,warm,this.workerMs,sustained);
       this.nextFrame=now+Math.max(plan.interval,empty && !this.users.tracks.length ? 330 : 0);
       this.pending={at,cars:projected,width,height,warm,sustained,speed:this.speed};
-      const cropLimit=this.file ? 4 : plan.budget;
+      const cropLimit=this.file ? 4 : cameraCrops(plan.budget,this.displayInterval,this.workerMs,warm);
       // Forward only anonymous frame-local projections for scheduling. The
       // authoritative identities and timestamped observations stay here.
       const lead=cars.find(c=>c.lead===1);
