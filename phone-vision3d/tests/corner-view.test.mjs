@@ -81,3 +81,15 @@ test("only a nearby right crossing increases a confirmed right turn",()=>{
  cornerView(a,.05,-1,true,true);
  assert.equal(a.clearance,0);
 });
+
+import {arrowBasis} from "../www/assets/road-dressing.mjs";
+test("arrow points along the turn and preserves its width even near a sharp bend",()=>{
+ for(const slope of [-2,-.5,0,.5,2]){
+  const {y,c,s}=arrowBasis(x=>x*slope,7,10);
+  assert.equal(y,7*slope);
+  assert.ok(Math.abs(s/c-slope)<1e-8);
+  assert.ok(Math.abs(Math.hypot(-s*.62,c*.62)-.62)<1e-8);
+ }
+ assert.equal(arrowBasis(()=>NaN,7,10),null);
+ assert.equal(arrowBasis(x=>x,9,10),null);
+});

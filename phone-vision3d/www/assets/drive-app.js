@@ -3946,7 +3946,8 @@ var $m = class {
       }
     }
     this.ribbon.commit();
-    this.arrows.update(x > 0 ? (at) => Mt(e, at) : null, u, h * (this.shown ?? 1), Math.min(n, 0.1));
+    this.arrows.update(x > 0 ? (at) => Mt(e, at) : null, Math.min(u,e.xf.at(-1)),
+      h * (this.shown ?? 1), Math.min(n, 0.1), ty.contextView.corner||0);
   }
 };
 function fg(e, t, n) {
@@ -6254,7 +6255,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.75.0";
+const appVersion = "3.76.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

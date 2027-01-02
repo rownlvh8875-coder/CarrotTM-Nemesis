@@ -51,6 +51,16 @@ export class Hills {
   turn(radians) { this.mesh.rotation.y -= radians; }
 }
 
+// Use the local Frenet basis, not the screen axes. Keep every visible
+// tip within the measured ribbon, even at a short intersection approach.
+export function arrowBasis(centre,x,end){
+  const lo=Math.max(0,x-.65),hi=Math.min(end,x+.65);
+  if(!(hi>lo && x<=end-1.2))return null;
+  const y=centre(x), dy=centre(hi)-centre(lo),dx=hi-lo;
+  if(!Number.isFinite(y+dy) || Math.abs(dy)>dx*4)return null;
+  const length=Math.hypot(dx,dy);
+  return {y,c:dx/length,s:dy/length};
+}
 export class PathArrows {
   /** place(x, y, z, target): road coordinates to the scene. */
   constructor(scene, place, make) {
@@ -78,14 +88,23 @@ export class PathArrows {
   }
 
   /** centre(x): lateral position of the path; end: where it stops; level: 0 hides the arrows. */
-  update(centre, end, level, dt) {
+  update(centre, end, level, dt, turn=0) {
     this.mesh.visible = !!centre && level > .01 && end > 4;
     if (!this.mesh.visible) return;
     this.phase = (this.phase + dt * chevrons.speed) % chevrons.every;
     const { length, half, thick } = chevrons;
-    chevronSpots(this.phase, end).forEach(({ x, alpha }, i) => {
+    const spacing=1-.49*Math.min(1,Math.abs(turn));
+    chevronSpots(this.phase, end/spacing).forEach(({ x, alpha }, i) => {
+      x*=spacing;
+      const basis=alpha>0 && arrowBasis(centre,x,end);
+      if(!basis){
+        for(let k=0;k<6;k++)this.colour.setW(i*6+k,0);
+        return;
+      }
+      const {y,c,s}=basis;
+      alpha*=Math.min(1,(end-x-1.2)/1.6,Math.max(0,x-.65));
       [[0, half], [length, 0], [0, -half], [-thick, half], [length - thick, 0], [-thick, -half]].forEach(([ahead, side], k) => {
-        const p = this.place(x + ahead, centre(x + ahead) + side, .035, this.point);
+        const p = this.place(x+c*ahead-s*side, y+s*ahead+c*side, .035, this.point);
         this.at.setXYZ(i * 6 + k, p.x, p.y, p.z);
         this.colour.setW(i * 6 + k, alpha * level);
       });
