@@ -87,3 +87,13 @@ test("directional shadow preserves the instance opacity hook",()=>{
   assert.ok(s.uniforms.opacity && s.uniforms.sunOffset);
   assert.match(s.vertexShader,/vec4\(sunOffset,0\./);
 });
+
+import {coveredSun} from "../www/assets/live-finish.mjs";
+test("directional vehicle light eases only inside a confirmed portal",()=>{
+ const p={confirmedInside:true,entry:-15,exit:180};
+ const x=coveredSun(1.85,.96,p,.05);
+ assert.ok(x>1.11 && x<1.85);
+ assert.ok(coveredSun(x,1,{...p,exit:-1},.05)>x);
+ assert.equal(coveredSun(1.85,1,{...p,estimated:true},.05),1.85);
+ assert.equal(coveredSun(1.85,1,null,.05),1.85);
+});

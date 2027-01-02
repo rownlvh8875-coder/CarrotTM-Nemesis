@@ -101,3 +101,14 @@ export function shadeProgram(mat,uniform){
   };
   return mat;
 }
+
+// Reflect adaptation in the directional light on vehicles too. Do not
+// darken a surface street based solely on a nearby tunnel on the map.
+export function coveredSun(intensity,shade,passage,dt){
+  const inside=passage?.confirmedInside && !passage.estimated && !passage.recovering &&
+    passage.entry<=0 && passage.exit>0;
+  const cover=inside && Number.isFinite(shade)?Math.min(1,Math.max(0,shade)):0;
+  const target=1.85-.74*cover;
+  const step=1-Math.exp(-Math.min(.1,Math.max(0,dt))*(target<intensity?5:3.8));
+  return intensity+(target-intensity)*step;
+}

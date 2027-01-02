@@ -506,7 +506,9 @@ export function deckGeometry(engine, item) {
       for(const [h,width,shade] of profile){
         const radius=width/item.way.scale;
         vertices.push(x-item.center[0]+radius*Math.cos(a),h,item.center[1]-y+radius*Math.sin(a));
-        const light=(.73+.24*Math.cos(a-.55))*shade;
+        // Dark underside of the cap and indirect light on the shaft.
+        const occlusion=h>=rise-.22?.79:h>=rise-1.04?.88:1;
+        const light=(.74+.22*Math.cos(a-.55)+.036*Math.cos(2*a))*shade*occlusion;
         colors.push(light,light,light);
       }
       const p=base+k*profile.length,q=base+(k+1)%8*profile.length;

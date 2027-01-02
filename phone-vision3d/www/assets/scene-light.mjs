@@ -19,6 +19,9 @@ const acousticPanels = `
     vec2 seamWall=(1.-smoothstep(vec2(.009),vec2(.014)+pxWall,gridWall))*(1.-smoothstep(vec2(.035),vec2(.22),pxWall));
     float postLip=(1.-smoothstep(.004,.012+pxWall.x,abs(gridWall.x-.023)))*(1.-smoothstep(.012,.085,pxWall.x));
     float panelBase=1.-smoothstep(.035,.28,vFacade.y);
+    float ribFoot=1.-smoothstep(.035,.33+pxWall.x,gridWall.x);
+    float ribAO=ribFoot*(1.-smoothstep(.06,.34,pxWall.x));
+    diffuseColor.rgb*=1.-.12*ribAO-.14*(1.-smoothstep(.08,.88,vFacade.y));
     diffuseColor.rgb*=1.-.44*seamWall.x-.18*seamWall.y+.145*postLip-.19*panelBase;
     diffuseColor.a=mix(diffuseColor.a,1.,.34*seamWall.x*diffuseColor.a);
   }`;

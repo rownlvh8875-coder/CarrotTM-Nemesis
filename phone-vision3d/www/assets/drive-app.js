@@ -36,6 +36,7 @@ import {bendNeighbour} from "./live-finish.mjs";
 import {branchDivider} from "./live-finish.mjs";
 import {exitGaze} from "./live-finish.mjs";
 import {dayVector,shadeProgram} from "./live-finish.mjs";
+import {coveredSun} from "./live-finish.mjs";
 import {advanceWidth} from "./live-finish.mjs";
 import {sceneryBudget,fixtureContrast,sideMotion,settleWidth,cornerOpening,turnPaint} from "./live-detail.mjs";
 import {accessView,restBody,garageSignal} from "./facilities.mjs";
@@ -6450,7 +6451,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.63.0";
+const appVersion = "4.64.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7655,6 +7656,7 @@ function kb(e) {
   const adapted = portalAdapt(eye,mapScenery.passageState,n?.vEgo);
   const rate = adapted<ny.tunnelShade.value ? 4.8 : 2.8;
   ny.tunnelShade.value += (adapted-ny.tunnelShade.value)*(1-Math.exp(-Math.min(t,.1)*rate));
+  ty.sun.intensity=coveredSun(ty.sun.intensity,ny.tunnelShade.value,liveRoad?envelope:null,t);
   ny.mouths = mapScenery.mouths();
   const rainNow = falling.update(overhead, {
     shown: h || tunnelLight ? 0 : a, speed: n?.vEgo ?? 0,
