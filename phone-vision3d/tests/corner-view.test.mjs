@@ -32,3 +32,20 @@ test("only consistent measured rotation carries a missing path",()=>{
    assert.equal(fusedBend(s*.12,0,s*130,15,2.76,-s*.32),0);
  }
 });
+
+import {orbitRoad,previewYaw,pathAim} from "../www/assets/drive-view.mjs";
+test("bend orbit preserves pivot and camera distance in both directions",()=>{
+ for(const s of [1,-1]){
+ const v={},p={px:0,pz:18,tx:0,tz:-7};
+ for(let j=0;j<180;j++)previewYaw(v,1/60,22,s*.065,true);
+ assert.ok(s*v.arc>.025 && Math.abs(v.arc)<.11);
+ orbitRoad(p,2,v.arc);
+ assert.ok(s*p.px>0 && s*p.tx<0);
+ assert.ok(Math.abs(Math.hypot(p.px,p.pz-2)-16)<1e-8);
+ assert.ok(Math.abs(Math.hypot(p.px-p.tx,p.pz-p.tz)-25)<1e-8);
+ assert.ok(Math.abs(pathAim(s*15,.1))<2.7);
+ assert.equal(pathAim(3,0),3);
+ for(let j=0;j<120;j++)previewYaw(v,1/60,0,0,false);
+ assert.ok(Math.abs(v.arc)<.001);
+ }
+});

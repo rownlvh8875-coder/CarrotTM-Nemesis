@@ -308,3 +308,24 @@ export function fusedBend(path,speed,steer,ratio,wheelbase,yaw) {
   const cue=Math.min(.42,Math.abs(value)*look);
   return path+Math.sign(rate)*Math.max(0,cue-Math.abs(path))*(pair ? .76 : .25);
 }
+
+// Orbit the eye and its target together so rotation alone cannot push
+// the ego out of frame. The yaw is a display cue, not a steering command.
+export function orbitRoad(pose,centerZ,yaw){
+  if(!Number.isFinite(yaw)||Math.abs(yaw)<1e-6)return;
+  const s=Math.sin(yaw), c=Math.cos(yaw);
+  const px=pose.px, pz=pose.pz-centerZ, tx=pose.tx,tz=pose.tz-centerZ;
+  pose.px=c*px+s*pz; pose.pz=centerZ+c*pz-s*px;
+  pose.tx=c*tx+s*tz; pose.tz=centerZ+c*tz-s*tx;
+}
+export function previewYaw(view,dt,speed,bend,on) {
+  const amount=on && Number.isFinite(speed) && Number.isFinite(bend) ?
+    smooth(clamp01((speed-.6)/3))*Math.tanh(bend*5.6)*.105 : 0;
+  view.arc=followView(view.arc||0,amount,dt,9,.25);
+  return view.arc;
+}
+export function pathAim(offset,arc){
+  if(!Number.isFinite(offset))return 0;
+  const share=smooth(clamp01(Math.abs(arc||0)/.065));
+  return offset*(1-share)+share*2.7*Math.tanh(offset/2.7);
+}
