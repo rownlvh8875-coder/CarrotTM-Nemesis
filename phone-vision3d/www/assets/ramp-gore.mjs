@@ -92,7 +92,7 @@ export function goreGeometry(engine, { edges, center }) {
 export function hatchGeometry(engine, { edges, center }) {
   const quads = [], end = edges.at(-1)[2], at = (s, f) => place(edges, s, f).point;
   for (let i = 1; i < edges.length; i++) for (const side of [0, 1]) {
-    const from = edges[i - 1], to = edges[i], line = e => Math.min(.5, .16 / Math.max(.01, e[3]));
+    const from = edges[i - 1], to = edges[i], line = e => Math.min(.5, (.12+.04*Math.min(1,e[3]/1.3)) / Math.max(.01, e[3]));
     const inner = e => side ? 1 - line(e) : line(e);
     quads.push([at(from[2], side), at(from[2], inner(from)), at(to[2], side), at(to[2], inner(to))]);
   }

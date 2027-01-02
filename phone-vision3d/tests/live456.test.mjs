@@ -50,3 +50,12 @@ test("instanced finishes have complete shader inserts and bounded contact",()=>{
  }
  for(let i=-10;i<=10;i++)assert.ok(projectedShade(i/10,.51)<=1);
 });
+
+import {furnitureGeometry} from "../www/assets/map-scenery.js";
+import {co as Geometry,Xa as Attribute} from "../www/assets/three-runtime.js";
+test("concrete divider keeps its shoulder inside the surveyed footprint",()=>{
+ const g=furnitureGeometry({Geometry,Attribute},{height:1,barrier:"jersey_barrier",rings:[[[0,0],[8,0],[8,.6],[0,.6]]],center:[4,.3]},1);
+ const p=g.attributes.position;
+ assert.ok(p.count>=52);
+ for(let i=0;i<p.count;i++)assert.ok(Math.abs(p.getZ(i))<=.301 && p.getY(i)>=0 && p.getY(i)<=1);
+});

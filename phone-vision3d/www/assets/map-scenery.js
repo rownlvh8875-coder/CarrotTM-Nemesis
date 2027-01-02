@@ -1362,12 +1362,19 @@ export function furnitureGeometry(engine,item,scale) {
   }else{
     const at=(i,y)=>{
       const p=item.rings[0][i],other=item.rings[0][3-i];
-      const inset=item.barrier==="jersey_barrier" ? .23*Math.min(1,y/(h*.43)) : 0;
+      const inset=item.barrier==="jersey_barrier" ? .22*Math.max(0,Math.min(1,(y/h-.105)/.325))+.034*Math.max(0,(y/h-.43)/.57) : 0;
       return [p[0]-item.center[0]+(other[0]-p[0])*inset,y,item.center[1]-p[1]-(other[1]-p[1])*inset];
     };
     const rail=item.barrier==="guard_rail";
     for(const [i,j] of [[0,1],[2,3],[1,2],[3,0]])
     {
+      if(item.barrier==="jersey_barrier"){
+        // Foot, sloping shoulder, and shallow taper to the cap.
+        quad(at(i,0),at(j,0),at(j,h*.105),at(i,h*.105),[.12,.135,.15]);
+        quad(at(i,h*.105),at(j,h*.105),at(j,h*.43),at(i,h*.43),[.43,.44,.45]);
+        quad(at(i,h*.43),at(j,h*.43),at(j,h),at(i,h),[.31,.33,.36]);
+        continue;
+      }
       const base=rail?h*.55:0, ridge=rail?h*.74:h*.23;
       quad(at(i,base),at(j,base),at(j,ridge),at(i,ridge),[.17,.19,.2]);
       quad(at(i,ridge),at(j,ridge),at(j,h),at(i,h),rail?cap:steel);
