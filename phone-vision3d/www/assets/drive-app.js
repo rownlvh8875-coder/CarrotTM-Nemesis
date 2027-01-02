@@ -89,6 +89,7 @@ import {
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate, portalLight, portalAdapt, enclosedVerge } from "./passage-layer.js";
 import { gazeBend } from "./drive-view.mjs";
+import { settleEdge } from "./live-road.mjs";
 import { deckHeight } from "./road-levels.mjs";
 import { mergeCar, highwayFrame, onMotorway, upperTraffic } from "./demo-interchange.mjs";
 import { cityGuide } from "./demo-boulevard.mjs";
@@ -3554,6 +3555,7 @@ var Zm = class {
 var Qm = class {
   constructor(e, t) {
     (this.world = e),
+      (this.shoulders = [new Float32Array(Z.length),new Float32Array(Z.length)]),
       (this.rsLanes = [0, 1, 2, 3].map(() => Jm(null))),
       (this.laneGate = Rm()),
       (this.laneCount = 0),
@@ -3759,6 +3761,7 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
         this.lines.commit(),
         (this.edgeCount = 0),
         (this.laneCount = 0),
+        this.shoulders.forEach(row=>row.fill(NaN)),
         this.laneGate.on.fill(false),
         this.laneGate.level.fill(0),
         (this.laneGate.ready = !1),
@@ -3769,6 +3772,7 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
     let n = d.LANE_WIDTH_M / 2,
       r = zm(e, this.laneGate, t);
     this.laneCount = Bm(this.laneGate);
+    const frameDt=t;
     const measured = this.laneGate.on.map((on, index) => on && observation?.lanes[index]?.prob >= 0.5);
     let i = Km(this.centre, observation, measured, this.traffic, t, this.centreOn);
     for (let t = 0; t < 4; t += 1) {
@@ -3789,13 +3793,18 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
       o = d.EDGE_WIDTH_M / 2;
     for (let t = 0; t < 2; t += 1) {
       let n = e.edges[t];
-      if (!n || n.xf.length < 2 || n.std > 2.5) {
+      if (!n || n.xf.length < 2 || !(n.std < 2.5)) {
+        this.shoulders[t].fill(NaN);
         this.lines.hide(4 + t);
         continue;
       }
       a += 1;
       let r = Jm(n, Z, this.rsEdges[t]),
         i = 0.9 * Math.max(0.3, Math.min(1, (2.5 - n.std) / 1.8));
+      const anchor=t+1;
+      settleEdge(r, Ny==="live" && measured[anchor] && e.lanes[anchor]?.xf.length>1 &&
+        e.lanes[anchor].prob>=.5 ? this.rsLanes[anchor] : null,
+        this.shoulders[t],frameDt,t===0?1:-1);
       this.lines.setRibbon(4 + t, r, o, o, this.edgeColor, (e, x) => i * ribbonFade[e] * endPaint(x,Z[r.count-1]) * (1 - 0.8 * mouthAt(this.mouths, x, t)));
     }
     (this.edgeCount = a), this.lines.commit(), this.updateKerbs(e);
@@ -3885,7 +3894,7 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
           ? this.rsEdgeL || (this.rsEdgeL = Jm(null))
           : this.rsEdgeR || (this.rsEdgeR = Jm(null));
     if (((this.assumed[t] = !(n && n.xf.length > 1 && n.std < 2.5)), !this.assumed[t]))
-      return Jm(n, Z, i);
+      return this.rsEdges[t==="left"?0:1];
     let a = t === `left` ? 0 : 3,
       o = t === `left` ? 1 : 2,
       s = e.lanes[a],
@@ -6375,7 +6384,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.6.0";
+const appVersion = "4.7.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
