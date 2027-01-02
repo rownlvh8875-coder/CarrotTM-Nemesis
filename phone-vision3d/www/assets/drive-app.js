@@ -32,7 +32,7 @@ import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
 import { leadEnvelope } from "./drive-view.mjs";
-import { doubleBend, regainEdge, busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
+import { divergingMask, junctionFade, doubleBend, regainEdge, busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
 import { vehicleSky, duskLook, duskAmount } from "./dusk.mjs";
 import { bindSignalReview } from "./signal-panel.mjs";
 import { pictureService, SignalPictures } from "./signal-pictures.mjs";
@@ -3778,6 +3778,7 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
       r = zm(e, this.laneGate, t);
     this.laneCount = Bm(this.laneGate);
     sampleOpenings(Z,this.openings,this.mouths);
+    this.turnMask=this.crossOpening ? divergingMask(this.busGuide,roadLaneStatus.held,roadLaneStatus.result) : 0;
     const frameDt=t;
     const measured = this.laneGate.on.map((on, index) => on && observation?.lanes[index]?.prob >= 0.5);
     let i = Km(this.centre, observation, measured, this.traffic, t, this.centreOn);
@@ -3796,7 +3797,7 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
       const lineHalf=n*(1+(this.divider===true ? .35:0)*i[t]);
       const blue = this.busGuide && measured[t] && i[t]<.01 && a.prob>=.72 &&
         busDivider(this.busGuide,roadLaneStatus.held,roadLaneStatus.result,t);
-      this.lines.setRibbon(t, o, lineHalf, lineHalf, c, (e,x) => s * ribbonFade[e]*endPaint(x,Z[o.count-1])*insideCrossing(this.crossOpening,x,a.prob)*sideStreetFade(this.branchOpening,t,x,a.prob),
+      this.lines.setRibbon(t, o, lineHalf, lineHalf, c, (e,x) => s * ribbonFade[e]*endPaint(x,Z[o.count-1])*junctionFade(this.crossOpening,this.turnMask,t,x,a.prob)*sideStreetFade(this.branchOpening,t,x,a.prob),
         blue ? (_,x)=>this.busMix.copy(c).lerp(this.busTint,.84*(1-Ym(16,32,x))) : null);
     }
     const widthPath=this.coast && e.path?.xf.length>1 ? (this.widthPath=Jm(e.path,Z,this.widthPath)) : null;
@@ -6411,7 +6412,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.28.0";
+const appVersion = "4.29.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7648,8 +7649,9 @@ function kb(e) {
     autoView || (down>0 && !waiting && !h && !r && ty.driveOrbit.automatic &&
       !ty.driveOrbit.touching && laneClock>=ty.driveOrbit.manualUntil));
   const spread=curveLens(ty.contextView,t,bend,viewSpeed,ty.height>ty.width,autoView && !inChange);
-  const crossLift=ny.crossOpening && autoView && !inChange && Math.abs(turnStrength)>.05
-    ? Math.min(1,Math.max(0,(32-ny.crossOpening[0])/22))*Math.abs(turnStrength)*.045 : 0;
+  const turnMouth=ny.crossOpening || (ny.branchOpening?.[turnStrength>0?2:3]?ny.branchOpening:null);
+  const crossLift=turnMouth && autoView && !inChange && Math.abs(turnStrength)>.05
+    ? Math.min(1,Math.max(0,(32-turnMouth[0])/22))*Math.abs(turnStrength)*.045 : 0;
   ty.contextView.crossLift=autoView ? (ty.contextView.crossLift||0)+
     (crossLift-(ty.contextView.crossLift||0))*(1-Math.exp(-t*6)) : 0;
   const ramp=rampView(ty.contextView,contextGuide,viewSpeed,t,

@@ -29,3 +29,17 @@ test("S bend uses the near lobe only with consistent sensors",()=>{
    assert.equal(doubleBend(.05,x=>.006*x,40,12,s*20,-s*.17),.05);
  }
 });
+
+import {divergingMask,junctionFade} from "../www/assets/live-road.mjs";
+test("only exclusive turning boundaries fade, protecting shared-use arrows and observed paint",()=>{
+ const g={arrows:[["left"],["through"],["through"],["right"]]};
+ const read=()=>divergingMask(g,{position:2,count:4},{current_lane:2,total_lanes:4,confidence:.9});
+ const m=[24,8,true,true];
+ assert.equal(read(),10);
+ assert.ok(junctionFade(m,read(),1,24,.45)<junctionFade(m,read(),2,24,.45));
+ assert.equal(junctionFade(m,read(),1,24,.85),1);
+ g.arrows[3]=["through","right"];
+ assert.equal(read(),2);
+ g.uncertain=true;
+ assert.equal(read(),0);
+});

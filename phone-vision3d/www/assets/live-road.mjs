@@ -255,3 +255,25 @@ export function doubleBend(raw,heading,end,speed,steer,yaw) {
   const angle=Math.sign(first)*Math.min(.38,Math.abs(first)*1.45,Math.abs(yaw)*1.6);
   return raw+(angle-raw)*support*.68;
 }
+
+// A through-only lane adjoining a turn-only lane stops sharing a
+// divider in a junction. Never erase shared-use or strong camera paint.
+export function divergingMask(guide,held,result) {
+  const arrows=guide?.arrows, pos=held?.position;
+  if(!arrows || guide.unsure || guide.uncertain || !Number.isInteger(pos) ||
+    arrows.length!==held.count || result?.current_lane!==pos || result.total_lanes!==held.count ||
+    !(result.confidence>=.78))return 0;
+  let mask=0;
+  for(let i=0;i<4;i++){
+    const j=pos+i-2, l=arrows[j-1],r=arrows[j];
+    if(l?.length!==1 || r?.length!==1)continue;
+    if((l[0]==="left" && r[0]==="through") || (l[0]==="through" && r[0]==="right")) mask|=1<<i;
+  }
+  return mask;
+}
+export function junctionFade(m,mask,slot,x,prob){
+  const base=insideCrossing(m,x,prob);
+  if(!m || !(mask&(1<<slot)) || base===1) return base;
+  const reach=Math.min(1,Math.max(0,(m[0]-x+Math.min(14,m[1]))/3));
+  return base*(1-.8*reach*(1-base));
+}
