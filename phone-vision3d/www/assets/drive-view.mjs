@@ -416,3 +416,20 @@ export function curveLens(view,dt,bend,speed,tall,active){
   if(!target&&view.spread<.0002)view.spread=0;
   return view.spread;
 }
+
+// Drive the camera only. A short break in turn evidence eases the lens
+// back, but steering against the turn releases the old direction quickly.
+export function gazeBend(view,dt,raw,speed,enabled){
+  if(!enabled || !Number.isFinite(raw) || !(speed>1)){
+    view.gaze=0;
+    return 0;
+  }
+  const previous=view.gaze||0;
+  const target=Math.max(-.52,Math.min(.52,raw));
+  const reversing=previous*target<0;
+  const seconds=Math.max(0,Math.min(dt,.1));
+  const rate=reversing?17:Math.abs(target)>Math.abs(previous)?11:7;
+  const value=previous+(target-previous)*(1-Math.exp(-rate*seconds));
+  view.gaze=Math.abs(value)<.0005?0:value;
+  return view.gaze;
+}

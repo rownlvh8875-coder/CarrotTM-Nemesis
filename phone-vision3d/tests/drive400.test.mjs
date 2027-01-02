@@ -40,3 +40,16 @@ test("both ends of the truck follow the arc, with no wheel roll at rest",()=>{
   assert.equal(rollingSpeed(10,0,1/radius),10);
  }
 });
+
+import {gazeBend} from "../www/assets/drive-view.mjs";
+test("camera holds a brief missing cue, follows S turns and gives manual orbit priority",()=>{
+  for(const hz of [30,60,90,120]){
+    const v={};
+    for(let k=0;k<hz;k++)gazeBend(v,1/hz,.35,8,true);
+    assert.ok(gazeBend(v,1/hz,0,8,true)>.27);
+    for(let k=0;k<hz*.14;k++)gazeBend(v,1/hz,-.35,8,true);
+    assert.ok(v.gaze<-.19);
+    assert.equal(gazeBend(v,1/hz,.4,8,false),0);
+    assert.equal(gazeBend(v,1/hz,.4,0,true),0);
+  }
+});

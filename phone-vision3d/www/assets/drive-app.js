@@ -88,6 +88,7 @@ import {
 } from "./three-runtime.js";
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate, portalLight, portalAdapt, enclosedVerge } from "./passage-layer.js";
+import { gazeBend } from "./drive-view.mjs";
 import { demoAxles, joinStreet, tourWeight, citySection, streetFrame, tourTraffic, tourBend, straightPath, bendBuffer } from "./demo-street.mjs";
 import { DemoCrossing, demoTurn, demoBend, demoPace, demoBlink, lapType, lapLength } from "./demo-corners.mjs";
 import { SimulationMap, nextExit, structurePreview, structureZone, onTownStreet } from "./simulation-map.js";
@@ -6358,7 +6359,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.95.0";
+const appVersion = "3.96.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6731,6 +6732,7 @@ function Iy(e, t = {}) {
   my.headings.clear();
   my.nextHeadings.clear();
   ty.contextView.clearance=ty.contextView.corner=ty.contextView.lift=ty.contextView.arc=ty.contextView.pitch=ty.contextView.width=0;
+  ty.contextView.gaze=0;
   ty.contextView.range=ty.contextView.bend=ty.contextView.glance=0;
   replayScenery = t.mapDemo ?? null;
   simulatedScenery = e === "sim" ? new SimulationMap(te, w) : null;
@@ -7527,9 +7529,10 @@ function kb(e) {
   const pathBend = autoView && eb.count>2 && !inChange ?
     (street ? tourBend(My,viewSpeed) : curvePreview(sb,viewSpeed,Z[eb.count-1])) : 0;
   const measuredYaw=passageYawRate(zv.get("livePose"),zv.age("livePose",laneClock));
-  const bend=autoView && !inChange ? fusedBend(pathBend,viewSpeed,
+  const rawBend=autoView && !inChange ? fusedBend(pathBend,viewSpeed,
     zv.get("carState")?.steeringAngleDeg,Oy.steerRatio || 15,
     santaFe.wheelbase,measuredYaw) : 0;
+  const bend=gazeBend(ty.contextView,t,rawBend,viewSpeed,autoView && !inChange);
   laneGlance(ty.contextView,t,inChange,inChange ? ot(zv.get("lateralPlan")).dir : 0);
   adaptView(ty.contextView,t,viewSpeed,bend,contextGuide?.events,autoView);
   if (ty.driveOrbit.touching || laneClock<ty.driveOrbit.manualUntil) ty.contextView.arc=0;
