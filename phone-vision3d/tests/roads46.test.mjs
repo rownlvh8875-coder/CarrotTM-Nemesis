@@ -58,3 +58,8 @@ test("coastal expressway has two opposing lanes behind the median and two exits"
  highwayFrame(strip,sim,100,cars,{});
  assert.equal(strip.mesh.visible,false);
 });
+
+import {onTownStreet} from "../www/assets/simulation-map.js";
+test("no simulated pedestrians or cyclists in either motorway exit lane",()=>{
+ for(const base of [0,1056,2112])for(let s=441;s<=675;s++)assert.equal(onTownStreet(base+s),false);
+});

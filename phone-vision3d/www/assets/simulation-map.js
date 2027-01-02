@@ -352,7 +352,7 @@ export function structureZone(s) {
 export function onTownStreet(s) {
   const at = s % circuit;
   if(lapType(s)&&at<425)return false;
-  return (at >= 240 && at <= 370) || (at >= 430 && at <= 560);
+  return (at >= 240 && at <= 370);
 }
 
 export function previewSlope(at) {
