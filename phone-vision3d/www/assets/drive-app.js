@@ -32,7 +32,7 @@ import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
 import { leadEnvelope } from "./drive-view.mjs";
-import { busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
+import { regainEdge, busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
 import { vehicleSky, duskLook, duskAmount } from "./dusk.mjs";
 import { bindSignalReview } from "./signal-panel.mjs";
 import { pictureService, SignalPictures } from "./signal-pictures.mjs";
@@ -3799,11 +3799,13 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
       this.lines.setRibbon(t, o, lineHalf, lineHalf, c, (e,x) => s * ribbonFade[e]*endPaint(x,Z[o.count-1])*insideCrossing(this.crossOpening,x,a.prob)*sideStreetFade(this.branchOpening,t,x,a.prob),
         blue ? (_,x)=>this.busMix.copy(c).lerp(this.busTint,.84*(1-Ym(16,32,x))) : null);
     }
+    const widthPath=this.coast && e.path?.xf.length>1 ? (this.widthPath=Jm(e.path,Z,this.widthPath)) : null;
     let a = 0,
       o = d.EDGE_WIDTH_M / 2;
     for (let t = 0; t < 2; t += 1) {
       let n = e.edges[t];
       if (!n || n.xf.length < 2 || !(n.std < 2.5)) {
+        regainEdge(this.widthMemory?.[t],null,widthPath,t===0?1:-1,frameDt);
         this.shoulders[t].fill(NaN);
         this.lines.hide(4 + t);
         continue;
@@ -3815,13 +3817,14 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
       settleEdge(r, Ny==="live" && measured[anchor] && e.lanes[anchor]?.xf.length>1 &&
         e.lanes[anchor].prob>=.5 ? this.rsLanes[anchor] : null,
         this.shoulders[t],frameDt,t===0?1:-1);
+      regainEdge(this.widthMemory?.[t],r,widthPath,t===0?1:-1,frameDt);
       this.lines.setRibbon(4 + t, r, o, o, this.edgeColor, (e, x) => i * ribbonFade[e] * endPaint(x,Z[r.count-1]) * (1 - 0.8 * this.openings[t][e]));
     }
     (this.edgeCount = a), this.lines.commit(), this.updateKerbs(e);
     let s = this.boundary(e, `left`),
       c = this.boundary(e, `right`);
-    if (this.coast && e.path?.xf.length>1) {
-      const path = this.widthPath = Jm(e.path,Z,this.widthPath);
+    if (widthPath) {
+      const path=widthPath;
       const widths = this.widthMemory ??= [{},{}];
       coastWidth(widths[0],this.assumed.left?null:s,s,path,1,t);
       coastWidth(widths[1],this.assumed.right?null:c,c,path,-1,t);
@@ -6408,7 +6411,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.26.0";
+const appVersion = "4.27.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

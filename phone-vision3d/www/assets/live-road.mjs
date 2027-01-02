@@ -162,6 +162,7 @@ export function coastWidth(memory, edge, fallback, path, sign, dt) {
   memory.age = edge ? 0 : (memory.age ?? 1) + Math.max(0, dt);
   const weight = Math.min(1, (0.85 - memory.age) / 0.6);
   if (!path || weight <= 0) return;
+  const last=memory.lastFill ??= new Float32Array(path.yl.length);
   const widths = memory.widths ??= new Float32Array(path.yl.length);
   for (let i=0; i<widths.length; ++i) {
     const centre = path.yl[i];
@@ -173,6 +174,7 @@ export function coastWidth(memory, edge, fallback, path, sign, dt) {
       const target = Math.abs(old-7)<.001 ? widths[i] : Math.max(old-1, widths[i]);
       fallback.yl[i] += sign*(target-old)*weight;
     }
+    last[i]=fallback?.valid[i] && path.valid[i] ? sign*(fallback.yl[i]-centre) : 0;
   }
 }
 
@@ -212,4 +214,28 @@ export function busDivider(guide,steady,result,index) {
       result?.total_lanes!==bus.length || result.current_lane!==pos || !(result.confidence>=.8)) return false;
   const right=pos+index-2;
   return right>0 && right<bus.length && bus[right-1]!==bus[right];
+}
+
+// Settle only a small outward correction when an observed edge returns.
+// Inward edges, large changes and discontinuities take effect immediately.
+export function regainEdge(memory,edge,path,sign,dt) {
+  if (!memory || !path) return;
+  if (!edge) {
+    memory.absent=true;
+    memory.left=0;
+    return;
+  }
+  const width=memory.lastFill;
+  if(memory.absent) {
+    memory.left=memory.age<.85 ? .23 : 0;
+    memory.absent=false;
+  }
+  if (!width || !(memory.left>0 && dt>0 && dt<.15)) {memory.left=0;return;}
+  const retain=Math.exp(-dt/.060)*Math.min(1,memory.left/.045);
+  memory.left-=dt;
+  for(let k=0;k<width.length;k++){
+    const delta=sign*(edge.yl[k]-path.yl[k])-width[k];
+    if(edge.valid[k] && path.valid[k] && width[k]>1.5 && delta>0 && delta<1.6)
+      edge.yl[k]-=sign*delta*retain;
+  }
 }
