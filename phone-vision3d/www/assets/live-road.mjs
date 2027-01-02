@@ -76,3 +76,22 @@ export function insideCrossing(m,x,confidence){
   const depth=Math.min(1,Math.max(0,(Math.min(m[1],14)-Math.abs(x-m[0]))/3));
   return 1-.68*depth*Math.min(1,(.8-confidence)/.35);
 }
+
+// Only widen an automatic camera. Distance to the next ramp is not a route instruction.
+export function rampView(view,guide,speed,dt,active,tall){
+  if(!active){view.ramp=0;return 0;}
+  let target=0;
+  if(speed>6 && !guide?.unsure && !guide?.uncertain && !guide?.way?.link){
+    const reach=Math.max(50,Math.min(150,speed*5));
+    for(const ev of guide?.events??[]){
+      if(!(ev.distance>=0 && ev.distance<reach) ||
+         !(ev.type==="merge" || ev.type==="exit" && ev.major) ||
+         !["왼쪽","오른쪽"].includes(ev.side))continue;
+      const t=Math.min(1,(reach-ev.distance)/(reach*.65));
+      target=Math.max(target,t*t*(3-2*t)*(tall ? .085:.045));
+    }
+  }
+  const prev=view.ramp||0;
+  view.ramp=prev+(target-prev)*(1-Math.exp(-Math.min(.1,dt)*(target>prev?4:2.6)));
+  return view.ramp;
+}

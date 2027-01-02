@@ -53,3 +53,16 @@ test('only uncertain paint in a confirmed four-arm opening is dimmed',()=>{
  assert.equal(insideCrossing(m,4,.5),1);assert.equal(insideCrossing(m,22,.9),1);
  assert.ok(insideCrossing(m,22,.48)<.5);
 });
+
+import {rampView} from '../www/assets/live-road.mjs';
+test("merge and major fork widen framing progressively and yield to manual view",()=>{
+ for(const type of ['exit','merge']){
+  const v={},g={way:{},events:[{type,major:true,distance:23,side:'오른쪽'}]};
+  assert.equal(rampView(v,{...g,unsure:true},20,.03,true,true),0);
+  assert.equal(rampView(v,g,2,.03,true,true),0);
+  for(let i=0;i<60;i++)rampView(v,g,20,1/60,true,true);
+  assert.ok(v.ramp>.08&&v.ramp<.085);
+  assert.ok(rampView(v,null,20,.05,true,true)<.08);
+  assert.equal(rampView(v,g,20,.05,false,true),0);
+ }
+});

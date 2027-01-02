@@ -89,7 +89,7 @@ import {
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate, portalLight, portalAdapt, enclosedVerge } from "./passage-layer.js";
 import { gazeBend } from "./drive-view.mjs";
-import { matchedCrossing, insideCrossing, dividerEvidence, settleEdge, curveMemory, parkedBodies } from "./live-road.mjs";
+import { rampView, matchedCrossing, insideCrossing, dividerEvidence, settleEdge, curveMemory, parkedBodies } from "./live-road.mjs";
 import { deckHeight } from "./road-levels.mjs";
 import { mergeCar, highwayFrame, onMotorway, upperTraffic } from "./demo-interchange.mjs";
 import { cityGuide } from "./demo-boulevard.mjs";
@@ -6385,7 +6385,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.11.0";
+const appVersion = "4.12.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7601,7 +7601,9 @@ function kb(e) {
     ? Math.min(1,Math.max(0,(32-ny.crossOpening[0])/22))*Math.abs(turnStrength)*.045 : 0;
   ty.contextView.crossLift=autoView ? (ty.contextView.crossLift||0)+
     (crossLift-(ty.contextView.crossLift||0))*(1-Math.exp(-t*6)) : 0;
-  const zoom=(ty.baseZoom||1)/(1+spread);
+  const ramp=rampView(ty.contextView,contextGuide,viewSpeed,t,
+    Ny==="live" && autoView && !inChange && !mapScenery.underground,ty.height>ty.width);
+  const zoom=(ty.baseZoom||1)/(1+Math.max(spread,ramp));
   if(Math.abs(ty.camera.zoom-zoom)>.00015){
     ty.camera.zoom=zoom;ty.camera.updateProjectionMatrix();
   }
@@ -7696,7 +7698,7 @@ function kb(e) {
   const branch = mapScenery.placed.visible && !mapScenery.underground ? mapScenery.guide.state : null;
   directionBoard.update(roadActive && !Ty.reverse && !h && carStateAge<500 ? branch : null,
     mapScenery.pose,mapScenery.map?.origin,Zv);
-  const paintResult = branchPaint(paintCandidate,laneObservation?.lanes,branch,changingLanes);
+  const paintResult = branchPaint(paintCandidate,laneObservation?.lanes,branch,changingLanes,Ny==="live"?viewSpeed:0);
   hdPaint.update(paintResult, Vv);
   const paintStatus = hd.matched && !paintResult ? "suppressed" : hd.status;
   if (hdStatus.dataset.status !== paintStatus) hdStatus.dataset.status = paintStatus;

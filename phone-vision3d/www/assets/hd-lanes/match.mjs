@@ -303,13 +303,14 @@ const filteredPaint = new WeakMap();
 
 // At mapped tapers, never let a map-only outer stripe cut across an
 // opening. Leave the original camera rendering and estimator untouched.
-export function branchPaint(hd, lines, guide, changing) {
+export function branchPaint(hd, lines, guide, changing, speed=0) {
+  const reach=Number.isFinite(speed) ? Math.max(40,Math.min(75,speed*2.5)) : 40;
   if (!hd?.matched) return hd;
   if (changing && hd.resolvedByLane) return null;
   if (!guide || guide.unsure) return hd;
   let left=false,right=false;
   for (const event of guide.events ?? []) {
-    if (!['exit','merge'].includes(event.type) || !(event.distance>=0 && event.distance<=40)) continue;
+    if (!['exit','merge'].includes(event.type) || !(event.distance>=0 && event.distance<=reach)) continue;
     if (event.side==="왼쪽") left=true;
     if (event.side==="오른쪽") right=true;
   }
