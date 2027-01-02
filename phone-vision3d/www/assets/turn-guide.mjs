@@ -48,6 +48,9 @@ export class TurnGuide {
     if (this.arrow !== guide.arrow) this.path.setAttribute("d", arrows[this.arrow = guide.arrow]);
     if (this.label.textContent !== guide.text) this.label.textContent = guide.text;
     if (this.toward.textContent !== guide.toward) this.toward.textContent = guide.toward;
-    this.element.classList.toggle("is-near", guide.near);
+    if (this.near !== !!guide.near) {
+      this.near=!!guide.near;
+      this.element.classList.toggle("is-near", this.near);
+    }
   }
 }

@@ -136,3 +136,23 @@ export function waterGloss(wet,night){
   const moisture=Number.isFinite(wet)?Math.max(0,Math.min(1,wet)):0;
   return (night ? .24:1)*(1-.65*moisture);
 }
+
+// Project every opening once onto the fixed ribbon grid. Edges and kerbs
+// use the same values. Intersections overlap by maximum, never by addition.
+export function sampleOpenings(grid,rows,mouths){
+  rows[0].fill(0);rows[1].fill(0);
+  if(!mouths?.length)return;
+  for(const m of mouths){
+    const low=m[0]-m[1],high=m[0]+m[1];
+    let a=0,b=grid.length;
+    while(a<b){
+      const mid=(a+b)>>>1;
+      if(grid[mid]<low)a=mid+1;else b=mid;
+    }
+    for(let k=a;k<grid.length && grid[k]<=high;k++){
+      const f=Math.min(1,(m[1]-Math.abs(grid[k]-m[0]))/1.5);
+      if(m[2]&&f>rows[0][k])rows[0][k]=f;
+      if(m[3]&&f>rows[1][k])rows[1][k]=f;
+    }
+  }
+}

@@ -31,7 +31,7 @@ import { FramePace, ageAt } from "./frame-pace.mjs";
 import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
-import { mouthAt } from "./street-marks.mjs";
+import { sampleOpenings } from "./live-road.mjs";
 import { duskLook, duskAmount } from "./dusk.mjs";
 import { bindSignalReview } from "./signal-panel.mjs";
 import { pictureService, SignalPictures } from "./signal-pictures.mjs";
@@ -3555,6 +3555,7 @@ var Zm = class {
 var Qm = class {
   constructor(e, t) {
     (this.world = e),
+      (this.openings = [new Float32Array(Z.length),new Float32Array(Z.length)]),
       (this.shoulders = [new Float32Array(Z.length),new Float32Array(Z.length)]),
       (this.rsLanes = [0, 1, 2, 3].map(() => Jm(null))),
       (this.laneGate = Rm()),
@@ -3772,6 +3773,7 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
     let n = d.LANE_WIDTH_M / 2,
       r = zm(e, this.laneGate, t);
     this.laneCount = Bm(this.laneGate);
+    sampleOpenings(Z,this.openings,this.mouths);
     const frameDt=t;
     const measured = this.laneGate.on.map((on, index) => on && observation?.lanes[index]?.prob >= 0.5);
     let i = Km(this.centre, observation, measured, this.traffic, t, this.centreOn);
@@ -3806,7 +3808,7 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
       settleEdge(r, Ny==="live" && measured[anchor] && e.lanes[anchor]?.xf.length>1 &&
         e.lanes[anchor].prob>=.5 ? this.rsLanes[anchor] : null,
         this.shoulders[t],frameDt,t===0?1:-1);
-      this.lines.setRibbon(4 + t, r, o, o, this.edgeColor, (e, x) => i * ribbonFade[e] * endPaint(x,Z[r.count-1]) * (1 - 0.8 * mouthAt(this.mouths, x, t)));
+      this.lines.setRibbon(4 + t, r, o, o, this.edgeColor, (e, x) => i * ribbonFade[e] * endPaint(x,Z[r.count-1]) * (1 - 0.8 * this.openings[t][e]));
     }
     (this.edgeCount = a), this.lines.commit(), this.updateKerbs(e);
     let s = this.boundary(e, `left`),
@@ -3852,7 +3854,7 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
         const distance = Z[Math.min(e,m)];
         const rail = m<1 ? 0 : this.bridgeAmount * parapet(span,distance,confidence) *
           (this.bridgeStart>0 ? Ym(-1,5,distance-this.bridgeStart) : 1);
-        const open = m < 1 ? 0 : mouthAt(this.mouths, distance, side), top = (shut + .63*rail) * (1 - open);
+        const open = m < 1 ? 0 : this.openings[side][Math.min(e,m)], top = (shut + .63*rail) * (1 - open);
         const s = open ? stone.copy(plain).lerp(this.roadColor, open) : plain;
         const lining = m<1 ? 0 : enclosedVerge(this.portals.value,distance);
         const c = open || rail || lining ? (this.vergeOpen ??= new J()).copy(upper)
@@ -6386,7 +6388,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.15.0";
+const appVersion = "4.16.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

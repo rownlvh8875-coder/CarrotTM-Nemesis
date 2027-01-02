@@ -98,3 +98,16 @@ test("fine water highlights fall away in rain and darkness",()=>{
  assert.ok(waterGloss(.8,false)<waterGloss(.2,false));
  assert.ok(waterGloss(1,true)>0&&waterGloss(1,true)<.1);
 });
+
+import {sampleOpenings} from '../www/assets/live-road.mjs';
+import {mouthAt} from '../www/assets/street-marks.mjs';
+test('overlapping side roads give the original edge and kerb opacity at every sample',()=>{
+ const grid=Array.from({length:110},(_,i)=>i+i*i/200-22);
+ const rows=[new Float32Array(110),new Float32Array(110)];
+ for(let j=0;j<=60;j++){
+   const m=j===60?null:[[j*.7,12,true,false],[j*.8,10,true,true],[j+2,3,false,true]];
+   sampleOpenings(grid,rows,m);
+   for(let k=0;k<grid.length;k++)for(const side of [0,1])
+    assert.ok(Math.abs(rows[side][k]-mouthAt(m,grid[k],side))<.000001);
+ }
+});

@@ -176,8 +176,14 @@ export function streetMouths(ways, pose, origin) {
     const dx = (point[0] + origin[0] - pose.x) * pose.scale, dy = (point[1] + origin[1] - pose.y) * pose.scale;
     const ahead = dx * sin + dy * cos;
     if (ahead < -30 || ahead > 160 || Math.abs(dx * cos - dy * sin) > 25) continue;
-    const right = arms.map(([x, y]) => x * cos - y * sin);
-    out.push([ahead, half + corner, right.some(r => r < -.3), right.some(r => r > .3)]);
+    let left=false,right=false;
+    for(const arm of arms){
+      const lateral=arm[0]*cos-arm[1]*sin;
+      if(lateral<-.3)left=true;
+      if(lateral>.3)right=true;
+      if(left&&right)break;
+    }
+    out.push([ahead,half+corner,left,right]);
   }
   return out;
 }
