@@ -87,3 +87,11 @@ test("canopy trim spans both sides without entering the aisle",()=>{
  assert.ok(trim.length>=12);
  assert.ok(quads.flat().every(([x,h])=>Math.abs(x)>4 || h>=4.7));
 });
+
+import {reflectionWidth} from "../www/assets/lead-brake.mjs";
+test("wet reflection follows lamp separation but stays narrow",()=>{
+ assert.equal(reflectionWidth(.7,0),1);
+ assert.equal(reflectionWidth(.7,NaN),1);
+ assert.ok(reflectionWidth(.6,1)<reflectionWidth(.92,1));
+ assert.ok(reflectionWidth(.2,1)>=.68 && reflectionWidth(4,1)<=1);
+});

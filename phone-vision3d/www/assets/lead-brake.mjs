@@ -111,14 +111,21 @@ export class LeadBrakeGlow {
     this.lampMat.opacity = strength;
     this.haloMat.opacity = brakeBloom(strength,night);
     const streak=reflectionLength(wet);
+    this.road.scale.x=reflectionWidth(spot.x,wet);
     this.road.scale.z=streak;
     this.road.position.z=1.5*streak;
-    this.roadMat.opacity = (night ? .74 : .52) * strength;
+    this.roadMat.opacity = (night ? .74 : .52) * strength / Math.sqrt(streak*this.road.scale.x);
   }
 }
 
 // Preserve the red core. Bleed only around the brighter part of a pulse.
 export const brakeBloom=(strength,night)=>strength*(.42+strength*(night ? .46 : .25));
+
+export function reflectionWidth(half,wet){
+  const amount=Number.isFinite(wet)?Math.min(1,Math.max(0,wet)):0;
+  const spread=Number.isFinite(half)?Math.max(.68,Math.min(1,.46+.42*half)):.8;
+  return 1-amount*(1-spread);
+}
 
 export function reflectionLength(wet){
   return 1+.42*Math.min(1,Math.max(0,Number.isFinite(wet)?wet:0));
