@@ -76,7 +76,7 @@ function areaAt(downloads, current, fix) {
   const longitudeScale = 111320 * Math.cos(fix.lat * Math.PI / 180);
   const currentDepth = areaDepth(current, fix, longitudeScale);
   // A cached pre-road area stays usable until a new one covers this fix.
-  if (currentDepth >= savedAreaEdge && (sceneRank(current) === 2 || !current?.autoFetched)) return current;
+  if (currentDepth >= savedAreaEdge && (sceneRank(current) === 3 || !current?.autoFetched)) return current;
   let next = null;
   let bestDepth = -Infinity;
   for (const area of downloads) {
@@ -430,7 +430,7 @@ export function overpassFeatures(data,box) {
   result.surfaceRoads=true;
   for (const sea of coastPolygon(coast,box,true) ?? []) features.push({type:"Feature",properties:{kind:"water",marine:true},geometry:{type:"Polygon",coordinates:[sea]}});
   result.roadLevels=2;
-  result.sceneRevision=1;
+  result.sceneRevision=2;
   const base = data.osm3s?.timestamp_osm_base;
   if (typeof base === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(base) && Number.isFinite(Date.parse(base))) {
     result.osmBase = new Date(base).toISOString();
@@ -791,7 +791,7 @@ class NetworkMaps {
   }
 
   prefetchCenter(fix, speedMps) {
-    const available=this.downloads.filter(a => sceneRank(a) === 2 || !a.autoFetched);
+    const available=this.downloads.filter(a => sceneRank(a) === 3 || !a.autoFetched);
     const current = areaAt(available, null, fix);
     if (!this.direction) return current ? null : snapPosition(fix);
     const ahead = distance => offsetPosition(fix, this.direction.east * distance, this.direction.north * distance);

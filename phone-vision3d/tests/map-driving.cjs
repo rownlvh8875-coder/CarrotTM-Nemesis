@@ -194,6 +194,11 @@ async function checkStorage() {
   same((await upgrade(upgraded)).inserted, false, '이전 도로 지도로 회귀 방지');
   same((await upgrade({...detailed, id:'legacy'})).inserted, false, '시설 갱신 시 수동 지도 보존');
   same((await readArea(detailed.id)).data.sceneRevision, 1, '시설 포함 내용 저장');
+  const facilities={...detailed,data:{...detailed.data,sceneRevision:2}};
+  same((await upgrade(facilities)).inserted,true,'진입로 지도 갱신');
+  same((await upgrade(facilities)).inserted,false,'진입로 지도 중복 방지');
+  same((await upgrade(detailed)).inserted,false,'이전 시설 지도 덮어쓰기 방지');
+  same((await upgrade({...facilities,id:'legacy'})).inserted,false,'수동 지도 보호');
   same((await readArea('legacy')).data, geometry, '이전 수동 지도 유지');
   const before = await listAreas();
   const controller = new AbortController();

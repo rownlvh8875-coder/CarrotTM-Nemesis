@@ -114,7 +114,7 @@ export function sceneryObject(kind, closed, rings, height, width) {
 }
 
 // Bridges, the inside of junctions and crossings marked as points. They need the finished road net.
-import {boothSite,boothShape,onAccess,garageAhead} from "./facilities.mjs";
+import {boothSite,boothShape,onAccess,garageAhead,facilityVisible} from "./facilities.mjs";
 export function addRoadLevels(net, objects, count, crossingPoints = []) {
   streetJoints(net);
   for(const key of net.tolls?.keys()??[]){
@@ -804,6 +804,8 @@ export class SceneryMapLayer {
   hidePose() {
     if (this.pose || this.guide.net) this.guide.reset();
     this.lastScan = -Infinity;
+    this.garageDistance=null;
+    this.onAccess=false;
     this.pose = null;
     this.placed.visible = false;
     if (!this.badge.hidden) this.badge.hidden = true;
@@ -888,7 +890,7 @@ export class SceneryMapLayer {
     const prev=this.parkedScan;
     const cone=low && viewCone>0 && viewCone<1 ? viewCone : 0;
     let candidates;
-    if (speed===0 && prev && objects===prev.objects && x0===prev.x0 && y0===prev.y0 &&
+    if (speed===0 && prev && low===prev.low && objects===prev.objects && x0===prev.x0 && y0===prev.y0 &&
         pose.course===prev.course && pose.scale===prev.scale && range===prev.range && cone===prev.cone) {
       candidates=prev.candidates;
     } else {
@@ -907,17 +909,17 @@ export class SceneryMapLayer {
         if (low && item.kind==="building" && !item.barrier &&
             outsideDriveView(forward,dx*cos-dy*sin,radius,viewCone)) continue;
         const distance = Math.hypot(dx, dy) - radius;
+        if (!facilityVisible(item.kind,speed,distance,low))continue;
         if (forward + radius >= -18 && distance <= range) candidates.push({ item, distance, order });
       }
       candidates.sort((a, b) => a.distance - b.distance || a.order - b.order);
       this.city = cityShare(candidates.filter(({ distance, item }) => !item.barrier && distance < 100).map(({ item }) => item), pose.scale);
-      this.parkedScan=speed===0 ? {objects,x0,y0,course:pose.course,scale:pose.scale,range,cone,candidates} : null;
+      this.parkedScan=speed===0 ? {objects,x0,y0,course:pose.course,scale:pose.scale,range,cone,candidates,low} : null;
     }
     const budget = { lot:low?2:5, stall:low?6:24, access:low?4:12, toll:low?4:12, track:low?3:7, bank:low?2:6, island:low?3:7, stop:low?2:6, lamp:low?5:14, rail:low?6:16, water:low?2:6, gore:low?1:3, hatch:low?1:3, deck:low?8:16, patch:low?8:16, crossing:low?6:12, road: low ? 24 : 48, building: low ? 24 : 45, sidewalk: low ? 18 : 32 };
     const keep = new Set();
     for (const { item, distance } of candidates) {
-      if(item.kind==='stall' && (speed>7 || distance>38))continue;
-      if((item.kind==='lot'||item.kind==='access') && (speed>12 || distance>80))continue;
+      if(this.wideStreet && item.kind==='access' && item.width*pose.scale<8 && onAccess(item,x0,y0,pose.scale))continue;
       if (budget[item.kind] <= 0) continue;
       // Paint on the ground is too flat to be seen from far away.
       if (item.edges && distance > 120) continue;
@@ -935,6 +937,7 @@ export class SceneryMapLayer {
           return side*offset<=0 || Math.abs(offset)*pose.scale<5;
         })) continue;
       }
+      if(item.kind==="stall" && conflictsWithLane(item,lane,1.7/pose.scale))continue;
       if(item.kind==="island" && conflictsWithLane(item,lane,1.8/pose.scale))continue;
       if (item.kind==="building" && distance<42 && conflictsWithLane(item,lane,2.15/pose.scale)) continue;
       budget[item.kind]--;
@@ -1083,7 +1086,7 @@ export class SceneryMapLayer {
     return false;
   }
 
-  update({ enabled, speed = 0, pose, now, dt, low, theme, trackPassage, demo, motion, yawRate, observedLeft, viewCone }) {
+  update({ enabled, speed = 0, pose, now, dt, low, theme, trackPassage, demo, motion, yawRate, observedLeft, viewCone, wideStreet=false }) {
     if (!enabled || !this.map) {
       if (this.passage.active) this.passage.reset();
       this.hidePose();
@@ -1124,6 +1127,7 @@ export class SceneryMapLayer {
       previous.heading = pose.heading;
     }
     const local = this.pose;
+    if(this.wideStreet!==wideStreet){this.wideStreet=wideStreet;this.lastScan=-Infinity;}
     const narrow=low && viewCone>0 && viewCone<1;
     if (now - this.lastScan > 320 || (this.narrow && !narrow) || belowSurface(state) !== !!this.underground) {
       this.narrow=narrow;
@@ -1509,7 +1513,7 @@ export function groundDetail(engine,item,scale) {
 export function treeExclusions(items, scale) {
   const boxes=[];
   for (const item of items) {
-    if (item.kind!=="water" && item.kind!=="track") continue;
+    if (item.kind!=="water" && item.kind!=="track" && item.kind!=="lot") continue;
     const line=item.rings[0];
     const pad=(item.kind==="track" ? 3.5 : 2)/scale + (item.closed ? 0 : (item.width || 0)*.5);
     const stride=item.closed ? line.length : Math.max(4,Math.ceil(line.length/8));

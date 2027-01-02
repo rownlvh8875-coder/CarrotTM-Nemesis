@@ -113,3 +113,32 @@ test("only explicit underground entrance and recent approach arm a loss notice",
  assert.equal(garageSignal(s,1250,null,false,true),true);
  assert.equal(garageSignal(s,1500,null,false,true),false);
 });
+
+import {facilityVisible} from "../www/assets/facilities.mjs";
+import {SceneryMapLayer,treeExclusions} from "../www/assets/map-scenery.js";
+import {aa as Group,$o as Mesh,Fc as Path,Pl as StandardMaterial,Vo as BasicMaterial} from "../www/assets/three-runtime.js";
+test("facility budget, garage approach, speed change and GPS loss",()=>{
+ const prev=globalThis.document;
+ globalThis.document={getElementById:()=>({dataset:{},hidden:true})};
+ try{
+  const layer=new SceneryMapLayer({Group,Mesh,Geometry,Attribute,Path,Shape,ShapeGeometry,StandardMaterial,BasicMaterial},new Group());
+  const map=scene(way({highway:"service",service:"driveway"},line),
+    node({amenity:"parking_entrance",parking:"underground"}),
+    way({amenity:"parking"},outline),...Array.from({length:35},(_,i)=>way({amenity:"parking_space"},outline.map(p=>pt(p.lat,p.lon+.000065+i*.00004)))));
+  layer.use(map,"offline");
+  assert.ok(treeExclusions(map.objects,1).length);
+  const scan=(y,speed)=>{
+    layer.scan({x:map.origin[0],y:map.origin[1]+y,course:0,scale:.8},true,()=>0,speed);
+    while(layer.waiting.length)layer.buildWaiting(10);
+  };
+  scan(0,2);
+  assert.equal([...layer.meshes.keys()].filter(i=>i.kind==="stall").length,6);
+  scan(map.entrances[0][1]-8,2);
+  assert.ok(layer.onAccess && layer.garageDistance<8);
+  assert.equal(layer.notice.dataset.kind,"garage");
+  layer.wideStreet=true;scan(map.entrances[0][1]-8,2);assert.equal(layer.onAccess,false);
+  layer.hidePose();assert.equal(layer.onAccess,false);assert.equal(layer.garageDistance,null);
+  scan(0,15);assert.equal(layer.meshes.size,0);
+  assert.equal(facilityVisible("stall",NaN,0,false),false);
+ }finally{globalThis.document=prev}
+});

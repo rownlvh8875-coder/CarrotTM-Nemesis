@@ -9,7 +9,7 @@ export function areaMetadata(entry) {
     id: entry.id, name: entry.name, saved: entry.saved, autoFetched: !!entry.autoFetched,
     bytes: new Blob([JSON.stringify(entry.data)]).size,
     roadLevels: entry.data?.roadLevels===2,
-    sceneRevision: entry.data?.sceneRevision===1,
+    sceneRevision: entry.data?.sceneRevision===2 ? 2 : entry.data?.sceneRevision===1,
     osmBase: entry.data?.osmBase, visits: 0, lastVisit: 0,
   };
 }
@@ -170,5 +170,5 @@ export function saveArea(entry, metadata, signal, protectedIds = () => []) {
 
 // Metadata from earlier releases lacks sceneRevision. Keep it readable offline.
 export function sceneRank(area) {
-  return !area?.roadLevels ? 0 : area.sceneRevision ? 2 : 1;
+  return !area?.roadLevels ? 0 : area.sceneRevision===2 ? 3 : area.sceneRevision ? 2 : 1;
 }

@@ -30,13 +30,15 @@ export function boothShape(quad,item,scale){
   const r=item.span/2;
   for(const sign of [-1,1]){
     const x=sign*r;
-    box(x,.25,2,0,.3,[.55,.56,.58]);
-    box(x,.17,.74,.3,1.1,[.82,.47,.06]);
-    box(x,.16,.73,1.1,2.1,[.06,.17,.23]);
-    box(x,.12,.25,2.1,5.25,[.6,.64,.68]);
+    box(x,.36,2.6,0,.3,[.55,.56,.58]);
+    box(x,.31,1.12,.3,1.1,[.82,.47,.06]);
+    box(x,.29,1.09,1.1,2.1,[.06,.17,.23]);
+    box(x,.35,1.17,2.1,2.25,[.59,.65,.68]);
+    box(x,.17,.29,2.25,5.25,[.6,.64,.68]);
   }
-  box(0,r+.22,2.9,5.2,5.64,[.035,.27,.45]);
-  box(0,r+.25,2.94,5.64,5.74,[.74,.78,.81]);
+  box(0,r+.37,3.2,5.0,5.15,[.24,.28,.31]);
+  box(0,r+.45,3.32,5.15,5.82,[.035,.27,.45]);
+  box(0,r+.5,3.4,5.82,5.98,[.74,.78,.81]);
 }
 
 // A survey may split a single ramp at a change of attributes.
@@ -168,5 +170,11 @@ export function garageSignal(state,now,near,fixed,active){
   state.missing??=now;
   if(now-state.missing<750)return false;
   state.armed=null;
+  return true;
+}
+
+export function facilityVisible(kind,speed,distance,low){
+  if(kind==="stall")return speed>=0 && speed<=7 && distance<=(low?24:38);
+  if(kind==="lot" || kind==="access")return speed>=0 && speed<=12 && distance<=(low?56:80);
   return true;
 }

@@ -253,7 +253,8 @@ import { areaMetadata, sceneRank } from "../www/assets/map-store.js";
 test("automatic scenery upgrades only to a richer schema",()=>{
   const data=overpassFeatures({elements:[mapLine({highway:"primary"},[[127,37],[127,37.002]])]});
   const meta=areaMetadata({autoFetched:true,data});
-  assert.equal(sceneRank(meta),2);
+  assert.equal(sceneRank(meta),3);
+  assert.equal(sceneRank({roadLevels:true,sceneRevision:true}),2);
   assert.equal(sceneRank({roadLevels:true}),1);
   assert.equal(sceneRank({sceneRevision:true}),0);
   assert.equal(sceneRank(null),0);

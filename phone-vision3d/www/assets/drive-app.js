@@ -6426,7 +6426,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.45.0";
+const appVersion = "4.46.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7751,6 +7751,7 @@ function kb(e) {
       ? Math.tan(ty.camera.fov*Math.PI/360)*ty.camera.aspect/ty.camera.zoom : null,
     pose: sceneryPose,
     observedLeft: observedLaneCenter,
+    wideStreet: liveRoad && modelAge<250 && ny.laneCount>=3,
   });
   if(garageSignal(ty.garage??={},laneClock,mapScenery.placed.visible?mapScenery.garageDistance:null,!!mapFix,
       liveRoad && useSceneryMap && forwardGear && viewSpeed>=0 && viewSpeed<6 && !continuingPassage))
