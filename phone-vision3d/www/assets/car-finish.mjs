@@ -97,3 +97,27 @@ export function projectedShade(x,z){
  const body=contactShade(x/(x>0?1:.84),z/(z<0?1:.91));
  return .65*contact+.35*body;
 }
+
+// Estimate body heading only. Never snap a radar point to a lane centre.
+// Require both boundaries to span the entire vehicle and agree on width.
+export function laneBodyYaw(car,length,lanes,at,fallback) {
+  const rear=car.xf, front=rear+length;
+  if(!(rear>=0 && front<65 && length>=1.5 && length<16 && lanes?.length>=3) ||
+     car.marker || car.rangeOnly || car.handoff || car.oncoming || car.observation?.lost)return fallback;
+  for(let j=1;j<lanes.length;j++){
+    const l=lanes[j-1],r=lanes[j];
+    if(!(l?.prob>.57 && r?.prob>.57 && l.xf?.length>=2 && r.xf?.length>=2 &&
+         l.xf[0]<=rear && r.xf[0]<=rear && l.xf.at(-1)>=front && r.xf.at(-1)>=front))continue;
+    const a=at(l,rear),b=at(r,rear);
+    if(!(a-b>2.45 && a-b<5.5 && car.yl<a-.24 && car.yl>b+.24))continue;
+    const c=at(l,front),d=at(r,front);
+    if(!(c-d>2.45 && c-d<5.5 && Math.abs(c-d-(a-b))<.85))continue;
+    const heading=Math.atan2((c+d-a-b)*.5,length);
+    const diff=heading-fallback;
+    if(Math.abs(diff)>.38)return fallback;
+    const confidence=Math.min(1,(Math.min(l.prob,r.prob)-.57)/.25);
+    const centre=Math.min(1,(Math.min(a-car.yl,car.yl-b)-.24)/.75);
+    return fallback+diff*confidence*centre;
+  }
+  return fallback;
+}

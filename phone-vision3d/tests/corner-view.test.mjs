@@ -93,3 +93,16 @@ test("arrow points along the turn and preserves its width even near a sharp bend
  assert.equal(arrowBasis(()=>NaN,7,10),null);
  assert.equal(arrowBasis(x=>x,9,10),null);
 });
+
+import {laneBodyYaw} from "../www/assets/car-finish.mjs";
+test("each body follows its own lane if it spans the vehicle",()=>{
+ const lanes=[5.4,1.8,-1.8,-5.4].map((y,i)=>({xf:[0,22],y,slope:i<2?.11:-.03,prob:.98}));
+ const at=(l,x)=>l.y+l.slope*(x-10);
+ const car={xf:10,yl:3.6};
+ assert.ok(Math.abs(laneBodyYaw(car,10,lanes,at,0)-Math.atan(.11))<.001);
+ assert.ok(laneBodyYaw({...car,yl:-3.6},4,lanes,at,0)<0);
+ assert.equal(laneBodyYaw(car,13,lanes,at,.06),.06);
+ assert.equal(laneBodyYaw({...car,handoff:true},5,lanes,at,.06),.06);
+ lanes[0].prob=.4;
+ assert.equal(laneBodyYaw(car,5,lanes,at,.06),.06);
+});

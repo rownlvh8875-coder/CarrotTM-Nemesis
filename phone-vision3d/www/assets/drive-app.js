@@ -19,7 +19,7 @@ import { TrafficTracker, trafficDefaults } from './traffic-tracker.mjs';
 import { TrafficPlan, sceneVehicles } from './traffic-plan.mjs';
 import { VehicleCamera } from './vehicle-camera.mjs';
 import { RoadUserFigures } from './road-user-figures.mjs';
-import { carFinish, projectedShade, axleAngle, frontSteer, trafficYaw } from "./car-finish.mjs";
+import { carFinish, projectedShade, axleAngle, frontSteer, trafficYaw, laneBodyYaw } from "./car-finish.mjs";
 import { LeadBrake, LeadBrakeGlow } from "./lead-brake.mjs";
 import { CutIn, CutInWay } from "./cut-in.mjs";
 import { kinds, shadeWidth, treeGeometry, paintTree, treeMaterial, uploadTrees } from "./trees.mjs";
@@ -4498,7 +4498,7 @@ var Fg = class {
       (this.isFar.get(car.id) ? this.far : this.near);
     return batch.meshes.find(mesh => mesh.userData.part === "Taillight")?.geometry ?? null;
   }
-  update(e, t, n = 1 / 60) {
+  update(e, t, n = 1 / 60, lanes=null) {
     for (const item of this.typed.values()) item.count = 0;
     let r = 0;
     for (let t of e)
@@ -4531,7 +4531,8 @@ var Fg = class {
       const typed = e.rangeOnly ? null : this.typeBatch(e.vehicleType);
       const length = typed?.batch.length ?? this.length;
       let i = e.oncoming ?? (e.vAbs < -d.MOVING_ABS_SPEED),
-        u = t(e.xf + length / 2) + (i ? Math.PI : Nt(e.vyl, e.vAbs));
+        baseYaw = t(e.xf + length / 2),
+        u = i ? baseYaw + Math.PI : laneBodyYaw(e,length,lanes,Mt,baseYaw) + Nt(e.vyl, e.vAbs);
       if (e.rangeOnly) {
         // Keep the lead range and ground cue without drawing a car body.
         if (e.leadBlend > 0.01 && (!l || e.leadBlend > l.leadBlend)) l = { ...e, yaw: u };
@@ -6255,7 +6256,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.76.0";
+const appVersion = "3.77.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7295,7 +7296,7 @@ function kb(e) {
     quiet = Ny === "live" ? modelAge : 0,
     // Old positions are never left standing as if they were live.
     u = quiet > d.STALL.showMs ? Ay : l >= 0.999 ? c : l <= 0.01 ? Ay : c.map((e) => ({ ...e, opacity: e.opacity * l })),
-    f = my.update(u, sb, t);
+    f = my.update(u, sb, t, validGrade ? o?.lanes : null);
   const braking = leadBrake.update(zv.get("radarState")?.leadOne, zv.age("radarState", e), e);
   const tunnelLight = !!mapScenery.passageState?.interiorLighting;
   // Only on the drawing of the very car that was measured.
