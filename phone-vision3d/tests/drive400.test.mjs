@@ -53,3 +53,11 @@ test("camera holds a brief missing cue, follows S turns and gives manual orbit p
     assert.equal(gazeBend(v,1/hz,.4,0,true),0);
   }
 });
+
+import {markingWear} from "../www/assets/road-dressing.mjs";
+test("wear shading declares its interpolant in both stages and leaves confidence intact",()=>{
+ const shader={uniforms:{},vertexShader:"#include <common>\n#include <begin_vertex>",fragmentShader:"#include <common>\n#include <color_fragment>"};
+ markingWear(shader,{},{},{});
+ for(const src of [shader.vertexShader,shader.fragmentShader])assert.match(src,/varying float vUvPaint/);
+ assert.doesNotMatch(shader.fragmentShader,/diffuseColor\.a\s*=/);
+});

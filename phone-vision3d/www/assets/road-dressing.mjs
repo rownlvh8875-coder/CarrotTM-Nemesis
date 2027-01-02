@@ -217,10 +217,10 @@ export class DirectionBoard {
 export function markingWear(shader, flow, amplitude, grid, lamp={value:0}, wet={value:0}) {
   Object.assign(shader.uniforms,{paintLamp:lamp, paintWet:wet, paintFlow:flow, paintAmp:amplitude, paintGrid:{value:grid}});
   shader.vertexShader = shader.vertexShader
-    .replace("#include <common>", "#include <common>\nvarying vec2 stripeXY;")
-    .replace("#include <begin_vertex>", "#include <begin_vertex>\nstripeXY=-position.zx;");
+    .replace("#include <common>", "#include <common>\nvarying vec2 stripeXY; varying float vUvPaint;")
+    .replace("#include <begin_vertex>", "#include <begin_vertex>\nstripeXY=-position.zx; vUvPaint=(gl_VertexID%2==0)?-1.:1.;");
   shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying vec2 stripeXY; uniform float paintLamp, paintWet; uniform sampler2D paintGrid; uniform vec4 paintFlow; uniform vec3 paintAmp;")
+    .replace("#include <common>", "#include <common>\nvarying vec2 stripeXY; varying float vUvPaint; uniform float paintLamp, paintWet; uniform sampler2D paintGrid; uniform vec4 paintFlow; uniform vec3 paintAmp;")
     .replace("#include <color_fragment>", `#include <color_fragment>
       vec2 cell=vec2(stripeXY.x/12.+paintFlow.z,stripeXY.y*.08);
       float mottled=texture2D(paintGrid,cell).r;
@@ -231,6 +231,9 @@ export function markingWear(shader, flow, amplitude, grid, lamp={value:0}, wet={
       float beam=smoothstep(0.,9.,d)*(1.-smoothstep(18.,58.,d))
         *(1.-smoothstep(width*.45,width*1.5,abs(stripeXY.y)));
       float worn=min(.16,paintAmp.x*1.55)*clarity*mottled;
+      // Retain a continuous centre even when the stripe edges are worn.
+      float paintEdge=abs(vUvPaint);
+      worn*=.64+.53*smoothstep(.38,.98,paintEdge);
       float beads=paintLamp*beam*(.17-.07*paintWet)*(1.-worn);
       diffuseColor.rgb *= (1.-worn)*(1.+beads);
     `);

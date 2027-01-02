@@ -3651,6 +3651,14 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
                 // Use the road's two travelling noise fields so the finish never follows steering.
                 float polish = smoothstep(.34,.83,.67*flowB+.33*flowA)*flowNear*(1.-shoulder);
                 float aggregate = grain * (3.05 + shoulder*1.2 - .92*polish);
+                // Broad bands in road-local coordinates: the texture stays
+                // parallel to the bend rather than to the screen.
+                float wheelBand=abs(fract(roadSide*1.5+.5)-.5);
+                float trackClarity=1.-smoothstep(.015,.072,fwidth(roadSide));
+                float wheelWear=(1.-smoothstep(.034,.19,abs(wheelBand-.24)))
+                  *trackClarity*flowNear*(1.-shoulder)*smoothstep(.0,.045,uFlowAmp.x);
+                aggregate*=1.-.34*wheelWear;
+                diffuseColor.rgb*=1.-wheelWear*(.043+.09*uWet)*(.82+.3*flowA);
                 diffuseColor.rgb *= 1. - .065*polish;
                 float patches = smoothstep(.42,.72,flowA*.7 + flowB*.3);
                 diffuseColor.rgb *= 1.+uFlowAmp.x*flowNear*(patches*.48 - shoulder*.92);
@@ -3660,7 +3668,7 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
                 `float tunnel = portals.z * smoothstep(-3.,7.,vFlow.x-portals.x) * smoothstep(-3.,14.,portals.y-vFlow.x);
                 float ripple = clamp(.77 + .42 * flowA + grain*.55, .48, 1.24);
                 float puddle = clamp(ripple * (.91 - .18 * flowB + .24*polish),.32,1.);`,
-                `diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - .3 * uWet), uWetSky, (1.-tunnel) * uWet * puddle * (.14 + .42 * smoothstep(4.0, 55.0, vFlow.x)));`,
+                `diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - .3 * uWet), uWetSky, (1.-tunnel) * uWet * puddle * (.14 + .42 * smoothstep(4.0, 55.0, vFlow.x) + .068*wheelWear*flowB));`,
                 `float shine = (1.-smoothstep(.2,1.5,abs(abs(vFlow.y)-1.1)))*smoothstep(1.,11.,vFlow.x)*(1.-smoothstep(18.,42.,vFlow.x));`,
                 `diffuseColor.rgb += vec3(.026,.025,.022)*uWet*ownLamp*shine*puddle;`,
                 `#ifdef USE_COLOR_ALPHA`,
@@ -6359,7 +6367,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.96.0";
+const appVersion = "3.97.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
