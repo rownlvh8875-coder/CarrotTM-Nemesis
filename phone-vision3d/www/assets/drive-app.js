@@ -6395,7 +6395,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.17.0";
+const appVersion = "4.18.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6704,7 +6704,7 @@ zv.on((e, t) => {
     });
     const gradeAt=performance.now();
     ny.gradeTarget = ny.nearProfile.sample(gradeCue(e.decoded),gradeAt);
-    ny.farTarget = ny.farProfile.sample(gradeCue(e.decoded,32),gradeAt);
+    ny.farTarget = ny.farProfile.sample(gradeCue(e.decoded,32,Ny==="live"),gradeAt);
     laneObservation = geometry;
     laneDisplay.observe(geometry, modelAt);
     roadLaneStatus.estimator.observe({

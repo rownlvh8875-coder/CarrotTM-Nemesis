@@ -81,7 +81,7 @@ export function leadSpot({ x, y, width, height, viewWidth, egoTop, roof, wasAbov
 
 // Model Z is relative to the camera. Compare near/far tangents to cancel
 // mounting height and pitch. Never move the road relative to radar targets.
-export function gradeCue(model, offset = 0) {
+export function gradeCue(model, offset = 0, partialFar = false) {
   function height(line,at) {
     const x=line?.x,z=line?.z;
     if(!x || x.length!==z?.length) return NaN;
@@ -96,7 +96,7 @@ export function gradeCue(model, offset = 0) {
   // A corner may shorten the forward projection of one boundary.
   // Fit both sides on the same interval. Never extend a far crest closer.
   const reach=Math.min(38,...[1,2].map(i=>model?.laneLines?.[i]?.x?.at(-1)-offset));
-  if(!(reach>24) || (offset && reach<38))return 0;
+  if(!(reach>24) || (offset && reach<38 && (!partialFar || reach<=26)))return 0;
   const half=(reach-6)/2,weight=(reach-24)/14;
   let sum=0;
   for (const i of [1,2]) {
@@ -107,7 +107,8 @@ export function gradeCue(model, offset = 0) {
     if (!(Math.abs(a)<.15 && Math.abs(b)<.15) || (i===2 && Math.abs(b-a-sum)>.015)) return 0;
     sum+=b-a;
   }
-  return weight*Math.max(-1,Math.min(1,sum/.12));
+  const coverage = partialFar && offset ? (reach-26)/12 : weight;
+  return coverage*Math.max(-1,Math.min(1,sum/.12));
 }
 
 
