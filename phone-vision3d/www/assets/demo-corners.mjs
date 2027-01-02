@@ -5,7 +5,7 @@ export const lapType=s=>Math.floor(s/lapLength)%3;
 const pi=Math.PI;
 const blend=x=>x<=0?0:x>=1?1:(1-Math.cos(pi*x))/2;
 const city=[
-  [190,250,pi/2],[297,357,-pi/2],
+  [196,244,pi/2],[303,351,-pi/2],
   [425,500,.31],[500,595,-.62],[595,681,.31],
   [681,824,.16],[824,965,-.16],
 ];

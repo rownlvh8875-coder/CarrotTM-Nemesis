@@ -88,6 +88,7 @@ import {
 } from "./three-runtime.js";
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate, portalLight, portalAdapt, enclosedVerge } from "./passage-layer.js";
+import { citySection, streetFrame, castCars, straightPath, bendBuffer } from "./demo-street.mjs";
 import { DemoCrossing, demoTurn, demoBend, demoPace, demoBlink, lapType, lapLength } from "./demo-corners.mjs";
 import { SimulationMap, nextExit, structurePreview, structureZone, onTownStreet } from "./simulation-map.js";
 import { FirstDraw } from "./first-draw.mjs";
@@ -667,14 +668,14 @@ var ge = class {
     this.timer ||
       ((this.state = `running`),
       (this.wall = performance.now()),
-      (this.timer = setInterval(() => this.tick(), 5)));
+      (this.timer = setInterval(() => { if(performance.now()-this.wall>75)this.tick(); }, 50)));
   }
   stop() {
     clearInterval(this.timer), (this.timer = null), (this.state = `idle`);
   }
-  tick() {
-    let e = performance.now(),
-      t = (e - this.wall) / 1e3;
+  tick(e = performance.now()) {
+    if(e<=this.wall)return;
+    let t = (e - this.wall) / 1e3;
     // After a pause go on from there: making up for it all at once is the next pause.
     for (this.wall = e, t > 0.1 && (t = 0.1); t > 0; ) {
       let e = Math.min(0.01, t);
@@ -865,13 +866,13 @@ var ge = class {
       i = this.ego.s;
     for (let a = 21; a < 141; a += 1) {
       let o = i + (a - e - 0.5) * A;
-      r[a] = r[a - 1] + le(o) * A;
+      r[a] = te(o + A/2) - te(i);
       let s = (r[a] + r[a - 1]) / 2;
       (t[a] = t[a - 1] + Math.cos(s) * A), (n[a] = n[a - 1] + Math.sin(s) * A);
     }
     for (let a = 19; a >= 0; --a) {
       let o = i + (a - e + 0.5) * A;
-      r[a] = r[a + 1] - le(o) * A;
+      r[a] = te(o - A/2) - te(i);
       let s = (r[a] + r[a + 1]) / 2;
       (t[a] = t[a + 1] - Math.cos(s) * A), (n[a] = n[a + 1] - Math.sin(s) * A);
     }
@@ -4597,7 +4598,8 @@ var Fg = class {
         if (e.leadBlend > 0.01 && (!l || e.leadBlend > l.leadBlend)) l = { ...e, yaw: u };
         continue;
       }
-      if (!e.handoff && Number.isFinite(u)) {
+      if (Number.isFinite(e.demoYaw)) u=e.demoYaw;
+      else if (!e.handoff && Number.isFinite(u)) {
         u = trafficYaw(this.headings.get(e.id),u,n,length);
         this.nextHeadings.set(e.id,u);
       }
@@ -5034,6 +5036,10 @@ var Wg = class {
       this.zoneTurn[r] += (+!!s - this.zoneTurn[r]) * Math.min(1, t * 8);
       (o.opacity = (0.3 + 0.65 * this.zoneTurn[r]) * this.zoneLevel[r] * c * this.sceneLevel),
         (this.zones[r].visible = o.opacity > 0.01);
+      const compact=Ny==="sim" && My?.ego && citySection(My.ego.s);
+      this.zones[r].position.z=compact ? 2.6 : 6;
+      this.zones[r].scale.z=compact ? .57 : 1;
+      if(compact)o.opacity*=.6;
     }
   }
 };
@@ -6350,7 +6356,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.90.0";
+const appVersion = "3.91.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6402,6 +6408,10 @@ var ty = new Lm(document.getElementById(`view`), ey(), {
   },
 });
 var ny = new Qm(ty, ey());
+const streetArms = new Zm(20,ny.lineMat);
+streetArms.mesh.visible=false;
+streetArms.mesh.renderOrder=1;
+ty.scene.add(streetArms.mesh);
 var ry = new $m(ty, $.accent, ey());
 ry.setStyle($.pathStyle);
 var iy = 0;
@@ -7343,6 +7353,7 @@ function projectHeldLead(lead,frame) {
 function kb(e) {
   let t = Sb ? Math.min(0.1, (e - Sb) / 1e3) : 1 / 60;
   Sb = e;
+  if(Ny==="sim" && My instanceof ge && My.state==="running") My.tick(e);
   let n = it(zv.get(`carState`));
   n && Dy && (n.gear = Dy), Dm(Ty, n, zv.age(`carState`, e), e);
   // With the surroundings on screen, a parked car stays on the map.
@@ -7378,7 +7389,14 @@ function kb(e) {
   ny.bridgeAmount += (Number(ny.bridgeSpan>0)-ny.bridgeAmount)*(1-Math.exp(-Math.min(.1,t)*5));
   let s = Bv.traffic(tb.count > 1 ? ob : null);
   (ny.traffic = ny.centreOn ? s : null), ny.update(painted, t, laneObservation);
+  const street=Ny==="sim" && My instanceof ge && citySection(My.ego.s) && !!painted;
+  if(street) streetFrame(ny,My,qm,streetArms,simulatedScenery);
+  else if(streetArms.mesh.visible || ny.surface.geometry.drawRange.count!==Infinity){
+    streetArms.mesh.visible=false;
+    ny.surface.geometry.setDrawRange(0,Infinity);
+  }
   let c = Bv.sample(e, tb.count > 1 ? ob : null, Ob(o));
+  if(street)c=castCars(My);
   const liveRoad = Ny === "live" && My?.state === "live" && !My.paused;
   // A missing speed sample cannot establish a standstill for video trials.
   const stopped = liveRoad && n?.speedKnown && Math.abs(n.vEgo) <= .25 && streamAge("carState", e) < 500;
@@ -7405,8 +7423,12 @@ function kb(e) {
   const ownSignal = !!(n?.leftBlinker || n?.rightBlinker) || (Ny === "live" ? laneChangeActive(e) : ot(zv.get("lateralPlan")).state >= 2);
   const joining = cutIn.update(u, tb.count > 1 ? ob : null, { speed: n?.vEgo ?? 0, steady: !Ty.reverse && !ownSignal }, e);
   cutInWay.update(joining && u.find(car => car.id === joining.id), tb.count > 1 ? ob : null, n?.vEgo ?? 0, t, (xf, yl, at) => Xe(xf, yl, d.GROUND_LIFT_M + .012, at));
-  ry.update(o?.path, f && f.leadBlend > 0.5 ? f.xf : null, t, Vv,
+  ry.update(street ? straightPath : o?.path, f && f.leadBlend > 0.5 ? (f.stationGap ?? f.xf) : null, t, Vv,
     Ny === "sim" && My?.crossing ? My.crossing.pathEnd(My.ego.s) : Infinity);
+  if(street){
+    bendBuffer(ry.ribbon.pos,My);
+    if(ry.arrows.mesh.visible)bendBuffer(ry.arrows.at.array,My);
+  }
   let p = modelAge,
     m = My?.connection ?? { state: `idle`, text: `` };
   const laneClock = performance.now();
@@ -7434,7 +7456,7 @@ function kb(e) {
       // Trees are a backdrop like the hills: off the road, never on a mapped street or
       // in a house and, on a real road, never on the side the oncoming lanes may be.
       // Cars and people are only ever drawn when they were observed.
-      mode: thermalEffects.scenery === "off" ? "off" : "trees",
+      mode: thermalEffects.scenery === "off" || street && My.ego.s%lapLength<430 ? "off" : "trees",
       limitKph: null,
       blocked: mapScenery.placed.visible ? (forward, left) => (preview && structureZone(My.ego.s+forward)) || mapScenery.onStreet(forward, left) || mapScenery.inHouse(forward, left) : null,
       closed: Ny === "sim" ? _v(fy, null, t) : { ..._v(fy, h ? null : s, t), left: !0 },

@@ -126,7 +126,7 @@ export class SimulationMap {
     const add = (tags, points, keys) => {
       const way = net.add({...roadWay(tags), scale: 1}, points, keys.map((k, i) => k ?? `${tags.id}/${i}`));
       if (way.deck) return;
-      if (tags.id !== 'main') objects.push({...sceneryObject('road', false, [points], 0, way.width), way});
+      if (tags.id !== 'main' && !tags.id.startsWith('arm')) objects.push({...sceneryObject('road', false, [points], 0, way.width), way});
     };
     const main = [], mainKeys = [], joints = new Map();
     for (let loop = Math.floor(from / circuit) - 1; loop <= Math.ceil(to / circuit); loop++) {
@@ -146,6 +146,18 @@ export class SimulationMap {
         }
       }
       if(loop%3===1){
+        // Keep the approaches and the block between junctions on the same
+        // fixed survey as the curve. Leave all four sight triangles clear.
+        for(const [front,back] of [[118,140],[146,169],[254,272],[275,291],[367,388],[395,414]]){
+          if(!fits(front,back))continue;
+          for(const sign of [-1,1]){
+            const height=3+variation(front,sign,3)*12;
+            const ring=[pt(front,sign*12),pt(back,sign*12),pt(back,sign*22),pt(front,sign*22)];
+            objects.push({...sceneryObject('building',true,[ring],height,0),facade:'office',
+              levels:Math.max(1,Math.round(height/3)),shade:variation(front,sign,4)});
+            objects.push(sceneryObject('sidewalk',false,[[pt(front,sign*7),pt(back,sign*7)]],0,2.2));
+          }
+        }
         // Continue the two tangents through each bend to form the other
         // two arms of the intersection. Keep markings across straight lanes.
         for(const at of [220,327]){
@@ -153,11 +165,30 @@ export class SimulationMap {
           const s=base+at;
           joints.set(s,'turn'+s);
           for(const side of [-1,1]){
-            const edge=at+side*30;
+            const edge=at+side*24;
             const p=pt(edge,0),theta=this.roadHeading(base+edge);
             const toward=d=>[p[0]-side*d*Math.cos(theta),p[1]-side*d*Math.sin(theta)];
-            add({id:'arm'+s+'-'+side,highway:'secondary',lanes:'3'},[p,toward(22),toward(78)],[null,null,null]);
+            add({id:'arm'+s+'-'+side,highway:'secondary',lanes:'3'},[p,toward(22),toward(150)],[null,null,null]);
             crossings.push(this.roadEdges.map(d=>pt(at+side*34,d)));
+            // The two city junctions share a block. Only build along
+            // the open ends of each arm, outside the turning envelope.
+            const lot=(d,l)=>{
+              const [x,y]=toward(d);
+              return [x-l*Math.sin(theta),y+l*Math.cos(theta)];
+            };
+            for(const sign of [-1,1]){
+              const walk=[lot(39,6*sign),lot(132,6*sign)];
+              objects.push(sceneryObject('sidewalk',false,[walk],0,1.8));
+              for(const d of [47,74,104]){
+                const depth=sign*23;
+                const ring=[lot(d,11*sign),lot(d+19,11*sign),lot(d+19,depth),lot(d,depth)];
+                const levels=3+((at+d+(sign+1)*2)%6);
+                objects.push({...sceneryObject('building',true,[ring],levels*3.2,0),
+                  levels,shade:variation(at+d,sign,6),facade:d===74?'office':'home'});
+              }
+            }
+            const end=toward(40);
+            crossings.push(this.roadEdges.map(d=>[end[0]-d*Math.sin(theta),end[1]+d*Math.cos(theta)]));
           }
         }
       }
