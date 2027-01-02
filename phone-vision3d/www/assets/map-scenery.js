@@ -1442,10 +1442,10 @@ export function groundDetail(engine,item,scale) {
         if(len*scale<.22)continue;
         const altitude=Math.abs(dx*(pos[c+2]-pos[a+2])-dz*(pos[c]-pos[a]))/len;
         if(altitude*scale<.08)continue;
-        const fraction=Math.min(.28,.145/(scale*altitude)), base=pos.length/3;
+        const fraction=Math.min(.28,(stall?.085:.145)/(scale*altitude)), base=pos.length/3;
         for(const v of [a,b])for(const f of [0,fraction]){
           pos.push(pos[v]+f*(pos[c]-pos[v]),stall?-.005:f?.15:.164,pos[v+2]+f*(pos[c+2]-pos[v+2]));
-          const light=f?.49:.78;
+          const light=stall ? (f?.63:.84) : f?.49:.78;
           colors.push(light,light,light*.96);
         }
         idx.push(base,base+1,base+2,base+1,base+3,base+2);
@@ -1487,6 +1487,8 @@ export function groundDetail(engine,item,scale) {
       for(const side of [-1,1]){
         const w=r*side;
         band(w-.06,w+.06,-.01,[.51,.53,.54]);
+        const inner=w-side*.19;
+        band(inner-.07,inner+.07,-.011,[.145,.154,.165]);
         for(const at of [i-1,i]){
           if(!item.gates.includes(item.rings[0][at]) || at===i-1 && i>1)continue;
           const [e,n]=item.rings[0][at],base=vertices.length/3;

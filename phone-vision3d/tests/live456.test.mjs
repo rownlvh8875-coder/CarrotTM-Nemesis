@@ -78,3 +78,12 @@ test("bridge shade agrees at curved section joins and omits hidden piers",()=>{
  const ramp=draw([a,[1,12,1,1,.45]],{piers:[[0,4]]});
  assert.equal(ramp.count,8);
 });
+
+import {boothShape} from "../www/assets/facilities.mjs";
+test("canopy trim spans both sides without entering the aisle",()=>{
+ const quads=[];
+ boothShape((...q)=>quads.push(q.slice(0,4)),{span:10,angle:0},1);
+ const trim=quads.filter(q=>q.every(([x,h,z])=>h>=4.7 && Math.abs(z)>3));
+ assert.ok(trim.length>=12);
+ assert.ok(quads.flat().every(([x,h])=>Math.abs(x)>4 || h>=4.7));
+});

@@ -39,6 +39,21 @@ export function boothShape(quad,item,scale){
   box(0,r+.37,3.2,5.0,5.15,[.24,.28,.31]);
   box(0,r+.45,3.32,5.15,5.82,[.035,.27,.45]);
   box(0,r+.5,3.4,5.82,5.98,[.74,.78,.81]);
+  // Fixed fascia on both approaches. No open/closed or lane-type lamps.
+  for(const dir of [-1,1]){
+    const face=(a,b,y,h,z,color)=>quad(p(dir*a,dir*z,y),p(dir*b,dir*z,y),
+      p(dir*b,dir*z,h),p(dir*a,dir*z,h),color);
+    face(-r-.35,r+.35,5.2,5.29,3.34,[.38,.66,.76]);
+    face(-1,1,4.84,5.84,3.43,[.012,.11,.24]);
+    for(const [x,y,w,h] of [[-.74,5.57,.65,.105],[-.47,5,.11,.6],
+        [.09,5.57,.6,.105],[.09,5,.11,.66],[.09,5,.6,.11],
+        [.58,5,.11,.35],[.39,5.27,.3,.1]])
+      face(x,x+w,y,y+h,3.45,[.89,.93,.95]);
+    for(const x of [-r,r]){
+      face(x-.29,x+.29,.43,.59,1.14,[.19,.22,.26]);
+      face(x-.28,x+.28,1.98,2.09,1.14,[.4,.55,.6]);
+    }
+  }
 }
 
 // A survey may split a single ramp at a change of attributes.
