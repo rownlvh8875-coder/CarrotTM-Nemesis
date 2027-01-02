@@ -32,7 +32,7 @@ import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
 import { leadEnvelope } from "./drive-view.mjs";
-import {accessView,restBody} from "./facilities.mjs";
+import {accessView,restBody,garageSignal} from "./facilities.mjs";
 import { fitDrawingBuffer, lensTransition, wearSection, trafficMotion, divergingMask, junctionFade, doubleBend, regainEdge, busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
 import { vehicleSky, duskLook, duskAmount } from "./dusk.mjs";
 import { bindSignalReview } from "./signal-panel.mjs";
@@ -6426,7 +6426,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.44.0";
+const appVersion = "4.45.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7752,6 +7752,9 @@ function kb(e) {
     pose: sceneryPose,
     observedLeft: observedLaneCenter,
   });
+  if(garageSignal(ty.garage??={},laneClock,mapScenery.placed.visible?mapScenery.garageDistance:null,!!mapFix,
+      liveRoad && useSceneryMap && forwardGear && viewSpeed>=0 && viewSpeed<6 && !continuingPassage))
+    Vy("위치 신호 대기 중 · 지하 내부 지도 없음",2500);
   turnLine.show(forwardGear && !h && !Ty.reverse && !T && carStateAge < 1500
     ? (Ny==='sim' ? (My.crossing?.waiting ? {text:"횡단보도 정차",arrow:"right",toward:"",near:true} : demoTurn(My?.ego?.s)) : null) ?? primaryTurn(turnGuide(vehicle, vehicleAge, n.vEgo, mapScenery.placed.visible && !mapScenery.guide.state?.unsure ? mapScenery.guide.state?.events : []), mapScenery.passageState) : null);
   if (standing && mapScenery.placed.visible) parkedMap.seenAt = laneClock;

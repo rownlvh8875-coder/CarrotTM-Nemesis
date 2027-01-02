@@ -99,3 +99,17 @@ test("stable parked neighbour needs camera and radar, moving cars release immedi
  assert.equal(draw({},{...e,streak:2}).yl,3.02);
  assert.equal(o.vy,.02);
 });
+
+import {garageAhead,garageSignal} from "../www/assets/facilities.mjs";
+test("only explicit underground entrance and recent approach arm a loss notice",()=>{
+ const m=scene(way({highway:"service",service:"driveway"},line),
+   node({amenity:"parking_entrance",parking:"underground"}),node({amenity:"parking_entrance"},37));
+ assert.equal(m.entrances.length,1);
+ assert.equal(garageAhead([[5,9],[1,-10]],0,0,{scale:1,course:0}),null);
+ assert.equal(garageAhead([[1,10]],0,0,{scale:1,course:0}),10);
+ const s={};
+ assert.equal(garageSignal(s,0,10,true,true),false);
+ assert.equal(garageSignal(s,400,null,false,true),false);
+ assert.equal(garageSignal(s,1250,null,false,true),true);
+ assert.equal(garageSignal(s,1500,null,false,true),false);
+});

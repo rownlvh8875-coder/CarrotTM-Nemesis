@@ -301,6 +301,12 @@ export function overpassFeatures(data,box) {
         if(tags[key]!=null)p[key]=tags[key];
       features.push({type:"Feature",geometry:{type:"Point",coordinates:[element.lon,element.lat]},properties:p});
     }
+    if(element.type==="node" && element.tags?.amenity==="parking_entrance" && validPoint(element) &&
+       (element.tags.parking==="underground" || element.tags.location==="underground") &&
+       element.tags.entrance!=="exit" && element.tags.parking_entrance!=="exit"){
+      features.push({type:"Feature",geometry:{type:"Point",coordinates:[element.lon,element.lat]},properties:{kind:"garage"}});
+      continue;
+    }
     if(element.type==="node" && ["gate","lift_gate"].includes(element.tags?.barrier) && validPoint(element) &&
         !element.tags.indoor && !element.tags.tunnel && Number(element.tags.layer??0)===0 && Number(element.tags.level??0)===0){
       features.push({type:"Feature",geometry:{type:"Point",coordinates:[element.lon,element.lat]},properties:{kind:"gate"}});

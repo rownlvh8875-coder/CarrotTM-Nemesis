@@ -114,7 +114,7 @@ export function sceneryObject(kind, closed, rings, height, width) {
 }
 
 // Bridges, the inside of junctions and crossings marked as points. They need the finished road net.
-import {boothSite,boothShape,onAccess} from "./facilities.mjs";
+import {boothSite,boothShape,onAccess,garageAhead} from "./facilities.mjs";
 export function addRoadLevels(net, objects, count, crossingPoints = []) {
   streetJoints(net);
   for(const key of net.tolls?.keys()??[]){
@@ -183,7 +183,10 @@ export function parseSceneryMap(input) {
   const passages = [];
   const count = { building: 0, sidewalk: 0, passage: 0, road: 0, crossing: 0, bridge: 0 };
   const net = new RoadNet(), crossingPoints = [], signals = [], piers = [];
+  const garageKeys=new Set(),entrances=[];
   const gates=new Set();
+  for(const f of data.features)if(f?.properties?.kind==="garage" && f.geometry?.type==="Point" &&
+      Array.isArray(f.geometry.coordinates) && garageKeys.size<64)garageKeys.add(f.geometry.coordinates.join());
   for(const f of data.features)if(f?.properties?.kind==="gate" && f.geometry?.type==="Point" &&
       Array.isArray(f.geometry.coordinates) && gates.size<256)gates.add(f.geometry.coordinates.join());
   let roadPoints=0;
@@ -235,6 +238,9 @@ export function parseSceneryMap(input) {
       origin??=mercator(...points[0]);
       const scale=Math.cos(points[0][1]*radians);
       const line=points.map(point=>{const [x,y]=mercator(...point);return [x-origin[0],y-origin[1]]});
+      if(p.kind==="access" && garageKeys.size)points.forEach((p,i)=>{
+        if(garageKeys.delete(p.join()))entrances.push(line[i]);
+      });
       const posts=p.kind==="access"?line.filter((_,i)=>gates.has(points[i].join())):[];
       for(const section of area?[line]:roadSections(line,scale)){
         if((count[p.kind]||0)>=128 || objects.length>=maxObjects)break;
@@ -382,7 +388,7 @@ export function parseSceneryMap(input) {
   }));
   if (!objects.length && !passages.length) throw new Error('도로·건물·보도 또는 차량용 터널·절개지 좌표를 찾지 못했습니다.');
   return {
-    origin, objects, passages, count, net,
+    origin, objects, passages, count, net, entrances,
     attribution: typeof data.attribution === 'string' ? data.attribution.trim().slice(0, 110) : '',
   };
 }
@@ -934,8 +940,15 @@ export class SceneryMapLayer {
       budget[item.kind]--;
       keep.add(item);
     }
+    this.garageDistance=null;
     this.onAccess=false;
     for(const item of keep)if(onAccess(item,x0,y0,pose.scale)){this.onAccess=true;break;}
+    if(this.onAccess && speed<6)this.garageDistance=garageAhead(this.map.entrances,x0,y0,pose);
+    if(this.garageDistance!=null && this.passage.badge.hidden && this.notice.hidden){
+      this.notice.textContent="지하주차장 입구 근처";
+      this.notice.dataset.kind="garage";
+      this.notice.hidden=false;
+    }
     this.removeMeshes(keep);
     this.ownWays = (this.map.net?.ways ?? []).filter(way => way.joints?.length && this.guide.own(way) && !(way.level > 0 && this.guide.state?.unsure));
     // Other mapped roads near the car: no tree may stand on them.

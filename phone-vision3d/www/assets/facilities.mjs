@@ -141,3 +141,32 @@ export function restBody(car,e,now,speed){
   car.bodyVy=0;
   car.wheelSpeed=0;
 }
+
+export function garageAhead(entrances,x,y,pose){
+  if(!entrances?.length)return null;
+  const s=Math.sin(pose.course),c=Math.cos(pose.course);
+  let near=Infinity;
+  for(const [a,b] of entrances){
+    const dx=(a-x)*pose.scale,dy=(b-y)*pose.scale;
+    const forward=dx*s+dy*c,side=dx*c-dy*s;
+    if(forward>=-2 && forward<=32 && Math.abs(side)<3.6)near=Math.min(near,Math.max(0,forward));
+  }
+  return Number.isFinite(near)?near:null;
+}
+export function garageSignal(state,now,near,fixed,active){
+  if(!active || now<state.last || now-state.last>1200){
+    state.armed=state.missing=null;
+  }
+  state.last=now;
+  if(!active)return false;
+  if(fixed){
+    state.missing=null;
+    state.armed=near!=null && near<=12?now:null;
+    return false;
+  }
+  if(state.armed==null || now-state.armed>4000)return false;
+  state.missing??=now;
+  if(now-state.missing<750)return false;
+  state.armed=null;
+  return true;
+}
