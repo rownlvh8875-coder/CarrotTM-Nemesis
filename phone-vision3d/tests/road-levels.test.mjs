@@ -304,3 +304,10 @@ test("a continuous road changes level at the shared endpoint in either direction
   }
  }
 });
+
+test("unequal survey spacing cannot rotate a crossing toward the longer arm",()=>{
+ const at=(a,b)=>crossingAcross(net([[{highway:"secondary"},[a,[0,0],b]]]),"0,0",1);
+ const l=at([-2,0],[80,16]),r=at([10,2],[-60,0]);
+ assert.ok(Math.hypot(l[0][0]-r[1][0],l[0][1]-r[1][1])<1e-6);
+ assert.equal(at([-2,0],[0,3]),null);
+});

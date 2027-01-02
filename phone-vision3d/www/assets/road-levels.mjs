@@ -566,10 +566,18 @@ export function crossingAcross(net, key, scale) {
   // As wide as the street is drawn, also where the map gives no number of lanes.
   if (way.level !== 0 || way.deck) return null;
   const a = way.points[Math.max(0, index - 1)], b = way.points[Math.min(way.points.length - 1, index + 1)];
-  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  if (!length) return null;
-  const x = -(b[1] - a[1]) / length * way.width / 2 / scale, y = (b[0] - a[0]) / length * way.width / 2 / scale;
-  const [px, py] = way.points[index];
+  const [px,py]=way.points[index];
+  let dx=b[0]-a[0],dy=b[1]-a[1];
+  if(index>0 && index+1<way.points.length){
+    // Use unit tangents so a long survey segment cannot skew the paint.
+    const inX=px-a[0],inY=py-a[1],outX=b[0]-px,outY=b[1]-py;
+    const u=Math.hypot(inX,inY),v=Math.hypot(outX,outY);
+    if(!(u>0 && v>0 && inX*outX+inY*outY>.94*u*v))return null;
+    dx=inX/u+outX/v; dy=inY/u+outY/v;
+  }
+  const length=Math.hypot(dx,dy);
+  if(!(length>0))return null;
+  const x=-dy/length*way.width/2/scale,y=dx/length*way.width/2/scale;
   return [[px - x, py - y], [px + x, py + y]];
 }
 
