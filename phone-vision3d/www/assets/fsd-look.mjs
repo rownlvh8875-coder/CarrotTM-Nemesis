@@ -93,15 +93,21 @@ export function gradeCue(model, offset = 0) {
     }
     return NaN;
   }
+  // A corner may shorten the forward projection of one boundary.
+  // Fit both sides on the same interval. Never extend a far crest closer.
+  const reach=Math.min(38,...[1,2].map(i=>model?.laneLines?.[i]?.x?.at(-1)-offset));
+  if(!(reach>24) || (offset && reach<38))return 0;
+  const half=(reach-6)/2,weight=(reach-24)/14;
   let sum=0;
   for (const i of [1,2]) {
     if (!(model?.laneLineProbs?.[i]>=.75)) return 0;
     const line=model.laneLines?.[i];
-    const mid=height(line,22+offset), a=(height(line,6+offset)-mid)/16, b=(mid-height(line,38+offset))/16;
+    const mid=height(line,6+half+offset);
+    const a=(height(line,6+offset)-mid)/half, b=(mid-height(line,reach+offset))/half;
     if (!(Math.abs(a)<.15 && Math.abs(b)<.15) || (i===2 && Math.abs(b-a-sum)>.015)) return 0;
     sum+=b-a;
   }
-  return Math.max(-1,Math.min(1,sum/.12));
+  return weight*Math.max(-1,Math.min(1,sum/.12));
 }
 
 

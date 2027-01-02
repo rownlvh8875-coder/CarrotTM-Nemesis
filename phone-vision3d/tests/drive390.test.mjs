@@ -34,3 +34,13 @@ test("curve lens keeps the horizon quiet on a straight and frees manual controls
  assert.ok(Math.abs(run(30,-.4)-run(120,.4))<.001);
  assert.equal(curveLens({spread:.09},.02,.3,12,true,false),0);
 });
+
+import {gradeCue} from "../www/assets/fsd-look.mjs";
+test("short hills use common reach, reject pitch and cancel when boundaries diverge",()=>{
+ const line=(end,k)=>{const x=[6,12,18,24,end];return {x,z:x.map(d=>.03*d+k*Math.max(0,d-18))}};
+ const cue=(a,b,end=31)=>gradeCue({laneLines:[null,line(end,a),line(32,b)],laneLineProbs:[0,.9,.9]});
+ assert.ok(cue(-.05,-.05)>.25 && cue(.05,.05)<-.25);
+ assert.ok(Math.abs(cue(0,0))<1e-6);
+ assert.equal(cue(.05,-.05),0);
+ assert.equal(cue(.05,.05,24),0);
+});
