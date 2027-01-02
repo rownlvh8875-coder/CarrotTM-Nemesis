@@ -302,6 +302,7 @@ export class CameraFusion {
     // A cut-in can hide a rear before the detector separates the two boxes.
     // Only veto body evidence. Never modify the measured track or lead distance.
     maskCutIn(matches,targets,width,height,masked,trim);
+    maskTwinCrops(matches,masked);
     for(const m of matches) if(masked.has(m.id)) m.type=null;
     const byId=new Map(matches.map(m=>[m.id,m]));
     const ready=new Map(),compact=new Set(),pending=new Set();
@@ -607,6 +608,25 @@ export function obscuredRears(matches, targets) {
     }
   }
   return hidden;
+}
+
+// Class-specific NMS may keep the same silhouette twice. A competing
+// crop can veto appearance evidence only, never a sensor track.
+export function maskTwinCrops(matches,hidden) {
+  for(let i=0;i<matches.length;i++) {
+    const a=matches[i], x=a.box;
+    for(let j=i+1;j<matches.length;j++){
+      const b=matches[j], y=b.box;
+      const w=Math.min(x.r,y.r)-Math.max(x.x,y.x);
+      const h=Math.min(x.b,y.b)-Math.max(x.y,y.y);
+      if(!(w>0 && h>0 && Math.abs(x.b-y.b)<.09*h)) continue;
+      const union=(x.r-x.x)*(x.b-x.y)+(y.r-y.x)*(y.b-y.y)-w*h;
+      if(w*h<.76*union)continue;
+      if(a.bridge!==b.bridge && !!a.bridge!==!!b.bridge) hidden.add(a.bridge?a.id:b.id);
+      else if(Math.abs(a.cost-b.cost)>.32) hidden.add(a.cost>b.cost?a.id:b.id);
+      else {hidden.add(a.id);hidden.add(b.id);}
+    }
+  }
 }
 
 export function maskCutIn(matches,targets,width,height,hidden,trim=0){

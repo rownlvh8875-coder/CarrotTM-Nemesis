@@ -53,3 +53,14 @@ test("lane change settles on cessation, queue wheels ease from rest and sensor d
  trafficMotion(q,160);assert.ok(q.wheelSpeed>0 && q.wheelSpeed<.18);
  const old={...q,wheelSpeed:undefined};trafficMotion(old,400);assert.equal(old.wheelSpeed,undefined);
 });
+
+import {maskTwinCrops} from "../www/assets/camera-fusion.mjs";
+test("a shared crop cannot vote for two bodies or suppress radar positions",()=>{
+ const box=x=>({x,r:x+100,y:25,b:125});
+ const a={id:1,cost:.3,box:box(10)}, b={id:2,cost:.35,box:box(14)}, c={id:3,cost:.1,box:box(90)};
+ const rows=[a,b,c], hidden=new Set();
+ maskTwinCrops(rows,hidden);assert.deepEqual([...hidden],[1,2]);
+ assert.equal(rows.length,3);
+ hidden.clear();b.cost=.96;maskTwinCrops(rows,hidden);
+ assert.deepEqual([...hidden],[2]);assert.equal(a.cost,.3);
+});
