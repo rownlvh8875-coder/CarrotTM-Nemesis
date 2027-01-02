@@ -112,3 +112,37 @@ export function coveredSun(intensity,shade,passage,dt){
   const step=1-Math.exp(-Math.min(.1,Math.max(0,dt))*(target<intensity?5:3.8));
   return intensity+(target-intensity)*step;
 }
+
+// Index only dense snapshots. Every segment occupies all northing bands
+// covered by its width plus a margin. Long spans are tested separately.
+export function streetBands(streets,scale){
+  if(!(scale>0 && scale<=2 && streets.length>=64 && streets.length<=8192))return null;
+  const bins=new Map(),long=[];
+  const unit=scale/24,pad=4/scale;
+  for(const row of streets){
+    const r=row[4]+pad;
+    const low=Math.floor((Math.min(row[1],row[3])-r)*unit);
+    const high=Math.floor((Math.max(row[1],row[3])+r)*unit);
+    if(!Number.isSafeInteger(low)||!Number.isSafeInteger(high)||high-low>6){
+      long.push(row);continue;
+    }
+    for(let i=low;i<=high;i++){
+      let list=bins.get(i);
+      if(!list)bins.set(i,list=[]);
+      list.push(row);
+    }
+  }
+  return {bins,long,unit,pad};
+}
+export function streetHit(rows,x,y,pad){
+  if(!rows)return false;
+  for(let i=0;i<rows.length;i++){
+    const p=rows[i],r=p[4]+pad;
+    if((x<p[0]-r && x<p[2]-r)||(x>p[0]+r && x>p[2]+r)||
+       (y<p[1]-r && y<p[3]-r)||(y>p[1]+r && y>p[3]+r))continue;
+    const dx=p[2]-p[0],dy=p[3]-p[1],u=x-p[0],v=y-p[1];
+    const t=Math.min(1,Math.max(0,(u*dx+v*dy)/(dx*dx+dy*dy||1)));
+    if((u-t*dx)**2+(v-t*dy)**2<r*r)return true;
+  }
+  return false;
+}

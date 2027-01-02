@@ -124,3 +124,22 @@ test("wet streaks respect bike width and the available gap to a nearby leader",(
  assert.ok(sample({lead:1,xf:3})[1]<l*.6);
  assert.equal(sample({lead:1,xf:20})[1],l);
 });
+
+import {streetBands,streetHit} from "../www/assets/live-finish.mjs";
+test("dense road queries agree with all segments including long and zero length rows",()=>{
+ const streets=Array.from({length:180},(_,i)=>[i-91,i*4-400,i-85,i*4-385,i%6]);
+ streets.push([111,-500,112,500,3],[-98,-20,-98,-20,4]);
+ assert.equal(streetBands(streets.slice(0,5),1),null);
+ for(const scale of [.64,1]){
+   const m=streetBands(streets,scale),pad=2.4/scale;
+   assert.ok(m.long.length===1 && m.bins.size>12);
+   for(let y=-432;y<432;y+=6)for(let x=-120;x<=120;x+=8){
+     const expected=streets.some(([a,b,c,d,h])=>{
+       const u=c-a,v=d-b,t=Math.min(1,Math.max(0,((x-a)*u+(y-b)*v)/(u*u+v*v||1)));
+       return (x-a-t*u)**2+(y-b-t*v)**2<(h+pad)**2;
+     });
+     const rows=m.bins.get(Math.floor(y*m.unit));
+     assert.equal(streetHit(rows,x,y,pad)||streetHit(m.long,x,y,pad),expected);
+   }
+ }
+});

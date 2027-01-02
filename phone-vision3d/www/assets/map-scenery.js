@@ -6,6 +6,7 @@ import { goreGeometry, hatchGeometry } from './ramp-gore.mjs';
 import {nearLane, conflictsWithLane, surfaceRoad, roadWidth, roadSections, roadGeometry, markedCrossing, crossingPoint, crossingGeometry} from './surface-roads.mjs';
 import { addStreetLook, streetJoints, streetMouths } from './street-marks.mjs';
 import { passageTags } from './passage-tags.js';
+import {streetBands,streetHit} from "./live-finish.mjs";
 import { PassageLayer } from './passage-layer.js';
 
 const metresPerRadian = 6378137;
@@ -791,7 +792,7 @@ export class SceneryMapLayer {
     // the old tile's shadow mesh or queued objects at the new origin.
     this.clearShade();
     this.parkedScan = null;
-    this.waiting = this.houses = this.ownWays = this.streets = this.treeExclusions = null;
+    this.waiting = this.houses = this.ownWays = this.streetIndex = this.streets = this.treeExclusions = null;
   }
 
   get passageState() { return this.passage.state; }
@@ -966,6 +967,7 @@ export class SceneryMapLayer {
       const path = item.rings?.[0] ?? [];
       for (let i = 1; i < path.length; i++) this.streets.push([...path[i - 1].slice(0, 2), ...path[i].slice(0, 2), item.width / 2]);
     }
+    this.streetIndex=streetBands(this.streets,pose.scale);
     this.houses = [...keep].filter(item => item.kind === 'building');
     // Nearest first, spread over the next frames: a new district must not hold one up.
     this.waiting = [...keep].filter(item => !this.meshes.has(item));
@@ -1059,12 +1061,10 @@ export class SceneryMapLayer {
         if (x>=box[0] && x<=box[2] && y>=box[1] && y<=box[3]) return true;
       }
     }
-    for (const [ax, ay, bx, by, half] of this.streets) {
-      const dx = bx - ax, dy = by - ay, reach = half + margin / pose.scale;
-      const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
-      if ((x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2 < reach * reach) return true;
-    }
-    return false;
+    const pad=margin/pose.scale,index=this.streetIndex;
+    if(!index || !(pad>=0 && pad<=index.pad))return streetHit(this.streets,x,y,pad);
+    return streetHit(index.bins.get(Math.floor(y*index.unit)),x,y,pad) ||
+      streetHit(index.long,x,y,pad);
   }
 
   // Or in a mapped house, or so close that branches would reach into its wall?
