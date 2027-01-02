@@ -31,6 +31,7 @@ import { FramePace, ageAt } from "./frame-pace.mjs";
 import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
+import { leadEnvelope } from "./drive-view.mjs";
 import { busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
 import { vehicleSky, duskLook, duskAmount } from "./dusk.mjs";
 import { bindSignalReview } from "./signal-panel.mjs";
@@ -4447,7 +4448,7 @@ var Pg = class {
   setTemplate(e, t) {
     for (let e of [...this.meshes, ...this.wheelMeshes])
       this.scene.remove(e), e.geometry.dispose(), e.dispose?.();
-    (this.meshes = []), (this.wheelMeshes = []), (this.length = e.length), (this.height = e.height);
+    (this.meshes = []), (this.wheelMeshes = []), (this.length = e.length), (this.width = e.width), (this.height = e.height);
     let n = this.spin ? Eg(e,true) : null;
     this.wheelbase=n ? Math.abs(n.sites[2].z-n.sites[0].z) : 0;
     (this.sites = n ? n.sites : []), n && (this.radius = n.sites[0].r);
@@ -4665,7 +4666,7 @@ var Fg = class {
       o.set(e.id, f),
         typed ? typed.batch.write(typed.count++, this.m4, e.opacity, this.tmpColor, f, steer) :
           r || this.near.write(s++, this.m4, e.opacity, this.tmpColor, f, steer),
-        e.leadBlend > 0.01 && (!l || e.leadBlend > l.leadBlend) && (l = { ...e, yaw: u, bodyHeight: typed?.batch.height ?? this.near.height ?? d.CAR_DIMS.height, bodyLength:length });
+        e.leadBlend > 0.01 && (!l || e.leadBlend > l.leadBlend) && (l = { ...e, yaw: u, bodyHeight: typed?.batch.height ?? this.near.height ?? d.CAR_DIMS.height, bodyLength:length, bodyWidth:typed?.batch.width ?? this.near.width ?? d.CAR_DIMS.width });
     }
     for (const item of this.typed.values()) item.batch.commit(item.count);
     const priorHeadings=this.headings;
@@ -5508,7 +5509,11 @@ var y_ = class {
   }
   alignLeadTag(){
     const {x,y,frame}=this.leadAnchor, card=this.el.leadTag;
-    const at=leadSpot({x,y,...this.leadSize,...frame,wasAbove:this.leadAbove,dpr:window.devicePixelRatio||1});
+    const input=this.tagInput??={};
+    input.x=x;input.y=y;input.width=this.leadSize.width;input.height=this.leadSize.height;
+    input.viewWidth=frame.viewWidth;input.egoTop=frame.egoTop;input.roof=frame.roof;
+    input.wasAbove=this.leadAbove;input.dpr=window.devicePixelRatio||1;
+    const at=leadSpot(input);
     this.leadAbove=at.above===true;
     const transform=`translate3d(${at.x}px, ${at.y}px, 0px)`;
     if(card.style.transform!==transform)card.style.transform=transform;
@@ -6403,7 +6408,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.25.0";
+const appVersion = "4.26.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7381,7 +7386,18 @@ function updateWeatherLine(now) {
   const text = at?.label ? `날씨: ${at.label} ${Math.round(at.tempC)}°C · ${at.timeText} 기준 · Open-Meteo.com (CC BY 4.0)` : "";
   if (weatherLine.textContent !== text) weatherLine.textContent = text;
 }
-const roofPoint=new W(), roofPixel={};
+const roofPoint=new W(), roofPixel={}, leadBox={};
+function leadPixelY(x,y,h) {
+  return ty.project(Xe(x,y,h,roofPoint),roofPixel)?.y;
+}
+function leadScreen(car) {
+  const p=ty.project(nb,rb);
+  if(Ny==="live" && p && car.xf<30) {
+    const box=leadEnvelope(leadBox,car,leadPixelY);
+    if (box.bottom!=null && box.bottom<ty.height) p.y=Math.max(p.y,box.bottom);
+  } else leadBox.top=null;
+  return p;
+}
 function leadRoof(car){
   if (!(car.bodyHeight>0 && car.bodyLength>0)) return null;
   // Same rear-bumper origin as the traffic mesh. Include the high front
@@ -7743,14 +7759,14 @@ function kb(e) {
     ty.render() && (phoneDiagnostics.frame(), Ny === "live" && driveCheck.frame(e)),
     f
       ? (Xe(f.xf, f.yl, 0, nb),
-        xy.placeLeadTag(ty.project(nb, rb), leadMetres(f,Ny==="sim"),
+        xy.placeLeadTag(leadScreen(f), leadMetres(f,Ny==="sim"),
           f.rangeOpacity == null ? f.leadBlend * f.opacity : f.rangeOpacity * l,
           f.rangeOnly || f.handoff, f.vehicleType, xy.approach.update({
             id: f.id, metres: f.xf, speed: n?.vEgo, leadSpeed: f.vAbs,
             // Colour only a distance the radar has just measured, never an estimate.
             measured: !h && !f.rangeOnly && !f.handoff && !!f.observation?.radar && !f.observation.lost &&
               e - f.observation.last < 300,
-          }, e), { trackId:f.id, anchorXf:f.xf, roof:leadRoof(f), yl:f.yl, viewWidth: ty.width, viewHeight:ty.height, egoTop: ty.egoTop(hy.dims) }))
+          }, e), { trackId:f.id, anchorXf:f.xf, roof:leadBox.top??leadRoof(f), yl:f.yl, viewWidth: ty.width, viewHeight:ty.height, egoTop: ty.egoTop(hy.dims) }))
       : (xy.approach.reset(), h || T || Ty.reverse ? xy.presence.reset() : 0, xy.placeLeadTag(null)),
     e - Cb > 50 &&
       ((Cb = e),

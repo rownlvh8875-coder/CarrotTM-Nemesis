@@ -148,3 +148,13 @@ test("vehicle reflections follow sunset and tunnel cover with no frame-rate depe
  assert.ok(Math.abs(sample(120,1).r-deep.r)<1e-6);
  assert.equal(sky.getHexString(),"869bcc");
 });
+
+import {leadEnvelope} from "../www/assets/drive-view.mjs";
+test("both sides of a turning truck clear the lead label; no reused box for a range",()=>{
+ const shape={xf:10,yl:0,bodyWidth:2.4,bodyLength:7,bodyHeight:3,yaw:.45};
+ for(const sign of [-1,1]){
+   const out=leadEnvelope({}, {...shape,yaw:shape.yaw*sign},(x,y,h)=>500-x*6-h*35);
+   assert.ok(out.bottom>440 && out.top<300);
+   assert.equal(leadEnvelope(out,{xf:10},()=>0).bottom,null);
+ }
+});

@@ -295,6 +295,26 @@ export function retainedLabel(age){
 
 // Positive lateral coordinates point left. Device yaw in the NED frame
 // points right. Require two independent cues before supplementing the path.
+// Screen-space vertical extent of a nearby lead, including the corner
+// that swings closer on a turn. Project without a layout read.
+export function leadEnvelope(out,car,pixelY) {
+  out.top=out.bottom=null;
+  if (!(car.bodyWidth>0 && car.bodyLength>0 && car.bodyHeight>0 &&
+        Number.isFinite(car.yaw))) return out;
+  const c=Math.cos(car.yaw),s=Math.sin(car.yaw);
+  let top=Infinity,bottom=-Infinity;
+  for(let i=0;i<4;i++) {
+    const side=(i%2-.5)*car.bodyWidth, depth=i<2?0:car.bodyLength;
+    const x=car.xf+depth*c-side*s, y=car.yl+depth*s+side*c;
+    const upper=pixelY(x,y,car.bodyHeight), lower=pixelY(x,y,0);
+    if(Number.isFinite(upper)) top=Math.min(top,upper);
+    if(Number.isFinite(lower)) bottom=Math.max(bottom,lower);
+  }
+  if(Number.isFinite(top)) out.top=top;
+  if(Number.isFinite(bottom)) out.bottom=bottom;
+  return out;
+}
+
 export function fusedBend(path,speed,steer,ratio,wheelbase,yaw) {
   if (!Number.isFinite(path) || !Number.isFinite(speed) || speed<.8) return 0;
   const wheel=Number.isFinite(steer) && Math.abs(steer)<=720 && ratio>=8 && ratio<=25 &&
