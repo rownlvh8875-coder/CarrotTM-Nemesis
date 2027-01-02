@@ -26,10 +26,11 @@ export function castCars(sim) {
 
 // Warp a straight strip and its chevrons together. The strip is rebuilt
 // from scratch by the path renderer before this pass, never re-warped.
-export function bendBuffer(buffer,sim){
+export function bendBuffer(buffer,sim,weight=1){
   for(let i=0;i<buffer.length;i+=3){
     const p=sim.toEgo(sim.ego.s-buffer[i+2],-buffer[i]);
-    buffer[i]=-p.yl;buffer[i+2]=-p.xf;
+    buffer[i]+=(-p.yl-buffer[i])*weight;
+    buffer[i+2]+=(-p.xf-buffer[i+2])*weight;
   }
 }
 
@@ -192,4 +193,37 @@ export function tourBend(sim,speed){
   const far=Math.min(42,Math.max(20,16+speed*.95));
   const bend=sim.toEgo(s+far,0).th-sim.toEgo(s+6,0).th;
   return .45*Math.tanh(bend/.45);
+}
+
+// On straight approaches the regular renderer samples at a fixed depth.
+// Reproject every strip onto the same route stations before changing grids.
+export function joinStreet(road,sim,depths,weight){
+  if(!(weight>0))return;
+  const surface=road.surface.pos,lines=road.lines.pos, stride=6*depths.length;
+  for(let i=0;i<depths.length;i++){
+    const offset=i*6, at=depths[i];
+    if(at>145)break;
+    const mix=weight*Math.min(1,(145-at)/55);
+    const p=sim.toEgo(sim.ego.s+at,0);
+    const c=Math.cos(p.th),s=Math.sin(p.th);
+    for(let side=0;side<2;side++){
+      const k=offset+3*side, sign=1-2*side;
+      const dx=(-p.yl-sign*5.85*c-surface[k])*mix;
+      const dz=(-p.xf+sign*5.85*s-surface[k+2])*mix;
+      surface[k]+=dx;surface[k+2]+=dz;
+      for(let part=1+3*side;part<=3+3*side;part++){
+        for(let j=offset+part*stride;j<offset+part*stride+6;j+=3){
+          surface[j]+=dx;surface[j+2]+=dz;
+          surface[j+1]*=1-mix;
+        }
+      }
+      for(let line=0;line<4;line++){
+        const j=k+line*stride;
+        const lateral=5.25-3.5*line+sign*.075;
+        lines[j]+=(-p.yl-c*lateral-lines[j])*mix;
+        lines[j+2]+=(-p.xf+s*lateral-lines[j+2])*mix;
+      }
+      for(let edge=4;edge<6;edge++)road.lines.col[(k/3+edge*depths.length*2)*4+3]*=1-mix;
+    }
+  }
 }

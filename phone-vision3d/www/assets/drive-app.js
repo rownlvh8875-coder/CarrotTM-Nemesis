@@ -88,7 +88,7 @@ import {
 } from "./three-runtime.js";
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate, portalLight, portalAdapt, enclosedVerge } from "./passage-layer.js";
-import { citySection, streetFrame, tourTraffic, tourBend, straightPath, bendBuffer } from "./demo-street.mjs";
+import { joinStreet, tourWeight, citySection, streetFrame, tourTraffic, tourBend, straightPath, bendBuffer } from "./demo-street.mjs";
 import { DemoCrossing, demoTurn, demoBend, demoPace, demoBlink, lapType, lapLength } from "./demo-corners.mjs";
 import { SimulationMap, nextExit, structurePreview, structureZone, onTownStreet } from "./simulation-map.js";
 import { FirstDraw } from "./first-draw.mjs";
@@ -6356,7 +6356,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.92.0";
+const appVersion = "3.93.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7390,6 +7390,8 @@ function kb(e) {
   let s = Bv.traffic(tb.count > 1 ? ob : null);
   (ny.traffic = ny.centreOn ? s : null), ny.update(painted, t, laneObservation);
   const street=Ny==="sim" && My instanceof ge && citySection(My.ego.s) && !!painted;
+  const routeMix=Ny==="sim" && My instanceof ge && painted ? tourWeight(My.ego.s) : 0;
+  if(!street && routeMix>0)joinStreet(ny,My,Z,routeMix);
   if(street) streetFrame(ny,My,qm,streetArms,simulatedScenery);
   else if(streetArms.mesh.visible || ny.surface.geometry.drawRange.count!==Infinity){
     streetArms.mesh.visible=false;
@@ -7423,11 +7425,13 @@ function kb(e) {
   const ownSignal = !!(n?.leftBlinker || n?.rightBlinker) || (Ny === "live" ? laneChangeActive(e) : ot(zv.get("lateralPlan")).state >= 2);
   const joining = cutIn.update(u, tb.count > 1 ? ob : null, { speed: n?.vEgo ?? 0, steady: !Ty.reverse && !ownSignal }, e);
   cutInWay.update(joining && u.find(car => car.id === joining.id), tb.count > 1 ? ob : null, n?.vEgo ?? 0, t, (xf, yl, at) => Xe(xf, yl, d.GROUND_LIFT_M + .012, at));
-  ry.update(street ? straightPath : o?.path, f && f.leadBlend > 0.5 ? (f.stationGap ?? f.xf) : null, t, Vv,
+  const demoPath=street ? straightPath : routeMix>0 && o?.path ?
+    {...o.path,yl:o.path.yl.map(y=>y*(1-routeMix))} : o?.path;
+  ry.update(demoPath, f && f.leadBlend > 0.5 ? (f.stationGap ?? f.xf) : null, t, Vv,
     Ny === "sim" && My?.crossing ? My.crossing.pathEnd(My.ego.s) : Infinity);
-  if(street){
-    bendBuffer(ry.ribbon.pos,My);
-    if(ry.arrows.mesh.visible)bendBuffer(ry.arrows.at.array,My);
+  if(routeMix>0){
+    bendBuffer(ry.ribbon.pos,My,routeMix);
+    if(ry.arrows.mesh.visible)bendBuffer(ry.arrows.at.array,My,routeMix);
   }
   let p = modelAge,
     m = My?.connection ?? { state: `idle`, text: `` };
