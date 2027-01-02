@@ -164,6 +164,13 @@ export class SimulationMap {
           if(!fits(at-38,at+38))continue;
           const s=base+at;
           joints.set(s,'turn'+s);
+          for(const path of cornerWalks(pt(at-24,0),pt(at+24,0),
+              this.roadHeading(s-24),this.roadHeading(s+24))){
+            objects.push({...sceneryObject('sidewalk',false,[path],0,2.35),demoCorner:true});
+          }
+          const inner=at===220?7.2:-7.2;
+          const arc=Array.from({length:31},(_,i)=>pt(at-30+2*i,inner));
+          objects.push({...sceneryObject('sidewalk',false,[arc],0,2.3),demoCorner:true});
           for(const side of [-1,1]){
             const edge=at+side*24;
             const p=pt(edge,0),theta=this.roadHeading(base+edge);
@@ -177,7 +184,7 @@ export class SimulationMap {
               return [x-l*Math.sin(theta),y+l*Math.cos(theta)];
             };
             for(const sign of [-1,1]){
-              const walk=[lot(39,6*sign),lot(132,6*sign)];
+              const walk=[lot(44,7.35*sign),lot(132,7.35*sign)];
               objects.push(sceneryObject('sidewalk',false,[walk],0,1.8));
               for(const d of [47,74,104]){
                 const depth=sign*23;
@@ -198,7 +205,7 @@ export class SimulationMap {
           const a=i*Math.PI/20;
           return [x+17*Math.cos(a),y+17*Math.sin(a)];
         });
-        objects.push(sceneryObject('island',true,[ring],0,0));
+        objects.push({...sceneryObject('island',true,[ring],0,0),demoGarden:true});
         for(const at of [279,321]) {
           const arm=[pt(at,0),pt(at,-16),pt(at,-48)];
           add({id:'rotary'+(base+at),highway:'secondary',lanes:'2'},arm,[null,null,null]);
@@ -337,4 +344,24 @@ export function onTownStreet(s) {
 export function previewSlope(at) {
   const lobe = center => Math.abs(at-center) >= 40 ? 0 : .5+.5*Math.cos((at-center)*Math.PI/40);
   return .55*(lobe(613)-lobe(685)-lobe(874)+lobe(941));
+}
+
+// Round the three outside corners. The inside one is occupied by the
+// continuous turning road. Work from the two surveyed tangents.
+export function cornerWalks(a,b,heading,exit){
+  const u=[Math.cos(heading),Math.sin(heading)], v=[Math.cos(exit),Math.sin(exit)];
+  const det=u[0]*v[1]-u[1]*v[0];
+  if(Math.abs(det)<.94)return [];
+  const t=((b[0]-a[0])*v[1]-(b[1]-a[1])*v[0])/det;
+  const origin=a.map((x,i)=>x+t*u[i]);
+  return [[1,1],[1,-1],[-1,-1]].map(([su,sv])=>{
+    const point=(x,y)=>origin.map((p,i)=>p+x*su*u[i]+y*sv*v[i]);
+    const path=[point(19,7.35)];
+    for(let i=0;i<=10;i++){
+      const angle=i*Math.PI/20;
+      path.push(point(12-4.65*Math.sin(angle),12-4.65*Math.cos(angle)));
+    }
+    path.push(point(7.35,19));
+    return path;
+  });
 }

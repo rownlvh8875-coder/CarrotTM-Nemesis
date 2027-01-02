@@ -14,3 +14,16 @@ test("joining a turn moves asphalt and markings together without changing lane w
     assert.ok(road.lines.pos.every(Number.isFinite));
   }
 });
+
+import {cornerWalks} from "../www/assets/simulation-map.js";
+test("both junctions have three tangent corner returns outside the traffic lanes",()=>{
+ for(const side of [-1,1]){
+   const paths=cornerWalks([-29,0],[0,29*side],0,side*Math.PI/2);
+   assert.equal(paths.length,3);
+   for(const path of paths)for(const [x,y] of path){
+    assert.ok(Math.min(Math.abs(x),Math.abs(y))>7.3);
+    assert.ok(x>0 || y*side<0);
+   }
+ }
+ assert.deepEqual(cornerWalks([0,0],[3,0],0,.1),[]);
+});

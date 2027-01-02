@@ -567,8 +567,9 @@ function sidewalkGeometry(engine, item, scale = 1) {
     const length = Math.hypot(dx, dy) || 1;
     const x = path[i][0] - item.center[0];
     const y = path[i][1] - item.center[1];
-    positions.push(x - dy / length * half, -0.005, -(y + dx / length * half),
-      x + dy / length * half, -0.005, -(y - dx / length * half));
+    const top=item.demoCorner ? .035 : -.005;
+    positions.push(x - dy / length * half, top, -(y + dx / length * half),
+      x + dy / length * half, top, -(y - dx / length * half));
     if (i) along += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]) * scale;
     lay.push(-side, along, side, -1, side, along, side, -1);
     if (i) {
@@ -1337,7 +1338,8 @@ export function groundDetail(engine,item,scale) {
     // two-tone curb at its surveyed outline in the same draw.
     const top=footprint(engine,item).rotateX(-Math.PI/2).translate(0,.14,0);
     const pos=Array.from(top.getAttribute("position").array);
-    const colors=pos.map((_,i)=>[.44,.45,.42][i%3]);
+    const fill=item.demoGarden?[.14,.255,.09]:[.44,.45,.42];
+    const colors=pos.map((_,i)=>fill[i%3]);
     const idx=Array.from(top.index.array);
     top.dispose();
     for(const ring of item.rings) for(let i=0;i<ring.length;i++){
