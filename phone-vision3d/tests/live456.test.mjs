@@ -39,3 +39,14 @@ test("passing vehicles retain velocity, cut-ins and leaders bypass offsets",()=>
  assert.equal(at(160,8.5,3,{lead:1}).xf,8.5);
  assert.equal(m.size,0);assert.equal(o.vx,5);
 });
+
+import {carFinish,projectedShade} from "../www/assets/car-finish.mjs";
+test("instanced finishes have complete shader inserts and bounded contact",()=>{
+ for(const k of ["lens","glass","paint","rubber"]){
+  const s={uniforms:{},vertexShader:"#include <common>\n#include <begin_vertex>",fragmentShader:"#include <common>\n#include <color_fragment>\n#include <emissivemap_fragment>"};
+  carFinish(s,k,{});
+  assert.doesNotMatch(s.fragmentShader,/undefined/);
+  assert.match(s.fragmentShader,/vCarHeight/);
+ }
+ for(let i=-10;i<=10;i++)assert.ok(projectedShade(i/10,.51)<=1);
+});

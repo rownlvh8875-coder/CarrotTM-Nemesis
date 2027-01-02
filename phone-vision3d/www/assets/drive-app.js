@@ -4164,6 +4164,7 @@ function _g(e, { instanced: t = !1 } = {}) {
         roughness: 0.35,
         transparent: n,
       }),
+      "lens",
     ),
     Tire: r(new Pl({ color: e.carTire, roughness: 0.92, envMapIntensity: 0.4, transparent: n }), "rubber"),
     Trim: r(new Pl({ color: e.carTrim, roughness: 0.7, envMapIntensity: 0.5, transparent: n })),
@@ -6434,7 +6435,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.49.0";
+const appVersion = "4.50.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

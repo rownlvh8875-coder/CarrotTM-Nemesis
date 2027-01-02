@@ -23,6 +23,8 @@ export function fitContact(plane,sites,length,width) {
 }
 
 const finishes = {
+  lens: `
+    diffuseColor.rgb *= .7+.3*smoothstep(-.3,.65,vCarUp);`,
   rubber: `
     // Use instance space so the tyre's contact shade does not spin.
     float wheelY = vCarHeight;
@@ -35,7 +37,14 @@ const finishes = {
     diffuseColor.rgb *= mix(.68, 1.0, smoothstep(-.15,.65,vCarUp)) * mix(.76,1.,smoothstep(.91,1.47,vCarHeight));`,
 };
 const mirrors = {
+  lens: `
+    // The lens catches skylight without simulating a brake event.
+    float lensRim=1.-clamp(dot(normalize(vViewPosition),normal),0.,1.);
+    totalEmissiveRadiance *= .91+.09*smoothstep(.32,.68,vCarHeight);
+    totalEmissiveRadiance += carSky*.035*vInstOpacity*lensRim*lensRim;`,
   rubber: `
+    float tyreBelt = smoothstep(.06,.19,vCarHeight)*(1.-smoothstep(.19,.38,vCarHeight));
+    diffuseColor.rgb *= .92+.12*tyreBelt;
     float rubberRim=1.-clamp(dot(normalize(vViewPosition),normal),0.,1.);
     totalEmissiveRadiance+=carSky*vInstOpacity*.028*rubberRim*rubberRim*smoothstep(.06,.34,vCarHeight);`,
   paint: `
@@ -50,6 +59,8 @@ const mirrors = {
     float paintAngle=dot(reflected,viewMatrix[1].xyz);
     float groundTint=(1.-smoothstep(-.22,.02,paintAngle))*smoothstep(.22,.68,vCarHeight);
     totalEmissiveRadiance+=groundTint*vec3(.010,.012,.015)*vInstOpacity;
+    float skyLineDetail=paintDetail*(1.-smoothstep(.012,.095,abs(paintAngle-.31)));
+    totalEmissiveRadiance += carSky*vInstOpacity*skyLineDetail*.042*smoothstep(.45,.96,vCarHeight);
     float shoulder = 1.0 - smoothstep(.015,.16,abs(paintAngle-.12));
     float carEdge = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);
 	totalEmissiveRadiance += carSky * vInstOpacity * (carEdge * .34 + shoulder * .085) * smoothstep(.3, .9, vCarHeight);`,
@@ -57,6 +68,8 @@ const mirrors = {
 	vec3 carBounce = reflect(-normalize(vViewPosition), normal);
 	float horizon = dot(carBounce,viewMatrix[1].xyz);
     // Graduated sun strip follows the top part of the glazing.
+    float glassBase=1.-smoothstep(.86,1.08,vCarHeight);
+    diffuseColor.rgb *= mix(vec3(1.),vec3(.73,.8,.86),glassBase);
     float upperTint = smoothstep(1.24,1.75,vCarHeight);
     diffuseColor.rgb *= mix(vec3(1.),vec3(.71,.81,.88),upperTint);
     totalEmissiveRadiance += carSky * vInstOpacity * .075 * upperTint * smoothstep(.0,.5,horizon);
@@ -131,7 +144,7 @@ export function projectedShade(x,z){
  const contact=contactShade(x,z);
  const body=contactShade(x/(x>0?1:.84),z/(z<0?1:.91));
  const foot=Math.max(0,1-((Math.abs(x)-.71)/.155)**2-((Math.abs(z)-.51)/.128)**2);
- return Math.min(1,.65*contact+.35*body+.19*foot*foot);
+ return Math.min(1,.65*contact+.35*body+.24*foot*foot);
 }
 
 // Estimate body heading only. Never snap a radar point to a lane centre.
