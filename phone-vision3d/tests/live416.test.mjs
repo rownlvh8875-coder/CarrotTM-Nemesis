@@ -11,3 +11,14 @@ test('live shoulders absorb width noise without lagging the lane, exits or dropo
   edge.valid[0]=0;step();assert.ok(Number.isNaN(mem[0]));
  }
 });
+
+import {curveMemory} from '../www/assets/live-road.mjs';
+test("short preview holes require fresh same-direction yaw and expire on reversal",()=>{
+ const v={};curveMemory(v,.22,-.18,100,true);
+ assert.equal(curveMemory(v,0,-.18,150,true),.22);
+ assert.equal(curveMemory(v,0,-.18,311,true),0);
+ curveMemory(v,.25,-.2,500,true);
+ assert.equal(curveMemory(v,-.1,.2,520,true),-.1);
+ assert.equal(curveMemory(v,0,.2,530,false),0);
+ assert.equal(curveMemory(v,0,.2,550,true),0);
+});

@@ -89,7 +89,7 @@ import {
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate, portalLight, portalAdapt, enclosedVerge } from "./passage-layer.js";
 import { gazeBend } from "./drive-view.mjs";
-import { settleEdge } from "./live-road.mjs";
+import { settleEdge, curveMemory } from "./live-road.mjs";
 import { deckHeight } from "./road-levels.mjs";
 import { mergeCar, highwayFrame, onMotorway, upperTraffic } from "./demo-interchange.mjs";
 import { cityGuide } from "./demo-boulevard.mjs";
@@ -6384,7 +6384,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.7.0";
+const appVersion = "4.8.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7573,7 +7573,9 @@ function kb(e) {
   const rawBend=autoView && !inChange ? fusedBend(pathBend,viewSpeed,
     zv.get("carState")?.steeringAngleDeg,Oy.steerRatio || 15,
     santaFe.wheelbase,measuredYaw) : 0;
-  const bend=gazeBend(ty.contextView,t,rawBend,viewSpeed,autoView && !inChange);
+  const cameraCue=curveMemory(ty.contextView.curveHold??={},rawBend,measuredYaw,laneClock,
+    Ny==="live" && autoView && !inChange && modelAge<200 && viewSpeed>2);
+  const bend=gazeBend(ty.contextView,t,cameraCue,viewSpeed,autoView && !inChange);
   laneGlance(ty.contextView,t,inChange,inChange ? ot(zv.get("lateralPlan")).dir : 0);
   adaptView(ty.contextView,t,viewSpeed,bend,contextGuide?.events,autoView);
   if (ty.driveOrbit.touching || laneClock<ty.driveOrbit.manualUntil) ty.contextView.arc=0;

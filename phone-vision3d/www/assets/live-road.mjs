@@ -10,3 +10,22 @@ export function settleEdge(edge, lane, memory, dt, side) {
     if(stable)edge.yl[i]=lane.yl[i]+side*value;
   }
 }
+
+// Hold only a recently supported camera heading, never a driving path.
+export function curveMemory(state, raw, yaw, now, active){
+  if(!active || !Number.isFinite(raw+now) || now<state.time){
+    state.time=state.turn=undefined;
+    return Number.isFinite(raw)?raw:0;
+  }
+  const rate=-yaw;
+  if(!Number.isFinite(rate)||Math.abs(rate)<.028||Math.abs(rate)>1.2||raw*rate<0){
+    state.time=state.turn=undefined;
+    return raw;
+  }
+  if(Math.abs(raw)>=.045){state.turn=raw;state.time=now;return raw;}
+  const age=now-state.time;
+  if(!(age>=0&&age<210&&state.turn*rate>0))return raw;
+  const blend=Math.min(1,(210-age)/140);
+  const supported=Math.min(Math.abs(state.turn),Math.abs(rate)*1.35,.3);
+  return raw+Math.sign(rate)*Math.max(0,supported-Math.abs(raw))*blend;
+}
