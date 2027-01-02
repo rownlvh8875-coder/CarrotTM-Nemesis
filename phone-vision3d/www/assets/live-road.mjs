@@ -296,3 +296,12 @@ export function trafficMotion(car,now) {
   if (speed>3 && speed<16 && support>.85)
     car.wheelSpeed=Math.hypot(speed,Math.min(1.8,Math.abs(y)));
 }
+
+// Project the two wheel paths onto the current measured lane, rather
+// than normalising them by the entire visible width of the road.
+export function wearSection(attr,i,left,right,a,b,valid) {
+  const width=left-right, centre=(left+right)*.5;
+  const ok=valid && width>2.55 && width<4.7 && a>=left && b<=right;
+  attr.setXY(i,ok?a-centre:0,ok?1:0);
+  attr.setXY(i+1,ok?b-centre:0,ok?1:0);
+}

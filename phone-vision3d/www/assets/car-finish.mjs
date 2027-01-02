@@ -47,7 +47,10 @@ const mirrors = {
     float paintDetail=1.-smoothstep(.045,.21,fwidth(vCarHeight));
     float sillGlint = paintDetail*(1.0-smoothstep(.01,.11,abs(vCarHeight-.79))) * (1.-smoothstep(.1,.52,abs(vCarUp)));
     totalEmissiveRadiance += carSky * vInstOpacity * sillGlint * .060;
-    float shoulder = 1.0 - smoothstep(.015,.16,abs(dot(reflected,viewMatrix[1].xyz)-.12));
+    float paintAngle=dot(reflected,viewMatrix[1].xyz);
+    float groundTint=(1.-smoothstep(-.22,.02,paintAngle))*smoothstep(.22,.68,vCarHeight);
+    totalEmissiveRadiance+=groundTint*vec3(.010,.012,.015)*vInstOpacity;
+    float shoulder = 1.0 - smoothstep(.015,.16,abs(paintAngle-.12));
     float carEdge = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);
 	totalEmissiveRadiance += carSky * vInstOpacity * (carEdge * .34 + shoulder * .085) * smoothstep(.3, .9, vCarHeight);`,
   glass: `

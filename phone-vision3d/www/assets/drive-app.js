@@ -32,7 +32,7 @@ import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
 import { leadEnvelope } from "./drive-view.mjs";
-import { trafficMotion, divergingMask, junctionFade, doubleBend, regainEdge, busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
+import { wearSection, trafficMotion, divergingMask, junctionFade, doubleBend, regainEdge, busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
 import { vehicleSky, duskLook, duskAmount } from "./dusk.mjs";
 import { bindSignalReview } from "./signal-panel.mjs";
 import { pictureService, SignalPictures } from "./signal-pictures.mjs";
@@ -3608,19 +3608,19 @@ var Qm = class {
             .replace(
               `#include <common>`,
               `#include <common>
-varying vec2 vFlow; varying float railY, roadSide;`,
+attribute vec2 trackCoord; varying vec2 wearAt; varying vec2 vFlow; varying float railY, roadSide;`,
             )
             .replace(
               `#include <begin_vertex>`,
               `#include <begin_vertex>
-vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID % 2 == 0) ? -1. : 1.;`,
+wearAt=trackCoord; vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID % 2 == 0) ? -1. : 1.;`,
             )),
           (e.fragmentShader = e.fragmentShader
             .replace(
               `#include <common>`,
               [
                 `#include <common>`,
-                `varying vec2 vFlow; varying float railY, roadSide;`,
+                `varying vec2 wearAt; varying vec2 vFlow; varying float railY, roadSide;`,
                 `uniform vec4 uFlow;`,
                 `uniform vec3 uFlowAmp;`,
                 `uniform vec3 uGrain;`,
@@ -3664,6 +3664,8 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
                 // parallel to the bend rather than to the screen.
                 float wheelBand=abs(fract(roadSide*1.5+.5)-.5);
                 float trackClarity=1.-smoothstep(.015,.072,fwidth(roadSide));
+                float measuredWear=smoothstep(.75,1.,wearAt.y)*(1.-smoothstep(1.25,1.68,abs(wearAt.x)));
+                wheelBand=mix(wheelBand,abs(wearAt.x)*.30,measuredWear);
                 float wheelWear=(1.-smoothstep(.034,.19,abs(wheelBand-.24)))
                   *trackClarity*flowNear*(1.-shoulder)*smoothstep(.0,.045,uFlowAmp.x);
                 aggregate*=1.-.34*wheelWear;
@@ -3711,6 +3713,8 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
             .replace(`#include <fog_fragment>`, roadHaze));
       }),
       (this.surface = new Zm(7, this.surfaceMat)),
+      (this.trackCoord = new qa(new Float32Array(this.surface.pos.length/3*2),2).setUsage(wr)),
+      this.surface.geometry.setAttribute("trackCoord",this.trackCoord),
       (this.surface.mesh.renderOrder = -5),
       e.scene.add(this.surface.mesh),
       (this.lineMat = new Vo({ vertexColors: !0, transparent: !0, depthWrite: !1, side: 2, forceSinglePass: !0 })),
@@ -3783,6 +3787,8 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
     this.turnMask=this.crossOpening ? divergingMask(this.busGuide,roadLaneStatus.held,roadLaneStatus.result) : 0;
     const frameDt=t;
     const measured = this.laneGate.on.map((on, index) => on && observation?.lanes[index]?.prob >= 0.5);
+    this.tracksKnown=this.coast && measured[1] && measured[2] && r[1]>.1 && r[2]>.1 &&
+      e.lanes[1]?.xf.length>1 && e.lanes[2]?.xf.length>1;
     let i = Km(this.centre, observation, measured, this.traffic, t, this.centreOn);
     for (let t = 0; t < 4; t += 1) {
       let a = e.lanes[t];
@@ -3943,9 +3949,15 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
       i = -1;
     for (let t = 0; t < Z.length; t += 1) e.valid[t] && (i = t);
     r.mesh.visible = i >= 1;
+    const left=this.rsLanes[1], right=this.rsLanes[2];
+    this.trackCoord.clearUpdateRanges();
+    this.trackCoord.addUpdateRange(0,Z.length*4);
+    this.trackCoord.needsUpdate=true;
     for (let e = 0; e < Z.length; e += 1) {
       let a = Math.min(e, Math.max(0, i)),
         o = Z[a];
+      wearSection(this.trackCoord,e*2,left.yl[a],right.yl[a],t.yl[a],n.yl[a],
+        this.tracksKnown && left.valid[a] && right.valid[a]);
       r.writeVert(e * 2, o, t.yl[a], 0, this.surfaceColor, 1),
         r.writeVert(e * 2 + 1, o, n.yl[a], 0, this.surfaceColor, 1);
     }
@@ -6415,7 +6427,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.34.0";
+const appVersion = "4.35.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

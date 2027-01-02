@@ -106,3 +106,14 @@ test("bent bridge sections share both the girder profile and joint phase",()=>{
  }
  a.dispose();b.dispose();
 });
+
+import {wearSection} from "../www/assets/live-road.mjs";
+test("wheel tracks stay a fixed distance from the lane centre as shoulder width changes",()=>{
+ const store=[],attr={setXY(i,x,y){store[i]=[x,y];}};
+ for(const width of [4,6,12]){
+   wearSection(attr,0,3,-.5,width,-5,true);
+   assert.equal(store[0][0],width-1.25);assert.equal(store[1][0],-6.25);
+ }
+ wearSection(attr,0,4,-1,7,-6,true);assert.equal(store[0][1],0);
+ wearSection(attr,0,3,-.5,7,-6,false);assert.equal(store[1][1],0);
+});
