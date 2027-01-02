@@ -49,11 +49,24 @@ export function reviewFeatures(box,pp,track,aux,focus,dual,visual) {
 
 // Only aggregate votes leave the worker. Avoid the window, registration
 // plate and lamp corners when sampling two broad body-colour patches.
+const finishes=[0xe3e5e4,0x424649,0x90999f,0xab4946,0x42678f,0x457260,0x324768];
+// This patch is independent from the outer lamp samples. Discard
+// saturated lamps, pure shadow and clipped sun glints instead of voting.
+function finish(r,g,b) {
+ const hi=Math.max(r,g,b),lo=Math.min(r,g,b);
+ if(hi>=248 || hi<18)return -1;
+ if(hi-lo<28)return lo>155?0:hi<65?1:2;
+ if(r>189 && r-g>82 && r-b>78 && g<123 || r>192 && g>97 && r-g>30 && g-b>65)return -1;
+ if(r-g>36 && r-b>32 && Math.abs(g-b)<47)return 3;
+ if(b-g>16 && b-r>32)return b<105?6:4;
+ if(g-r>32 && g-b>24 && g<165)return 5;
+ return -1;
+}
 export function rearSwatch(p,width,box,light){
  const {x,y,r,b}=box,w=r-x,h=b-y;
  if(!(box.id===2 && box.score>=.68 && light>=68 && w>=54 && h>=42 &&
     x>1 && y>1 && r<width-1 && b*width*4<p.length && w/h>.82 && w/h<2.2))return null;
- const votes=[0,0,0,0,0], red=[0,0], amber=[0,0];
+ const votes=[0,0,0,0,0,0,0], left=[0,0,0,0,0,0,0], red=[0,0], amber=[0,0];
  for(let j=0;j<8;j++)for(let i=0;i<20;i++){
   const side=+(i>=10), edge=i<4||i>=16;
   if(!edge && i>=8 && i<=11)continue;
@@ -65,16 +78,11 @@ export function rearSwatch(p,width,box,light){
     if(R>192 && G>97 && R-G>30 && G-B>65)amber[side]++;
     continue;
   }
-  const hi=Math.max(R,G,B),lo=Math.min(R,G,B);
-  if(hi-lo<28){
-    if(lo>155)votes[0]++;
-    else if(hi<65)votes[1]++;
-    else votes[2]++;
-  }else if(R-G>36 && R-B>32)votes[3]++;
-  else if(B-G>16 && B-R>32)votes[4]++;
+  const paint=finish(R,G,B);
+  if(paint>=0){votes[paint]++;if(!side)left[paint]++;}
  }
- const best=Math.max(...votes);
- return {paint:best>=44?[0xe3e5e4,0x424649,0x90999f,0xab4946,0x42678f][votes.indexOf(best)]:null,
+ const best=Math.max(...votes),k=votes.indexOf(best);
+ return {paint:best>=44 && Math.min(left[k],best-left[k])>=19 ? finishes[k]:null,
    pair:Math.min(...red),flash:amber[0]>=5&&amber[1]<2?-1:amber[1]>=5&&amber[0]<2?1:0};
 }
 

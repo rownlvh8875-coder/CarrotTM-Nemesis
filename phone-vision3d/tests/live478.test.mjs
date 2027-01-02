@@ -140,3 +140,23 @@ test("worker and display pressure must coincide, recovery ignores clock resets",
  assert.equal(pressuredUntil(stop,stop,.017,120),0);
  assert.equal(pressuredUntil(stop,0,.017,120),0);
 });
+
+import {rearSwatch as paint478} from "../www/assets/rear-features.mjs";
+test("both halves of the rear panel must agree, with bright lamps and clipped highlights excluded",()=>{
+ const sample=(left,right=left,cut=60)=>{
+  const p=new Uint8ClampedArray(120*120*4);
+  for(let i=0;i<p.length;i+=4)p.set((i/4)%120<cut?left:right,i);
+  return paint478(p,120,{id:2,score:.9,x:10,y:10,r:110,b:100},100);
+ };
+ const blue=[40,65,130],gray=[120,119,127],white=[210,210,210];
+ assert.equal(sample(blue).paint,0x42678f);
+ assert.equal(sample(blue,gray,73).paint,null);
+ assert.equal(sample(white).paint,0xe3e5e4);
+ assert.equal(sample([255,255,255]).paint,null);
+ assert.equal(sample([6,6,6]).paint,null);
+ const brake=sample([248,50,25]);
+ assert.equal(brake.paint,null);assert.ok(brake.pair>=6);
+ assert.equal(sample([45,110,70]).paint,0x457260);
+ assert.equal(sample([22,38,76]).paint,0x324768);
+ assert.equal(sample([222,158,50]).paint,null);
+});
