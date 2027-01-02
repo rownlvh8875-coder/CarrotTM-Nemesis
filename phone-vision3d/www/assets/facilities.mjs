@@ -38,3 +38,29 @@ export function boothShape(quad,item,scale){
   box(0,r+.22,2.9,5.2,5.64,[.035,.27,.45]);
   box(0,r+.25,2.94,5.64,5.74,[.74,.78,.81]);
 }
+
+// A survey may split a single ramp at a change of attributes.
+export function rampRun(net,first,scale){
+  let {w,index,step}=first;
+  const visited=new Set([w]),points=[w.points[index]],keys=[w.keys[index]];
+  let length=0;
+  while(length<75 && points.length<128){
+    const next=w.points[index+step];
+    if(!next)break;
+    length+=Math.hypot(next[0]-points.at(-1)[0],next[1]-points.at(-1)[1])*scale;
+    index+=step;
+    points.push(next);
+    const key=w.keys[index];
+    keys.push(key);
+    if(net.arms(key)!==2)break;
+    if(w.points[index+step])continue;
+    const joins=net.nodes.get(key).filter(n=>!visited.has(n.way));
+    if(joins.length!==1 || visited.size>=10)break;
+    const {way:v,index:i}=joins[0],dir=net.exits(v,i,false)[0];
+    if(!v.link || v.structure || v.level!==0 || !dir ||
+        (w.direction && v.direction && step*w.direction!==dir*v.direction) ||
+        Math.cos(net.heading(w,index-step,step)-net.heading(v,i,dir))<.75)break;
+    visited.add(v);w=v;index=i;step=dir;
+  }
+  return {w:{...first.w,points,keys},index:0,step:1};
+}

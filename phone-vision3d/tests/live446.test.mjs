@@ -30,3 +30,15 @@ test("mapped toll spans the road without invented booths down the centre",()=>{
  assert.ok(g.attributes.position.array.every(Number.isFinite));
  assert.equal(scene(way({highway:"primary"},line),node({barrier:"toll_booth"},37.0012)).objects.some(i=>i.kind==="toll"),false);
 });
+
+const bridge={highway:"motorway_link",bridge:"yes",layer:"1"};
+test("split ramps climb continuously in either point order",()=>{
+ const n=new RoadNet();
+ const deck=road(n,[[0,0],[0,65]],bridge);
+ road(n,[[0,0],[0,-14]],{highway:"motorway_link"});
+ road(n,[[0,-120],[0,-14]],{highway:"motorway_link"});
+ const path=deckPath(n,deck,1);
+ assert.ok(Math.abs(path[0][1]+75)<1e-6);
+ assert.ok(path.find(p=>p[1]===-14)[2]>.8);
+ assert.ok(path.every((p,i)=>!i||p[2]>=path[i-1][2]));
+});

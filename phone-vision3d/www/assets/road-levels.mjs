@@ -393,7 +393,7 @@ export class RoadGuide {
 }
 
 // The mapped bridge, and up to 45 m of the road joined to each end, coming down.
-import {surfaceNode} from "./facilities.mjs";
+import {surfaceNode,rampRun} from "./facilities.mjs";
 export function deckPath(net, way, scale) {
   let points = way.points.map(p => [p[0], p[1], 1, 1]);
   for (const end of [0, way.points.length - 1]) {
@@ -403,8 +403,9 @@ export function deckPath(net, way, scale) {
     const next = joined.flatMap(({ way: w, index }) => net.exits(w, index, false).map(step => ({ w, index, step })))
       .filter(n => Math.abs(turn(heading, net.heading(n.w, n.index, n.step))) < .6);
     if (next.length !== 1) continue;
-    const { w, step } = next[0], tail = [];
-    let { index } = next[0], run = 0, at = way.points[end];
+    const start=next[0].w.link ? rampRun(net,next[0],scale) : next[0];
+    const { w, step } = start, tail = [];
+    let { index } = start, run = 0, at = way.points[end];
     // Follow just the unique arm up to the next junction. A short approach
     // must not leave the last cross-section suspended in the air.
     const reach = w.link || way.link ? 75 : 45;
