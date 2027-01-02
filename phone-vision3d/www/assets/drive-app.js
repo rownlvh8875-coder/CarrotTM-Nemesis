@@ -89,6 +89,7 @@ import {
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate, portalLight, portalAdapt, enclosedVerge } from "./passage-layer.js";
 import { gazeBend } from "./drive-view.mjs";
+import { mergeCar } from "./demo-interchange.mjs";
 import { cityGuide } from "./demo-boulevard.mjs";
 import { leadMetres, demoAxles, joinStreet, tourWeight, citySection, streetFrame, tourTraffic, tourBend, straightPath, bendBuffer } from "./demo-street.mjs";
 import { DemoCrossing, demoTurn, demoBend, cityYaw, demoPace, demoBlink, lapType, lapLength } from "./demo-corners.mjs";
@@ -6373,7 +6374,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.2.0";
+const appVersion = "4.3.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7416,7 +7417,10 @@ function kb(e) {
     ny.surface.geometry.setDrawRange(0,Infinity);
   }
   let c = Bv.sample(e, tb.count > 1 ? ob : null, Ob(o));
-  if(Ny==="sim" && My instanceof ge && painted)c=tourTraffic(My,c,simulatedScenery);
+  if(Ny==="sim" && My instanceof ge && painted){
+    c=tourTraffic(My,c,simulatedScenery);
+    mergeCar(My,c);
+  }
   if(n && street && lapType(My.ego.s)===1 && cityGuide(My.ego.s%lapLength)){
     // The sensor demo drives three parallel tracks. Only the cars actually
     // sharing the simulated street should illuminate its blind spot panels.

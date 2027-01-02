@@ -1,3 +1,4 @@
+import {approachLane} from "./demo-interchange.mjs";
 import {edgeAt,laneShift} from './demo-boulevard.mjs';
 import { lapType } from './demo-corners.mjs';
 import { sceneryObject, addRoadLevels } from './map-scenery.js';
@@ -274,7 +275,7 @@ export class SimulationMap {
           add({id: 'east' + s, highway: 'primary', lanes: '4'}, line([[-18, -90], [-24, -150]]), ['east' + s, null]);
         } else {
           const out = [[0, middle], ...Array.from({length: 16}, (_, i) => [18 + i * 5.5, lane + 1.4 - 54 * (i / 15) ** 2.4])];
-          const path = name === 'exit' ? out : out.map(([ds, d]) => [-ds, d]).reverse();
+          const path = name === 'exit' ? out : [...approachLane().slice(0,-8),[0,middle]];
           add({id: name + s, highway: 'trunk_link', destination: name==='exit' ? '모의 분기' : '', oneway: 'yes'}, line(path),
             path.map((_, i) => i === (name === 'exit' ? 0 : path.length - 1) ? name + s : null));
         }
