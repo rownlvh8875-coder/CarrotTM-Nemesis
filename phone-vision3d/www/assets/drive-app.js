@@ -4,7 +4,7 @@ import { SteadyPose } from "./steady-pose.mjs";
 import { themes, pathBand, leadSpot, gradeCue, GradeWindow, bendScene, roadLift } from "./fsd-look.mjs";
 import { farHaze, Hills, PathArrows } from "./road-dressing.mjs";
 import { connectKind, pickHost, scanDue, mayOpenPanel, ConnectCard, PhonePanel } from "./connect-flow.mjs";
-import { bendInnovation, suspension } from "./drive-view.mjs";
+import { endPaint, bendInnovation, suspension } from "./drive-view.mjs";
 import { ApproachCue, LeadPresence, LeadReadout, driveFrame, followView, leadLabel, retainedLabel, adaptView, primaryTurn, curvePreview, fusedBend, orbitRoad, previewYaw, pathAim, cornerView, cornerStrength, liftEye, crossingNearRight, laneGlance, sampleRibbon, roadFraming } from "./drive-view.mjs";
 import { bindUpdates, updateAllowed } from './phone-updates.mjs';
 import { SurroundingsPosition } from "./surroundings-position.mjs";
@@ -3749,7 +3749,7 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
           i[t] > 0.002
             ? this.lineColor.copy(this.laneColor).lerp(this.centreColor, i[t])
             : this.laneColor;
-      this.lines.setRibbon(t, o, n, n, c, e => s * ribbonFade[e]);
+      this.lines.setRibbon(t, o, n, n, c, (e,x) => s * ribbonFade[e]*endPaint(x,Z[o.count-1]));
     }
     let a = 0,
       o = d.EDGE_WIDTH_M / 2;
@@ -3762,7 +3762,7 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
       a += 1;
       let r = Jm(n, Z, this.rsEdges[t]),
         i = 0.9 * Math.max(0.3, Math.min(1, (2.5 - n.std) / 1.8));
-      this.lines.setRibbon(4 + t, r, o, o, this.edgeColor, (e, x) => i * ribbonFade[e] * (1 - 0.8 * mouthAt(this.mouths, x, t)));
+      this.lines.setRibbon(4 + t, r, o, o, this.edgeColor, (e, x) => i * ribbonFade[e] * endPaint(x,Z[r.count-1]) * (1 - 0.8 * mouthAt(this.mouths, x, t)));
     }
     (this.edgeCount = a), this.lines.commit(), this.updateKerbs(e);
     let s = this.boundary(e, `left`),
@@ -6310,7 +6310,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.82.0";
+const appVersion = "3.83.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

@@ -260,8 +260,9 @@ export function sampleRibbon(line, grid, output = null) {
       if (cached !== left) {
         const lo = Math.max(0, left - 1), hi = Math.min(last, right + 1);
         span = Math.max(1e-4, x[right] - x[left]);
-        slopeA = (y[right] - y[lo]) / Math.max(1e-4, x[right] - x[lo]);
-        slopeB = (y[hi] - y[left]) / Math.max(1e-4, x[hi] - x[left]);
+        const delta=(y[right]-y[left])/span;
+        slopeA = boundedSlope((y[right]-y[lo])/Math.max(1e-4,x[right]-x[lo]),delta);
+        slopeB = boundedSlope((y[hi]-y[left])/Math.max(1e-4,x[hi]-x[left]),delta);
         cached = left;
       }
       const t = (at - x[left]) / span, t2 = t*t, t3 = t2*t;
@@ -390,4 +391,15 @@ export function suspension(m,dt,speed,steer,base){
 export function bendInnovation(a,b){
   if(!Number.isFinite(a)||!Number.isFinite(b)||a*b<=0||Math.abs(a-b)>.14)return 0;
   return Math.sign(a)*smooth(clamp01((Math.min(Math.abs(a),Math.abs(b))-.035)/.115));
+}
+
+// Limit the derivative at extrema and unevenly spaced lane samples.
+export function boundedSlope(slope,delta){
+  if(!(slope*delta>0))return 0;
+  return Math.sign(slope)*Math.min(Math.abs(slope),2*Math.abs(delta));
+}
+export function endPaint(x,end){
+  if(!(end>9 && end<95 && x>end-7))return 1;
+  const fade=smooth(clamp01((end-x)/Math.min(7,end*.19)));
+  return 1-(1-fade)*smooth(clamp01((end-9)/6))*smooth(clamp01((95-end)/20));
 }
