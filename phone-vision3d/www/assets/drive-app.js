@@ -89,7 +89,8 @@ import {
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate, portalLight, portalAdapt, enclosedVerge } from "./passage-layer.js";
 import { gazeBend } from "./drive-view.mjs";
-import { mergeCar, highwayFrame, onMotorway } from "./demo-interchange.mjs";
+import { deckHeight } from "./road-levels.mjs";
+import { mergeCar, highwayFrame, onMotorway, upperTraffic } from "./demo-interchange.mjs";
 import { cityGuide } from "./demo-boulevard.mjs";
 import { leadMetres, demoAxles, joinStreet, tourWeight, citySection, streetFrame, tourTraffic, tourBend, straightPath, bendBuffer } from "./demo-street.mjs";
 import { DemoCrossing, demoTurn, demoBend, cityYaw, demoPace, demoBlink, lapType, lapLength } from "./demo-corners.mjs";
@@ -4622,7 +4623,7 @@ var Fg = class {
         this.nextHeadings.set(e.id,u);
       }
       e.lightYaw = i ? u-Math.PI : u;
-      Xe(i && !Number.isFinite(e.streetYaw) ? e.xf + length : e.xf, e.yl, 0, this.pos),
+      Xe(i && !Number.isFinite(e.streetYaw) ? e.xf + length : e.xf, e.yl, Ny==="sim" ? e.deckY??0 : 0, this.pos),
         this.q.setFromAxisAngle(this.yAxis, u),
         this.m4.compose(this.pos, this.q, this.scl),
         this.tmpColor.copy(this.bodyColor).lerp(this.leadColor, e.handoff ? 0 : e.bodyBlend ?? e.leadBlend),
@@ -6374,7 +6375,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.4.0";
+const appVersion = "4.5.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7451,7 +7452,8 @@ function kb(e) {
     quiet = Ny === "live" ? modelAge : 0,
     // Old positions are never left standing as if they were live.
     u = quiet > d.STALL.showMs ? Ay : l >= 0.999 ? c : l <= 0.01 ? Ay : c.map((e) => ({ ...e, opacity: e.opacity * l })),
-    f = my.update(u, sb, t, validGrade ? o?.lanes : null);
+    f = my.update(Ny==="sim" && My instanceof ge && painted && l>.999
+      ? upperTraffic(My,mapScenery,u,deckHeight) : u, sb, t, validGrade ? o?.lanes : null);
   const braking = leadBrake.update(zv.get("radarState")?.leadOne, zv.age("radarState", e), e);
   const tunnelLight = !!mapScenery.passageState?.interiorLighting;
   // Only on the drawing of the very car that was measured.

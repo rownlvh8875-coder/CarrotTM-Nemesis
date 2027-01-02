@@ -129,5 +129,42 @@ export function highwayFrame(mesh,sim,count,cars,road){
 
 export function onMotorway(station,left){
   const s=station%1056;
+  if(station%3168>303&&station%3168<448&&left< -10&&left> -68)return true;
   return s>=441&&s<=675 && (left>0?left<16:left>branchCentre(s)-5);
+}
+
+// Ascend beside the outside of the deck. The final strip tapers into its edge.
+export function loopRamp(){
+  const path=[[-90,-20,.004],[-30,-20,.004],[-10,-20,.004],[0,-20,.004],[22,-20,.004]];
+  for(let k=1;k<=36;k++){
+    const a=k*Math.PI/24;
+    path.push([22+21*Math.sin(a),-41+21*Math.cos(a),.004+.996*blend(k/36)]);
+  }
+  path.push([2,-33,1,.72],[3,-23,1,.04]);
+  return path;
+}
+export function upperTraffic(sim,layer,cars,height){
+  const station=sim.ego.s%3168;
+  if(station<255||station>395||!layer?.placed?.visible||!layer.pose)return cars;
+  const item=[...layer.meshes.keys()].find(o=>o.kind==='deck'&&!o.demoLoop&&o.raise===1&&o.way?.keys?.[0]==='west'+(Math.floor(sim.ego.s/3168)*3168+400));
+  if(!item)return cars;
+  const {x,y,course}=layer.pose,cs=Math.sin(course),sn=Math.cos(course);
+  const [a,b,c,d]=item.way.points;
+  const result=cars.slice();
+  for(let i=0;i<6&&result.length<16;i++){
+    const dir=i%2?1:-1;
+    const at=dir*((sim.time*13+i*21)%126-63);
+    const p=at< -30?a:at<30?b:c, q=at< -30?b:at<30?c:d;
+    const t=(at-(p===a?-90:p===b?-30:30))/60;
+    const dx=q[0]-p[0],dy=q[1]-p[1],len=Math.hypot(dx,dy);
+    const east=p[0]-x+dx*t+dir*dy*1.65/len;
+    const north=p[1]-y+dy*t-dir*dx*1.65/len;
+    const xf=cs*east+sn*north,yl=cs*north-sn*east;
+    const opacity=blend((xf-16)/19)*blend((128-xf)/32)*blend((63-Math.abs(at))/12);
+    if(!(opacity>.015))continue;
+    result.push({id:'upper'+i,vehicleType:'car',xf,yl,deckY:height+.9,opacity,
+      streetYaw:Math.atan2(dir*(cs*dy-sn*dx),dir*(cs*dx+sn*dy)),streetSteer:0,
+      wheelSpeed:13,vAbs:13,vyl:0,vRel:0,lead:0,leadBlend:0,bodyBlend:0});
+  }
+  return result;
 }

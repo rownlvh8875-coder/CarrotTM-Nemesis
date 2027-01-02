@@ -1,4 +1,4 @@
-import {approachLane,exitLane} from "./demo-interchange.mjs";
+import {approachLane,exitLane,loopRamp} from "./demo-interchange.mjs";
 import {edgeAt,laneShift} from './demo-boulevard.mjs';
 import { lapType } from './demo-corners.mjs';
 import { sceneryObject, addRoadLevels } from './map-scenery.js';
@@ -116,6 +116,7 @@ export class SimulationMap {
   // Blocks that a side road or a ramp runs through stay free of houses.
   taken(station, sign) {
     const at = ((station % circuit) + circuit) % circuit, near = (from, to) => at + blockLength > from && at < to;
+    if(!lapType(station)&&sign<0&&near(300,447))return true;
     if(lapType(station)===1&&near(65,455))return true;
     if(lapType(station)&&near(165,410))return true;
     return near(48,202) || near(665,891) || near(983,1056) || (sign>0 && (near(240,380) || near(429,642))) || near(places.junction - 12, places.junction + 12) || near(places.overpass - 16, places.overpass + 16) ||
@@ -273,6 +274,11 @@ export class SimulationMap {
           objects.push(sceneryObject("water",true,[inlet],0,0));
           add({id: 'west' + s, highway: 'primary', lanes: '4'}, line([[24, 150], [18, 90]]), [null, 'west' + s]);
           add({id: name + s, highway: 'primary', lanes: '4', bridge: 'yes', layer: '1'}, line([[18, 90], [6, 30], [-6, -30], [-18, -90]]), ['west' + s, null, null, 'east' + s]);
+          if(s-90>=from){
+            const path=loopRamp().map(([ds,d,h,w])=>[...this.point(s+ds,d),h,w]);
+            const loopDeck=sceneryObject("deck",false,[path],0,4.4);
+            objects.push({...loopDeck,way:net.ways.at(-1),demoLoop:true});
+          }
           add({id: 'east' + s, highway: 'primary', lanes: '4'}, line([[-18, -90], [-24, -150]]), ['east' + s, null]);
         } else {
           const out = exitLane();
@@ -292,7 +298,7 @@ export class SimulationMap {
     for (const s of [...stops].sort((a, b) => a - b)) { main.push(this.point(s, middle)); mainKeys.push(joints.get(s) ?? 'm' + s); }
     add({id: 'main', highway: 'trunk', oneway: 'yes', lanes: '3'}, main, mainKeys);
     addRoadLevels(net, objects, { bridge: 0, crossing: 0 });
-    if(piers.length) assignPiers(objects,piers);
+    if(piers.length) assignPiers(objects.filter(o=>!o.demoLoop),piers);
     for (const line of crossings) objects.push({...sceneryObject('crossing', false, [line], 0, 3.4), ladder:true, step: .86});
     this.map.net = net;
     return objects.filter(item => item.kind !== 'patch');

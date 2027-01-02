@@ -63,3 +63,24 @@ import {onTownStreet} from "../www/assets/simulation-map.js";
 test("no simulated pedestrians or cyclists in either motorway exit lane",()=>{
  for(const base of [0,1056,2112])for(let s=441;s<=675;s++)assert.equal(onTownStreet(base+s),false);
 });
+
+import {SimulationMap} from "../www/assets/simulation-map.js";
+import {upperTraffic,loopRamp} from "../www/assets/demo-interchange.mjs";
+test("loop ascends continuously to the simulated bridge",()=>{
+ const path=loopRamp();
+ assert.equal(path.at(-1)[2],1);
+ for(let k=1;k<path.length;k++)assert.ok(path[k][2]>=path[k-1][2]&&path[k][2]-path[k-1][2]<.05);
+});
+test("flyover cars require a raised deck and never enter ground traffic",()=>{
+ const map=new SimulationMap(()=>0,[5.85,-5.85]);
+ const pose=map.pose({s:350,d:0,vd:0,v:22}), way=map.map.net.ways.find(w=>w.deck);
+ const item={kind:"deck",raise:1,way};
+ const layer={pose,placed:{visible:true},meshes:new Map([[item,{}]])};
+ const cars=[{lead:1}],sim={ego:{s:350},time:17};
+ const out=upperTraffic(sim,layer,cars,5.6);
+ assert.ok(out.length>1);
+ assert.ok(out.slice(1).every(c=>c.deckY===6.5&&c.lead===0&&Number.isFinite(c.streetYaw)));
+ assert.deepEqual(cars,[{lead:1}]);
+ item.raise=0;
+ assert.equal(upperTraffic(sim,layer,cars,5.6),cars);
+});
