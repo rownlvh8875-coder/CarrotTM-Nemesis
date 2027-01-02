@@ -1,3 +1,4 @@
+import {corridors,stripeRun} from "./stripe-study.mjs";
 import {cameraCrops,pressuredUntil} from "./live-detail.mjs";
 import {PortalExposure} from "./camera-profile.mjs";
 import {names} from "./vehicle-types.mjs";
@@ -135,6 +136,7 @@ export class VehicleCamera {
     this.nextFrame = 0;
     this.lastTime = -1;
     this.frameStamp = null;
+    this.marks=null;
     this.lastAccepted = -Infinity;
     this.frameNumber = this.processedFrame = 0;
     this.lastFrame = performance.now();
@@ -292,7 +294,9 @@ export class VehicleCamera {
       // On repeated overruns keep one crop and avoid the second network.
       // Restore it only after a fast base frame. File preview is unaffected.
       const singleModel=!this.file && this.baseOnly;
-      const order={width,height,cropLimit,targets,singleModel};
+      const study=!this.file && !warm && !this.busyUntil && !singleModel && now-at<=120 &&
+        this.studyLanes ? corridors(this.studyLanes,this.horizon?.recent(at)) : null;
+      const order={width,height,cropLimit,targets,singleModel,study};
       if (!handOver) {
         this.worker.postMessage({pixels,...order},[pixels.buffer]);
         return;
@@ -312,7 +316,7 @@ export class VehicleCamera {
     this.nextFrame=0;
   }
 
-  receive({boxes,users,riders,elapsed,sceneLight}) {
+  receive({boxes,users,riders,elapsed,sceneLight,stripes}) {
     const job=this.pending;
     this.pending=null;
     if (!job) return;
@@ -356,6 +360,7 @@ export class VehicleCamera {
       this.setStatus("분석 지연 · 새 영상으로 재시도 중 · 기본 차량 표시");
       return;
     }
+    this.marks=stripeRun(this.marks,now-at<=500?stripes:null,at);
     this.lastAccepted=at;
     this.exposure?.observe(sceneLight,at);
     this.stale=0;

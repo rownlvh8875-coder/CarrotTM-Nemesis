@@ -12,6 +12,7 @@ import {classify, iou, needsCrop, uncertainNightCar} from "./vehicle-types.mjs";
 import {cropContext} from "./personal-types.mjs";
 import {lookScores} from "./crop-review.mjs";
 import {cropScores,backgroundCrop,combineScores,reviewType,bodyScores,refineBody,sceneBackground,uncertainScene,disputedTruck} from "./crop-review.mjs";
+import {stripeProbe} from "./stripe-study.mjs";
 import {collectUsers} from "./road-users.mjs";
 import {riderHints} from "./rider-hint.mjs";
 import {trimReflections} from "./wet-road.mjs";
@@ -203,7 +204,8 @@ self.onmessage = async ({data}) => {
     }
     sceneLight = null;
     const boxes=await run(data);
-    self.postMessage({boxes,users,riders,sceneLight,elapsed:Math.round(performance.now()-start),personal:!!personal});
+    const stripes=data.study && stripeProbe(data.pixels,data.width,data.height,data.study,boxes.concat(users),sceneLight);
+    self.postMessage({boxes,users,riders,sceneLight,stripes,elapsed:Math.round(performance.now()-start),personal:!!personal});
   } catch {
     self.postMessage({failed:true});
   }

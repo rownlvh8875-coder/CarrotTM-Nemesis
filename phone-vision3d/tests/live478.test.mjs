@@ -160,3 +160,38 @@ test("both halves of the rear panel must agree, with bright lamps and clipped hi
  assert.equal(sample([22,38,76]).paint,0x324768);
  assert.equal(sample([222,158,50]).paint,null);
 });
+
+import {corridors,stripeProbe,stripeRun} from "../www/assets/stripe-study.mjs";
+import {DriveCheck as PaintDrive,driveLines as paintLines} from "../www/assets/drive-check.mjs";
+test("the camera checks model boundaries without inferring a missing lane",()=>{
+ const edge=y=>({xf:[0,30],yl:[y,y],prob:.95});
+ assert.equal(corridors([null,edge(1),edge(-1)]),null);
+ const lanes=[null,edge(1.8),edge(-1.8)];
+ const m=corridors(lanes),w=640,h=400,p=new Uint8ClampedArray(w*h*4).fill(80);
+ assert.deepEqual(stripeProbe(p,w,h,m,[],100),[null,null]);
+ for(let i=0;i<41;i++){
+  const f=.77*w/(7.5+i*.5),y=Math.round(.445*h+1.4*f);
+  for(const dir of [-1,1]){
+   if(dir===1 && i>=10 && i<24)continue;
+   const x=Math.round(.51*w+dir*f*1.8);
+   p.fill(204,4*(y*w+x-1),4*(y*w+x+2));
+  }
+ }
+ assert.deepEqual(stripeProbe(p,w,h,m,[],100),["solid","broken"]);
+ assert.deepEqual(stripeProbe(p,w,h,m,[{x:0,r:320,y:0,b:400}],100),[null,"broken"]);
+ assert.equal(stripeProbe(p,w,h,m,[],24),null);
+ lanes[2].prob=.3;assert.equal(corridors(lanes),null);
+});
+test("a report stores only totals, ignores duplicate samples and resets at a gap",()=>{
+ let s=null;
+ for(let i=0;i<4;i++)s=stripeRun(s,["solid","broken"],i*250);
+ assert.ok(s.solid && s.broken);
+ assert.ok(!stripeRun(s,s.pair,1600).broken);
+ assert.ok(!stripeRun(s,s.pair,750).broken);
+ const d=new PaintDrive({getItem(){},setItem(){}});
+ for(let t=0;t<3500;t+=100)d.sample({connected:true,speed:6,camera:true,marks:{...s,at:t-t%300}},t,1e12+t);
+ assert.equal(d.drive.markFrames,12);
+ assert.equal(d.drive.markSolid,12);
+ assert.match(paintLines(d.drive).join("|"),/점선/);
+ assert.equal(d.drive.pair,undefined);
+});

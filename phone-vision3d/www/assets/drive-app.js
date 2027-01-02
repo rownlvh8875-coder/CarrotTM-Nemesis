@@ -6456,7 +6456,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.78.0";
+const appVersion = "4.79.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7331,7 +7331,7 @@ function checkDrive(hd, modelAge, now) {
   const car = zv.age("carState", now) < 1500 ? zv.get("carState") : null;
   const ended = driveCheck.sample({
     connected: modelAge < 1500 && !!car, speed: Math.abs(car?.vEgo ?? 0), parked: it(car)?.gear === "P",
-    thermal: phoneDiagnostics.heat, limited: phoneDiagnostics.limited, lanes: hd.status, camera: vehicleCamera.working(now),
+    thermal: phoneDiagnostics.heat, limited: phoneDiagnostics.limited, lanes: hd.status, camera: vehicleCamera.working(now), marks: vehicleCamera.marks,
   }, now);
   if (ended) Vy(driveNote(driveCheck.drive), 12e3);
 }
@@ -7564,6 +7564,9 @@ function kb(e) {
   const stopped = liveRoad && n?.speedKnown && Math.abs(n.vEgo) <= .25 && streamAge("carState", e) < 500;
   const laneClock = performance.now();
   const measuredYaw=passageYawRate(zv.get("livePose"),zv.age("livePose",laneClock));
+  vehicleCamera.studyLanes=liveRoad && ny.edgeSpeed>=4 && !ny.crossOpening && !ny.branchOpening &&
+    !mapScenery.underground && Math.abs(terrain)<.035 && Math.abs(measuredYaw)<.06 && modelAge<120
+    ? laneObservation?.lanes : null;
   vehicleCamera.displayInterval=liveRoad?ty.frameAvg:0;
   vehicleCamera.update(c, liveRoad ? My.host : "",
     thermalEffects === d.QUALITY.levels.low ? "low" : thermalEffects === d.QUALITY.levels.medium ? "medium" : "high",
