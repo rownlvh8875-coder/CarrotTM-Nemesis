@@ -160,7 +160,9 @@ export function sampleOpenings(grid,rows,mouths){
 // Only the unmarked road fill may coast through a short boundary dropout.
 export function coastWidth(memory, edge, fallback, path, sign, dt) {
   memory.age = edge ? 0 : (memory.age ?? 1) + Math.max(0, dt);
-  const weight = Math.min(1, (0.85 - memory.age) / 0.6);
+  const linear = Math.max(0,Math.min(1, (0.85 - memory.age) / 0.6));
+  // Ease into and out of the fallback without changing its expiry.
+  const weight = linear*(.4+.6*linear*(3-2*linear));
   if (!path || weight <= 0) return;
   const last=memory.lastFill ??= new Float32Array(path.yl.length);
   const widths = memory.widths ??= new Float32Array(path.yl.length);
@@ -231,7 +233,7 @@ export function regainEdge(memory,edge,path,sign,dt) {
     memory.absent=false;
   }
   if (!width || !(memory.left>0 && dt>0 && dt<.15)) {memory.left=0;return;}
-  const retain=Math.exp(-dt/.060)*Math.min(1,memory.left/.045);
+  const retain=Math.exp(-dt/.051)*Math.min(1,memory.left/.045);
   memory.left-=dt;
   for(let k=0;k<width.length;k++){
     const delta=sign*(edge.yl[k]-path.yl[k])-width[k];
@@ -304,4 +306,31 @@ export function wearSection(attr,i,left,right,a,b,valid) {
   const ok=valid && width>2.55 && width<4.7 && a>=left && b<=right;
   attr.setXY(i,ok?a-centre:0,ok?1:0);
   attr.setXY(i+1,ok?b-centre:0,ok?1:0);
+}
+
+// Allocate once for a simultaneous rotation and quality change. The
+// bundled renderer otherwise resizes once inside setPixelRatio and again
+// in setSize. Keep CSS dimensions owned by the view.
+export function fitDrawingBuffer(world,width,height,dpr){
+  const old=world.drawSize;
+  if(old && old.w===width && old.h===height && old.dpr===dpr &&
+      world.renderer.domElement.width===Math.floor(width*dpr) &&
+      world.renderer.domElement.height===Math.floor(height*dpr))return;
+  world.renderer.setDrawingBufferSize(width,height,dpr);
+  world.drawSize={w:width,h:height,dpr};
+}
+
+// Smooth only the field of view. Never hold on to a stale turn direction.
+export function lensTransition(view,target,speed,dt,automatic){
+  if(!automatic || !(speed>=0) || !(dt>0 && dt<.15)) {
+    view.lensValue=0;return target;
+  }
+  const before=view.lensValue||0;
+  const fast=Math.min(1,Math.max(0,(speed-10)/16));
+  const rate=target>before?14:9-4*fast;
+  const limit=(target>before?.19:.14-.055*fast)*dt;
+  const delta=(target-before)*(1-Math.exp(-rate*dt));
+  view.lensValue=before+Math.max(-limit,Math.min(limit,delta));
+  if(!target && view.lensValue<.00012)view.lensValue=0;
+  return view.lensValue;
 }

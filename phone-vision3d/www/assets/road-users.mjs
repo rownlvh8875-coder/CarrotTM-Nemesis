@@ -87,20 +87,24 @@ export class HorizonTrim {
 
 export class RoadUsers {
   constructor() { this.count = 0; this.clear(); }
-  clear() { this.tracks = []; this.last = -Infinity; this.turns=[]; }
+  clear() { this.tracks = []; this.last = -Infinity;
+    this.times ??= new Float64Array(512);
+    this.rates ??= new Float64Array(512);
+    this.head=0; this.used=0; }
 
   // Gyro is positive to the right; the camera's left axis moves the
   // opposite way. Integrate over capture times, not worker completion.
   delta(from,to) {
     if (!(to>from && to-from<=500)) return NaN;
     let end=to, angle=0;
-    for(let i=this.turns.length-1;i>=0;i--){
-      const p=this.turns[i];
-      if(p.at>end) continue;
-      if(end-p.at>100 || !(Math.abs(p.rate)<=.18)) return NaN;
-      angle+=p.rate*(end-Math.max(p.at,from))*.001;
-      if(p.at<=from) return angle;
-      end=p.at;
+    for(let i=1;i<=this.used;i++){
+      const index=(this.head-i)&511;
+      const at=this.times[index], rate=this.rates[index];
+      if(at>end) continue;
+      if(end-at>100 || !(Math.abs(rate)<=.18)) return NaN;
+      angle+=rate*(end-Math.max(at,from))*.001;
+      if(at<=from) return angle;
+      end=at;
     }
     return NaN;
   }
@@ -149,9 +153,14 @@ export class RoadUsers {
 
   /** Where they are now. Between pictures the own car's movement carries them on. */
   sample(now, speed, cars, yaw=NaN) {
-    const turns=this.turns;
-    if(!turns.length || now>turns.at(-1).at) turns.push({at:now,rate:yaw});
-    while(turns.length && now-turns[0].at>1300) turns.shift();
+    // Keep the same 1.3 seconds without allocating and shifting on every frame.
+    if(!this.used || now>this.times[(this.head-1)&511]){
+      this.times[this.head]=now;
+      this.rates[this.head]=yaw;
+      this.head=(this.head+1)&511;
+      this.used=Math.min(512,this.used+1);
+    }
+    while(this.used && now-this.times[(this.head-this.used)&511]>1300)this.used--;
     const out = [];
     for (const t of this.tracks) {
       if (t.hits >= 3) t.shown = true;

@@ -32,7 +32,7 @@ import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
 import { leadEnvelope } from "./drive-view.mjs";
-import { wearSection, trafficMotion, divergingMask, junctionFade, doubleBend, regainEdge, busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
+import { fitDrawingBuffer, lensTransition, wearSection, trafficMotion, divergingMask, junctionFade, doubleBend, regainEdge, busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
 import { vehicleSky, duskLook, duskAmount } from "./dusk.mjs";
 import { bindSignalReview } from "./signal-panel.mjs";
 import { pictureService, SignalPictures } from "./signal-pictures.mjs";
@@ -3108,8 +3108,7 @@ var Lm = class {
       t = Math.max(1, this.container.clientHeight);
     (this.maxDpr = Math.min(window.devicePixelRatio || 1, this.dprLimit)),
       (this.dpr = Math.min(this.dpr, this.maxDpr)),
-      this.renderer.setPixelRatio(this.dpr),
-      this.renderer.setSize(e, t, !1),
+      fitDrawingBuffer(this,e,t,this.dpr),
       (this.camera.aspect = e / t),
       (this.width = e),
       (this.height = t),
@@ -3185,8 +3184,7 @@ var Lm = class {
   }
   setDpr(e) {
     (this.dpr = e),
-      this.renderer.setPixelRatio(e),
-      this.renderer.setSize(this.width, this.height, !1);
+      fitDrawingBuffer(this,this.width,this.height,e);
   }
   adaptResolution(e, t = performance.now()) {
     let n = d.ADAPTIVE_DPR;
@@ -6427,7 +6425,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.35.0";
+const appVersion = "4.36.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7672,7 +7670,8 @@ function kb(e) {
     (crossLift-(ty.contextView.crossLift||0))*(1-Math.exp(-t*6)) : 0;
   const ramp=rampView(ty.contextView,contextGuide,viewSpeed,t,
     Ny==="live" && autoView && !inChange && !mapScenery.underground,ty.height>ty.width);
-  const zoom=(ty.baseZoom||1)/(1+Math.max(spread,ramp));
+  const lens=Ny==="live" ? lensTransition(ty.contextView,Math.max(spread,ramp),viewSpeed,t,autoView) : Math.max(spread,ramp);
+  const zoom=(ty.baseZoom||1)/(1+lens);
   if(Math.abs(ty.camera.zoom-zoom)>.00015){
     ty.camera.zoom=zoom;ty.camera.updateProjectionMatrix();
   }

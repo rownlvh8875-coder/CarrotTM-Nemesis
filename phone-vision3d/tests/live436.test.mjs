@@ -117,3 +117,40 @@ test("wheel tracks stay a fixed distance from the lane centre as shoulder width 
  wearSection(attr,0,4,-1,7,-6,true);assert.equal(store[0][1],0);
  wearSection(attr,0,3,-.5,7,-6,false);assert.equal(store[1][1],0);
 });
+
+import {fitDrawingBuffer,lensTransition} from "../www/assets/live-road.mjs";
+test("DPR and orientation changes allocate once, a lost canvas is repaired",()=>{
+ let count=0;
+ const r={domElement:{},setDrawingBufferSize(w,h,d){count++;this.domElement.width=Math.floor(w*d);this.domElement.height=Math.floor(h*d);}};
+ const w={renderer:r};
+ for(let i=0;i<5;i++)fitDrawingBuffer(w,411,893,1.75);
+ assert.equal(count,1);fitDrawingBuffer(w,893,411,2);assert.equal(count,2);
+ r.domElement.width=0;fitDrawingBuffer(w,893,411,2);assert.equal(count,3);
+});
+test("lens returns gently at motorway speed and hands control to manual orbit",()=>{
+ const ease=s=>lensTransition({lensValue:.085},0,s,.02,true);
+ assert.ok(ease(29)>ease(6));
+ const view={lensValue:.08};assert.equal(lensTransition(view,0,15,.01,false),0);
+ assert.equal(view.lensValue,0);
+});
+
+test("brief dropout enters the fallback gradually without extending its lifetime",()=>{
+ const sample=y=>({yl:[y],valid:[1]});
+ const m={}, p=sample(0), r=sample(9);
+ coastWidth(m,r,r,p,1,.02);
+ const f=sample(6);coastWidth(m,null,f,p,1,.4);
+ assert.ok(f.yl[0]>8.3 && f.yl[0]<9);
+ const g=sample(6);coastWidth(m,null,g,p,1,.46);
+ assert.equal(g.yl[0],6);
+});
+
+import {RoadUsers} from "../www/assets/road-users.mjs";
+test("turn history survives wrap, expires and clears without allocating new buffers",()=>{
+ const u=new RoadUsers(), start=u.times;
+ for(let i=0;i<=8000;i++)u.sample(i*5,4,[],.11);
+ assert.ok(Math.abs(u.delta(39600,40000)-.044)<1e-9);
+ assert.ok(Number.isNaN(u.delta(35000,35400)));
+ u.clear();
+ assert.equal(u.times,start);
+ assert.ok(Number.isNaN(u.delta(39600,40000)));
+});
