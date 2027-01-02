@@ -38,6 +38,7 @@ import {exitGaze} from "./live-finish.mjs";
 import {dayVector,shadeProgram} from "./live-finish.mjs";
 import {coveredSun} from "./live-finish.mjs";
 import {lineOpacity} from "./live-depth.mjs";
+import {gradeSlices} from "./live-depth.mjs";
 import {advanceWidth} from "./live-finish.mjs";
 import {sceneryBudget,fixtureContrast,sideMotion,settleWidth,cornerOpening,turnPaint} from "./live-detail.mjs";
 import {accessView,restBody,garageSignal} from "./facilities.mjs";
@@ -4521,7 +4522,7 @@ var Pg = class {
         this.meshes.push(n),
         this.scene.add(n);
     }
-    let r = new bl(e.width + 0.7, e.length + 0.9, n?3:1, n?3:1);
+    let r = new bl(e.width + 0.7, e.length + 0.9, n?3:1, n?3:gradeSlices(e.length+.9));
     if(n) fitContact(r,n.sites,e.length,e.width);
     r.rotateX(-Math.PI / 2),
       r.translate(0, 0.012, -e.length / 2),
@@ -6455,7 +6456,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.71.0";
+const appVersion = "4.72.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

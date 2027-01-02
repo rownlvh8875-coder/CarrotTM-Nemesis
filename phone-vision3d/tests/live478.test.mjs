@@ -63,3 +63,17 @@ test("after occlusion require disagreement in speed and position",async()=>{
  assert.equal(splitReturn(a,b,false,true,.2,.2,.6),true);
  assert.equal(splitReturn(a,b,false,false,.2,.2,.6),false);
 });
+
+import {gradeSlices} from "../www/assets/live-depth.mjs";
+import {roadLift} from "../www/assets/fsd-look.mjs";
+test("long light pools and heavy vehicle footprints follow a crest",()=>{
+ for(const length of [6.4,11.5,17.38]){
+   const step=length/gradeSlices(length);
+   for(let x=1;x<88;x+=.5)for(const far of [-1,1]){
+     const mid=roadLift(x+step/2,1,far);
+     const flat=(roadLift(x,1,far)+roadLift(x+step,1,far))/2;
+     assert.ok(Math.abs(mid-flat)<.004);
+   }
+ }
+ assert.equal(gradeSlices(100),12);
+});

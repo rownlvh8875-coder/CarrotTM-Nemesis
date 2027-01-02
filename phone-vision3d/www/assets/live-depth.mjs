@@ -49,3 +49,9 @@ export function splitReturn(before,after,relink,returned,dt,dx,dy){
   return !!(returned || before.lost || before.estimateOnly) && dt>=.08 &&
     dv>3.8+7*dt && (dy>.4 || dx>.85);
 }
+
+// Linear interpolation of the height shader over a long rectangle can
+// float above a crest. Bound the span between vertices to about 2 metres.
+export function gradeSlices(metres){
+  return Number.isFinite(metres)?Math.max(1,Math.min(12,Math.ceil(metres/2))):1;
+}

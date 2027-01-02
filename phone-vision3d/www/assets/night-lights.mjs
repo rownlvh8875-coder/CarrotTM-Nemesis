@@ -2,6 +2,7 @@
 // those that come towards us. Only on cars that are seen; it says nothing about their brakes.
 import { Ts as Instances, bl as Plane, Vo as Basic, q as Matrix, ui as Quaternion, W as Vector, J as Color } from "./three-runtime.js";
 
+import {gradeSlices} from "./live-depth.mjs";
 const most = 16;
 
 /** Light on the road beside one car: colour and strength, or null. */
@@ -15,7 +16,7 @@ export function carLight(car) {
 
 export class NightLights {
   constructor(scene, map, place) {
-    const plane = new Plane(1, 1);
+    const plane = new Plane(1, 1, 1, gradeSlices(11*1.58));
     plane.rotateX(-Math.PI / 2);
     this.mesh = new Instances(plane, new Basic({ map, color: 0xffffff, blending: 2, transparent: true, depthWrite: false }), most);
     this.wet = {value:0};

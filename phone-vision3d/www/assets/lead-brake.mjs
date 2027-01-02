@@ -74,7 +74,7 @@ export class LeadBrakeGlow {
     this.haloMat = new SpriteMaterial({ ...light, blending: 1 });
     this.roadMat = new Basic(light);
     this.halos = [-1, 1].map(() => new Sprite(this.haloMat));
-    const plane = new Plane(3.8, 6.4);
+    const plane = new Plane(3.8, 6.4, 1, 5);
     plane.rotateX(-Math.PI / 2);
     this.road = new Mesh(plane, this.roadMat);
     this.road.position.set(0, .035, 1.5);
