@@ -204,10 +204,14 @@ async function main() {
       const traffic=[vehicles.near,vehicles.far,...Array.from(vehicles.typed.values(),v=>v.batch)];
       const shared=parts=>parts.every(m=>m.instanceMatrix===parts[0].instanceMatrix &&
         m.geometry.attributes.instanceOpacity===parts[0].geometry.attributes.instanceOpacity);
+      // The independent upper deck and motorway can enter the near batch
+      // while the synthetic radar fixture is active on slower machines.
+      const extras=[...vehicles.isFar].filter(([id,far])=>!far && /^(upper|coast)\d+$/.test(id)).length;
       const owners=traffic.flatMap(b=>[b.meshes[0],b.wheelMeshes[0]]).filter(Boolean);
       return new Set(owners.map(m=>m.instanceMatrix)).size===owners.length &&
         traffic.every(b=>shared(b.meshes)&&shared(b.wheelMeshes)) &&
-        vehicles.near.meshes.some(m=>m.userData.part==="Body" && m.count===1)
+        vehicles.isFar.get("typed6")===false &&
+          vehicles.near.meshes.some(m=>m.userData.part==="Body" && m.count===1+extras)
         && traffic.every(batch=>batch.ready && batch.length!==ego.dims.length &&
           [...batch.meshes,...batch.wheelMeshes].every(m=>!own.has(m.geometry)))
         && vehicles.materials.Body!==ego.materials.Body;
