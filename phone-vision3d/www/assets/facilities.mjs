@@ -122,3 +122,22 @@ export function accessView(view,dt,speed,auto,inside){
   view.access=(view.access||0)+(target-(view.access||0))*(1-Math.exp(-Math.min(.08,dt)*3));
   return view.access;
 }
+
+// Require recent, independent picture matches on an existing radar body.
+// Never promote a stationary marker or persist an unobserved position.
+export function restBody(car,e,now,speed){
+  const o=car.observation;
+  if(!o?.radar || o.lost || o.roadside || car.lead || car.leadBlend>0 || car.marker ||
+      car.oncoming || car.rangeOnly || car.handoff || car.fadingEstimate ||
+      !(speed>=0 && speed<5 && car.xf>1 && car.xf<24 && Math.abs(car.yl)>1.8 &&
+        Math.abs(car.yl)<8 && Math.abs(car.vAbs)<.23 && Math.abs(o.vy)<.16 &&
+        now>=o.last && now-o.last<140 && e?.streak>=3 && now>=e.at && now-e.at<450 &&
+        e.at-e.namedAt<500 && ["car","suv","van","heavy"].includes(e.lastNamed)))return;
+  const y=car.yl;
+  if(!(now-e.restAt<120 && now>=e.restAt && Math.abs(y-e.restY)<.13))e.restY=y;
+  e.restY=Math.max(y-.032,Math.min(e.restY,y+.032));
+  e.restAt=now;
+  car.yl=e.restY;
+  car.bodyVy=0;
+  car.wheelSpeed=0;
+}

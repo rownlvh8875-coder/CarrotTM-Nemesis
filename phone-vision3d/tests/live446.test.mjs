@@ -85,3 +85,17 @@ test("low speed view needs the aisle and releases on touch",()=>{
  assert.ok(a>0 && a<.2 && accessView(v,.05,2,true,false)<a);
  assert.equal(accessView(v,.05,2,false,true),0);
 });
+
+import {restBody} from "../www/assets/facilities.mjs";
+test("stable parked neighbour needs camera and radar, moving cars release immediately",()=>{
+ const o={radar:true,vy:.02,last:100};
+ const car={observation:o,xf:6,yl:3,vAbs:.03};
+ const e={streak:3,lastNamed:"car",at:100,namedAt:100};
+ const draw=(extra={},evidence=e)=>{const c={...car,yl:3.02,...extra};restBody(c,evidence,130,1);return c};
+ restBody(car,e,110,1);
+ assert.equal(draw().yl,3);
+ for(const bad of [{vAbs:.5},{lead:1},{marker:true},{observation:{...o,radar:false}},{observation:{...o,lost:true}}])
+   assert.equal(draw(bad).yl,3.02);
+ assert.equal(draw({},{...e,streak:2}).yl,3.02);
+ assert.equal(o.vy,.02);
+});
