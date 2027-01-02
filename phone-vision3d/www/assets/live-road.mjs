@@ -59,3 +59,20 @@ export function dividerEvidence(state,enabled){
   if(state.way?.direction)return false;
   return state.way?.direction===0 && state.way.measured && state.way.lanes>=2 ? true : null;
 }
+
+// Match the map event to the physical opening. No extra turn or path
+// is inferred from the presence of a junction.
+export function matchedCrossing(guide,mouths){
+  if(!guide || guide.unsure || guide.uncertain || guide.level!==0 || !mouths?.length)return null;
+  const event=guide.events?.find(e=>e.type==="junction" && e.distance>=0 && e.distance<65);
+  if(!event)return null;
+  for(const m of mouths){
+    if(m[2] && m[3] && m[1]>=4 && Math.abs(m[0]-event.distance)<6)return m;
+  }
+  return null;
+}
+export function insideCrossing(m,x,confidence){
+  if(!m || confidence>=.8 || !Number.isFinite(confidence))return 1;
+  const depth=Math.min(1,Math.max(0,(Math.min(m[1],14)-Math.abs(x-m[0]))/3));
+  return 1-.68*depth*Math.min(1,(.8-confidence)/.35);
+}

@@ -43,3 +43,13 @@ test('trust direction only on unambiguous mapped roads',()=>{
  assert.equal(dividerEvidence({way},true),true);
  assert.equal(dividerEvidence({way},false),null);
 });
+
+import {matchedCrossing,insideCrossing} from '../www/assets/live-road.mjs';
+test('only uncertain paint in a confirmed four-arm opening is dimmed',()=>{
+ const m=[22,8,true,true],state={events:[{type:'junction',distance:20}],level:0};
+ assert.equal(matchedCrossing(state,[m]),m);
+ assert.equal(matchedCrossing({...state,unsure:true},[m]),null);
+ assert.equal(matchedCrossing(state,[[22,8,true,false]]),null);
+ assert.equal(insideCrossing(m,4,.5),1);assert.equal(insideCrossing(m,22,.9),1);
+ assert.ok(insideCrossing(m,22,.48)<.5);
+});

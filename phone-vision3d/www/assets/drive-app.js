@@ -89,7 +89,7 @@ import {
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate, portalLight, portalAdapt, enclosedVerge } from "./passage-layer.js";
 import { gazeBend } from "./drive-view.mjs";
-import { dividerEvidence, settleEdge, curveMemory, parkedBodies } from "./live-road.mjs";
+import { matchedCrossing, insideCrossing, dividerEvidence, settleEdge, curveMemory, parkedBodies } from "./live-road.mjs";
 import { deckHeight } from "./road-levels.mjs";
 import { mergeCar, highwayFrame, onMotorway, upperTraffic } from "./demo-interchange.mjs";
 import { cityGuide } from "./demo-boulevard.mjs";
@@ -3788,7 +3788,7 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
             ? this.lineColor.copy(this.laneColor).lerp(this.centreColor, i[t])
             : this.laneColor;
       const lineHalf=n*(1+(this.divider===true ? .35:0)*i[t]);
-      this.lines.setRibbon(t, o, lineHalf, lineHalf, c, (e,x) => s * ribbonFade[e]*endPaint(x,Z[o.count-1]));
+      this.lines.setRibbon(t, o, lineHalf, lineHalf, c, (e,x) => s * ribbonFade[e]*endPaint(x,Z[o.count-1])*insideCrossing(this.crossOpening,x,a.prob));
     }
     let a = 0,
       o = d.EDGE_WIDTH_M / 2;
@@ -6385,7 +6385,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.10.0";
+const appVersion = "4.11.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7410,6 +7410,8 @@ function kb(e) {
   let o = painted === emptyRoad ? emptyRoad : painted ? sampled : null;
   cb(o),
     (ny.kerbsOn = thermalEffects.scenery !== "off"),
+    (ny.crossOpening=Ny==="live" && mapScenery.placed.visible && !mapScenery.underground &&
+      modelAge<200 ? matchedCrossing(mapScenery.guide.state,ny.mouths) : null),
     (ny.divider=dividerEvidence(mapScenery.guide.state,Ny==="live" && mapScenery.placed.visible &&
       !mapScenery.underground && !waiting && modelAge<200)),
     (ny.centreOn = $.centreLine !== !1 && ny.divider!==false);
@@ -7595,6 +7597,10 @@ function kb(e) {
     autoView || (down>0 && !waiting && !h && !r && ty.driveOrbit.automatic &&
       !ty.driveOrbit.touching && laneClock>=ty.driveOrbit.manualUntil));
   const spread=curveLens(ty.contextView,t,bend,viewSpeed,ty.height>ty.width,autoView && !inChange);
+  const crossLift=ny.crossOpening && autoView && !inChange && Math.abs(turnStrength)>.05
+    ? Math.min(1,Math.max(0,(32-ny.crossOpening[0])/22))*Math.abs(turnStrength)*.045 : 0;
+  ty.contextView.crossLift=autoView ? (ty.contextView.crossLift||0)+
+    (crossLift-(ty.contextView.crossLift||0))*(1-Math.exp(-t*6)) : 0;
   const zoom=(ty.baseZoom||1)/(1+spread);
   if(Math.abs(ty.camera.zoom-zoom)>.00015){
     ty.camera.zoom=zoom;ty.camera.updateProjectionMatrix();

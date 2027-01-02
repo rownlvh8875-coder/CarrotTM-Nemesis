@@ -349,7 +349,7 @@ export function cornerStrength(speed,bend,wheel,yaw) {
 }
 export function cornerView(view,dt,strength,manual,crossing=false) {
   const right=Math.max(0,-strength);
-  const height=Math.max(0,strength)*.105+right*(crossing ? .158:.127);
+  const height=(view.crossLift||0)+Math.max(0,strength)*.105+right*(crossing ? .158:.127);
   view.clearance=manual ? 0 : followView(view.clearance||0,right*(crossing ? .086:.052),dt,8,.15);
   view.corner=manual ? 0 : followView(view.corner||0,strength,dt,5,1.7);
   view.lift=manual ? 0 : followView(view.lift||0,height,dt,6,.18);
