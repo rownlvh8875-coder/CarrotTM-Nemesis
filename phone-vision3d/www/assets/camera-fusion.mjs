@@ -131,6 +131,7 @@ function checkCarrier(entry,car,box,width,at) {
 }
 
 import {rearTrend} from "./rear-features.mjs";
+import {splitReturn} from "./live-depth.mjs";
 import {paintWeight} from "./live-road.mjs";
 export class CameraFusion {
   constructor() {
@@ -191,7 +192,7 @@ export class CameraFusion {
         // position jump inside the wider display gate invalidates the crop.
         const relink=s.radar && prev.radar && ring.sensorId!=null &&
           car.sensorId!=null && car.sensorId!==ring.sensorId;
-        if (dt>.70 || dx>3.5+6*dt || dy>1.45+2*dt ||
+        if (splitReturn(prev,s,relink,returned,dt,dx,dy) || dt>.70 || dx>3.5+6*dt || dy>1.45+2*dt ||
             (relink && (dx>1.6+4*dt || dy>.65+1.5*dt))) {
           ring.length=0;
           ring.splitAt=s.at;

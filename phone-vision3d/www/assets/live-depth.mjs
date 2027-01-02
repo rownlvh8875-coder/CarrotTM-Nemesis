@@ -39,3 +39,13 @@ export function skewMouth(m,arms,half,sin,cos){
   }
   return m;
 }
+
+// A car emerging from occlusion can occupy the same range cell but travel
+// at a different speed. A brief slot change by itself is not a new car.
+export function splitReturn(before,after,relink,returned,dt,dx,dy){
+  if(!(before.radar && after.radar && !after.lost && dt>0 && dt<=.7))return false;
+  const dv=Math.abs(after.vx-before.vx);
+  if(relink && dv>6+8*dt)return true;
+  return !!(returned || before.lost || before.estimateOnly) && dt>=.08 &&
+    dv>3.8+7*dt && (dy>.4 || dx>.85);
+}

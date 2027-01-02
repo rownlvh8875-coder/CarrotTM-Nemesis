@@ -45,3 +45,21 @@ test("skew crossing shifts the kerbs independently and a fifth arm broadens only
  assert.deepEqual(m[5],[13,24]);assert.equal(m[0],20);
  assert.equal(skewMouth([20,4,true,true],[[.8,.6]],NaN,0,1).length,4);
 });
+
+import {CameraFusion} from "../www/assets/camera-fusion.mjs";
+test("a continuous slot swap preserves the class but a speed discontinuity drops old evidence",()=>{
+ const f=new CameraFusion();
+ const sample=(at,slot,vx)=>f.remember([{id:4,sensorId:slot,
+   observation:{radar:true,at,last:at,xf:22,yl:3.4,vx,vy:0}}],at);
+ sample(0,10,1);f.evidence.set(4,{confirmed:"truck"});
+ sample(50,11,1.1);assert.ok(f.evidence.has(4));
+ sample(100,12,-9);assert.ok(!f.evidence.has(4));
+ assert.equal(f.samples.get(4).splitAt,100);
+});
+test("after occlusion require disagreement in speed and position",async()=>{
+ const {splitReturn}=await import("../www/assets/live-depth.mjs");
+ const a={radar:true,vx:2},b={radar:true,vx:-6};
+ assert.equal(splitReturn(a,b,false,true,.2,.2,.1),false);
+ assert.equal(splitReturn(a,b,false,true,.2,.2,.6),true);
+ assert.equal(splitReturn(a,b,false,false,.2,.2,.6),false);
+});
