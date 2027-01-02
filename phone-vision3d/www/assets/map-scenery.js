@@ -679,9 +679,10 @@ export class SceneryMapLayer {
           'float ripple=.67*sin(phase)+.33*sin(phase*.5+p.x*.63-waterTime*3.);',
           'float glint=smoothstep(.69,.98,ripple);',
           // Water fragments only. No projected support is drawn on dry land.
-          'float radius2=100.;',
-          'for(int j=0;j<4;j++){vec2 delta=waterXY-waterPiers[j]; radius2=min(radius2,dot(delta,delta));}',
+          'float radius2=100., shadow2=100.;',
+          'for(int j=0;j<4;j++){vec2 delta=waterXY-waterPiers[j]; radius2=min(radius2,dot(delta,delta)); delta=(delta-vec2(1.2,-.7))*vec2(.58,.9); shadow2=min(shadow2,dot(delta,delta));}',
           'float radius=sqrt(radius2);',
+          'diffuseColor.rgb*=1.-.22*(1.-smoothstep(.4,6.,shadow2))*(1.-.75*waterNight);',
           'float edge=(1.-smoothstep(1.,7.,radius))*smoothstep(.45,1.1,radius);',
           'float ring=sin(6.*radius-waterTime*4.+ripple*.46);',
           'diffuseColor.rgb*=1.-.29*(1.-smoothstep(.4,3.5,radius))+.14*edge*ring*nearWater;',
@@ -1305,7 +1306,23 @@ export function furnitureGeometry(engine,item,scale) {
       quad(at(i,ridge),at(j,ridge),at(j,h),at(i,h),rail?cap:steel);
     }
     quad(at(0,h),at(1,h),at(2,h),at(3,h),cap);
-    if(rail)for(const [i,j] of [[0,3],[1,2]])quad(at(i,0),at(j,0),at(j,h),at(i,h),steel);
+    if(rail){
+      const a=at(0,0),b=at(1,0);
+      const length=Math.hypot(b[0]-a[0],b[2]-a[2])*scale;
+      const count=Math.min(12,Math.max(1,Math.round(length/3.6)));
+      for(let k=0;k<count;k++){
+        const t=(k+.5)/count, w=Math.min(.4/count,.09/Math.max(.2,length));
+        const post=(u,y)=>{
+          const p=at(0,y),q=at(1,y),r=at(3,y),s=at(2,y);
+          return [(p[0]+r[0])*(1-u)/2+(q[0]+s[0])*u/2,y,
+            (p[2]+r[2])*(1-u)/2+(q[2]+s[2])*u/2];
+        };
+        quad(post(t-w,0),post(t+w,0),post(t+w,h*.65),post(t-w,h*.65),steel);
+        const cross=(u,y)=>[a[0]+(b[0]-a[0])*t+(b[2]-a[2])*u,y,
+          a[2]+(b[2]-a[2])*t-(b[0]-a[0])*u];
+        quad(cross(-w,0),cross(w,0),cross(w,h*.65),cross(-w,h*.65),steel);
+      }
+    }
   }
   const mesh=new engine.Geometry();
   mesh.setAttribute("position",new engine.Attribute(new Float32Array(points),3));

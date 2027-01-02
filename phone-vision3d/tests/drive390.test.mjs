@@ -69,3 +69,13 @@ test("pool follows observed bends without crossing the steering envelope",()=>{
  assert.equal(f,-beamOffset(33,x=>-x*.24,23));
  assert.equal(beamOffset(15,()=>null,30),0);
 });
+
+import {furnitureGeometry} from "../www/assets/map-scenery.js";
+test("guard rails have grounded posts with a hard mesh budget",()=>{
+ const engine={Attribute:class{constructor(a){this.array=a}},Geometry:class{setAttribute(k,v){this[k]=v}setIndex(){}}};
+ function build(l){return furnitureGeometry(engine,{kind:"rail",barrier:"guard_rail",center:[0,0],height:.85,rings:[[[0,0],[l,0],[l,.21],[0,.21]]]},1).position.array}
+ const g=build(15);
+ assert.ok(g.every(Number.isFinite)&&g.length>build(2).length);
+ assert.ok(build(5000).length<=400);
+ assert.ok(g.some((x,i)=>i%3===1&&x===0));
+});
