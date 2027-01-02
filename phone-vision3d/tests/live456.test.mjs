@@ -68,3 +68,13 @@ test("fast tunnel lamps lose contrast without an abrupt speed step",()=>{
  assert.ok(fixtureContrast(27,true)<fixtureContrast(20,true));
  assert.ok(fixtureContrast(40,true)>=.6);
 });
+
+import {shadeGeometry} from "../www/assets/scene-light.mjs";
+test("bridge shade agrees at curved section joins and omits hidden piers",()=>{
+ const a=[0,0,1],b=[1,12,1],c=[10,21,1];
+ const draw=(line,extra)=>shadeGeometry({Geometry,Attribute},[{kind:"deck",raise:1,width:9,rings:[line],...extra}],1).attributes.position;
+ const left=draw([a,b],{next:c}),right=draw([b,c],{prior:a});
+ assert.deepEqual([...left.array.slice(12)],[...right.array.slice(0,12)]);
+ const ramp=draw([a,[1,12,1,1,.45]],{piers:[[0,4]]});
+ assert.equal(ramp.count,8);
+});

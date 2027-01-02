@@ -180,7 +180,7 @@ export function shadeGeometry(engine, items, scale) {
       for (let i = 0; i < n; i++) quad(inner[i], outer[i], outer[(i + 1) % n], inner[(i + 1) % n]);
     } else if (item.kind === "deck" && item.raise > 0) {
       // Contact shade only at a mapped pier actually drawn on this level.
-      if (item.raise === 1) for (const [x,y] of item.piers ?? []) {
+      if (item.raise === 1 && !item.rings?.[0]?.some(p=>p[4]>0)) for (const [x,y] of item.piers ?? []) {
         const center=add(x,y,.52,.019);
         for(let k=0;k<12;k++){
           const angle=k*Math.PI/6;
@@ -191,12 +191,14 @@ export function shadeGeometry(engine, items, scale) {
       const path = item.rings[0].filter(p => p[2] >= .999), half = item.width / 2, soft = Math.min(half*.8,(1.7 + .5*item.raise) / scale);
       let before = null;
       for (let i = 0; i < path.length && path.length > 1; i++) {
-        const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const a = path[i-1] ?? item.prior ?? path[i], b = path[i+1] ?? item.next ?? path[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
         const nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l;
         const radius=half*(path[i][3] ?? 1), fade=Math.min(soft,radius*.8);
         // Bias the soft deck edge along the same map-space axis as the buildings.
-        const shift = deckShadeShift(nx,ny,item.raise,fade);
-        const row = [[-radius - fade, 0], [-radius + fade, .4], [radius - fade, .4], [radius + fade, 0]]
+        const height=Math.max(0,item.raise-(path[i][4]??0));
+        const shade=.4*Math.min(1,height)/(1+.13*Math.max(0,height-1));
+        const shift = deckShadeShift(nx,ny,height,fade);
+        const row = [[-radius - fade, 0], [-radius + fade, shade], [radius - fade, shade], [radius + fade, 0]]
           .map(([d, alpha]) => add(path[i][0] + nx * (d+shift), path[i][1] + ny * (d+shift), alpha, .016));
         if (before) for (let k = 0; k < 3; k++) quad(before[k], before[k + 1], row[k + 1], row[k]);
         before = row;

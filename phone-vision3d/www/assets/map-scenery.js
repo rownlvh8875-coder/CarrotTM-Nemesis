@@ -1551,7 +1551,7 @@ export function waterMetres(position,center,scale) {
 export function waterSupports(items,scale,out) {
   out.fill(1e4);
   let i=0;
-  for(const item of items) if(item.kind==="deck" && item.raise===1 && item.piers){
+  for(const item of items) if(item.kind==="deck" && item.raise===1 && item.piers && !item.rings?.[0]?.some(p=>p[4]>0)){
     for(const [x,y] of item.piers){
       if(i>=out.length)return;
       if(!Number.isFinite(x+y))continue;
