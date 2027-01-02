@@ -99,3 +99,16 @@ test("motorcycle silhouette requires repeated camera classifications",()=>{
  const f={geometry:{},shape:RoadUserFigures.prototype.shape};
  assert.ok(f.shape("motor",null).attributes.position.count>f.shape("bike",null).attributes.position.count);
 });
+
+import {supportOutside} from "../www/assets/road-dressing.mjs";
+import {boothShape as booth475} from "../www/assets/facilities.mjs";
+test("sign supports clear both the driver and the mapped carriageway",()=>{
+ assert.equal(supportOutside(8,1,1,12),true);
+ assert.equal(supportOutside(8,3,1,12),false);
+ assert.equal(supportOutside(-8,-1,-1,18),false);
+ assert.equal(supportOutside(-8,-1,-1,10),true);
+ assert.equal(supportOutside(-8,-1,-1,NaN),false);
+ const canopy=[];
+ booth475((...q)=>canopy.push(q.slice(0,4)),{angle:0,span:12},1);
+ assert.ok(canopy.filter(q=>q.every(([x,y])=>y>=4.7&&y<5.01&&Math.abs(x)<6)).length>=4);
+});

@@ -137,6 +137,10 @@ export function exitBoard(state) {
     fast:/^(motorway|trunk)/.test(state.way.kind)};
 }
 
+export function supportOutside(x,center,dir,width){
+  return x*dir>5.2 && Number.isFinite(width) && width>0 && (x-center)*dir>width*.5+.45;
+}
+
 export class DirectionBoard {
   constructor(scene,{Plane,Mesh,Basic,Texture}){
     const canvas=document.createElement("canvas");
@@ -151,7 +155,7 @@ export class DirectionBoard {
     scene.add(this.mesh,this.post);
   }
   paint({name,dir,fast,ref,kind},theme){
-    const key=[name,dir,fast,ref,theme].join("/");
+    const key=[name,dir,fast,ref,theme,kind].join("/");
     if(key===this.last)return;
     this.last=key;
     const c=this.ctx;
@@ -180,6 +184,8 @@ export class DirectionBoard {
     c.textAlign="center";c.textBaseline="middle";
     c.font="bold "+(name.length>6 ? 51 : 71)+"px sans-serif";c.fillText(name,256-dir*51,64,348);
     c.font="bold 32px sans-serif";c.fillText((ref?ref+"   ":"")+"진출",256-dir*51,121,345);
+    c.fillStyle="rgba(255,255,255,.6)";
+    c.fillRect(dir>0?368:142,27,2,106);
     c.lineWidth=12;c.lineJoin="round";c.lineCap="round";
     c.beginPath();c.moveTo(x-dir*25,116);c.lineTo(x+dir*26,44);c.lineTo(x-dir*18,49);
     c.moveTo(x+dir*26,44);c.lineTo(x+dir*30,86);c.stroke();
@@ -208,7 +214,7 @@ export class DirectionBoard {
     this.post.position.set(poleX,height/2,-forward-.1);
     this.post.scale.y=height;
     this.post.material.opacity=this.mesh.material.opacity;
-    this.post.visible=Math.abs(poleX)>5.2 && Math.sign(poleX)===b.dir;
+    this.post.visible=supportOutside(poleX,side,b.dir,state.way.width);
     this.mesh.visible=true;
   }
 }

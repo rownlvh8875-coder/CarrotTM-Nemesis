@@ -102,7 +102,7 @@ export function hatchGeometry(engine, { edges, center }) {
     // Narrow chevrons taper into the painted nose rather than forming a solid bar.
     const back = Math.min(1.6, gap * .5), wide = Math.min(.75,gap*.42);
     // Leave a strip of asphalt between the chevrons and both border lines.
-    const inset=Math.min(.41,.24/gap);
+    const inset=Math.min(.45,Math.max(.24/gap,.21/Math.max(.01,place(edges,s+wide,.5).gap)));
     for (const side of [inset,1-inset]) quads.push([at(s, side), at(s + wide, side), at(s - back, .5), at(s - back + wide, .5)]);
   }
   return shape(engine, quads, center, -.004, []);

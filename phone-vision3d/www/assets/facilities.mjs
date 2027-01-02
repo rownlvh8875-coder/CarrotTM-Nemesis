@@ -39,6 +39,12 @@ export function boothShape(quad,item,scale){
   box(0,r+.37,3.2,5.0,5.15,[.24,.28,.31]);
   box(0,r+.45,3.32,5.15,5.82,[.035,.27,.45]);
   box(0,r+.5,3.4,5.82,5.98,[.74,.78,.81]);
+  // Recessed soffit and two beams inside the roof footprint.
+  quad(p(-r,-3,4.99),p(-r,3,4.99),p(r,3,4.99),p(r,-3,4.99),[.17,.21,.24]);
+  for(const z of [-2.6,2.6])for(const d of [-1,1]){
+    const f=z+.09*d;
+    quad(p(-r+.15,f,4.78),p(r-.15,f,4.78),p(r-.15,f,5),p(-r+.15,f,5),[.38,.43,.46]);
+  }
   // Fixed fascia on both approaches. No open/closed or lane-type lamps.
   for(const dir of [-1,1]){
     const face=(a,b,y,h,z,color)=>quad(p(dir*a,dir*z,y),p(dir*b,dir*z,y),
