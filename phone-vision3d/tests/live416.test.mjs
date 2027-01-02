@@ -33,3 +33,13 @@ test("stopped neighbours absorb centimetre noise, never pin leads, stale or roll
  assert.equal(sample({observation:{...o,lost:true}}),9.03);
  assert.equal(o.vx,.03);
 });
+
+import {dividerEvidence} from '../www/assets/live-road.mjs';
+test('trust direction only on unambiguous mapped roads',()=>{
+ const way={direction:-1,measured:true,lanes:3};
+ assert.equal(dividerEvidence({way},true),false);
+ assert.equal(dividerEvidence({way,unsure:true},true),null);
+ way.direction=0;
+ assert.equal(dividerEvidence({way},true),true);
+ assert.equal(dividerEvidence({way},false),null);
+});

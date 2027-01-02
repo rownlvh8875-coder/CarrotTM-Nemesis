@@ -51,3 +51,11 @@ export function parkedBodies(map, cars, speed, now) {
   }
   for(const [id,row] of map)if(row.at!==now)map.delete(id);
 }
+
+// A mapped one-way link may run beside an opposing carriageway. Its outer
+// boundary is not the centre of a two-way street.
+export function dividerEvidence(state,enabled){
+  if(!enabled || !state || state.unsure || state.uncertain || state.way?.vague)return null;
+  if(state.way?.direction)return false;
+  return state.way?.direction===0 && state.way.measured && state.way.lanes>=2 ? true : null;
+}

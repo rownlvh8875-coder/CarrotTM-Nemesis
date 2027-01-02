@@ -23,7 +23,7 @@ export class NightLights {
       shader.uniforms.reflectionWet=this.wet;
       shader.fragmentShader=shader.fragmentShader
         .replace("#include <common>","#include <common>\nuniform float reflectionWet;")
-        .replace("#include <map_fragment>","#include <map_fragment>\n#ifdef USE_MAP\nfloat side=abs(vMapUv.x-.5); float strip=1.-smoothstep(.018,.17,abs(side-.17)); diffuseColor.a *= mix(1.,.38+.98*strip,reflectionWet);\n#endif");
+        .replace("#include <map_fragment>","#include <map_fragment>\n#ifdef USE_MAP\nfloat side=abs(vMapUv.x-.5); float strip=1.-smoothstep(.018,.17,abs(side-.17)); float pairLight = smoothstep(.25,.7,vColor.g/max(.001,vColor.r)); diffuseColor.a *= mix(mix(1.,.56+.76*strip,pairLight),.38+.98*strip,reflectionWet);\n#endif");
     };
     this.mesh.setColorAt(0, new Color(0, 0, 0));
     this.mesh.count = 0;
