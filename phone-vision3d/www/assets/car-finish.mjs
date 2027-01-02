@@ -104,10 +104,10 @@ export function projectedShade(x,z){
 
 // Estimate body heading only. Never snap a radar point to a lane centre.
 // Require both boundaries to span the entire vehicle and agree on width.
-export function laneBodyYaw(car,length,lanes,at,fallback) {
+export function laneBodyYaw(car,length,lanes,at,fallback,opposite=false) {
   const rear=car.xf, front=rear+length;
   if(!(rear>=0 && front<65 && length>=1.5 && length<16 && lanes?.length>=3) ||
-     car.marker || car.rangeOnly || car.handoff || car.oncoming || car.observation?.lost)return fallback;
+     car.marker || car.rangeOnly || car.handoff || (car.oncoming && !(opposite && car.observation?.radar)) || car.observation?.lost)return fallback;
   for(let j=1;j<lanes.length;j++){
     const l=lanes[j-1],r=lanes[j];
     if(!(l?.prob>.57 && r?.prob>.57 && l.xf?.length>=2 && r.xf?.length>=2 &&

@@ -38,3 +38,20 @@ test("branch softens only weak paint facing its opening on the matched level",()
     assert.equal(sideStreetFade(m,index,31,.4),1);
   }
 });
+
+import {approachingAxis} from "../www/assets/live-road.mjs";
+import {laneBodyYaw} from "../www/assets/car-finish.mjs";
+test("opposing traffic follows a measured pair while its front stays on radar",()=>{
+ const car={xf:8,yl:3.5,oncoming:true,observation:{radar:true}};
+ const lane=y=>({xf:[0,20],prob:.95,y});
+ const lanes=[lane(5.25),lane(1.75),lane(-1.75)], at=(l,x)=>l.y+.16*(x-8);
+ const turn=laneBodyYaw(car,5,lanes,at,0,true);
+ assert.ok(turn>.15 && turn<.17);
+ for(const yaw of [Math.PI+turn,Math.PI-turn]){
+   const rear=approachingAxis(car,5,yaw);
+   assert.ok(Math.abs(rear.xf+5*Math.cos(yaw)-8)<1e-6);
+   assert.ok(Math.abs(rear.yl+5*Math.sin(yaw)-3.5)<1e-6);
+ }
+ car.observation.lost=true;
+ assert.equal(laneBodyYaw(car,5,lanes,at,0,true),0);
+});

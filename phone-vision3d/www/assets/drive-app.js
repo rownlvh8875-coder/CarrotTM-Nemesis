@@ -31,7 +31,7 @@ import { FramePace, ageAt } from "./frame-pace.mjs";
 import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
-import { branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
+import { approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
 import { duskLook, duskAmount } from "./dusk.mjs";
 import { bindSignalReview } from "./signal-panel.mjs";
 import { pictureService, SignalPictures } from "./signal-pictures.mjs";
@@ -4629,7 +4629,7 @@ var Fg = class {
       const length = typed?.batch.length ?? this.length;
       let i = e.oncoming ?? (e.vAbs < -d.MOVING_ABS_SPEED),
         baseYaw = t(e.xf + length / 2),
-        u = i ? baseYaw + Math.PI : laneBodyYaw(e,length,lanes,Mt,baseYaw) + Nt(e.vyl, e.vAbs) + slowTurn(e,length,baseYaw);
+        u = i ? (Ny==="live" && e.oncoming ? laneBodyYaw(e,length,lanes,Mt,baseYaw,true) : baseYaw) + Math.PI : laneBodyYaw(e,length,lanes,Mt,baseYaw) + Nt(e.vyl, e.vAbs) + slowTurn(e,length,baseYaw);
       if (e.rangeOnly) {
         // Keep the lead range and ground cue without drawing a car body.
         if (e.leadBlend > 0.01 && (!l || e.leadBlend > l.leadBlend)) l = { ...e, yaw: u };
@@ -4643,7 +4643,8 @@ var Fg = class {
         this.nextHeadings.set(e.id,u);
       }
       e.lightYaw = i ? u-Math.PI : u;
-      Xe(i && !Number.isFinite(e.streetYaw) ? e.xf + length : e.xf, e.yl, Ny==="sim" ? e.deckY??0 : 0, this.pos),
+      const rear = i && Ny==="live" ? approachingAxis(e,length,u) : null;
+      Xe(rear?.xf ?? (i && !Number.isFinite(e.streetYaw) ? e.xf + length : e.xf), rear?.yl ?? e.yl, Ny==="sim" ? e.deckY??0 : 0, this.pos),
         this.q.setFromAxisAngle(this.yAxis, u),
         this.m4.compose(this.pos, this.q, this.scl),
         this.tmpColor.copy(this.bodyColor).lerp(this.leadColor, e.handoff ? 0 : e.bodyBlend ?? e.leadBlend),
@@ -4652,7 +4653,8 @@ var Fg = class {
       let f =
         ((this.wheelAngle.get(e.id) ?? 0) + fg(i ? -e.vAbs : (e.wheelSpeed ?? e.vAbs), n, typed?.batch.radius ?? this.near.radius)) %
         (Math.PI * 2);
-      const steer = axles ? axles.steer : !i && !r && e.xf>0 && e.xf<36 && Math.abs(e.yl)<6 && !e.handoff
+      const steer = axles ? axles.steer : rear && !r && e.xf>0 && e.xf<36 && !e.handoff && !e.observation?.lost
+        ? axleAngle(-e.vAbs,t(e.xf+length),t(e.xf),length) : !i && !r && e.xf>0 && e.xf<36 && Math.abs(e.yl)<6 && !e.handoff
         ? axleAngle(e.vAbs, t(e.xf), t(e.xf+length), length) : 0;
       o.set(e.id, f),
         typed ? typed.batch.write(typed.count++, this.m4, e.opacity, this.tmpColor, f, steer) :
@@ -6395,7 +6397,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.19.0";
+const appVersion = "4.20.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

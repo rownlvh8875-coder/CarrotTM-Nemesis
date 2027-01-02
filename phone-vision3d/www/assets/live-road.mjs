@@ -195,3 +195,10 @@ export function sideStreetFade(m,index,x,prob) {
   const mix=Math.max(0,Math.min(1,m[0]/5,(55-m[0])/10));
   return 1-mix*(1-insideCrossing(m,x,prob));
 }
+
+// The nearest point of an approaching vehicle is the front, while the
+// model pivot is at its rear. Rotate about the measured point.
+export function approachingAxis(car,length,yaw) {
+  if (!Number.isFinite(yaw) || !(length>0 && length<=16)) return null;
+  return {xf:car.xf-length*Math.cos(yaw), yl:car.yl-length*Math.sin(yaw)};
+}
