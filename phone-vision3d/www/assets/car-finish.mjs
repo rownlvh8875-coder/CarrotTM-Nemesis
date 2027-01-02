@@ -16,7 +16,8 @@ const mirrors = {
     diffuseColor.rgb *= 1.-.19*rocker*(1.-smoothstep(.1,.65,abs(vCarUp)));
     // A narrow shoulder reflection follows the view, even on flat body panels.
     vec3 reflected = reflect(-normalize(vViewPosition), normal);
-    float sillGlint = (1.0-smoothstep(.01,.11,abs(vCarHeight-.79))) * (1.-smoothstep(.1,.52,abs(vCarUp)));
+    float paintDetail=1.-smoothstep(.045,.21,fwidth(vCarHeight));
+    float sillGlint = paintDetail*(1.0-smoothstep(.01,.11,abs(vCarHeight-.79))) * (1.-smoothstep(.1,.52,abs(vCarUp)));
     totalEmissiveRadiance += carSky * vInstOpacity * sillGlint * .060;
     float shoulder = 1.0 - smoothstep(.015,.16,abs(dot(reflected,viewMatrix[1].xyz)-.12));
     float carEdge = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);
@@ -28,7 +29,9 @@ const mirrors = {
     float upperTint = smoothstep(1.24,1.75,vCarHeight);
     diffuseColor.rgb *= mix(vec3(1.),vec3(.71,.81,.88),upperTint);
     totalEmissiveRadiance += carSky * vInstOpacity * .075 * upperTint * smoothstep(.0,.5,horizon);
-    float skyline = smoothstep(.045,.15,horizon)*(1.-smoothstep(.15,.21,horizon));
+    float softEdge=min(.12,fwidth(horizon));
+    float skyline = smoothstep(.045-softEdge,.15,horizon)*(1.-smoothstep(.15,.21+softEdge,horizon));
+    skyline *= 1.-.6*smoothstep(.02,.12,softEdge);
     totalEmissiveRadiance += carSky * vInstOpacity * skyline * .086 * smoothstep(.87,1.3,vCarHeight);
     // The ground reflection falls off below the skyline. The outer rim
     // still picks up light at a grazing angle.

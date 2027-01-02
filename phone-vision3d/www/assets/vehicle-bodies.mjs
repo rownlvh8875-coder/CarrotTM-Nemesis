@@ -96,6 +96,12 @@ export function vehicleBody(kind) {
         for(let j=0;j<3;j++) panel("Taillight",x,.981+j*.223,-.009,.138,.169,.022);
         panel("Headlight",s*(half-.31),.816,length-.003,.44,.08,.04);
       }
+      // A shallow rain lip over the rear window, a recessed maintenance
+      // panel and its handle. Keep the original bumper origin and materials.
+      panel("Body",0,height-.205,.049,width-.43,.062,.16);
+      panel("Trim",0,1.06,.017,1.66,.31,.05);
+      panel("Body",0,1.06,-.016,1.56,.235,.018);
+      panel("Rim",0,1.104,-.032,.24,.034,.02);
       // Recessed rear vent and high marker lenses on a city bus.
       for(let j=0;j<3;j++) panel("Trim",0,1.34+.105*j,-.004,1.32,.044,.036);
       for(const s of [-1,1]) panel("Taillight",s*(half-.32),height-.21,.028,.22,.061,.064);
@@ -121,6 +127,15 @@ export function vehicleBody(kind) {
         const x=s*(half-.259);
         panel("Trim",x,bed*.854,.002,.392,.2,.046);
         for(const u of [-.082,.082])panel("Taillight",x+u,bed*.854,-.031,.136,.105,.036);
+      }
+      // Corner posts and lock collars give the cargo doors depth in rear
+      // and side views without another material or transparent decal.
+      for (const side of [-1,1]) {
+        panel("Rim",side*(half-.024),(height+bed)*.5,.058,.065,height-bed-.09,.096);
+        for(const y of [bed+.14,height-.158])
+          panel("Trim",side*width*.1,y,-.029,.087,.079,.052);
+        for(const t of [.23,.49,.75])
+          panel("Body",side*(half+.009),.5*(bed+height),box*t,.031,height-bed-.24,.052);
       }
       // Underride bar with two reflector strips and vertical supports.
       panel("Trim",0,.415,.061,width*.89,.12,.103);

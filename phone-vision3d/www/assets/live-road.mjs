@@ -119,3 +119,14 @@ export function lightWindow(cache,p,speed,dt,live){
   cache.last={kind:p.kind,entry:p.entry+offset,exit:p.exit+offset};
   return offset ? {...p,entry:p.entry+offset,exit:p.exit+offset}:p;
 }
+
+// Each colour streak already requires three observations of the same track.
+// Ease only the increase. A stale or occluded match must lose its tint immediately.
+export function paintWeight(entry,v,now){
+  const cap=Math.max(0,Math.min(.53,.17*(v.streak-2),(.55-(now-v.at)/1000)*3));
+  const dt=now-entry.tintAt;
+  const same=entry.tint===v.paint && entry.tintTrack===v.track && dt>=0 && dt<=170 && v.streak>=entry.lastStreak;
+  const from=same?entry.tintWeight:0;
+  entry.tint=v.paint;entry.tintTrack=v.track;entry.tintAt=now;entry.lastStreak=v.streak;
+  return entry.tintWeight=Math.min(cap,from+(same?dt:16)*.0024);
+}

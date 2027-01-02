@@ -81,3 +81,13 @@ test('small portal corrections follow speed without shifting measured entry',()=
  const lost={...p,estimated:true};assert.equal(lightWindow(c,lost,10,.05,true),lost);
  assert.equal(c.last,null);
 });
+
+import {paintWeight} from '../www/assets/live-road.mjs';
+test("car paint rises gradually and cannot linger or jump between radar matches",()=>{
+ const v={streak:6,track:42,paint:123,at:100},e={};
+ assert.ok(paintWeight(e,v,100)<.05);
+ for(let t=116;t<=404;t+=16)paintWeight(e,v,t);
+ assert.ok(e.tintWeight>.5);
+ assert.ok(paintWeight(e,{...v,track:43},405)<.05);
+ assert.equal(paintWeight(e,v,651),0);
+});

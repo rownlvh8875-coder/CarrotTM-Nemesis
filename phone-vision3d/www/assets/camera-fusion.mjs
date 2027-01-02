@@ -131,6 +131,7 @@ function checkCarrier(entry,car,box,width,at) {
 }
 
 import {rearTrend} from "./rear-features.mjs";
+import {paintWeight} from "./live-road.mjs";
 export class CameraFusion {
   constructor() {
     this.history=new TypeHistory();
@@ -571,7 +572,7 @@ export class CameraFusion {
          ["car","suv","van"].includes(c.vehicleType)){
         if(v.streak>=3 && v.paint){
           c.cameraPaint=v.paint;
-          c.paintMix=Math.min(.53,.17*(v.streak-2),(.55-(now-v.at)/1000)*3);
+          c.paintMix=paintWeight(e,v,now);
         }
         c.lampRise=v.rise>=2;
       }
