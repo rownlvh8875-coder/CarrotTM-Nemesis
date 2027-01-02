@@ -59,3 +59,13 @@ test("reflections use world up and tyre shadow ends inside its texture",()=>{
   assert.equal(projectedShade(side,z),0);
  }
 });
+
+import {beamOffset} from "../www/assets/car-finish.mjs";
+test("pool follows observed bends without crossing the steering envelope",()=>{
+ assert.equal(beamOffset(2,x=>4,35),0);
+ assert.equal(beamOffset(30,null,22),0);
+ const f=beamOffset(33,x=>x*.24,23);
+ assert.ok(f<0 && f>=-21*.31);
+ assert.equal(f,-beamOffset(33,x=>-x*.24,23));
+ assert.equal(beamOffset(15,()=>null,30),0);
+});

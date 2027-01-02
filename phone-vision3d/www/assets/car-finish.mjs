@@ -134,3 +134,14 @@ export function slowTurn(car,length,road){
  const limit=length>6?.055:.085;
  return Math.max(-limit,Math.min(limit,Math.atan2(y,v)*.52))*gain;
 }
+
+// The near pool stays centred. Ease toward a bounded lateral cue farther
+// forward and return to straight if both boundary samples disappear.
+export function beamOffset(distance,centre,end){
+ if(!centre || !(distance>2 && end>9))return 0;
+ const x=Math.min(distance,end,38);
+ const side=centre(x);
+ if(!Number.isFinite(side))return 0;
+ const limit=.31*(x-2);
+ return -limit*Math.tanh(side/limit)*Math.min(1,(x-2)/10)*Math.min(1,(end-9)/9);
+}

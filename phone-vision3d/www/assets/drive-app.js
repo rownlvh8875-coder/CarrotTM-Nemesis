@@ -20,7 +20,7 @@ import { TrafficTracker, trafficDefaults } from './traffic-tracker.mjs';
 import { TrafficPlan, sceneVehicles } from './traffic-plan.mjs';
 import { VehicleCamera } from './vehicle-camera.mjs';
 import { RoadUserFigures } from './road-user-figures.mjs';
-import { carFinish, projectedShade, axleAngle, frontSteer, trafficYaw, laneBodyYaw, slowTurn } from "./car-finish.mjs";
+import { carFinish, projectedShade, axleAngle, frontSteer, trafficYaw, laneBodyYaw, slowTurn, beamOffset } from "./car-finish.mjs";
 import { LeadBrake, LeadBrakeGlow } from "./lead-brake.mjs";
 import { CutIn, CutInWay } from "./cut-in.mjs";
 import { kinds, shadeWidth, treeGeometry, paintTree, treeMaterial, uploadTrees } from "./trees.mjs";
@@ -4912,19 +4912,36 @@ var Wg = class {
         return r.rotateX(-Math.PI / 2), r.translate(0, 0.035, n), r;
       },
       // The pool starts under the car, is brightest at the bumper, opens up and is gone 38 m ahead.
-      beam = new bl(this.dims.width + 4.4, 1, 1, 2),
+      beam = new bl(this.dims.width + 4.4, 1, 1, 11),
       p;
     beam.rotateX(-Math.PI / 2);
-    [[-38, 1, 1.9], [-1, 0.5, 1], [1.6, 0.02, 1]].forEach(([z, v, wide], row) => {
+    this.beamShift=new Float32Array(11);
+    for(let row=0;row<=11;row++){
+      const f=Math.max(0,1-row/10), z=row===11?1.6:-1-37*f;
+      const wide=1+.9*f, v=row===11?.02:.5+.5*f;
       for (let i = row * 2; i < row * 2 + 2; i += 1)
         beam.attributes.position.setX(i, beam.attributes.position.getX(i) * wide), beam.attributes.position.setY(i, 0.035), beam.attributes.position.setZ(i, z), beam.attributes.uv.setY(i, v);
-    });
+    }
     p = sh([f(this.dims.width + 1.4, 3.2, e.length + 1.1), beam]);
     p.setAttribute(`color`, new qa(new Float32Array(p.attributes.position.count * 3), 3)),
       (this.groundGlow = new $o(p, this.groundMat)),
       (this.groundGlow.frustumCulled = !1),
       (this.groundGlow.renderOrder = 4),
       this.group.add(this.groundGlow);
+  }
+  pool(dt,centre,end){
+    if(!this.groundGlow || !this.groundGlow.visible)return;
+    const pos=this.groundGlow.geometry.attributes.position;
+    const gain=1-Math.exp(-Math.min(.1,dt)*8);
+    for(let row=0;row<=10;row++){
+      const left=4+2*row,distance=-pos.getZ(left);
+      const target=beamOffset(distance,centre,end);
+      const shift=this.beamShift[row]+(target-this.beamShift[row])*gain;
+      this.beamShift[row]=shift;
+      const half=(this.dims.width+4.4)*.5*(1+.9*(1-row/10));
+      pos.setX(left,shift-half);pos.setX(left+1,shift+half);
+    }
+    pos.needsUpdate=true;
   }
   placeWheels(steer=0) {
     let e = this.wheels;
@@ -4974,11 +4991,11 @@ var Wg = class {
       e.sprite.visible = this.headMat.opacity > 0.01 && o * e.sign > -0.3;
     if (this.groundGlow) {
       let e = this.groundGlow.geometry.attributes.color,
-        t = (0.42 - 0.27 * this.dim) * i,
-        n = 0.5 * a;
+        t = (0.42 - 0.27 * this.dim) * i * (1+.27*(this.roadWet||0)),
+        n = (.42-.12*(this.world.insideView||0))*a;
       for (let n = 0; n < 4; n += 1)
         e.setXYZ(n, this.brakeCol.r * t, this.brakeCol.g * t, this.brakeCol.b * t);
-      for (let t = 4; t < 10; t += 1)
+      for (let t = 4; t < e.count; t += 1)
         e.setXYZ(t, this.headCol.r * n, this.headCol.g * n, this.headCol.b * n);
       (e.needsUpdate = !0), (this.groundGlow.visible = i > 0.01 || a > 0.01);
     }
@@ -6311,7 +6328,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.86.0";
+const appVersion = "3.87.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7460,6 +7477,8 @@ function kb(e) {
   adaptView(ty.contextView,t,viewSpeed,bend,contextGuide?.events,autoView);
   if (ty.driveOrbit.touching || laneClock<ty.driveOrbit.manualUntil) ty.contextView.arc=0;
   else previewYaw(ty.contextView,t,viewSpeed,bend,autoView && !inChange);
+  hy.roadWet=ny.wet.value;
+  hy.pool(t,validGrade && !Ty.reverse && !inChange && eb.count>2 ? observedLaneCenter : null,Z[eb.count-1]);
   const turnStrength=autoView && !inChange ? cornerStrength(viewSpeed,bend,n?.steerDeg,measuredYaw) : 0;
   cornerView(ty.contextView,t,turnStrength,ty.driveOrbit.touching ||
     laneClock<ty.driveOrbit.manualUntil || !ty.driveOrbit.automatic,
