@@ -30,6 +30,20 @@ export function demoBend(s,derivative=false){
   for(const turn of turns)result+=sweep(x,turn[0],turn[1],turn[2],derivative);
   return result;
 }
+// Take the car from the inside lane to the curb between the two junctions.
+// Integrating sin(yaw) over this segment moves it exactly two lane widths.
+const weave=39;
+export function cityShift(x){
+  const t=Math.min(1,Math.max(0,(x-244)/weave));
+  return -3.5+7*(t-Math.sin(2*pi*t)/(2*pi));
+}
+export function cityYaw(s,derivative=false){
+  const x=s%lapLength;
+  if(lapType(s)!==1||x<=244||x>=283)return 0;
+  const a=2*pi*(x-244)/weave;
+  const v=7/weave*(1-Math.cos(a));
+  return derivative ? -14*pi/(weave*weave)*Math.sin(a)/Math.sqrt(1-v*v) : -Math.asin(v);
+}
 export function demoPace(s){
   const lap=lapType(s);
   if(lap!==1&&lap!==2)return 100/3.6;
@@ -89,6 +103,6 @@ export class DemoCrossing{
     if(!this.waiting)return null;
     const t=this.elapsed;
     return {id:12,kind:"person",along:0,side:1.5,
-      yl:1.5*(t-5),opacity:.8*Math.min(1,t*2,(10-t)*2)};
+      yl:1.95*t-2.75,opacity:.8*Math.min(1,t*2,(10-t)*2)};
   }
 }

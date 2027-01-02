@@ -36,7 +36,7 @@ test('all four arms and guide lines remain finite across chunk boundaries',()=>{
   const count=100;
   const strips=n=>({mesh:{},geometry:{setDrawRange(){}},commit(){},hide(){},
     writeVert(i,x,y,z,color,a){assert.ok(i>=0&&i<2*count*n&&Number.isFinite(x+y+z+a))}});
-  const road={surface:strips(7),lines:strips(6)},extra=strips(20);
+  const road={surface:strips(7),lines:strips(6)},extra=strips(40);
   for(const x of [41,175.9,176,196,243,310,352,451,460,601]){
     const ego={s:L+x,v:7,d:0,vd:0};
     streetFrame(road,{ego,toEgo(at){return {xf:at-ego.s,yl:0,th:0}}},count,extra,map);

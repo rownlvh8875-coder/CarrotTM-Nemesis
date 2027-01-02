@@ -66,10 +66,12 @@ test("demo street lamps sit off the carriageway and clear both crossings",async(
  const {SimulationMap}=await import("../www/assets/simulation-map.js");
  const map=new SimulationMap(()=>0,[5.85,-5.85]);
  map.prepare(1056+280);
- const city=map.map.objects.filter(o=>o.kind==="lamp" && Math.abs(o.center[1])<8);
+ const {edgeAt}=await import("../www/assets/demo-boulevard.mjs");
+ const city=map.map.objects.filter(o=>o.kind==="lamp" && o.center[0]>1056+176+100 && o.center[0]<1056+176+420);
  assert.equal(city.length,12);
  for(const o of city){
-   assert.ok(Math.abs(o.center[1])>6.8);
+   const side=Math.sign(o.center[1]);
+   assert.ok(side*(o.center[1]-edgeAt(o.center[0]-1056-176,side))>1.6);
    for(const c of map.map.objects.filter(x=>x.kind==="crossing"))
      assert.ok(Math.hypot(o.center[0]-c.center[0],o.center[1]-c.center[1])>6);
  }

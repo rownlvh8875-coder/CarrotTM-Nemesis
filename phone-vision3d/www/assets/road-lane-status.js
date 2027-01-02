@@ -50,11 +50,17 @@ export class RoadLaneStatus {
     this.paint('', '');
   }
 
-  display({ now, driving, changing, guideCount, arrows = null, bus = null }, map) {
+  display({ now, driving, changing, guideCount, demo = null, arrows = null, bus = null }, map) {
     this.bus = bus;
     this.arrows = arrows;
     if (!driving) {
       this.reset();
+      return null;
+    }
+    if(demo){
+      this.arrows=demo.arrows;
+      this.bus=null;
+      this.paint(demo.position+'차로','편도 3차로',{position:demo.position,count:3});
       return null;
     }
     const camera = this.estimator.estimate(now, changing);

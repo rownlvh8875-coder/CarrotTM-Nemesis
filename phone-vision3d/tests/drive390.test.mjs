@@ -113,7 +113,7 @@ import {DemoCrossing,lapLength} from "../www/assets/demo-corners.mjs";
 test("one complete pedestrian crossing per city lap with the ego stationary",()=>{
  for(const dt of [.01,1/30,1/60]){
   const stop=new DemoCrossing();
-  let x=254,duration=0,previous=7;
+  let x=254,duration=0,previous=7,side=-2.75;
   for(let k=0;k<25/dt;k++){
    const limit=stop.limit(x+lapLength,dt);
    const person=stop.pedestrian();
@@ -123,10 +123,11 @@ test("one complete pedestrian crossing per city lap with the ego stationary",()=
    if(person){
     duration+=dt;
     assert.ok(stop.pathEnd(x+lapLength)<5.04);
-    assert.ok(Math.abs(x-283)<.04 && Math.abs(person.yl)<=7.5);
+    assert.ok(Math.abs(x-283)<.04 && person.yl>=side && person.yl<=16.75);
+    side=person.yl;
    }else x+=Math.min(7,limit)*dt;
   }
-  assert.ok(x>295 && Math.abs(duration-10)<.05);
+  assert.ok(x>295 && side>16.25 && Math.abs(duration-10)<.05);
   assert.equal(stop.limit(2*lapLength,dt),Infinity);
   assert.equal(stop.at,null);
   assert.equal(stop.pathEnd(x+lapLength),Infinity);

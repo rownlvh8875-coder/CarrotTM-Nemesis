@@ -1,6 +1,7 @@
 // The simulator owns a continuous route, unlike a forward-facing sensor.
 // Use distance along that route even when a turn has several points at the
 // same forward depth. All layers share one render-time pose.
+import {urbanMix,laneShift,tangent,boulevardCars} from "./demo-boulevard.mjs";
 import {lapLength,lapType} from "./demo-corners.mjs";
 
 export function citySection(s) {
@@ -64,6 +65,7 @@ export function streetFrame(road,sim,count,extra,map){
   const city=lapType(s)===1 && s%lapLength<455;
   const base=s-s%lapLength, surface=road.surface,lines=road.lines;
   const asphalt=road.surfaceColor, white=road.laneColor;
+  const gold={r:1,g:.55,b:.025};
   const start=Math.floor(s/2)*2-26;
   const finalMark=20*5;
   const activeRows=Math.min(count,finalMark);
@@ -80,17 +82,25 @@ export function streetFrame(road,sim,count,extra,map){
     const sin=Math.sin(p.th),cos=Math.cos(p.th), k=2*i;
     const toTurn=city?Math.min(Math.abs(at-base-220),Math.abs(at-base-327)):Infinity;
     const fade=Math.max(0,Math.min(1,(172-d)/42));
-    pair(surface,k,p,sin,cos,0,5.85,0,asphalt,1);
+    const x=at-base,mix=city?urbanMix(x):0, shift=laneShift(x)*mix;
+    pair(surface,k,p,sin,cos,shift+3.5*mix,5.85+3.4*mix,0,asphalt,1);
+    if(city){
+      const mid=shift+5.25;
+      const alpha=mix*fade*Math.min(1,Math.max(0,(toTurn-31)/3));
+      pair(lines,k+8*count,p,sin,cos,mid+3.5,.066,.021,white,alpha*(at%10<6?.94:0));
+      pair(lines,k+10*count,p,sin,cos,mid+7,.075,.021,white,alpha);
+      pair(extra,k+40*count,p,sin,cos,mid+.23,.075,.023,gold,alpha);
+    }
     // Dim, short guide marks on the arc; outer paint opens for side streets.
     const guide=toTurn<30;
     for(let line=0;line<4;line++){
       const inside=line===1||line===2;
-      const a=inside?(guide?0:.98):Math.min(1,Math.max(0,(toTurn-29)/3));
+      const a=inside?(guide?0:.98*(mix>.9&&toTurn>48&&at%10>=6?0:1)):Math.min(1,Math.max(0,(toTurn-30)/3));
       const width=.075;
-      pair(lines,k+line*count*2,p,sin,cos,5.25-line*3.5,width,.021,white,a*fade);
+      pair(lines,k+line*count*2,p,sin,cos,shift+5.25-line*3.5,width,.021,line===0&&mix>.5?gold:white,a*fade);
     }
   }
-  lines.hide(4);lines.hide(5);
+  if(!city){lines.hide(4);lines.hide(5);}
   extra.mesh.visible=city;
   if(city){
     const pose=map.pose(sim.ego);
@@ -98,17 +108,22 @@ export function streetFrame(road,sim,count,extra,map){
     for(const center of [220,327])for(const side of [-1,1]){
       const edge=base+center+side*24;
       const p=armPose(map,pose,edge),sn=Math.sin(p.th),cs=Math.cos(p.th);
-      const offset=2*count*arm;
+      const offset=2*count*arm, shift=laneShift(center);
+      const throat=side<0 && center===327?49:side>0&&center===220?42:39;
       for(let j=0;j<count;j++){
         const distance=150*j/(count-1);
         const q={xf:p.xf-side*cs*distance,yl:p.yl-side*sn*distance};
         // Slightly recess the extensions. No z fighting where asphalt overlaps.
-        pair(surface,offset+count*2+2*j,q,sn,cs,0,5.85,-.003-arm*.001,asphalt,1);
-        const alpha=Math.max(0,Math.min(1,(distance-37)/3,(144-distance)/35));
+        pair(surface,offset+count*2+2*j,q,sn,cs,shift+3.5,9.25,-.003-arm*.001,asphalt,1);
+        const alpha=Math.max(0,Math.min(1,(distance-throat)/3,(144-distance)/35));
         for(let l=0;l<4;l++){
-          pair(extra,4*offset+2*count*l+j*2,q,sn,cs,5.25-l*3.5,
-            (l===1||l===2) ? .055 : .075,.016,white,alpha*((l===1||l===2) ? .65 : 1));
+          pair(extra,4*offset+2*count*l+j*2,q,sn,cs,shift+5.25-l*3.5,
+            (l===1||l===2) ? .055 : .075,.016,l===0?gold:white,alpha*((l===1||l===2) ? .65 : 1));
         }
+        const k=2*count*(21+arm*3)+2*j;
+        pair(extra,k,q,sn,cs,shift+5.48,.075,.017,gold,alpha);
+        pair(extra,k+2*count,q,sn,cs,shift+8.75,.062,.017,white,alpha*(distance%9<5?.8:0));
+        pair(extra,k+4*count,q,sn,cs,shift+12.25,.075,.017,white,alpha);
       }
       arm++;
     }
@@ -136,10 +151,39 @@ export function streetFrame(road,sim,count,extra,map){
       for(let i=0;i<2;i++){
         const point=sim.toEgo(station+(i===0?-.18:.18),0);
         const alpha=Math.min(1,Math.max(0,(145-(station-s))/30));
-        pair(extra,k+i*2,point,Math.sin(point.th),Math.cos(point.th),0,5.25,.022,white,alpha);
+        pair(extra,k+i*2,point,Math.sin(point.th),Math.cos(point.th),laneShift(station-base),5.25,.022,white,alpha);
       }
       closeStrip(extra,k+4,k+count*2);
     }
+    // A single batch for all six pavement arrows. Each stroke tapers
+    // to zero at both ends so no strip joins two unrelated strokes.
+    for(let n=0;n<6;n++){
+      const station=base+(n<3?169:278),lane=n%3;
+      const k=(33+n)*count*2;
+      const opacity=Math.min(1,Math.max(0,(station-s+12)/5),Math.max(0,(125-station+s)/30));
+      let cursor=k;
+      const stroke=(a,b,c,d,w)=>{
+        const length=Math.hypot(c-a,d-b);
+        for(const t of [0,0,1,1]){
+          const width=(cursor-k)%8===0||(cursor-k)%8===6?0:w;
+          const x=a+(c-a)*t,y=b+(d-b)*t;
+          for(const side of [-1,1]){
+            const f=x+side*width*(d-b)/length;
+            const p=sim.toEgo(station+f,laneShift(station+f-base)+3.5*(1-lane)+y-side*width*(c-a)/length);
+            extra.writeVert(cursor++,p.xf,p.yl,.027,white,opacity);
+          }
+        }
+      };
+      stroke(-2,0,lane===0?.45:2,0,.105);
+      if(lane!==0)for(const sign of [-1,1])stroke(2,0,.98,.48*sign,.108);
+      if(lane!==1){
+        const sign=lane===0?1:-1;
+        stroke(.36,0,.36,sign*1.05,.105);
+        for(const dx of [-.5,.5])stroke(.36,sign*1.05,.36+dx,sign*.53,.1);
+      }
+      closeStrip(extra,cursor,k+count*2);
+    }
+    extra.geometry.setDrawRange(0,39*(count-1)*6);
     extra.commit();
   }
   surface.commit();lines.commit();
@@ -154,7 +198,7 @@ export function tourWeight(s){
   return t*t*(3-2*t);
 }
 
-export function tourTraffic(sim,tracked){
+export function tourTraffic(sim,tracked,map){
   const weight=tourWeight(sim.ego.s);
   // Outside the city keep the tracker in charge of visibility, but
   // anchor a known simulated target to its physical pose. Do not move
@@ -167,6 +211,10 @@ export function tourTraffic(sim,tracked){
     return {...car,xf:p.xf,yl:p.yl};
   });
   const cast=castCars(sim);
+  if(map && lapType(sim.ego.s)===1 && urbanMix(sim.ego.s%lapLength)>0){
+    const pose=map.pose(sim.ego),base=sim.ego.s-sim.ego.s%lapLength;
+    return boulevardCars(sim,base,(x,d=0,angle=0)=>tangent(armPose(map,pose,base+x),0,d,angle),cast);
+  }
   if(weight===1)return cast;
   const pending=new Map(cast.map(c=>[c.sensorId,c]));
   const result=[];

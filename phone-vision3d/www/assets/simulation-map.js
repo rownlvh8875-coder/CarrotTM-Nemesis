@@ -1,3 +1,4 @@
+import {edgeAt,laneShift} from './demo-boulevard.mjs';
 import { lapType } from './demo-corners.mjs';
 import { sceneryObject, addRoadLevels } from './map-scenery.js';
 import { RoadNet, roadWay, assignPiers } from './road-levels.mjs';
@@ -64,7 +65,7 @@ export class SimulationMap {
       // Continue the synthetic asphalt beneath the sensor ribbons.
       // Beyond their shared horizon only this unmarked map surface remains.
       const at=station%circuit;
-      if(lapType(station) && at>=88 && at<660){
+      if(lapType(station) && at>=88 && at<660 && (lapType(station)!==1||at>=440)){
         const path=Array.from({length:12},(_,i)=>this.point(station+i*4,0));
         features.push(sceneryObject('road',false,[path],0,
           Math.abs(this.roadEdges[0]-this.roadEdges[1])-.12));
@@ -104,6 +105,7 @@ export class SimulationMap {
   // The sidewalk ends at the corner of a street and leaves room for a ramp.
   paved(station, sign) {
     const at = ((station % circuit) + circuit) % circuit;
+    if(lapType(station)===1 && at>=80&&at<=455)return false;
     if(lapType(station) && at>178 && at<402)return false;
     if ((at>=675 && at<=886) || at>=984 || (at>=52 && at<=200)) return false;
     return Math.abs(at - places.junction) > 15 && !(sign < 0 && (at > places.exit - 4 && at < places.exit + 150 || at > places.merge - 150 && at < places.merge + 4));
@@ -112,6 +114,7 @@ export class SimulationMap {
   // Blocks that a side road or a ramp runs through stay free of houses.
   taken(station, sign) {
     const at = ((station % circuit) + circuit) % circuit, near = (from, to) => at + blockLength > from && at < to;
+    if(lapType(station)===1&&near(65,455))return true;
     if(lapType(station)&&near(165,410))return true;
     return near(48,202) || near(665,891) || near(983,1056) || (sign>0 && (near(240,380) || near(429,642))) || near(places.junction - 12, places.junction + 12) || near(places.overpass - 16, places.overpass + 16) ||
       sign < 0 && (near(places.exit - 10, places.exit + 150) || near(places.merge - 150, places.merge + 10));
@@ -146,23 +149,24 @@ export class SimulationMap {
         }
       }
       if(loop%3===1){
+        const outside=(at,sign,d)=>pt(at,edgeAt(at,sign)+sign*d);
         // Keep the approaches and the block between junctions on the same
         // fixed survey as the curve. Leave all four sight triangles clear.
         for(const [front,back] of [[118,140],[146,169],[254,272],[275,291],[367,388],[395,414]]){
           if(!fits(front,back))continue;
           for(const sign of [-1,1]){
             const height=3+variation(front,sign,3)*12;
-            const ring=[pt(front,sign*12),pt(back,sign*12),pt(back,sign*22),pt(front,sign*22)];
+            const ring=[outside(front,sign,5),outside(back,sign,5),outside(back,sign,15),outside(front,sign,15)];
             objects.push({...sceneryObject('building',true,[ring],height,0),facade:'office',
               levels:Math.max(1,Math.round(height/3)),shade:variation(front,sign,4)});
-            objects.push(sceneryObject('sidewalk',false,[[pt(front,sign*7),pt(back,sign*7)]],0,2.2));
+            objects.push(sceneryObject('sidewalk',false,[[outside(front,sign,1.12),outside(back,sign,1.12)]],0,2.2));
           }
         }
         // Pairs are spaced along the pavement, not over the crossing.
         for(const at of [138,169,257,283,373,403]){
           if(!fits(at-2,at+2))continue;
           for(const side of [-1,1]){
-            const lamp=sceneryObject('lamp',false,[[pt(at,side*7.6)]],5.8,0);
+            const lamp=sceneryObject('lamp',false,[[outside(at,side,1.75)]],5.8,0);
             objects.push({...lamp,barrier:'lamp',lit:true});
           }
         }
@@ -172,23 +176,24 @@ export class SimulationMap {
           if(!fits(at-38,at+38))continue;
           const s=base+at;
           joints.set(s,'turn'+s);
-          for(const path of cornerWalks(pt(at-24,0),pt(at+24,0),
-              this.roadHeading(s-24),this.roadHeading(s+24))){
+          for(const path of cornerWalks(pt(at-24,laneShift(at)+3.5),pt(at+24,laneShift(at)+3.5),
+              this.roadHeading(s-24),this.roadHeading(s+24),10.4)){
             objects.push({...sceneryObject('sidewalk',false,[path],0,2.35),demoCorner:true});
           }
-          const inner=at===220?7.2:-7.2;
+          const inner=at===220?10.4:-3.4;
           const arc=Array.from({length:31},(_,i)=>pt(at-30+2*i,inner));
           objects.push({...sceneryObject('sidewalk',false,[arc],0,2.3),demoCorner:true});
           for(const side of [-1,1]){
             const edge=at+side*24;
             const p=pt(edge,0),theta=this.roadHeading(base+edge);
             const toward=d=>[p[0]-side*d*Math.cos(theta),p[1]-side*d*Math.sin(theta)];
-            add({id:'arm'+s+'-'+side,highway:'secondary',lanes:'3'},[p,toward(22),toward(150)],[null,null,null]);
-            crossings.push(this.roadEdges.map(d=>pt(at+side*34,d)));
+            add({id:'arm'+s+'-'+side,highway:'secondary',lanes:'5'},[p,toward(22),toward(150)],[null,null,null]);
+            crossings.push([-1,1].map(sign=>pt(at+side*34,edgeAt(at+side*34,sign))));
             // The two city junctions share a block. Only build along
             // the open ends of each arm, outside the turning envelope.
             const lot=(d,l)=>{
               const [x,y]=toward(d);
+              l+=laneShift(at)+3.5+3.5*Math.sign(l);
               return [x-l*Math.sin(theta),y+l*Math.cos(theta)];
             };
             for(const sign of [-1,1]){
@@ -202,8 +207,7 @@ export class SimulationMap {
                   levels,shade:variation(at+d,sign,6),facade:d===74?'office':'home'});
               }
             }
-            const end=toward(40);
-            crossings.push(this.roadEdges.map(d=>[end[0]-d*Math.sin(theta),end[1]+d*Math.cos(theta)]));
+            crossings.push([-1,1].map(sign=>lot(at===327&&side<0?51:44,5.75*sign)));
           }
         }
       }
@@ -356,14 +360,14 @@ export function previewSlope(at) {
 
 // Round the three outside corners. The inside one is occupied by the
 // continuous turning road. Work from the two surveyed tangents.
-export function cornerWalks(a,b,heading,exit){
+export function cornerWalks(a,b,heading,exit,width=7.35){
   const u=[Math.cos(heading),Math.sin(heading)], v=[Math.cos(exit),Math.sin(exit)];
   const det=u[0]*v[1]-u[1]*v[0];
   if(Math.abs(det)<.94)return [];
   const t=((b[0]-a[0])*v[1]-(b[1]-a[1])*v[0])/det;
   const origin=a.map((x,i)=>x+t*u[i]);
   return [[1,1],[1,-1],[-1,-1]].map(([su,sv])=>{
-    const point=(x,y)=>origin.map((p,i)=>p+x*su*u[i]+y*sv*v[i]);
+    const point=(x,y)=>origin.map((p,i)=>p+(x+width-7.35)*su*u[i]+(y+width-7.35)*sv*v[i]);
     const path=[point(19,7.35)];
     for(let i=0;i<=10;i++){
       const angle=i*Math.PI/20;

@@ -89,8 +89,9 @@ import {
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate, portalLight, portalAdapt, enclosedVerge } from "./passage-layer.js";
 import { gazeBend } from "./drive-view.mjs";
+import { cityGuide } from "./demo-boulevard.mjs";
 import { leadMetres, demoAxles, joinStreet, tourWeight, citySection, streetFrame, tourTraffic, tourBend, straightPath, bendBuffer } from "./demo-street.mjs";
-import { DemoCrossing, demoTurn, demoBend, demoPace, demoBlink, lapType, lapLength } from "./demo-corners.mjs";
+import { DemoCrossing, demoTurn, demoBend, cityYaw, demoPace, demoBlink, lapType, lapLength } from "./demo-corners.mjs";
 import { SimulationMap, nextExit, structurePreview, structureZone, onTownStreet } from "./simulation-map.js";
 import { FirstDraw } from "./first-draw.mjs";
 import { edgeRelief } from "./surface-roads.mjs";
@@ -557,7 +558,7 @@ function M(e) {
     return (e = (e + Math.imul(e ^ (e >>> 7), 61 | e)) ^ e), ((e ^ (e >>> 14)) >>> 0) / 4294967296;
   };
 }
-var te = (e) => demoBend(e) +
+var te = (e) => demoBend(e) + cityYaw(e) +
   -(2600 / (2 * Math.PI * 1100)) * Math.cos((2 * Math.PI * e) / 2600) -
   (1100 / (2 * Math.PI * 1800)) * Math.cos((2 * Math.PI * e) / 1100 + 1.3);
 var ne = (e) => Math.max(0, 3068 - 26 * e);
@@ -568,7 +569,7 @@ var re = [
 ];
 var ie = 44;
 var ae = 28;
-var le = (e) => demoBend(e,true) +
+var le = (e) => demoBend(e,true) + cityYaw(e,true) +
   Math.sin((2 * Math.PI * e) / 2600) / 1100 + Math.sin((2 * Math.PI * e) / 1100 + 1.3) / 1800;
 var ue = (e) => (1 - Math.cos(Math.PI * Math.max(0, Math.min(1, e)))) / 2;
 var de = (e, t, n, r = 1) => Math.min(ue((e - t) / r), ue((n - e) / r));
@@ -4612,7 +4613,7 @@ var Fg = class {
         if (e.leadBlend > 0.01 && (!l || e.leadBlend > l.leadBlend)) l = { ...e, yaw: u };
         continue;
       }
-      const axles=Ny==="sim" && Number.isFinite(e.demoYaw)
+      const axles=Ny==="sim" && Number.isFinite(e.streetYaw) ? {yaw:e.streetYaw,steer:e.streetSteer} : Ny==="sim" && Number.isFinite(e.demoYaw)
         ? demoAxles(My,e.stationGap,e.demoSide,length) : null;
       if (axles) u=axles.yaw;
       else if (!e.handoff && Number.isFinite(u)) {
@@ -4620,7 +4621,7 @@ var Fg = class {
         this.nextHeadings.set(e.id,u);
       }
       e.lightYaw = i ? u-Math.PI : u;
-      Xe(i ? e.xf + length : e.xf, e.yl, 0, this.pos),
+      Xe(i && !Number.isFinite(e.streetYaw) ? e.xf + length : e.xf, e.yl, 0, this.pos),
         this.q.setFromAxisAngle(this.yAxis, u),
         this.m4.compose(this.pos, this.q, this.scl),
         this.tmpColor.copy(this.bodyColor).lerp(this.leadColor, e.handoff ? 0 : e.bodyBlend ?? e.leadBlend),
@@ -6372,7 +6373,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.0.0";
+const appVersion = "4.1.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6424,7 +6425,7 @@ var ty = new Lm(document.getElementById(`view`), ey(), {
   },
 });
 var ny = new Qm(ty, ey());
-const streetArms = new Zm(20,ny.lineMat);
+const streetArms = new Zm(40,ny.lineMat);
 streetArms.mesh.visible=false;
 streetArms.mesh.renderOrder=1;
 ty.scene.add(streetArms.mesh);
@@ -7415,7 +7416,14 @@ function kb(e) {
     ny.surface.geometry.setDrawRange(0,Infinity);
   }
   let c = Bv.sample(e, tb.count > 1 ? ob : null, Ob(o));
-  if(Ny==="sim" && My instanceof ge && painted)c=tourTraffic(My,c);
+  if(Ny==="sim" && My instanceof ge && painted)c=tourTraffic(My,c,simulatedScenery);
+  if(n && street && lapType(My.ego.s)===1 && cityGuide(My.ego.s%lapLength)){
+    // The sensor demo drives three parallel tracks. Only the cars actually
+    // sharing the simulated street should illuminate its blind spot panels.
+    const adjacent=side=>c.some(car=>!car.oncoming&&car.opacity>.55&&car.xf>-9&&car.xf<2 &&
+      Math.abs(car.yl-side*3.5)<1.35&&Math.cos(car.streetYaw??car.demoYaw)>.9);
+    n={...n,leftBlindspot:adjacent(1),rightBlindspot:adjacent(-1)};
+  }
   const liveRoad = Ny === "live" && My?.state === "live" && !My.paused;
   // A missing speed sample cannot establish a standstill for video trials.
   const stopped = liveRoad && n?.speedKnown && Math.abs(n.vEgo) <= .25 && streamAge("carState", e) < 500;
@@ -7649,6 +7657,7 @@ function kb(e) {
     now: modelClock, driving: !r && !h && !Ty.reverse && carStateAge < 500 && forwardGear,
     changing: changingLanes, guideCount: null,
     bus: laneGuide?.bus,
+    demo: street && lapType(My.ego.s)===1 ? cityGuide(My.ego.s%lapLength) : null,
     arrows: laneGuide?.arrows,
   }, hd);
   const branch = mapScenery.placed.visible && !mapScenery.underground ? mapScenery.guide.state : null;
