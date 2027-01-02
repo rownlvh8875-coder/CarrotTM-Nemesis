@@ -3797,7 +3797,8 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
       const lineHalf=n*(1+(this.divider===true ? .35:0)*i[t]);
       const blue = this.busGuide && measured[t] && i[t]<.01 && a.prob>=.72 &&
         busDivider(this.busGuide,roadLaneStatus.held,roadLaneStatus.result,t);
-      this.lines.setRibbon(t, o, lineHalf, lineHalf, c, (e,x) => s * ribbonFade[e]*endPaint(x,Z[o.count-1])*junctionFade(this.crossOpening,this.turnMask,t,x,a.prob)*sideStreetFade(this.branchOpening,t,x,a.prob),
+      const margin=blue?lineHalf*1.18:lineHalf;
+      this.lines.setRibbon(t, o, margin, margin, c, (e,x) => s * ribbonFade[e]*endPaint(x,Z[o.count-1])*junctionFade(this.crossOpening,this.turnMask,t,x,a.prob)*sideStreetFade(this.branchOpening,t,x,a.prob),
         blue ? (_,x)=>this.busMix.copy(c).lerp(this.busTint,.84*(1-Ym(16,32,x))) : null);
     }
     const widthPath=this.coast && e.path?.xf.length>1 ? (this.widthPath=Jm(e.path,Z,this.widthPath)) : null;
@@ -6412,7 +6413,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.31.0";
+const appVersion = "4.32.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

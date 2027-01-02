@@ -1370,6 +1370,32 @@ export function groundDetail(engine,item,scale) {
     const colors=pos.map((_,i)=>fill[i%3]);
     const idx=Array.from(top.index.array);
     top.dispose();
+    if(item.radius>0 && !item.demoGarden && idx.length<=144){
+      // Work in triangulated space: each lip stays inside its face,
+      // including concave islands. Interior diagonals have two owners.
+      const boundary=new Map();
+      for(let k=0;k<idx.length;k+=3) for(let j=0;j<3;j++){
+        const a=idx[k+j], b=idx[k+(j+1)%3], c=idx[k+(j+2)%3];
+        const key=Math.min(a,b)*65536+Math.max(a,b);
+        boundary.set(key,boundary.has(key)?null:[a*3,b*3,c*3]);
+      }
+      for(const face of boundary.values()){
+        if(!face)continue;
+        const [a,b,c]=face;
+        const dx=pos[b]-pos[a], dz=pos[b+2]-pos[a+2];
+        const len=Math.hypot(dx,dz);
+        if(len*scale<.22)continue;
+        const altitude=Math.abs(dx*(pos[c+2]-pos[a+2])-dz*(pos[c]-pos[a]))/len;
+        if(altitude*scale<.08)continue;
+        const fraction=Math.min(.28,.145/(scale*altitude)), base=pos.length/3;
+        for(const v of [a,b])for(const f of [0,fraction]){
+          pos.push(pos[v]+f*(pos[c]-pos[v]),f?.15:.164,pos[v+2]+f*(pos[c+2]-pos[v+2]));
+          const light=f?.49:.78;
+          colors.push(light,light,light*.96);
+        }
+        idx.push(base,base+1,base+2,base+1,base+3,base+2);
+      }
+    }
     for(const ring of item.rings) for(let i=0;i<ring.length;i++){
       const a=ring[i],b=ring[(i+1)%ring.length];
       if(a[0]===b[0] && a[1]===b[1]) continue;

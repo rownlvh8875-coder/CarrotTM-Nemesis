@@ -64,3 +64,17 @@ test("a shared crop cannot vote for two bodies or suppress radar positions",()=>
  hidden.clear();b.cost=.96;maskTwinCrops(rows,hidden);
  assert.deepEqual([...hidden],[2]);assert.equal(a.cost,.3);
 });
+
+import {groundDetail} from "../www/assets/map-scenery.js";
+import {co as Geometry,Xa as Attribute,Ic as Shape,xl as ShapeGeometry} from "../www/assets/three-runtime.js";
+test("island rim follows a concave footprint and never crosses the unpaved notch",()=>{
+ const g=groundDetail({Geometry,Attribute,Shape,ShapeGeometry},{kind:"island",center:[0,0],radius:6,rings:[[[0,0],[6,0],[6,2],[2,2],[2,6],[0,6],[0,0]]]},1);
+ const p=g.attributes.position;
+ let rim=0;
+ for(let i=0;i<p.count;i++){
+   if(p.getY(i)>.145)rim++;
+   assert.ok(p.getX(i)<=2.001 || -p.getZ(i)<=2.001);
+ }
+ assert.equal(rim,24);
+ g.dispose();
+});
