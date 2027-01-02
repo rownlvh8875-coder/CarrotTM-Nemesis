@@ -4338,7 +4338,7 @@ var Pg = class {
   setTemplate(e, t) {
     for (let e of [...this.meshes, ...this.wheelMeshes])
       this.scene.remove(e), e.geometry.dispose(), e.dispose?.();
-    (this.meshes = []), (this.wheelMeshes = []), (this.length = e.length);
+    (this.meshes = []), (this.wheelMeshes = []), (this.length = e.length), (this.height = e.height);
     let n = this.spin ? Eg(e,true) : null;
     this.wheelbase=n ? Math.abs(n.sites[2].z-n.sites[0].z) : 0;
     (this.sites = n ? n.sites : []), n && (this.radius = n.sites[0].r);
@@ -4549,7 +4549,7 @@ var Fg = class {
       o.set(e.id, f),
         typed ? typed.batch.write(typed.count++, this.m4, e.opacity, this.tmpColor, f, steer) :
           r || this.near.write(s++, this.m4, e.opacity, this.tmpColor, f, steer),
-        e.leadBlend > 0.01 && (!l || e.leadBlend > l.leadBlend) && (l = { ...e, yaw: u });
+        e.leadBlend > 0.01 && (!l || e.leadBlend > l.leadBlend) && (l = { ...e, yaw: u, bodyHeight: typed?.batch.height ?? this.near.height ?? d.CAR_DIMS.height, bodyLength:length });
     }
     for (const item of this.typed.values()) item.batch.commit(item.count);
     const priorHeadings=this.headings;
@@ -5328,7 +5328,7 @@ var y_ = class {
     const visible = e && e.x>=0 && e.x<=frame?.viewWidth &&
       e.y>=0 && e.y<=frame.viewHeight;
     if (t == null || n < 0.05 || !visible) {
-      this.leadAnchor=null;
+      this.leadAnchor=null; this.leadAbove=false;
       g_(card, !0), this.lead.reset(), (this.leadText = ``);
       return;
     }
@@ -5346,13 +5346,15 @@ var y_ = class {
     if (e && frame) {
       // The projection scratch vector is reused by the next draw.
       const anchor=this.leadAnchor??={};
+      if (anchor.frame?.trackId!==frame.trackId) this.leadAbove=false;
       anchor.x=e.x;anchor.y=e.y;anchor.frame=frame;
       this.alignLeadTag();
     }
   }
   alignLeadTag(){
     const {x,y,frame}=this.leadAnchor, card=this.el.leadTag;
-    const at=leadSpot({x,y,...this.leadSize,...frame,dpr:window.devicePixelRatio||1});
+    const at=leadSpot({x,y,...this.leadSize,...frame,wasAbove:this.leadAbove,dpr:window.devicePixelRatio||1});
+    this.leadAbove=at.above===true;
     const transform=`translate3d(${at.x}px, ${at.y}px, 0px)`;
     if(card.style.transform!==transform)card.style.transform=transform;
   }
@@ -6246,7 +6248,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.67.0";
+const appVersion = "3.68.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7209,7 +7211,22 @@ function updateWeatherLine(now) {
   const text = at?.label ? `날씨: ${at.label} ${Math.round(at.tempC)}°C · ${at.timeText} 기준 · Open-Meteo.com (CC BY 4.0)` : "";
   if (weatherLine.textContent !== text) weatherLine.textContent = text;
 }
+const roofPoint=new W(), roofPixel={};
+function leadRoof(car){
+  if (!(car.bodyHeight>0 && car.bodyLength>0)) return null;
+  // Same rear-bumper origin as the traffic mesh. Include the high front
+  // edge for vans and trucks and use independent projection scratch space.
+  let top=Infinity;
+  for (let i=0;i<2;i++){
+    const depth=i*car.bodyLength;
+    Xe(car.xf+depth*Math.cos(car.yaw),car.yl+depth*Math.sin(car.yaw),car.bodyHeight,roofPoint);
+    const p=ty.project(roofPoint,roofPixel);
+    if(p) top=Math.min(top,p.y);
+  }
+  return Number.isFinite(top)?top:null;
+}
 function projectHeldLead(lead,frame) {
+  frame.roof=null;
   frame.viewWidth=ty.width;
   frame.viewHeight=ty.height;
   frame.egoTop=ty.egoTop(hy.dims);
@@ -7486,7 +7503,7 @@ function kb(e) {
             // Colour only a distance the radar has just measured, never an estimate.
             measured: !h && !f.rangeOnly && !f.handoff && !!f.observation?.radar && !f.observation.lost &&
               e - f.observation.last < 300,
-          }, e), { trackId:f.id, yl:f.yl, viewWidth: ty.width, viewHeight:ty.height, egoTop: ty.egoTop(hy.dims) }))
+          }, e), { trackId:f.id, roof:leadRoof(f), yl:f.yl, viewWidth: ty.width, viewHeight:ty.height, egoTop: ty.egoTop(hy.dims) }))
       : (xy.approach.reset(), h || T || Ty.reverse ? xy.presence.reset() : 0, xy.placeLeadTag(null)),
     e - Cb > 50 &&
       ((Cb = e),

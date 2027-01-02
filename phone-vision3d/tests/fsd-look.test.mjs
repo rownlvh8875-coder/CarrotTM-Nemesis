@@ -82,3 +82,14 @@ test("slope shading requires two coherent tangents and rejects pitch alone",()=>
  assert.equal(cue(.5,.5,.25),0);
  assert.equal(gradeCue(null),0);
 });
+
+test("a crowded lead label clears the roof, stays steady over bumps and releases in open space",()=>{
+ const lead={...box,x:206,roof:462};
+ const close=leadSpot({...lead,y:552});
+ assert.equal(close.y+box.height,457);
+ assert.ok(close.above);
+ assert.ok(leadSpot({...lead,y:518,wasAbove:true}).above);
+ assert.equal(leadSpot({...lead,y:518}).y,524);
+ assert.equal(leadSpot({...lead,y:500,wasAbove:true}).y,506);
+ assert.equal(leadSpot({...lead,y:552,roof:null}).y,526);
+});

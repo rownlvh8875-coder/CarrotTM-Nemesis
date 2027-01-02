@@ -64,12 +64,17 @@ export const pathBand = [[1.05, 0], [.94, 1], [.7, .8], [-.7, .8], [-.94, 1], [-
 
 // Top left corner of the distance below the car ahead. x and y is the point on
 // the road under its rear bumper, egoTop the highest pixel of the own car.
-export function leadSpot({ x, y, width, height, viewWidth, egoTop, dpr=1 }) {
+export function leadSpot({ x, y, width, height, viewWidth, egoTop, roof, wasAbove=false, dpr=1 }) {
   const margin = 8;
   const snap = value => Math.round(value*dpr)/dpr;
+  // Prefer the pavement, then clear the roof when the available gap
+  // shrinks. Hysteresis avoids flipping between positions on every bump.
+  const above=Number.isFinite(roof) && roof<y && roof>=height+margin+5 &&
+    egoTop-y < height+(wasAbove ? 18 : 10);
   return {
+    ...(above ? {above:true} : {}),
     x: snap(Math.max(margin, Math.min(viewWidth - width - margin, x - width / 2))),
-    y: snap(Math.min(y + 6, egoTop - height - 4)),
+    y: snap(above ? roof-height-5 : Math.min(y + 6, egoTop - height - 4)),
   };
 }
 
