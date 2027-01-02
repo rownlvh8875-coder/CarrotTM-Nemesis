@@ -105,3 +105,17 @@ test("glass wall posts use the existing facade coordinates with distance filteri
  assert.match(s.vertexShader,/vFacade=facade/);
  assert.match(s.fragmentShader,/fwidth\(vFacade.xy\)/);
 });
+
+import {nextLiningCut} from "../www/assets/passage-layer.js";
+test("portal cuts put the resolution on the occupied bend without exceeding 30 bays",()=>{
+ for(let start=-24;start<126;start+=.37){
+   let n=0;
+   for(let x=start;x<126;){
+     const to=nextLiningCut(x,126);
+     assert.ok(to>x && to<=126 && ++n<=30);
+     if(x>=-12 && x<42) assert.ok(to-x<=3.001);
+     x=to;
+   }
+ }
+ assert.equal(nextLiningCut(15.1,15.2),15.2);
+});

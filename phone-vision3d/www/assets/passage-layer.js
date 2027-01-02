@@ -45,6 +45,17 @@ export function crown(kind, half, u) {
     ? 4.7 + Math.min(2.3, half * .35) * (1 - u*u) : 4.7;
 }
 
+// Fixed near-field cuts avoid retessellating every bay as a portal moves.
+// 2 rear + 18 close + 10 distant bays fit the original 3600 vertices.
+export function nextLiningCut(x,end) {
+  if (x < -12) return Math.min(end,x < -18 ? -18 : -12);
+  if (x < 42) return Math.min(end,3*(Math.floor(x/3)+1));
+  // Integer fifths prevent an extra near-zero slice at a fractional cut.
+  let i=Math.max(1,Math.floor((x-42)*5/42)+1);
+  if ((210+42*i)/5<=x) i++;
+  return Math.min(end,(210+42*i)/5);
+}
+
 export class PassageLayer {
   constructor(engine, scene) {
     this.badge = document.getElementById('passageStatus');
@@ -127,6 +138,9 @@ export class PassageLayer {
             float sheen = max(0.,1.-abs(edge-2.65)*.51);
             diffuseColor.rgb += vec3(.076,.066,.047)*pool*(1.-.55*daylight)*smoothstep(1.,4.,edge);
             diffuseColor.rgb += vec3(.040,.045,.048)*sheen*sheen*(.3+pool)*(1.-daylight);
+            // Shadow where the ceiling meets the wall, lifted near daylight.
+            float haunch=smoothstep(3.65,4.7,edge)*(1.-.72*daylight);
+            diffuseColor.rgb*=1.-.33*haunch;
             diffuseColor.rgb += stripe * vec3(.17,.19,.20);
             diffuseColor.rgb += stripe * mix(.055,1.0-smoothstep(.02,.04+spread*.4,station),clarity)*vec3(.78,.55,.18);
           }
@@ -286,8 +300,9 @@ export class PassageLayer {
     };
     if (start < end) {
       let a = cross(start);
-      for (let x = start; x < end; x += 5) {
-        const b = cross(Math.min(end, x + 5));
+      for (let x = start; x < end;) {
+        x = profile ? Math.min(end,x+5) : nextLiningCut(x,end);
+        const b = cross(x);
         const wall = covered ? 1 : 0;
         writeQuad(a[0], a[1], b[1], b[0],1,wall,0,height);
         writeQuad(a[3], a[2], b[2], b[3],1,wall,0,height);
