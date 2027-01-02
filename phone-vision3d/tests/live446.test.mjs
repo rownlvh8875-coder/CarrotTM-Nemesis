@@ -14,3 +14,19 @@ test("toll notice follows the matched road only",()=>{
   g.state.unsure=true;assert.equal(g.notice(10),null);
   g.reset();g.update(n,0,98,0,1);assert.equal(g.notice(10),null);
 });
+
+import {furnitureGeometry} from "../www/assets/map-scenery.js";
+import {co as Geometry,Xa as Attribute} from "../www/assets/three-runtime.js";
+const pt=(lat,lon=127)=>({lat,lon});
+const way=(tags,geometry)=>({type:"way",tags,geometry});
+const node=(tags,lat=37.001)=>({type:"node",tags,...pt(lat)});
+const scene=(...elements)=>parseSceneryMap(overpassFeatures({elements}));
+const line=[pt(37),pt(37.001),pt(37.002)];
+test("mapped toll spans the road without invented booths down the centre",()=>{
+ const m=scene(way({highway:"motorway",lanes:"3"},line),node({barrier:"toll_booth"}));
+ const i=m.objects.find(i=>i.kind==="toll");
+ assert.ok(i.span>8);
+ const g=furnitureGeometry({Geometry,Attribute},i,.8);
+ assert.ok(g.attributes.position.array.every(Number.isFinite));
+ assert.equal(scene(way({highway:"primary"},line),node({barrier:"toll_booth"},37.0012)).objects.some(i=>i.kind==="toll"),false);
+});

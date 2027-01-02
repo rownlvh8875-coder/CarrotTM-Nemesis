@@ -114,8 +114,13 @@ export function sceneryObject(kind, closed, rings, height, width) {
 }
 
 // Bridges, the inside of junctions and crossings marked as points. They need the finished road net.
+import {boothSite,boothShape} from "./facilities.mjs";
 export function addRoadLevels(net, objects, count, crossingPoints = []) {
   streetJoints(net);
+  for(const key of net.tolls?.keys()??[]){
+    const site=boothSite(net,key);
+    if(site && objects.length<maxObjects)objects.push({...sceneryObject("toll",false,[[site.point]],5.74,site.span),...site});
+  }
   for (const way of net.ways) {
     if (!way.deck) continue;
     count.bridge++;
@@ -642,6 +647,11 @@ export class SceneryMapLayer {
       shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform float isDusk;')
         .replace('#include <color_fragment>','#include <color_fragment>\n diffuseColor.rgb *= mix(1.,.28,isDusk); if(vColor.r>.94) diffuseColor.rgb+=vec3(.81,.7,.4)*isDusk;');
     };
+    this.canopy=new engine.BasicMaterial({color:0xffffff,vertexColors:true,side:2,transparent:true,forceSinglePass:true,depthWrite:false});
+    this.canopy.onBeforeCompile=shader=>{
+      this.furniture.onBeforeCompile(shader);
+      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a*=smoothstep(14.,30.,1./gl_FragCoord.w);\n#include <opaque_fragment>');
+    };
     this.glassWall = new engine.BasicMaterial({color:0x84b2c6,transparent:true,opacity:.47,depthWrite:false,side:2,forceSinglePass:true});
     this.wall = new engine.StandardMaterial({ roughness: 1, vertexColors: true, side: 2 });
     this.night = { value: 0 };
@@ -729,7 +739,7 @@ export class SceneryMapLayer {
     };
     // Empty and unseen: lets the app prepare every material before the first house, crossing or bridge.
     // The same attributes as the real shapes: the shader depends on them.
-    for (const [material, ...names] of [[this.furniture,'color'], [this.wall, 'color', 'normal', 'facade'], [this.shade, 'color'], [this.road, 'color', 'lay', 'clear'], [this.sidewalk, 'lay', 'clear'], [this.crossing], [this.water,'waterMap'], [this.glassWall,'facade'], [this.sea,'waterMap'], [this.deck, 'color', 'beamSide', 'deckDetail']]) {
+    for (const [material, ...names] of [[this.canopy,'color'],[this.furniture,'color'], [this.wall, 'color', 'normal', 'facade'], [this.shade, 'color'], [this.road, 'color', 'lay', 'clear'], [this.sidewalk, 'lay', 'clear'], [this.crossing], [this.water,'waterMap'], [this.glassWall,'facade'], [this.sea,'waterMap'], [this.deck, 'color', 'beamSide', 'deckDetail']]) {
       const empty = new engine.Geometry();
       const size = name => name === 'deckDetail' || name === 'waterMap' ? 2 : name === 'lay' || material === this.shade && name === 'color' ? 4 : name === 'clear' || name === 'beamSide' ? 1 : 3;
       for (const name of ['position', ...names]) empty.setAttribute(name, new engine.Attribute(new Float32Array(3 * size(name)), size(name)));
@@ -837,7 +847,7 @@ export class SceneryMapLayer {
     // Surface markings must not cross the floor of a tunnel. Retain the
     // surrounding skyline for the open cross-section and the exit view.
     if (this.underground) return item.kind === 'building' && !item.barrier ? 'flat' : null;
-    if (["bank","track","island"].includes(item.kind) || item.stopLine || item.barrier)
+    if (["toll","bank","track","island"].includes(item.kind) || item.stopLine || item.barrier)
       return this.aloft || !this.guide.state || this.guide.state.unsure ? null : 'flat';
     if (item.kind === 'water') return 'flat';
     if (item.kind === 'deck') return this.guide.mode(item.way);
@@ -887,7 +897,7 @@ export class SceneryMapLayer {
       this.city = cityShare(candidates.filter(({ distance, item }) => !item.barrier && distance < 100).map(({ item }) => item), pose.scale);
       this.parkedScan=speed===0 ? {objects,x0,y0,course:pose.course,scale:pose.scale,range,cone,candidates} : null;
     }
-    const budget = { track:low?3:7, bank:low?2:6, island:low?3:7, stop:low?2:6, lamp:low?5:14, rail:low?6:16, water:low?2:6, gore:low?1:3, hatch:low?1:3, deck:low?8:16, patch:low?8:16, crossing:low?6:12, road: low ? 24 : 48, building: low ? 24 : 45, sidewalk: low ? 18 : 32 };
+    const budget = { toll:low?4:12, track:low?3:7, bank:low?2:6, island:low?3:7, stop:low?2:6, lamp:low?5:14, rail:low?6:16, water:low?2:6, gore:low?1:3, hatch:low?1:3, deck:low?8:16, patch:low?8:16, crossing:low?6:12, road: low ? 24 : 48, building: low ? 24 : 45, sidewalk: low ? 18 : 32 };
     const keep = new Set();
     for (const { item, distance } of candidates) {
       if (budget[item.kind] <= 0) continue;
@@ -953,8 +963,8 @@ export class SceneryMapLayer {
         this.origin.add(mesh);this.meshes.set(item,mesh);
         continue;
       }
-      if(item.kind==="lamp"||item.kind==="rail"||item.kind==="stop"){
-        const mesh=new this.engine.Mesh(furnitureGeometry(this.engine,item,pose.scale),this.furniture);
+      if(item.kind==="toll"||item.kind==="lamp"||item.kind==="rail"||item.kind==="stop"){
+        const mesh=new this.engine.Mesh(furnitureGeometry(this.engine,item,pose.scale),item.kind==='toll'?this.canopy:this.furniture);
         mesh.position.set(item.center[0],0,-item.center[1]);
         this.origin.add(mesh);
         this.meshes.set(item,mesh);
@@ -1282,7 +1292,9 @@ export function furnitureGeometry(engine,item,scale) {
     indices.push(base,base+1,base+2,base,base+2,base+3);
   }
   const h=item.height, steel=[.23,.26,.3], cap=[.61,.65,.68];
-  if(item.kind==="stop"){
+  if(item.kind==="toll"){
+    boothShape(quad,item,scale);
+  }else if(item.kind==="stop"){
     if(item.demoCanopy){
       const dx=item.demoCanopy[0]-item.center[0],dz=item.center[1]-item.demoCanopy[1];
       const n=Math.hypot(dx,dz)||1;
