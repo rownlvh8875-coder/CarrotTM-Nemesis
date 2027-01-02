@@ -121,3 +121,15 @@ export function laneBodyYaw(car,length,lanes,at,fallback) {
   }
   return fallback;
 }
+
+// Small low-speed complement to the faster lane-change yaw.
+// pvy is relative to our moving frame. Never derive a full heading from it.
+export function slowTurn(car,length,road){
+ const o=car.observation, v=car.vAbs, y=car.vyl;
+ if(!o?.radar || o.lost || o.roadside || car.handoff || car.marker ||
+   !(v>1.2 && v<8 && Math.abs(road)<.55 && Math.abs(y)>.18 && y*o.vy>0) ||
+   Math.abs(o.vy-y)>1.2)return 0;
+ const gain=Math.min(1,(v-1.2)/1.8,(8-v)/5,(Math.abs(y)-.18)/.42);
+ const limit=length>6?.055:.085;
+ return Math.max(-limit,Math.min(limit,Math.atan2(y,v)*.52))*gain;
+}

@@ -20,7 +20,7 @@ import { TrafficTracker, trafficDefaults } from './traffic-tracker.mjs';
 import { TrafficPlan, sceneVehicles } from './traffic-plan.mjs';
 import { VehicleCamera } from './vehicle-camera.mjs';
 import { RoadUserFigures } from './road-user-figures.mjs';
-import { carFinish, projectedShade, axleAngle, frontSteer, trafficYaw, laneBodyYaw } from "./car-finish.mjs";
+import { carFinish, projectedShade, axleAngle, frontSteer, trafficYaw, laneBodyYaw, slowTurn } from "./car-finish.mjs";
 import { LeadBrake, LeadBrakeGlow } from "./lead-brake.mjs";
 import { CutIn, CutInWay } from "./cut-in.mjs";
 import { kinds, shadeWidth, treeGeometry, paintTree, treeMaterial, uploadTrees } from "./trees.mjs";
@@ -4575,13 +4575,13 @@ var Fg = class {
       const length = typed?.batch.length ?? this.length;
       let i = e.oncoming ?? (e.vAbs < -d.MOVING_ABS_SPEED),
         baseYaw = t(e.xf + length / 2),
-        u = i ? baseYaw + Math.PI : laneBodyYaw(e,length,lanes,Mt,baseYaw) + Nt(e.vyl, e.vAbs);
+        u = i ? baseYaw + Math.PI : laneBodyYaw(e,length,lanes,Mt,baseYaw) + Nt(e.vyl, e.vAbs) + slowTurn(e,length,baseYaw);
       if (e.rangeOnly) {
         // Keep the lead range and ground cue without drawing a car body.
         if (e.leadBlend > 0.01 && (!l || e.leadBlend > l.leadBlend)) l = { ...e, yaw: u };
         continue;
       }
-      if (!i && !e.handoff && Number.isFinite(u)) {
+      if (!e.handoff && Number.isFinite(u)) {
         u = trafficYaw(this.headings.get(e.id),u,n,length);
         this.nextHeadings.set(e.id,u);
       }
@@ -6310,7 +6310,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.81.0";
+const appVersion = "3.82.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
