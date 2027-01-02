@@ -1,3 +1,4 @@
+import {relocation} from "./live-depth.mjs";
 // One steady position for the map. The comma can supply two that disagree by
 // metres and degrees; changing between them moves every building at once.
 // Latitude and longitude follow the drawn point: tunnels start from them.
@@ -14,6 +15,7 @@ export class SteadyPose {
   constructor() { this.reset(); }
 
   reset() {
+    this.pendingJump=null;
     this.shown = null;
     this.wasMoving = false;
     this.source = null;
@@ -42,7 +44,7 @@ export class SteadyPose {
     if (usable.length) this.freshAt = Math.max(this.freshAt, own || !moving ? now : this.freshAt);
 
     // Standing still, nothing outside the car moves either.
-    if (!moving) {
+    if (!moving && !this.pendingJump) {
       if (now - this.freshAt > STEADY.parkedHoldMs) {
         this.reset();
         return null;
@@ -78,9 +80,17 @@ export class SteadyPose {
         ? Math.sign(delta) * Math.min(Math.abs(delta), Math.abs(yaw) * dt) : 0;
     const carried = forward(advance ? { ...this.shown, course:this.shown.course + advance/2 } : this.shown, step);
     carried.course += advance/2;
-    if (!target) return this.shown = carried;
+    if (!target) {
+      this.shown=carried;
+      return this.pendingJump ? null : carried;
+    }
     const off = Math.hypot(target.x - carried.x, target.y - carried.y) * target.scale;
-    if (off > STEADY.snapM) return this.shown = target;
+    if (off > STEADY.snapM) {
+      this.pendingJump=relocation(this.pendingJump,target,now,Number.isFinite(speed)?Math.max(0,speed):0);
+      if(this.pendingJump){this.shown=carried;return null;}
+      return this.shown=target;
+    }
+    this.pendingJump=null;
     // Slide onto the measured position instead of stepping to it.
     const share = 1 - Math.exp(-dt / STEADY.settleS * (1 + Math.min(4, off / 4)));
     return this.shown = { ...moved(target, carried.x + (target.x - carried.x) * share, carried.y + (target.y - carried.y) * share),
