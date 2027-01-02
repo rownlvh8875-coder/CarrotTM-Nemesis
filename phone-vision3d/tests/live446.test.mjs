@@ -42,3 +42,14 @@ test("split ramps climb continuously in either point order",()=>{
  assert.ok(path.find(p=>p[1]===-14)[2]>.8);
  assert.ok(path.every((p,i)=>!i||p[2]>=path[i-1][2]));
 });
+
+test("a looping ramp reaches the lower deck only at a real join",()=>{
+ const n=new RoadNet();
+ const high=road(n,[[0,0],[40,0],[40,40],[0,40]],{...bridge,layer:"2"});
+ road(n,[[-30,0],[0,0]],bridge);
+ const p=deckPath(n,high,1);
+ assert.equal(p[0][4],1);assert.equal(p.at(-1)[4],0);
+ assert.ok(p.length>20 && p.every((v,i)=>!i||v[4]<=p[i-1][4]));
+ road(n,[[0,0],[0,-40]],bridge);
+ assert.equal(deckPath(n,high,1)[0].length,4);
+});

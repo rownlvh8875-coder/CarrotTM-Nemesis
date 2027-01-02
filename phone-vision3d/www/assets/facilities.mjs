@@ -64,3 +64,31 @@ export function rampRun(net,first,scale){
   }
   return {w:{...first.w,points,keys},index:0,step:1};
 }
+
+// Interpolate a one-level change along the surveyed arc, never between
+// two roads that only cross in projection.
+export function stackProfile(net,way,path,scale){
+  if(!way.link || way.level<2 || way.level>3)return path;
+  const lower=i=>{
+    const key=way.keys.at(i),other=net.nodes.get(key).filter(n=>n.way!==way);
+    return net.arms(key)===2 && other.length===1 && other[0].way.deck &&
+      other[0].way.level===way.level-1 && !other[0].way.vague;
+  };
+  const start=lower(0),end=lower(-1);
+  if(!start && !end)return path;
+  let length=0;
+  const samples=[[...path[0],0]];
+  for(let i=1;i<path.length;i++){
+    const a=path[i-1],b=path[i],d=Math.hypot(b[0]-a[0],b[1]-a[1])*scale;
+    const steps=Math.max(1,Math.min(32,Math.ceil(d/5)));
+    for(let k=1;k<=steps;k++)samples.push([...a.map((v,j)=>v+(b[j]-v)*k/steps),length+d*k/steps]);
+    length+=d;
+  }
+  const reach=Math.min(88,length/(start&&end?2:1));
+  if(reach<32)return path;
+  for(const p of samples){
+    const t=Math.min(1,(start&&end?Math.min(p[4],length-p[4]):start?p[4]:length-p[4])/reach);
+    p[4]=1-t*t*(3-2*t);
+  }
+  return samples;
+}

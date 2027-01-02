@@ -393,7 +393,7 @@ export class RoadGuide {
 }
 
 // The mapped bridge, and up to 45 m of the road joined to each end, coming down.
-import {surfaceNode,rampRun} from "./facilities.mjs";
+import {surfaceNode,rampRun,stackProfile} from "./facilities.mjs";
 export function deckPath(net, way, scale) {
   let points = way.points.map(p => [p[0], p[1], 1, 1]);
   for (const end of [0, way.points.length - 1]) {
@@ -432,7 +432,7 @@ export function deckPath(net, way, scale) {
     }
     points = end ? points.concat(tail) : tail.reverse().concat(points);
   }
-  return points;
+  return stackProfile(net,way,points,scale);
 }
 
 export function deckSections(points, scale) {
@@ -477,7 +477,7 @@ export function deckGeometry(engine, item) {
   for (let i = 0; i < path.length; i++) {
     const a = path[i-1] ?? item.prior ?? path[i], b = path[i+1] ?? item.next ?? path[i];
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / length, ny = (b[0] - a[0]) / length;
-    const p = path[i], top = p[2] * (rise + .9), low = Math.max(0,top-.9);
+    const p = path[i], top = p[2] * (rise + .9 - (p[4]??0)*deckHeight), low = Math.max(0,top-.9);
     const lip = .8*Math.min(1, p[2]*6);
     const radius = half*(p[3] ?? 1);
     const inner = 1-railInset(radius*(item.way?.scale || 1));
@@ -499,7 +499,7 @@ export function deckGeometry(engine, item) {
   // Only build bases and bearing caps on explicitly mapped supports.
   const profile = [[0,.87,.50],[.28,.87,.76],[.42,.74,.96],
     [rise-1.04,.74,1],[rise-.22,1.46,.58],[rise+.42,1.46,.38]];
-  if (item.raise === 1) for (const [x,y] of item.piers ?? []) {
+  if (item.raise === 1 && !path.some(p=>p[4]>0)) for (const [x,y] of item.piers ?? []) {
     const base=vertices.length/3;
     for(let k=0;k<8;k++){
       const a=k*Math.PI/4;
