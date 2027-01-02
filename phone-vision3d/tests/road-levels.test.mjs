@@ -238,3 +238,69 @@ test("bridge soffit joints track curved metres and pier seams stay off the carri
     assert.equal(d.getY(i),i>=48?-1:i%16===0||i%16>=7?1:0);
   }
 });
+
+test("a tangent exit takes its side from the continuing curve, not the incoming heading",()=>{
+ const fork=end=>net([[main,[[0,-30],[0,100],[-12,120],[-30,180]]],
+   [{highway:"motorway_link",oneway:"yes"},[[0,100],[0,102],end]]]);
+ const exits=end=>go(fork(end)).state.events.filter(e=>e.type==="exit");
+ assert.equal(exits([-3,122])[0].side,"오른쪽");
+ assert.equal(exits([-20,119])[0].side,"왼쪽");
+ const flat=net([[main,[[0,-30],[0,100],[0,180]]],
+   [{highway:"motorway_link",oneway:"yes"},[[0,100],[0,110],[0,140]]]]);
+ assert.equal(go(flat).state.events.some(e=>e.type==="exit"),false);
+});
+
+test("signals on a parallel street do not mark the main junction",()=>{
+ const n=net([[main,[[0,-50],[0,84],[0,100],[0,200]]],
+   [{highway:"secondary"},[[-80,100],[0,100],[80,100]]],
+   [{highway:"primary"},[[7,20],[7,92],[7,140]]]]);
+ n.signals=[[7,92,"7,92"]];
+ assert.equal(go(n).notice(14).text,"교차로 100 m");
+ n.signals=[[0,84,"0,84"]];
+ assert.equal(go(n).notice(14).text,"신호 교차로 100 m");
+});
+
+test("an ambiguous bridge transition cannot lend its sign to the street below",()=>{
+ const build=deck=>net([[main,[[0,-50],[0,60]]],[{...main,...deck},[[0,60],[0,240]]]]);
+ for(const deck of [{},{bridge:"yes",layer:"1"}]){
+   const n=build(deck);
+   n.signs.set("0,60",{traffic_sign:"KR:133"});
+   assert.equal(go(n).state.events.some(e=>e.type==="panel"),!deck.bridge);
+ }
+});
+
+test("an incoming ramp with a straight final segment retains the actual merge side",()=>{
+ for(const side of [-1,1]){
+   const n=net([[main,[[0,-50],[0,100],[0,240]]],
+    [{highway:"motorway_link",oneway:"yes"},[[side*10,80],[0,99],[0,100]]]]);
+   assert.equal(go(n).state.events.find(e=>e.type==="merge").side,side>0?"오른쪽":"왼쪽");
+ }
+});
+
+test("sideways GPS error does not add travel to signs in either direction",()=>{
+ for(const step of [1,-1]){
+   const way=[[0,-100],[0,10],[0,120]];
+   const n=net([[{highway:"primary",lanes:"4",oneway:step===1?"yes":"-1"},step===1?way:way.reverse()]]);
+   n.signs.set("0,10",{traffic_sign:"KR:133"});
+   for(const x of [0,4,-6]){
+     const sign=go(n,x,7).state.events.find(e=>e.type==="panel");
+     assert.ok(Math.abs(sign.distance-3)<.001);
+   }
+ }
+});
+
+test("a continuous road changes level at the shared endpoint in either direction",()=>{
+ for(const reverse of [false,true]){
+  const path=p=>reverse?p.reverse():p,oneway=reverse?"-1":"yes";
+  const n=net([[{...main,oneway},path([[0,-100],[0,0]])],
+    [{...main,id:"up",oneway,bridge:"yes",layer:"1"},path([[0,0],[0,120]])]]);
+  const g=go(n,0,-5);
+  assert.equal(g.state.level,0);
+  for(const y of [0,1,4]){
+    const s=g.update(n,0,y,0,1);
+    assert.equal(s.level,1);
+    assert.equal(s.unsure,false);
+    assert.notEqual(g.mode(by(n,"up")),"over");
+  }
+ }
+});

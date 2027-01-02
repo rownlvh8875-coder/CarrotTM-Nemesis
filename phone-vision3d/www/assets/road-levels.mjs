@@ -107,6 +107,46 @@ export class RoadNet {
 
 const turn = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
+// Measure both arms the same distance from the node, so a curved
+// main road does not turn a right-hand slip road into a left exit.
+function reach(way,i,step,metres,scale){
+  const start=way.points[i];
+  let a=start, length=0;
+  for(let count=0;count<16;count++){
+    const b=way.points[i+=step];
+    if(!b) break;
+    const dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy)*scale;
+    if(d>0 && length+d>=metres){
+      const t=(metres-length)/d;
+      return [a[0]+dx*t-start[0],a[1]+dy*t-start[1],metres];
+    }
+    length+=d;
+    a=b;
+  }
+  return [a[0]-start[0],a[1]-start[1],length];
+}
+
+function linkSide(way,index,step,branch,i,dir,scale){
+  let a=reach(way,index,step,18,scale), b=reach(branch,i,dir,18,scale);
+  const length=Math.min(a[2],b[2]);
+  if(length<1)return null;
+  if(a[2]>length)a=reach(way,index,step,length,scale);
+  if(b[2]>length)b=reach(branch,i,dir,length,scale);
+  const offset=(a[1]*b[0]-a[0]*b[1])*scale*scale/length;
+  return Math.abs(offset)<.35 ? null : offset>0 ? "오른쪽" : "왼쪽";
+}
+
+function crossingSignal(net,here,point,scale){
+  return net.signals.some(([x,y,key])=>{
+    const metres=Math.hypot(x-point[0],y-point[1])*scale;
+    if(metres>=32)return false;
+    const connected=net.nodes.get(key);
+    if(!connected)return metres<=14;
+    return connected.some(({way,index})=>way.level===0 && !way.deck && !way.link &&
+      here.some(arm=>arm.way===way && Math.abs(arm.index-index)<=6));
+  });
+}
+
 function nearest(way, x, y) {
   let best = null;
   for (let i = 1; i < way.points.length; i++) {
@@ -170,14 +210,20 @@ export class RoadGuide {
     if (bridge) events.push({ type: "bridge", ...bridge, distance: 0, ref: bridge });
     for (let hop = 0; hop < 400 && distance < reachAhead; hop++) {
       const point = way.points[index];
-      distance += Math.hypot(point[0] - at[0], point[1] - at[1]) * scale;
+      // Start the countdown on the matched centreline. A lateral GPS
+      // offset is not extra travel towards a sign, junction or ramp.
+      const back = way.points[index - step];
+      if (hop===0 && Number.isFinite(start.hit.t)) {
+        const remaining = step>0 ? 1-start.hit.t : start.hit.t;
+        distance = remaining*Math.hypot(point[0]-back[0],point[1]-back[1])*scale;
+      } else distance += Math.hypot(point[0]-at[0],point[1]-at[1])*scale;
       line.push(point);
       const sign=net.signs?.get(way.keys[index]);
-      if(sign && way.level===0 && !way.deck && net.arms(way.keys[index])<=2){
+      if(sign && way.level===0 && !way.deck && !way.vague && net.arms(way.keys[index])<=2 &&
+          net.nodes.get(way.keys[index])?.every(node=>node.way.level===0 && !node.way.deck && !node.way.vague)){
         const panel=signReading(sign,step,way.direction);
         if(panel)events.push({type:"panel",distance,point,panel});
       }
-      const back = way.points[index - step];
       const heading = Math.atan2(point[0] - back[0], point[1] - back[1]);
       at = point;
       const here = net.nodes.get(way.keys[index]) ?? [];
@@ -191,9 +237,9 @@ export class RoadGuide {
         }
         // The far end of a one-way link that joins this road.
         if (other.link && !way.link && other.direction && !net.exits(other, i).length) {
-          const from = other.points[i - other.direction];
-          const side = (from[0] - point[0]) * Math.cos(heading) - (from[1] - point[1]) * Math.sin(heading);
-          if (/^(motorway|trunk)_link$/.test(other.kind)) events.push({ type: "merge", distance, side: side > 0 ? "오른쪽" : "왼쪽" });
+          const from=linkSide(way,index,-step,other,i,-other.direction,scale);
+          if (from && /^(motorway|trunk)_link$/.test(other.kind))
+            events.push({ type:"merge", distance, side:from==="오른쪽" ? "왼쪽" : "오른쪽" });
         }
       }
       let chosen = null;
@@ -203,13 +249,18 @@ export class RoadGuide {
         chosen = next[0];
         if (chosen && (Math.abs(chosen.angle) > .7 || next[1] && cost(next[1]) - cost(chosen) < .12)) chosen = null;
       }
-      for (const n of next) if (n !== chosen && n.way.link && !way.link && (last || n.way.direction))
-        events.push({ type: "exit", distance, side: n.angle > 0 ? "오른쪽" : "왼쪽", point, refText:n.way.targetRef, destination: n.way.destination,
+      for (const n of next) if (n !== chosen && n.way.link && !way.link && (last || n.way.direction)) {
+        if(last && (!chosen || chosen.way.link)) continue;
+        const side=last ? linkSide(chosen.way,chosen.index,chosen.step,n.way,n.index,n.step,scale)
+                        : linkSide(way,index,step,n.way,n.index,n.step,scale);
+        if (!side) continue;
+        events.push({ type: "exit", distance, side, point, refText:n.way.targetRef, destination: n.way.destination,
           major: /^(motorway|trunk)_link$/.test(n.way.kind) || !!n.way.destination });
-      const crossing = here.some(({ way: o }) => o !== way && o !== chosen?.way && !o.link && !o.minor);
+      }
+      const crossing = here.some(({ way: o }) => o.level===way.level && !o.deck && o !== way && o !== chosen?.way && !o.link && !o.minor);
       if (crossing && !way.link && way.level === 0 && net.arms(way.keys[index]) >= 3 &&
           !events.some(e => e.type === "junction" && distance - e.distance < 45)) events.push({ type: "junction", distance,
-          signal: net.signals.some(s => Math.hypot(s[0] - point[0], s[1] - point[1]) * scale < 32) });
+          signal: crossingSignal(net,here,point,scale) });
       if (!last) { index += step; continue; }
       if (!chosen) break;
       if (bridge && !chosen.way.deck) { bridge.end = distance; bridge = null; }
@@ -229,12 +280,35 @@ export class RoadGuide {
     if (net !== this.net) { this.net = net; this.way = null; this.trail = []; this.state = null; }
     this.modes.clear();
     const found = net ? this.match(net, x, y, course, scale) : [];
-    const best = found[0];
+    let best = found[0], passed = null;
+    // The last vertex belongs to both ways. Once the projection reaches
+    // the end, release the prior level only for one continuous road.
+    if (found.length>1) for(const candidate of found) {
+      const {way,hit,step}=candidate;
+      const end=step===1 ? hit.index===way.points.length-2 && hit.t===1 : hit.index===0 && hit.t===0;
+      if(end){
+        const key=step===1?way.keys.at(-1):way.keys[0];
+        const joins=net.nodes.get(key);
+        const other=joins?.length===2 && joins.find(node=>node.way!==way);
+        if(other && other.way.level!==way.level && !way.vague && !other.way.vague &&
+           way.level>=0 && other.way.level>=0){
+          const next=found.find(c=>c.way===other.way && c.raw<=candidate.raw+1.5 &&
+            (c.step===1 ? other.index===0 && c.hit.index===0 :
+             other.index===c.way.points.length-1 && c.hit.index===other.index-1));
+          if(next && (candidate===best || next===best) && Math.abs(turn(hit.heading+(step<0?Math.PI:0),
+              next.hit.heading+(next.step<0?Math.PI:0)))<.35){
+            passed=candidate;
+            best=next;
+            break;
+          }
+        }
+      }
+    }
     if (!best) { this.way = null; this.state = null; this.trail.length = 0; return null; }
     const ahead = this.follow(net, best, x, y, scale);
     // Another road at another height, just as near and in the same direction.
     // Do not re-enable a deck after only one scan at the edge of a stacked road.
-    const uncertain = best.way.vague || found.some(other => other !== best && other.way.level !== best.way.level &&
+    const uncertain = best.way.vague || found.some(other => other !== best && other !== passed && other.way.level !== best.way.level &&
       !ahead.route.has(other.way) && other.raw < best.raw + doubt);
     const unsure = uncertain || (this.state?.uncertain === true &&
       this.state.way === best.way && Math.hypot(x-this.state.x,y-this.state.y)*scale<25);

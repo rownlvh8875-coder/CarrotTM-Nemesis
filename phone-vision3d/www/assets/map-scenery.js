@@ -353,7 +353,10 @@ export function parseSceneryMap(input) {
       if (objects.length > maxObjects) throw new Error('건물·보도가 너무 많습니다. 주행할 구역을 나눠 가져오세요.');
     }
   }
-  if (origin) net.signals = signals.map(([lon, lat]) => mercator(lon, lat)).map(([x, y]) => [x - origin[0], y - origin[1]]);
+  if (origin) net.signals = signals.map(point => {
+    const [x,y]=mercator(...point);
+    return [x-origin[0],y-origin[1],point.join()];
+  });
   addRoadLevels(net, objects, count, crossingPoints);
   if (origin && piers.length) assignPiers(objects, piers.map(([lon,lat])=>{
     const [x,y]=mercator(lon,lat);
