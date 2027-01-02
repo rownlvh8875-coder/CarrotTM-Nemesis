@@ -32,6 +32,7 @@ import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
 import { leadEnvelope } from "./drive-view.mjs";
+import {settleWidth} from "./live-detail.mjs";
 import {accessView,restBody,garageSignal} from "./facilities.mjs";
 import { fitDrawingBuffer, lensTransition, wearSection, trafficMotion, divergingMask, junctionFade, doubleBend, regainEdge, busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
 import { vehicleSky, duskLook, duskAmount } from "./dusk.mjs";
@@ -3814,6 +3815,7 @@ wearAt=trackCoord; vFlow = vec2(-position.z, -position.x); railY=position.y; roa
     for (let t = 0; t < 2; t += 1) {
       let n = e.edges[t];
       if (!n || n.xf.length < 2 || !(n.std < 2.5)) {
+        if(this.widthMemory?.[t]?.relative)this.widthMemory[t].relative.fill(0);
         regainEdge(this.widthMemory?.[t],null,widthPath,t===0?1:-1,frameDt);
         this.shoulders[t].fill(NaN);
         this.lines.hide(4 + t);
@@ -3826,6 +3828,7 @@ wearAt=trackCoord; vFlow = vec2(-position.z, -position.x); railY=position.y; roa
       settleEdge(r, Ny==="live" && measured[anchor] && e.lanes[anchor]?.xf.length>1 &&
         e.lanes[anchor].prob>=.5 ? this.rsLanes[anchor] : null,
         this.shoulders[t],frameDt,t===0?1:-1);
+      settleWidth(this.widthMemory?.[t],r,widthPath,t===0?1:-1,n.std,frameDt);
       regainEdge(this.widthMemory?.[t],r,widthPath,t===0?1:-1,frameDt);
       this.lines.setRibbon(4 + t, r, o, o, this.edgeColor, (e, x) => i * ribbonFade[e] * endPaint(x,Z[r.count-1]) * (1 - 0.8 * this.openings[t][e]));
     }
@@ -6426,7 +6429,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.46.0";
+const appVersion = "4.47.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
