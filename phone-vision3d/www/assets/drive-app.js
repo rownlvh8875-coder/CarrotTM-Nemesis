@@ -88,7 +88,7 @@ import {
 } from "./three-runtime.js";
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate, portalLight, portalAdapt, enclosedVerge } from "./passage-layer.js";
-import { citySection, streetFrame, castCars, straightPath, bendBuffer } from "./demo-street.mjs";
+import { citySection, streetFrame, tourTraffic, tourBend, straightPath, bendBuffer } from "./demo-street.mjs";
 import { DemoCrossing, demoTurn, demoBend, demoPace, demoBlink, lapType, lapLength } from "./demo-corners.mjs";
 import { SimulationMap, nextExit, structurePreview, structureZone, onTownStreet } from "./simulation-map.js";
 import { FirstDraw } from "./first-draw.mjs";
@@ -6356,7 +6356,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.91.0";
+const appVersion = "3.92.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7396,7 +7396,7 @@ function kb(e) {
     ny.surface.geometry.setDrawRange(0,Infinity);
   }
   let c = Bv.sample(e, tb.count > 1 ? ob : null, Ob(o));
-  if(street)c=castCars(My);
+  if(Ny==="sim" && My instanceof ge && painted)c=tourTraffic(My,c);
   const liveRoad = Ny === "live" && My?.state === "live" && !My.paused;
   // A missing speed sample cannot establish a standstill for video trials.
   const stopped = liveRoad && n?.speedKnown && Math.abs(n.vEgo) <= .25 && streamAge("carState", e) < 500;
@@ -7518,7 +7518,8 @@ function kb(e) {
     !ty.driveOrbit.touching && laneClock>=ty.driveOrbit.manualUntil &&
     Number.isFinite(viewSpeed) && laneDisplay.fresh(modelClock);
   const inChange=autoView && laneChangeActive(laneClock);
-  const pathBend = autoView && eb.count>2 && !inChange ? curvePreview(sb,viewSpeed,Z[eb.count-1]) : 0;
+  const pathBend = autoView && eb.count>2 && !inChange ?
+    (street ? tourBend(My,viewSpeed) : curvePreview(sb,viewSpeed,Z[eb.count-1])) : 0;
   const measuredYaw=passageYawRate(zv.get("livePose"),zv.age("livePose",laneClock));
   const bend=autoView && !inChange ? fusedBend(pathBend,viewSpeed,
     zv.get("carState")?.steeringAngleDeg,Oy.steerRatio || 15,
@@ -7541,7 +7542,10 @@ function kb(e) {
   if(Math.abs(ty.camera.zoom-zoom)>.00015){
     ty.camera.zoom=zoom;ty.camera.updateProjectionMatrix();
   }
-  ty.updateCamera(t, ab(tb, 10), ab(tb, d.CAMERA.lookAhead));
+  // Sample the same centreline as the demonstration road, including
+  // the portion that curves beyond the forward sensor model.
+  ty.updateCamera(t, street ? My.toEgo(My.ego.s+10,0).yl : ab(tb,10),
+    street ? My.toEgo(My.ego.s+d.CAMERA.lookAhead,0).yl : ab(tb,d.CAMERA.lookAhead));
   let T = ty.showcase > 0.5;
   const forwardGear = ["D", "S", "L", "B", "E", "M"].includes(n?.gear);
   const roadActive =

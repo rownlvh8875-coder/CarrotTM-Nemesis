@@ -43,3 +43,56 @@ test('all four arms and guide lines remain finite across chunk boundaries',()=>{
     assert.equal(extra.mesh.visible,x<455);
   }
 });
+
+import {tourWeight,tourTraffic,tourBend} from '../www/assets/demo-street.mjs';
+
+test('tour transitions join equal sensor IDs without duplicating cars or moving the tracker',()=>{
+  const sim={ego:{s:L,v:23},leadAgent(){return this.agents[0]},
+    toEgo(s,d){return {xf:s-this.ego.s,yl:d,th:0}},
+    agents:[{demoId:'r3',d:0,v:22},{demoId:'r7',d:3.5,v:25}]};
+  const tracks=[{sensorId:'r3',id:'v9',xf:12.5,yl:.25,opacity:1,leadBlend:1,bodyBlend:1}];
+  for(const base of [0,650]){
+    let last;
+    for(let j=0;j<=100;j++){
+      sim.ego.s=L+base+.4*j;
+      sim.agents.forEach((a,i)=>a.s=sim.ego.s+12+5*i);
+      const list=tourTraffic(sim,tracks);
+      assert.equal(list.filter(c=>c.sensorId==='r3').length,1);
+      const car=list.find(c=>c.sensorId==='r3'), opacity=list.find(c=>c.sensorId==='r7')?.opacity??0;
+      if(last){
+        assert.ok(Math.abs(last.x-car.xf)<.01);
+        assert.ok(Math.abs(last.opacity-opacity)<.016);
+      }
+      last={x:car.xf,opacity};
+    }
+  }
+  assert.equal(tracks[0].xf,12.5);
+  assert.equal(tourWeight(220),0);
+  assert.equal(tourWeight(L+220),1);
+});
+
+test('turn preview is continuous and has the correct sign on both exits',()=>{
+  const sim={ego:{s:L},toEgo(s){return {th:demoBend(s)}}};
+  let last=0;
+  for(let i=140;i<=370;i+=.1){
+    sim.ego.s=L+i;
+    const yaw=tourBend(sim,7);
+    assert.ok(Math.abs(yaw-last)<.005);
+    if(i>198&&i<221)assert.ok(yaw>.25);
+    if(i>305&&i<328)assert.ok(yaw<-.25);
+    last=yaw;
+  }
+  assert.equal(tourBend(sim,0),0);
+});
+
+test('simulated position lock respects missing, range-only and handoff records',()=>{
+  const sim={ego:{s:20},agents:[{s:40,d:3.5,demoId:'r1'}],toEgo(s,d){return {xf:s-20,yl:d}}};
+  const car={sensorId:'r1',xf:18,yl:3.4};
+  const list=[car,{...car,handoff:true},{...car,marker:true},{...car,rangeOnly:true},{...car,sensorId:'missing'}];
+  const result=tourTraffic(sim,list);
+  assert.equal(result[0].xf,20);
+  assert.equal(result[0].yl,3.5);
+  assert.deepEqual(result.slice(1),list.slice(1));
+  assert.equal(car.xf,18);
+  assert.deepEqual(tourTraffic(sim,[]),[]);
+});

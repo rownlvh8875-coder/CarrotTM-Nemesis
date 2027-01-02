@@ -44,12 +44,22 @@ export function armPose(map,pose,edge){
     th:map.roadHeading(edge)-heading};
 }
 
+// Repeated identical vertices produce zero-area triangles at strip ends.
+function closeStrip(mesh,first,end){
+  if(!mesh.pos || first>=end)return;
+  const a=mesh.pos,start=first*3;
+  const x=a[start-3],y=a[start-2],z=a[start-1];
+  for(let i=start;i<end*3;i+=3){a[i]=x;a[i+1]=y;a[i+2]=z;}
+}
+
 export function streetFrame(road,sim,count,extra,map){
   const s=sim.ego.s;
   const city=lapType(s)===1 && s%lapLength<455;
   const base=s-s%lapLength, surface=road.surface,lines=road.lines;
   const asphalt=road.surfaceColor, white=road.laneColor;
   const start=Math.floor(s/2)*2-26;
+  const finalMark=20*5;
+  const activeRows=Math.min(count,finalMark);
   surface.mesh.visible=true;
   // Reuse the six kerb strips as four intersection arms; no new surface draw.
   surface.geometry.setDrawRange(0,(city?5:1)*(count-1)*6);
@@ -99,27 +109,87 @@ export function streetFrame(road,sim,count,extra,map){
     // at their centres, avoid stretched triangular points on bends.
     for(let lane=0;lane<2;lane++){
       const k=(16+lane)*count*2;
-      for(let i=0;i<count;i++){
-        const mark=Math.min(19,Math.floor(i/5)), part=i%5;
+      for(let i=0;i<activeRows;i++){
+        const mark=Math.floor(i/5), part=i%5;
         const at=base+(mark<10?220:327)-27+6*(mark%10);
         const d=at+Math.sign(part-2);
         const point=sim.toEgo(d,0);
-        const width=part===0||part===4||i>=100?0:.068;
+        const width=part===0||part===4?0:.068;
         const alpha=Math.min(1,Math.max(0,(155-(d-s))/38))* .74;
         pair(extra,k+i*2,point,Math.sin(point.th),Math.cos(point.th),
           lane===0?1.75:-1.75,width,.023,white,alpha);
       }
+      closeStrip(extra,k+activeRows*2,k+count*2);
     }
     for(let n=0;n<2;n++){
       const station=base+(n===0?183:290);
       const k=(18+n)*count*2;
-      for(let i=0;i<count;i++){
+      // The stop bar is one quad. Collapse unused vertices at its
+      // trailing corner instead of projecting the same point 100 times.
+      for(let i=0;i<2;i++){
         const point=sim.toEgo(station+(i===0?-.18:.18),0);
         const alpha=Math.min(1,Math.max(0,(145-(station-s))/30));
         pair(extra,k+i*2,point,Math.sin(point.th),Math.cos(point.th),0,5.25,.022,white,alpha);
       }
+      closeStrip(extra,k+4,k+count*2);
     }
     extra.commit();
   }
   surface.commit();lines.commit();
+}
+
+// Give the two render paths an overlap on the straight approach and
+// departure. The simulator still emits radar frames for tracker diagnostics.
+export function tourWeight(s){
+  if(!lapType(s))return 0;
+  const x=s%lapLength;
+  const t=Math.max(0,Math.min(1,x/40,(690-x)/40));
+  return t*t*(3-2*t);
+}
+
+export function tourTraffic(sim,tracked){
+  const weight=tourWeight(sim.ego.s);
+  // Outside the city keep the tracker in charge of visibility, but
+  // anchor a known simulated target to its physical pose. Do not move
+  // inferred ranges, stand-ins or vehicles in live and recorded streams.
+  if(!weight)return tracked.map(car=>{
+    if(!car.sensorId || car.marker || car.handoff || car.rangeOnly)return car;
+    const actor=sim.agents.find(a=>a.demoId===car.sensorId);
+    if(!actor)return car;
+    const p=sim.toEgo(actor.s,actor.d);
+    return {...car,xf:p.xf,yl:p.yl};
+  });
+  const cast=castCars(sim);
+  if(weight===1)return cast;
+  const pending=new Map(cast.map(c=>[c.sensorId,c]));
+  const result=[];
+  for(const car of tracked){
+    const actor=pending.get(car.sensorId);
+    if(!actor || car.marker || car.handoff || car.rangeOnly){
+      result.push({...car,opacity:car.opacity*(1-weight)});
+      continue;
+    }
+    pending.delete(car.sensorId);
+    const blend=(a,b)=>a+(b-a)*weight;
+    result.push({...actor,
+      opacity:blend(car.opacity,actor.opacity),
+      leadBlend:blend(car.leadBlend,actor.leadBlend),
+      bodyBlend:blend(car.bodyBlend,actor.bodyBlend)});
+  }
+  for(const actor of pending.values()){
+    actor.opacity*=weight;
+    actor.leadBlend*=weight;
+    result.push(actor);
+  }
+  return result;
+}
+
+// Distance along the road is continuous through a right-angle turn.
+// Bound the angle smoothly so a tight corner never snaps the view back.
+export function tourBend(sim,speed){
+  if(!(speed>1))return 0;
+  const s=sim.ego.s;
+  const far=Math.min(42,Math.max(20,16+speed*.95));
+  const bend=sim.toEgo(s+far,0).th-sim.toEgo(s+6,0).th;
+  return .45*Math.tanh(bend/.45);
 }
