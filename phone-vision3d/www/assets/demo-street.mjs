@@ -19,7 +19,8 @@ export function castCars(sim) {
     cars.push({id:actor.demoId,sensorId:actor.demoId,vehicleType:actor.vehicleType,
       xf:p.xf,yl:p.yl,vAbs:actor.v,vRel:actor.v-sim.ego.v,vyl:0,
       aAbs:actor.a,braking:actor.a<-.8,opacity,lead:first?1:0,
-      leadBlend:+first,bodyBlend:+first,demoYaw:p.th,stationGap:along});
+      leadBlend:+first,bodyBlend:+first,demoYaw:p.th,stationGap:along,demoSide:actor.d,
+      wheelSpeed:rollingSpeed(actor.v,actor.d,sim.toEgo(actor.s+.5,0).th-sim.toEgo(actor.s-.5,0).th)});
   }
   return cars;
 }
@@ -226,4 +227,20 @@ export function joinStreet(road,sim,depths,weight){
       for(let edge=4;edge<6;edge++)road.lines.col[(k/3+edge*depths.length*2)*4+3]*=1-mix;
     }
   }
+}
+
+// Cars are drawn from the rear bumper. A tangent at that bumper puts
+// the nose outside the lane; use the chord over the actual model length.
+export function demoAxles(sim,gap,lateral,length){
+  const s=sim.ego.s+gap, start=sim.toEgo(s,lateral);
+  let end=sim.toEgo(s+length,lateral);
+  const distance=Math.hypot(end.xf-start.xf,end.yl-start.yl);
+  if(!(length>1 && distance>length*.6))return {yaw:start.th,steer:0};
+  end=sim.toEgo(s+length*length/distance,lateral);
+  const yaw=Math.atan2(end.yl-start.yl,end.xf-start.xf);
+  const bend=end.th-start.th;
+  return {yaw,steer:Math.max(-.32,Math.min(.32,Math.atan(.6*bend)))};
+}
+export function rollingSpeed(speed,offset,bend){
+  return Math.max(0,speed)*Math.max(.7,Math.min(1.3,1-offset*bend));
 }

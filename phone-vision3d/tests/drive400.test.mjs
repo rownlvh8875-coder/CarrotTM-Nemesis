@@ -27,3 +27,16 @@ test("both junctions have three tangent corner returns outside the traffic lanes
  }
  assert.deepEqual(cornerWalks([0,0],[3,0],0,.1),[]);
 });
+
+import {demoAxles,rollingSpeed} from "../www/assets/demo-street.mjs";
+test("both ends of the truck follow the arc, with no wheel roll at rest",()=>{
+ for(const radius of [-24,24])for(const length of [4.6,10]){
+  const sim={ego:{s:0},toEgo:(s,d)=>({xf:(radius-d)*Math.sin(s/radius),yl:radius-(radius-d)*Math.cos(s/radius),th:s/radius})};
+  const {yaw,steer}=demoAxles(sim,0,3.5,length);
+  const r=Math.hypot(length*Math.cos(yaw),3.5+length*Math.sin(yaw)-radius);
+  assert.ok(Math.abs(r-Math.abs(radius-3.5))<.04);
+  assert.equal(Math.sign(steer),Math.sign(radius));
+  assert.equal(rollingSpeed(0,3.5,1/radius),0);
+  assert.equal(rollingSpeed(10,0,1/radius),10);
+ }
+});

@@ -88,7 +88,7 @@ import {
 } from "./three-runtime.js";
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate, portalLight, portalAdapt, enclosedVerge } from "./passage-layer.js";
-import { joinStreet, tourWeight, citySection, streetFrame, tourTraffic, tourBend, straightPath, bendBuffer } from "./demo-street.mjs";
+import { demoAxles, joinStreet, tourWeight, citySection, streetFrame, tourTraffic, tourBend, straightPath, bendBuffer } from "./demo-street.mjs";
 import { DemoCrossing, demoTurn, demoBend, demoPace, demoBlink, lapType, lapLength } from "./demo-corners.mjs";
 import { SimulationMap, nextExit, structurePreview, structureZone, onTownStreet } from "./simulation-map.js";
 import { FirstDraw } from "./first-draw.mjs";
@@ -4598,7 +4598,9 @@ var Fg = class {
         if (e.leadBlend > 0.01 && (!l || e.leadBlend > l.leadBlend)) l = { ...e, yaw: u };
         continue;
       }
-      if (Number.isFinite(e.demoYaw)) u=e.demoYaw;
+      const axles=Ny==="sim" && Number.isFinite(e.demoYaw)
+        ? demoAxles(My,e.stationGap,e.demoSide,length) : null;
+      if (axles) u=axles.yaw;
       else if (!e.handoff && Number.isFinite(u)) {
         u = trafficYaw(this.headings.get(e.id),u,n,length);
         this.nextHeadings.set(e.id,u);
@@ -4611,9 +4613,9 @@ var Fg = class {
         e.cameraPaint && this.tmpColor.lerp(this.paintSample.set(e.cameraPaint), e.paintMix),
         !typed && r && this.far.write(c++, this.m4, e.opacity, this.tmpColor);
       let f =
-        ((this.wheelAngle.get(e.id) ?? 0) + fg(i ? -e.vAbs : e.vAbs, n, typed?.batch.radius ?? this.near.radius)) %
+        ((this.wheelAngle.get(e.id) ?? 0) + fg(i ? -e.vAbs : (e.wheelSpeed ?? e.vAbs), n, typed?.batch.radius ?? this.near.radius)) %
         (Math.PI * 2);
-      const steer = !i && !r && e.xf>0 && e.xf<36 && Math.abs(e.yl)<6 && !e.handoff
+      const steer = axles ? axles.steer : !i && !r && e.xf>0 && e.xf<36 && Math.abs(e.yl)<6 && !e.handoff
         ? axleAngle(e.vAbs, t(e.xf), t(e.xf+length), length) : 0;
       o.set(e.id, f),
         typed ? typed.batch.write(typed.count++, this.m4, e.opacity, this.tmpColor, f, steer) :
@@ -6356,7 +6358,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.94.0";
+const appVersion = "3.95.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
