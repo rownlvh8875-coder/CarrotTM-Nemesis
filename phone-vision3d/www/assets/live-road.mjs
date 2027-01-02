@@ -130,3 +130,9 @@ export function paintWeight(entry,v,now){
   entry.tint=v.paint;entry.tintTrack=v.track;entry.tintAt=now;entry.lastStreak=v.streak;
   return entry.tintWeight=Math.min(cap,from+(same?dt:16)*.0024);
 }
+
+// Rain broadens reflected light but suppresses fine, point-like highlights.
+export function waterGloss(wet,night){
+  const moisture=Number.isFinite(wet)?Math.max(0,Math.min(1,wet)):0;
+  return (night ? .24:1)*(1-.65*moisture);
+}

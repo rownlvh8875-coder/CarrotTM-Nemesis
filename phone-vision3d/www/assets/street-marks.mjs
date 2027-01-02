@@ -234,7 +234,14 @@ void main() {`).replace("#include <fog_fragment>", roadHaze).replace("#include <
 		dash = mix(dash, .375, smoothstep(.8, 4.0, fwidth(vLay.y)));
 		if (known && middle) yellow = max(stripe(vLay.x - .14, .06), stripe(vLay.x + .14, .06));
 		else if (known && inside) white = max(white, stripe((place - nearest) * lane, .07) * dash);
-		float shown = vClear * (1.0 - .55 * streetNight);
+		// Faint tyre polish on a mapped branch follows its actual width.
+        // Fade before the marking becomes subpixel and across open joints.
+        float tyreDistance = abs(abs(fract(place)-.5)*lane-.79);
+        float closeDetail = 1.-smoothstep(.055,.26,fwidth(vLay.x));
+        float polish = (1.-smoothstep(.045,.31,tyreDistance))*closeDetail*vClear;
+        if (known && lane>2.6 && lane<4.6 && place>=0. && place<count)
+            diffuseColor.rgb *= 1.-polish*(.049+.045*streetWet);
+        float shown = vClear * (1.0 - .55 * streetNight);
 		diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.9, .91, .92), white * shown);
 		diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .50, .06), yellow * shown);
 	}` : ""}`}

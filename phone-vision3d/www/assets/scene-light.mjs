@@ -31,7 +31,10 @@ export function addWindows(material, night, detail = { value: 1 }) {
 		// Something written, too small to read.
 		float bits = step(.35, fract(sin(floor(at.x * 26.0) * 91.7 + shop) * 437.58)) * (1.0 - smoothstep(.01, .05, px.x));
 		float text = bits * step(abs(at.x - .5), .12 + .16 * own.y) * step(abs(at.y - .82), .055);
-		vec3 board3 = mix(paint, own.x < .85 ? vec3(.95) : vec3(.2), text * .8);
+		// Distant shops cover a fraction of one pixel. Filter their colour as
+        // well as their geometry to avoid changing the sign each frame.
+        vec3 board3 = mix(paint, own.x < .85 ? vec3(.95) : vec3(.2), text * .8);
+        board3 = mix(board3,vec3(.46,.44,.41),far);
 		float bar = (1.0 - smoothstep(.006, .006 + px.x, abs(fract(at.x * 3.0) - .5) / 3.0)) * (1.0 - far);
 		vec3 window = mix(mix(vec3(.30, .34, .38), vec3(.55, .62, .68), at.y * 1.2), vec3(.86), bar * .6);
 		// Recessed entrance, upper overhang and reflected daylight on shop glass.
@@ -49,9 +52,9 @@ export function addWindows(material, night, detail = { value: 1 }) {
         window += vec3(.06,.065,.07)*frameDetail*recess*step(.5,at.y);
         window += vec3(.066,.08,.09)*skyLine*(1.-windowNight)*(1.-far);
         diffuseColor.rgb = mix(mix(diffuseColor.rgb, window, glass), board3, sign);
-		float lights = step(own.z, .72) * windowNight;
+		float lights = mix(step(own.z, .72),.72,far) * windowNight;
 		totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(0.0), .8 * max(sign, glass));
-		totalEmissiveRadiance += lights * (glass * (1.0 - .6 * bar) * mix(vec3(.36, .25, .13), vec3(.24, .26, .27), step(.7, own.w)) * (.45 + .75 * at.y) * (1.-.24*door*(1.-far)) + sign * board3 * .34);
+		totalEmissiveRadiance += lights * (glass * (1.0 - .6 * bar) * mix(vec3(.36, .25, .13), vec3(.24, .26, .27), step(.7, own.w)) * (.45 + .75 * mix(at.y,.5,far)) * (1.-.24*door*(1.-far)) + sign * board3 * .34);
 	} else if (vFacade.z > .5) {
 		bool apartment = vFacade.z>1.4 && vFacade.z<1.5;
         vec2 size = vFacade.z > 1.5 ? vec2(.43, .33) : (apartment ? vec2(.39,.32) : vec2(.24,.26));

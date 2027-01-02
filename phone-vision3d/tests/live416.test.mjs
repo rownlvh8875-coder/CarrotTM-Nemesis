@@ -91,3 +91,10 @@ test("car paint rises gradually and cannot linger or jump between radar matches"
  assert.ok(paintWeight(e,{...v,track:43},405)<.05);
  assert.equal(paintWeight(e,v,651),0);
 });
+
+import {waterGloss} from '../www/assets/live-road.mjs';
+test("fine water highlights fall away in rain and darkness",()=>{
+ assert.equal(waterGloss(NaN,false),1);
+ assert.ok(waterGloss(.8,false)<waterGloss(.2,false));
+ assert.ok(waterGloss(1,true)>0&&waterGloss(1,true)<.1);
+});

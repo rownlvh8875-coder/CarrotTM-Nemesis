@@ -1,4 +1,5 @@
 import { themes } from './fsd-look.mjs';
+import {waterGloss} from "./live-road.mjs";
 import { structureNotice, RoadNet, RoadGuide, roadWay, signalPoint, deckPath, deckSections, deckGeometry, assignPiers, junctionPatches, crossingAcross } from './road-levels.mjs';
 import { frontageCode, wallFields, addWindows, shadeGeometry } from './scene-light.mjs';
 import { goreGeometry, hatchGeometry } from './ramp-gore.mjs';
@@ -653,6 +654,7 @@ export class SceneryMapLayer {
     this.waterClock = {value:0};
     this.waterPiers = {value:new Float32Array(8).fill(1e4)};
     this.waterDetail = {value:1};
+    this.glossLevel={value:1};
     const waves = marine => shader => {
       // Three sets alpha to one for its opaque queue. Retain map fade.
       shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
@@ -662,11 +664,12 @@ export class SceneryMapLayer {
       shader.uniforms.waterPiers=this.waterPiers;
       shader.uniforms.reflectedSky=this.wetSky;
       shader.uniforms.waterFine=this.waterDetail;
+      shader.uniforms.surfaceGloss=this.glossLevel;
       shader.uniforms.waterNight=this.night;
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 waterMap; varying vec2 waterXY; varying float waterRange;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nwaterXY=waterMap;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nwaterRange=max(0.,-mvPosition.z);');
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 waterXY; varying float waterRange; uniform vec2 waterPiers[4]; uniform float waterNight, waterFine, waterTime, swell; uniform vec3 reflectedSky;')
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 waterXY; varying float waterRange; uniform vec2 waterPiers[4]; uniform float waterNight, waterFine, waterTime, swell, surfaceGloss; uniform vec3 reflectedSky;')
         .replace('#include <color_fragment>', [
           '#include <color_fragment>',
           'float skyWeight=smoothstep(8.,125.,waterRange);',
@@ -693,7 +696,7 @@ export class SceneryMapLayer {
           'float band=(1.-smoothstep(.4,2.2,fwidth(swellPhase)))*sin(swellPhase);',
           'diffuseColor.rgb+=reflection*band*(.014+.024*swell)*(1.-.5*skyWeight);',
           'diffuseColor.rgb*=1.+nearWater*(.07*ripple+.074*glint);',
-          'diffuseColor.rgb+=nearWater*glint*(.018+.016*swell)*(.48+reflection)*(1.-.76*waterNight);',
+          'diffuseColor.rgb+=nearWater*glint*(.018+.016*swell)*(.48+reflection)*surfaceGloss;',
           '}'
         ].join('\n'));
     };
@@ -1125,6 +1128,7 @@ export class SceneryMapLayer {
     if(this.waterClock){
       this.waterClock.value=wavePhase(this.waterClock.value,dt,low);
       this.waterDetail.value=low ? 0 : 1;
+      if(this.glossLevel)this.glossLevel.value=waterGloss(this.wet?.value,theme!=='light');
     }
     if(this.sea)this.sea.opacity=alpha*.92;
     if(this.water)this.water.opacity=alpha*.86;
