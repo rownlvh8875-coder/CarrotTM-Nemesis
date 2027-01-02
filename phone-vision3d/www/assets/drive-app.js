@@ -32,7 +32,7 @@ import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
 import { busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
-import { duskLook, duskAmount } from "./dusk.mjs";
+import { vehicleSky, duskLook, duskAmount } from "./dusk.mjs";
 import { bindSignalReview } from "./signal-panel.mjs";
 import { pictureService, SignalPictures } from "./signal-pictures.mjs";
 import { dry, Falling, fallingDemo, demoSun, surfaceWet, fallingNow, weatherHaze, greyShare, greySky } from "./falling.mjs";
@@ -3092,6 +3092,7 @@ var Lm = class {
       i = this.sky.geometry.attributes.position,
       a = this.sky.geometry.attributes.color,
       o = new J();
+    this.reflectedSky = r;
     for (let e = 0; e < i.count; e += 1) {
       let s = (Math.asin(Math.max(-1, Math.min(1, i.getY(e) / n.radiusM))) * 180) / Math.PI;
       o.copy(t).lerp(r, Math.max(0, Math.min(1, s / n.topDeg)) ** n.curve),
@@ -5058,7 +5059,7 @@ var Wg = class {
     if (this.groundGlow) {
       let e = this.groundGlow.geometry.attributes.color,
         t = (0.42 - 0.27 * this.dim) * i * (1+.27*(this.roadWet||0)),
-        n = (.42-.12*(this.world.insideView||0))*a;
+        n = (.42-.12*(this.world.insideView||0))*a*(1-.17*(this.roadWet||0));
       if(e!==this.poolColor || Math.abs(t-this.redLevel)>.0002 || Math.abs(n-this.whiteLevel)>.0002){
         this.poolColor=e;this.redLevel=t;this.whiteLevel=n;
         for (let n = 0; n < 4; n += 1)
@@ -6402,7 +6403,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.24.0";
+const appVersion = "4.25.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7566,6 +7567,8 @@ function kb(e) {
     quality: thermalEffects === d.QUALITY.levels.low ? "low" : thermalEffects === d.QUALITY.levels.medium ? "medium" : "high", light: Zv === "light",
   }, t);
   ny.wet.value = surfaceWet(ny.wet.value,rainNow,t,tunnelLight || h);
+  if (Ny==="live" && ty.reflectedSky) vehicleSky(paintSky.value,ty.reflectedSky,ny.wetSky.value,
+    ny.tunnelShade.value,ny.wet.value,t);
   mapScenery.wet.value = ny.wet.value;
   mapScenery.wetSky.value = ny.wetSky.value;
   nightLights.update(u, lampsOn, t, ny.wet.value);

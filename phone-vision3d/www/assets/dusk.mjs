@@ -9,6 +9,14 @@ export function duskAmount(sun, light) {
   return light ? 1 - smooth(1, 13, sun) : smooth(-13, -1, sun);
 }
 
+// A shared, slowly adapting reflection for surrounding paint and windows.
+// The actual sky already includes the weather and solar elevation.
+const bounce = new Color(), lining = new Color(0x34363b);
+export function vehicleSky(current,sky,horizon,cover,wet,dt) {
+  bounce.copy(sky).lerp(horizon,.19+.14*wet).lerp(lining,.87*cover);
+  current.lerp(bounce,1-Math.exp(-Math.max(0,Math.min(dt,.1))*3.2));
+}
+
 const evening = {
   light: { sky: "#F3DCC4", skyTop: "#8FA9CC", hill: "#9C94A6", sun: "#FFD2A0", share: .85 },
   dark: { sky: "#3A3440", skyTop: "#141C30", hill: "#1E1F2B", sun: "#FFFFFF", share: .8 },

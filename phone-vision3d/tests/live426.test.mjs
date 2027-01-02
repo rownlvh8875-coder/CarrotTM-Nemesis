@@ -133,3 +133,18 @@ test("four tyre patches line up with wheel sites without stretching the shadow b
  assert.deepEqual(p[15],[3,3]);
  assert.equal(fitContact(geo,[],4,2),false);
 });
+
+import {vehicleSky} from "../www/assets/dusk.mjs";
+import {J as Color} from "../www/assets/three-runtime.js";
+test("vehicle reflections follow sunset and tunnel cover with no frame-rate dependence",()=>{
+ const sky=new Color("#869bcc"), horizon=new Color("#edaf92");
+ const sample=(rate,shade)=>{
+   const current=sky.clone();
+   for(let i=0;i<rate;i++) vehicleSky(current,sky,horizon,shade,.7,1/rate);
+   return current;
+ };
+ const day=sample(30,0), deep=sample(60,1);
+ assert.ok(day.r>sky.r && deep.r<day.r && deep.b<day.b);
+ assert.ok(Math.abs(sample(120,1).r-deep.r)<1e-6);
+ assert.equal(sky.getHexString(),"869bcc");
+});
