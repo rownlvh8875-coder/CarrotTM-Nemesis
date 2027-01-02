@@ -329,3 +329,29 @@ export function pathAim(offset,arc){
   const share=smooth(clamp01(Math.abs(arc||0)/.065));
   return offset*(1-share)+share*2.7*Math.tanh(offset/2.7);
 }
+
+// At a slow corner the camera can see only a short piece of the exit.
+// Require actual motion in the intended direction as well as a bend cue.
+export function cornerStrength(speed,bend,wheel,yaw) {
+  if(!(speed>.9 && speed<16 && Math.abs(bend)>.07))return 0;
+  const side=Math.sign(bend);
+  const rotating=Number.isFinite(yaw);
+  if(rotating && -yaw*side<.055)return 0;
+  if(!rotating && !(wheel*side>32))return 0;
+  if(rotating && wheel*side < -25)return 0;
+  const strength=smooth(clamp01((Math.abs(bend)-.07)/.21));
+  return side*strength*smooth(clamp01((speed-.9)/2.1))*(1-smooth(clamp01((speed-9)/7)));
+}
+export function cornerView(view,dt,strength,manual) {
+  const left=Math.max(0,strength);
+  view.corner=manual ? 0 : followView(view.corner||0,left,dt,5,1.7);
+  view.lift=manual ? 0 : followView(view.lift||0,left*.105,dt,6,.18);
+}
+// Rotate both points about the same lateral axis through the ego centre.
+export function liftEye(p,centerZ,angle){
+  if(!(angle>1e-6))return;
+  const c=Math.cos(angle),s=Math.sin(angle);
+  const py=p.py-.72, pz=p.pz-centerZ, ty=p.ty-.72, tz=p.tz-centerZ;
+  p.py=.72+py*c+pz*s; p.pz=centerZ+pz*c-py*s;
+  p.ty=.72+ty*c+tz*s; p.tz=centerZ+tz*c-ty*s;
+}

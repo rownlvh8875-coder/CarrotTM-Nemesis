@@ -49,3 +49,16 @@ test("bend orbit preserves pivot and camera distance in both directions",()=>{
  assert.ok(Math.abs(v.arc)<.001);
  }
 });
+
+import {cornerStrength,cornerView,liftEye} from "../www/assets/drive-view.mjs";
+test("a slow measured left turn raises the eye without moving its pivot",()=>{
+ const v={},p={py:4,pz:15,ty:1,tz:-10},before=Math.hypot(3.28,13);
+ for(let j=0;j<120;j++)cornerView(v,1/60,cornerStrength(6,.33,120,-.4),false);
+ assert.ok(v.corner>.95 && v.lift>.09);
+ liftEye(p,2,v.lift);
+ assert.ok(p.py>5 && Math.abs(Math.hypot(p.py-.72,p.pz-2)-before)<1e-6);
+ for(const args of [[0,.3,180,-.4],[22,.3,180,-.4],[5,.3,-130,-.4],[5,.3,130,.3],[5,0,120,NaN]])
+   assert.equal(cornerStrength(...args),0);
+ cornerView(v,.02,1,true);
+ assert.equal(v.lift,0);assert.equal(v.corner,0);
+});
