@@ -97,3 +97,15 @@ test("directional vehicle light eases only inside a confirmed portal",()=>{
  assert.equal(coveredSun(1.85,1,{...p,estimated:true},.05),1.85);
  assert.equal(coveredSun(1.85,1,null,.05),1.85);
 });
+
+import {furnitureGeometry} from "../www/assets/map-scenery.js";
+test("station pole, timetable case and pictogram share one scaled mesh",()=>{
+ const engine={Attribute:class{constructor(a){this.array=a}},Geometry:class{setAttribute(k,v){this[k]=v}setIndex(i){this.i=i}}};
+ const g=furnitureGeometry(engine,{kind:"stop",height:3.1},.8);
+ const p=g.position.array;
+ assert.ok(p.every(Number.isFinite));
+ assert.ok(g.i.every(i=>i*3<p.length));
+ assert.ok(p.some((v,i)=>i%3===1 && v>1 && v<2));
+ assert.ok(p.every((v,i)=>i%3===1 || Math.abs(v*.8)<.41));
+ assert.equal(p.length,g.color.array.length);
+});

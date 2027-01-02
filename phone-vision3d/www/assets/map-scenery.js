@@ -1346,10 +1346,17 @@ export function furnitureGeometry(engine,item,scale) {
         quad(p(-w,a),p(w,a),p(w,b),p(-w,b),c);
       };
       face(.058,0,2.34,0,steel);
+      face(.113,0,.19,0,[.14,.16,.18]);
+      // A blank timetable case on the mapped pole, no invented route text.
+      for(const s of [-1,1]){
+        face(.224,1.04,1.85,s*.045,steel);
+        face(.191,1.10,1.78,s*.052,[.60,.66,.69]);
+        face(.191,1.64,1.78,s*.06,[.032,.23,.52]);
+      }
       face(.39,2.33,3.10,0,[.025,.19,.51]);
       for(const s of [-1,1]){
         face(.23,2.48,2.95,s*.015,[.96,.97,.98]);
-        face(.18,2.65,2.88,s*.03,[.04,.13,.23]);
+        face(.18,2.65,2.895,s*.03,[.04,.13,.23]);
       }
     }
   }else if(item.kind==="lamp"){
@@ -1445,7 +1452,7 @@ export function groundDetail(engine,item,scale) {
         const fraction=Math.min(.28,(stall?.085:.145)/(scale*altitude)), base=pos.length/3;
         for(const v of [a,b])for(const f of [0,fraction]){
           pos.push(pos[v]+f*(pos[c]-pos[v]),stall?-.005:f?.15:.164,pos[v+2]+f*(pos[c+2]-pos[v+2]));
-          const light=stall ? (f?.63:.84) : f?.49:.78;
+          const light=stall ? (f?.63:.84) : f?.39:.83;
           colors.push(light,light,light*.96);
         }
         idx.push(base,base+1,base+2,base+1,base+3,base+2);

@@ -224,7 +224,11 @@ void main() {`).replace("#include <fog_fragment>", roadHaze).replace("#include <
 		float tone = fract(sin(dot(floor(vLay.yx / vec2(1.2, .6)), vec2(12.9898, 78.233))) * 43758.5453);
 		diffuseColor.rgb *= 1.0 + near * (.1 * (tone - .5) - .16 * joint);
 		// The kerb stone at both sides.
-		diffuseColor.rgb *= 1.0 + .16 * smoothstep(vLay.z - .24, vLay.z - .2, abs(vLay.x));
+		float stoneInset=vLay.z-abs(vLay.x);
+        float stoneEdge=1.-smoothstep(.19,.24,stoneInset);
+        float stoneJoint=1.-smoothstep(.008,.024+px,abs(fract(vLay.y+.5)-.5));
+        float stoneGroove=1.-smoothstep(.014,.04+px,abs(stoneInset-.245));
+        diffuseColor.rgb *= 1.+.19*stoneEdge-near*(.29*stoneJoint*stoneEdge+.23*stoneGroove);
 	}` : `diffuseColor.rgb *= 1.0 + .3 * smoothstep(12.0, 76.0, vFar);
 	float speck = fract(sin(dot(floor(vLay.xy * 5.0), vec2(12.9898, 78.233))) * 43758.5453) - .5;
 	diffuseColor.rgb *= 1.0 + .09 * speck * (1.0 - smoothstep(.06, .2, max(fwidth(vLay.x), fwidth(vLay.y))));
