@@ -18,12 +18,12 @@ const mirrors = {
     vec3 reflected = reflect(-normalize(vViewPosition), normal);
     float sillGlint = (1.0-smoothstep(.01,.11,abs(vCarHeight-.79))) * (1.-smoothstep(.1,.52,abs(vCarUp)));
     totalEmissiveRadiance += carSky * vInstOpacity * sillGlint * .060;
-    float shoulder = 1.0 - smoothstep(.015,.16,abs(reflected.y-.12));
+    float shoulder = 1.0 - smoothstep(.015,.16,abs(dot(reflected,viewMatrix[1].xyz)-.12));
     float carEdge = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);
 	totalEmissiveRadiance += carSky * vInstOpacity * (carEdge * .34 + shoulder * .085) * smoothstep(.3, .9, vCarHeight);`,
   glass: `
 	vec3 carBounce = reflect(-normalize(vViewPosition), normal);
-	float horizon = carBounce.y - .15 * carBounce.x;
+	float horizon = dot(carBounce,viewMatrix[1].xyz);
     // Graduated sun strip follows the top part of the glazing.
     float upperTint = smoothstep(1.24,1.75,vCarHeight);
     diffuseColor.rgb *= mix(vec3(1.),vec3(.71,.81,.88),upperTint);
@@ -35,7 +35,7 @@ const mirrors = {
     diffuseColor.rgb *= mix(vec3(.58,.64,.69),vec3(1.),smoothstep(-.55,.06,horizon));
     float carBand = 1.0 - smoothstep(.03, .2, abs(horizon - .42));
     float rim = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
-	totalEmissiveRadiance += carSky * vInstOpacity * (.20 * smoothstep(-.15, .9, carBounce.y) + .16 * carBand + .14 * rim * rim + .055 * smoothstep(.71,.79,horizon)) * mix(.62, 1.0, smoothstep(.86,1.48,vCarHeight));`,
+	totalEmissiveRadiance += carSky * vInstOpacity * (.20 * smoothstep(-.15, .9, horizon) + .16 * carBand + .14 * rim * rim + .055 * smoothstep(.71,.79,horizon)) * mix(.62, 1.0, smoothstep(.86,1.48,vCarHeight));`,
 };
 
 export function carFinish(shader, kind, sky) {
@@ -95,7 +95,8 @@ export function trafficYaw(previous,target,dt,length) {
 export function projectedShade(x,z){
  const contact=contactShade(x,z);
  const body=contactShade(x/(x>0?1:.84),z/(z<0?1:.91));
- return .65*contact+.35*body;
+ const foot=Math.max(0,1-((Math.abs(x)-.71)/.155)**2-((Math.abs(z)-.51)/.128)**2);
+ return Math.min(1,.65*contact+.35*body+.19*foot*foot);
 }
 
 // Estimate body heading only. Never snap a radar point to a lane centre.

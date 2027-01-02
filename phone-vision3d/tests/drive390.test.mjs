@@ -44,3 +44,18 @@ test("short hills use common reach, reject pitch and cancel when boundaries dive
  assert.equal(cue(.05,-.05),0);
  assert.equal(cue(.05,.05,24),0);
 });
+
+import {carFinish,projectedShade} from "../www/assets/car-finish.mjs";
+test("reflections use world up and tyre shadow ends inside its texture",()=>{
+ for(const part of ["paint","glass"]){
+  const s={uniforms:{},vertexShader:"",fragmentShader:"#include <emissivemap_fragment>"};
+  carFinish(s,part,{});
+  assert.ok(s.fragmentShader.includes("viewMatrix[1].xyz"));
+  assert.ok(!s.fragmentShader.includes("carBounce.y"));
+ }
+ for(const side of [-1,1])for(const end of [-1,1]){
+  const x=.71*side,z=.51*end;
+  assert.ok(projectedShade(x,z)>projectedShade(x,0));
+  assert.equal(projectedShade(side,z),0);
+ }
+});
