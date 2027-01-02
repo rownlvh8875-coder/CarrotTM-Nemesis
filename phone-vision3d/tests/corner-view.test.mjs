@@ -106,3 +106,17 @@ test("each body follows its own lane if it spans the vehicle",()=>{
  lanes[0].prob=.4;
  assert.equal(laneBodyYaw(car,5,lanes,at,.06),.06);
 });
+
+import {suspension} from "../www/assets/drive-view.mjs";
+test("steering load rolls only outward with a small bound and settles",()=>{
+ const run=(fps,angle)=>{
+  const m={steer:0,roll:0};
+  for(let i=0;i<fps;i++)suspension(m,1/fps,12,angle,2.76);
+  return m;
+ };
+ const m=run(30,.2);
+ assert.ok(m.roll<-.01&&m.roll>-.014&&m.steer>.19);
+ assert.ok(Math.abs(m.roll+run(120,-.2).roll)<.0001);
+ for(let i=0;i<60;i++)suspension(m,1/60,0,.2,2.76);
+ assert.ok(Math.abs(m.roll)<.0001);
+});

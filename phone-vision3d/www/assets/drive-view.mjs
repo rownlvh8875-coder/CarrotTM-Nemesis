@@ -373,3 +373,10 @@ export function crossingNearRight(layer,guide) {
   }
   return false;
 }
+
+export function suspension(m,dt,speed,steer,base){
+  const target=Number.isFinite(steer)?steer:0;
+  const ay=Number.isFinite(speed)&&speed>.5&&base>1 ? speed*speed*Math.tan(target)/base : 0;
+  m.steer=speed>.5 ? followView(m.steer,target,dt,24,4) : target;
+  m.roll=followView(m.roll,-.0139*Math.tanh(ay/3.8),dt,18,.08);
+}

@@ -4,6 +4,7 @@ import { SteadyPose } from "./steady-pose.mjs";
 import { themes, pathBand, leadSpot, gradeCue, GradeWindow, bendScene, roadLift } from "./fsd-look.mjs";
 import { farHaze, Hills, PathArrows } from "./road-dressing.mjs";
 import { connectKind, pickHost, scanDue, mayOpenPanel, ConnectCard, PhonePanel } from "./connect-flow.mjs";
+import { suspension } from "./drive-view.mjs";
 import { ApproachCue, LeadPresence, LeadReadout, driveFrame, followView, leadLabel, retainedLabel, adaptView, primaryTurn, curvePreview, fusedBend, orbitRoad, previewYaw, pathAim, cornerView, cornerStrength, liftEye, crossingNearRight, laneGlance, sampleRibbon, roadFraming } from "./drive-view.mjs";
 import { bindUpdates, updateAllowed } from './phone-updates.mjs';
 import { SurroundingsPosition } from "./surroundings-position.mjs";
@@ -4751,6 +4752,7 @@ var Wg = class {
     let n = e.rig ?? Eg(e);
     for (let t of n ? n.bodyParts : e.parts)
       this.group.add(new $o(t.geometry, this.materials[t.name] || this.materials.Body));
+    const bodyCount=this.group.children.length;
     if (((this.wheels = null), n)) {
       let e = n.wheelParts.map((e) => {
         let t = new Ts(e.geometry, this.materials[e.name] || this.materials.Body, 4);
@@ -4769,6 +4771,7 @@ var Wg = class {
     r.rotateX(-Math.PI / 2), r.translate(0, 0.012, e.length / 2);
     let i = new $o(r, this.shadowMat);
     (i.renderOrder = 3), this.group.add(i), (this.blinkers = { left: null, right: null });
+    const lampsStart=this.group.children.length;
     let a = (t) => e.parts.find((e) => e.name === t)?.geometry;
     if (e.rig) {
       // Fit the signal to the outer section of each supplied rear lens.
@@ -4859,6 +4862,8 @@ var Wg = class {
         this.group.add(n),
         this.headHalos.push({ sprite: n, sign: e });
     }
+    this.sprung=this.group.children.filter((_,i)=>i<bodyCount||i>=lampsStart).map(mesh=>({mesh,x:mesh.position.x,y:mesh.position.y-.36}));
+    this.motion={roll:0,steer:0};
     let f = (e, t, n) => {
         let r = new bl(e, t);
         return r.rotateX(-Math.PI / 2), r.translate(0, 0.035, n), r;
@@ -4897,11 +4902,18 @@ var Wg = class {
         (this.materials[e === `left` ? `BlinkerL` : `BlinkerR`].emissiveIntensity = 3.2 * i),
         (this.haloMats[e].opacity = 0.9 * i * this.sceneLevel);
     }
+    if(this.motion){
+      suspension(this.motion,t,e?.speedKnown && !Ty.reverse ? e.vEgo : 0,R_(e?.steerDeg,ratio),santaFe.wheelbase);
+      const a=this.motion.roll,c=Math.cos(a),s=Math.sin(a);
+      for(const {mesh,x,y} of this.sprung){
+        mesh.rotation.z=a; mesh.position.x=c*x-s*y; mesh.position.y=.36+s*x+c*y;
+      }
+    }
     this.wheels &&
       e &&
       ((this.wheels.angle =
         (this.wheels.angle + fg(e.vEgo, t, this.wheels.sites[0].r)) % (Math.PI * 2)),
-      this.placeWheels(R_(e.steerDeg,ratio))),
+      this.placeWheels(this.motion.steer)),
       (this.brake += (+!!e?.brakeLights - this.brake) * Math.min(1, t * 18));
     // At night the own brake lights are nearest the driver's eye: keep them red, not glaring.
     this.dim += (+this.night - this.dim) * Math.min(1, t * 4);
@@ -6256,7 +6268,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.77.0";
+const appVersion = "3.78.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
