@@ -68,6 +68,10 @@ export function vehicleBody(kind) {
     skin("Body",[[floor,half-.065,.04,length-.04,.18,.20],
       [floor+.098,half,0,length,.156,.21],[bed,half-.01,.028,length-.019,.141,.19]]);
     if (bus) {
+      // Rear roof vent and recessed grille of the condenser.
+      skin("Trim",[[height-.018,.56,1.21,2.11,.09,.094],
+        [height+.062,.49,1.28,2.03,.08,.093]]);
+      for(let i=0;i<5;i++)panel("Rim",0,height+.064,1.37+i*.14,.82,.013,.048);
       const belt=height*.44;
       skin("Body",[[bed-.005,half-.01,.028,length-.019,.141,.19],
         [belt,half-.009,.032,length-.043,.157,.229]]);
@@ -144,6 +148,14 @@ export function vehicleBody(kind) {
         panel("Trim",s*width*.23,(.44+bed*.77)/2,.104,.07,bed*.77-.44,.076);
       }
       const H=height*.899;
+      // Tapered cab fairing, separate from the cargo box.
+      skin("Body",[[H-.04,half-.24,start+.16,length-.55,.14,.14],
+        [H+.092,half-.29,start+.19,start+cab*.54,.14,.11],
+        [height-.045,half-.335,start+.22,start+cab*.285,.09,.065]]);
+      for(const s of [-1,1]){
+        panel("Trim",s*(half-.225),height-.25,.004,.28,.09,.043);
+        panel("Rim",s*(half-.225),height-.25,-.022,.184,.041,.018);
+      }
       skin("Body",[[bed-.028,half-.052,start,length-.02,.17,.21],
         [H*.648,half-.043,start,length-.079,.175,.23]]);
       skin("Glass",[[H*.646,half-.051,start+.015,length-.083,.173,.234],

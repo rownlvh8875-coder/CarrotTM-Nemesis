@@ -55,3 +55,17 @@ test("the gaze unwinds before a reverse bend but does not change direction",()=>
     assert.equal(exitGaze(cue,x=>d*x*.01,40,10,-d*.21),cue);
   }
 });
+
+import {vehicleBody} from "../www/assets/vehicle-bodies.mjs";
+test("commercial roof details use existing batches and stay within body limits",()=>{
+  for(const type of ["bus","truck","heavy","van","suv"]){
+    const {parts,length,height}=vehicleBody(type);
+    assert.equal(new Set(parts.map(p=>p.name)).size,parts.length);
+    for(const {geometry} of parts){
+      geometry.computeBoundingBox();
+      const b=geometry.boundingBox;
+      assert.ok(b.max.y<height+.15 && b.min.z>=-length-.1 && b.max.z<=.1);
+      geometry.dispose();
+    }
+  }
+});

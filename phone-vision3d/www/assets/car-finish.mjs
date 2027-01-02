@@ -40,11 +40,15 @@ const mirrors = {
   lens: `
     // The lens catches skylight without simulating a brake event.
     float lensRim=1.-clamp(dot(normalize(vViewPosition),normal),0.,1.);
+    float lensDetail=1.-smoothstep(.028,.095,fwidth(vCarHeight));
+    float lensFlute=cos(164.*vCarHeight)*lensDetail;
+    diffuseColor.rgb*=1.+lensFlute*.075;
     totalEmissiveRadiance *= .91+.09*smoothstep(.32,.68,vCarHeight);
     totalEmissiveRadiance += carSky*.035*vInstOpacity*lensRim*lensRim;`,
   rubber: `
     float tyreBelt = smoothstep(.06,.19,vCarHeight)*(1.-smoothstep(.19,.38,vCarHeight));
     diffuseColor.rgb *= .92+.12*tyreBelt;
+    diffuseColor.rgb*=1.-.09*(1.-smoothstep(.025,.24,abs(vCarUp)));
     float rubberRim=1.-clamp(dot(normalize(vViewPosition),normal),0.,1.);
     totalEmissiveRadiance+=carSky*vInstOpacity*.028*rubberRim*rubberRim*smoothstep(.06,.34,vCarHeight);`,
   paint: `

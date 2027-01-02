@@ -30,7 +30,11 @@ export function passengerShell(van) {
     [H-.074,roof+.005,backRoof-.029,frontRoof+.001,.175,.211],
     [H-.024,roof-.041,backRoof+.03,frontRoof-.05,.192,.215],
     [H,roof-.147,backRoof+.166,frontRoof-.17,.22,.228]]);
+  // A recessed seal and centre rail separate the two roof panes.
   const sun=van?2.64:1.95;
+  skin("Trim",[[H-.013,roof-.168,sun-.66,sun+.64,.075,.075],
+    [H+.0015,roof-.18,sun-.63,sun+.61,.069,.069]]);
+  block("Trim",0,H+.005,sun-.09,(roof-.212)*2,.008,.046);
   skin("Glass",[[H-.02,roof-.19,sun-.63,sun+.61,.068,.068],
     [H+.003,roof-.22,sun-.6,sun+.58,.066,.066]]);
   skin("Body",[[H-.123,roof+.007,backRoof-(van ? .18:.235),backRoof+.16,.072,.055],
