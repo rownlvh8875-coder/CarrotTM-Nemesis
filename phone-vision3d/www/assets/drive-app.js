@@ -32,6 +32,7 @@ import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
 import { leadEnvelope } from "./drive-view.mjs";
+import {bendNeighbour} from "./live-finish.mjs";
 import {advanceWidth} from "./live-finish.mjs";
 import {sceneryBudget,fixtureContrast,sideMotion,settleWidth,cornerOpening,turnPaint} from "./live-detail.mjs";
 import {accessView,restBody,garageSignal} from "./facilities.mjs";
@@ -6441,7 +6442,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.58.0";
+const appVersion = "4.59.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6816,6 +6817,7 @@ function Iy(e, t = {}) {
   trafficPlan.reset();
   My?.stop(), resetLaneScene(), modelFrames.reset(), surroundings.reset(), steadyPose.reset();
   ty.driveOrbit.reset(performance.now());
+  ty.bendBodies?.clear();
   my.headings.clear();
   my.nextHeadings.clear();
   ty.contextView.clearance=ty.contextView.corner=ty.contextView.lift=ty.contextView.arc=ty.contextView.pitch=ty.contextView.width=0;
@@ -7564,6 +7566,11 @@ function kb(e) {
   if(liveRoad && modelAge<200 && n?.speedKnown && !Ty.reverse && Math.abs(measuredYaw)<.12)
     sideMotion(ty.sideBodies??=new Map(),c,laneClock);
   else ty.sideBodies?.clear();
+  if(liveRoad && modelAge<150 && streamAge("carState",laneClock)<180 && n?.speedKnown &&
+      !Ty.reverse && !laneChangeActive(laneClock) && !ny.crossOpening && !ny.branchOpening &&
+      Math.abs(measuredYaw)>=.12 && Math.abs(measuredYaw)<.34)
+    bendNeighbour(ty.bendBodies??=new Map(),c,laneClock,observedLaneCenter,measuredYaw);
+  else ty.bendBodies?.clear();
   if (Ny === 'sim' && My instanceof ge) My.styleDemo(c);
   if (trafficPlan.active) {
     trafficPlan.update(e, Ny, stopped, c, my.limit, d.MAX_RANGE_M, o, Mt);

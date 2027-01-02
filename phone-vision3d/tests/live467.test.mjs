@@ -14,3 +14,19 @@ test("moving several grid cells never reads the overwritten side",()=>{
   advanceWidth(a,[0,1,2,3,4],40,.05);
   assert.deepEqual(a,[3.2,3.3,0,0,0]);
 });
+
+import {bendNeighbour} from "../www/assets/live-finish.mjs";
+test("bend correction follows centre but never delays inward motion or a lead",()=>{
+  const rows=new Map(),run=(t,y,lead=0,slot=5)=>{
+    const c={id:4,sensorId:slot,xf:14,yl:y,vAbs:14,vyl:0,lead,observation:{last:t,radar:true,vx:0,vy:0}};
+    bendNeighbour(rows,[c],t,()=>t===100?1:2,.2);
+    return c.yl;
+  };
+  assert.equal(run(100,4.5),4.5);
+  const v=run(117,5.56);
+  assert.ok(v>=5.519 && v<5.56);
+  assert.equal(run(134,5.45),5.45);
+  assert.equal(run(151,5.49,0,6),5.49);
+  assert.equal(run(168,5.53,1,6),5.53);
+  assert.equal(rows.size,0);
+});

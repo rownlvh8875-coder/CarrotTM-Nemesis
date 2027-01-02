@@ -17,3 +17,30 @@ export function advanceWidth(widths,grid,speed,dt){
       a+(b-a)*(x-grid[j])/(grid[j+1]-grid[j]) : 0;
   }
 }
+
+// A neighbour following our bend keeps roughly the same lane offset even
+// while its screen-space lateral coordinate is changing rapidly.
+export function bendNeighbour(rows,cars,now,centre,yaw){
+  for(const c of cars){
+    const o=c.observation;
+    if(!o?.radar || o.lost || o.roadside || c.lead || c.leadBlend>0 || c.handoff ||
+       c.marker || c.rangeOnly || c.oncoming || c.sensorId==null ||
+       !(now>=o.last && now-o.last<125 && c.xf>3 && c.xf<32 && c.vAbs>3 &&
+         Math.abs(o.vx)<13 && Math.abs(o.vy)<2 && Math.abs(c.vyl)<1.8))continue;
+    const y=centre(c.xf);
+    if(!Number.isFinite(y))continue;
+    const offset=c.yl-y;
+    if(!(Math.abs(offset)>2.7 && Math.abs(offset)<5))continue;
+    const r=rows.get(c.id)??{},dt=(now-r.time)*.001;
+    if(dt>0 && dt<.075 && r.slot===c.sensorId && r.yaw*yaw>0 &&
+        Math.abs(yaw-r.yaw)<.05 && Math.abs(offset-r.offset)<.12 &&
+        Math.abs(offset)>=Math.abs(r.offset) && Math.abs(c.xf-r.x-dt*o.vx)<.28){
+      const correction=(r.offset-offset)*Math.exp(-dt/.052);
+      c.yl+=Math.max(-.04,Math.min(.04,correction));
+      if(Math.abs(c.vyl)<.45 && Number.isFinite(c.bodyVy))c.bodyVy*=.72;
+    }
+    r.slot=c.sensorId;r.x=c.xf;r.offset=c.yl-y;r.yaw=yaw;r.time=now;
+    rows.set(c.id,r);
+  }
+  for(const [id,r] of rows)if(r.time!==now)rows.delete(id);
+}
