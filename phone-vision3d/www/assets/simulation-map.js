@@ -333,7 +333,7 @@ export class SimulationMap {
 export function structurePreview(source) {
   const at = source.ego.s % circuit;
   const bridge = at >= 675 && at < 886 ? 886-at : 0;
-  const underpass = at >= 970;
+  const underpass = at >= 868; // 126 m, the passage mesh horizon
   const entry = (underpass ? 994 : 65)-at, exit = (underpass ? 1032 : 196)-at;
   const tunnel = (underpass||!lapType(source.ego.s)) && exit > -24 ? {entry, exit, underpass,
     center: x => -source.toEgo(source.ego.s+x,0).yl} : null;
@@ -355,7 +355,7 @@ export function onTownStreet(s) {
 
 export function previewSlope(at) {
   const lobe = center => Math.abs(at-center) >= 40 ? 0 : .5+.5*Math.cos((at-center)*Math.PI/40);
-  return .55*(lobe(613)-lobe(685)-lobe(874)+lobe(941));
+  return .55*(lobe(613)-lobe(685)-lobe(874)+lobe(941))-.54*lobe(985)+.46*lobe(1045);
 }
 
 // Round the three outside corners. The inside one is occupied by the

@@ -248,9 +248,12 @@ export class PassageLayer {
     const kind = profile.underpass ? passageKinds.underpass : passageKinds.tunnel;
     this.draw(kind,entry,exit,profile);
     this.material.color.set(theme === 'light' ? '#7f888b' : '#577081');
-    this.material.opacity = 1;
+    // Show the opening through the haze before announcing it. The
+    // junction at 960 m still needs the merge notice until we pass it.
+    const fade=profile.underpass?Math.min(1,Math.max(0,(126-entry)/30)):1;
+    this.material.opacity = fade*fade*(3-2*fade);
     this.mesh.visible = true;
-    this.badge.hidden = exit <= 0;
+    this.badge.hidden = exit <= 0 || (profile.underpass && entry>34);
     const text = (profile.underpass ? '모의 지하차도 · ' : '모의 터널 · ') + (entry>0 ? '입구 '+Math.round(entry) : '출구까지 '+Math.max(0,Math.round(exit))) + ' m';
     if(this.badge.textContent!==text) this.badge.textContent=text;
     return this.state = {kind,entry,exit,alpha:1,confirmedInside:entry<=0 && exit>=0,interiorLighting:entry<=0 && exit>0};
@@ -337,6 +340,28 @@ export class PassageLayer {
           writeQuad(base,outer,rim(side,.58),rim(side),1.28);
           // Flare outside the opening, without extending into the observed lane.
           const box=kind===passageKinds.underpass;
+          if(box && profile?.underpass){
+            // End the right approach wall before the merge lane. Follow
+            // the same centre as the road, including the exit bend.
+            const direction=x===entry?-1:1;
+            const reach=direction<0?32:22;
+            const wall=(d,h)=>{
+              const z=x+direction*d;
+              const ratio=d/reach;
+              const edge=profile.center(z)+side*(width+1.32+ratio*1.25);
+              return [edge+side*.32*h,.015+h*(.24+(crest-.24)*(1-ratio)),-z];
+            };
+            for(let k=0;k<8;k++){
+              const a=k*reach/8,b=(k+1)*reach/8;
+              const ha=wall(a,1),hb=wall(b,1);
+              writeQuad(wall(a,0),ha,hb,wall(b,0),.98,-2,0,1);
+              writeQuad(ha,[ha[0]+side*.45,ha[1],ha[2]],[hb[0]+side*.45,hb[1],hb[2]],hb,1.45);
+            }
+            const lip=(d,h)=>[center+side*d,crest+h,-x];
+            writeQuad(lip(0,0),lip(0,.72),lip(36,.72),lip(36,0),1.17,-2,0,1);
+            writeQuad(lip(width+1.32,0),lip(width+1.32,-crest),lip(36,-crest),lip(36,0),.7,-3,0,1);
+            continue;
+          }
           const wing=[shoulder+side*(box?2.8:3.8),floor,-x+(x===entry?1:-1)*(box?6:2.4)];
           const head=[wing[0],floor+(box ? .58:1.12),wing[2]];
           writeQuad([shoulder+side*.7,floor,-x],[shoulder,crest,-x],head,wing,.95,-2,0,1);
