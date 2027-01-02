@@ -89,7 +89,7 @@ import {
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate, portalLight, portalAdapt, enclosedVerge } from "./passage-layer.js";
 import { gazeBend } from "./drive-view.mjs";
-import { settleEdge, curveMemory } from "./live-road.mjs";
+import { settleEdge, curveMemory, parkedBodies } from "./live-road.mjs";
 import { deckHeight } from "./road-levels.mjs";
 import { mergeCar, highwayFrame, onMotorway, upperTraffic } from "./demo-interchange.mjs";
 import { cityGuide } from "./demo-boulevard.mjs";
@@ -6384,7 +6384,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.8.0";
+const appVersion = "4.9.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7383,6 +7383,7 @@ function projectHeldLead(lead,frame) {
   Xe(lead.anchorXf ?? lead.t,lead.yl,0,nb);
   return ty.project(nb,rb);
 }
+const stoppedNeighbours=new Map();
 function kb(e) {
   let t = Sb ? Math.min(0.1, (e - Sb) / 1e3) : 1 / 60;
   Sb = e;
@@ -7453,6 +7454,7 @@ function kb(e) {
     Ny === "live" && !stopped, n?.vEgo ?? 0, liveRoad ? measuredYaw : NaN);
   signalPictures.update(liveRoad && n?.speedKnown ? vehicleCamera.video : null, { recording: Wv.active, speed: Math.abs(n?.vEgo ?? 0),
     road: mapScenery.guide.state, frame: vehicleCamera.frameStamp }, (row, at) => Wv.active && Wv.add(row, at), e);
+  parkedBodies(stoppedNeighbours,c,liveRoad && n?.speedKnown && streamAge("carState",laneClock)<200 ? n.vEgo : NaN,laneClock);
   if (Ny === 'sim' && My instanceof ge) My.styleDemo(c);
   if (trafficPlan.active) {
     trafficPlan.update(e, Ny, stopped, c, my.limit, d.MAX_RANGE_M, o, Mt);

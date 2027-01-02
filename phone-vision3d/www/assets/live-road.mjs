@@ -29,3 +29,25 @@ export function curveMemory(state, raw, yaw, now, active){
   const supported=Math.min(Math.abs(state.turn),Math.abs(rate)*1.35,.3);
   return raw+Math.sign(rate)*Math.max(0,supported-Math.abs(raw))*blend;
 }
+
+// Body rendering only. Pin centimetre noise in a stopped queue. Never touch
+// the tracker history, leader, camera matches or measured range.
+export function parkedBodies(map, cars, speed, now) {
+  if(!(speed>=0 && speed<.15)){map.clear();return;}
+  for(const car of cars){
+    const o=car.observation;
+    if(!o?.radar || o.lost || car.handoff || car.marker || car.rangeOnly ||
+       car.oncoming || car.lead || car.leadBlend>0 || !(Math.abs(car.vAbs)<.22) ||
+       !(Math.abs(o.vx)<.2 && Math.abs(o.vy)<.18 && now-o.last>=0 && now-o.last<150)){
+      map.delete(car.id);continue;
+    }
+    let row=map.get(car.id);
+    if(!row || now-row.at>120 || now<row.at || Math.abs(row.x-car.xf)>.12)
+      map.set(car.id,row={x:car.xf});
+    row.at=now;
+    row.x=Math.min(car.xf+.04,Math.max(car.xf-.04,row.x));
+    car.xf=row.x;
+    car.wheelSpeed=0;
+  }
+  for(const [id,row] of map)if(row.at!==now)map.delete(id);
+}

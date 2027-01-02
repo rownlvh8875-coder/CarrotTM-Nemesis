@@ -22,3 +22,14 @@ test("short preview holes require fresh same-direction yaw and expire on reversa
  assert.equal(curveMemory(v,0,.2,530,false),0);
  assert.equal(curveMemory(v,0,.2,550,true),0);
 });
+
+import {parkedBodies} from '../www/assets/live-road.mjs';
+test("stopped neighbours absorb centimetre noise, never pin leads, stale or rolling tracks",()=>{
+ const m=new Map(),o={last:10,radar:true,vx:.03,vy:0},car={id:1,observation:o,xf:9,vAbs:.09};
+ parkedBodies(m,[car],0,12);
+ const sample=(extra,speed=0)=>{const b={...car,xf:9.03,...extra};parkedBodies(m,[b],speed,32);return b.xf};
+ assert.equal(sample({}),9);assert.equal(sample({lead:1}),9.03);
+ assert.equal(m.size,0);assert.equal(sample({},1),9.03);
+ assert.equal(sample({observation:{...o,lost:true}}),9.03);
+ assert.equal(o.vx,.03);
+});
