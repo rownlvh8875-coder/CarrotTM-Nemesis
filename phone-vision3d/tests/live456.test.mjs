@@ -27,3 +27,15 @@ test("a right junction preserves the opposite curb and measured lines",()=>{
  assert.equal(turnPaint(m,4,1,20,.4),1);
  assert.ok(turnPaint(m,4,2,20,.4)<.5);
 });
+
+import {sideMotion} from "../www/assets/live-detail.mjs";
+test("passing vehicles retain velocity, cut-ins and leaders bypass offsets",()=>{
+ const m=new Map(),o={radar:true,last:100,vx:5,vy:0};
+ const at=(t,x,y,extra={})=>{const c={id:1,sensorId:2,xf:x,yl:y,vAbs:11,vyl:0,observation:o,...extra};sideMotion(m,[c],t);return c};
+ at(100,8,3);
+ const car=at(120,8.19,3.06);
+ assert.ok(car.xf>8.1 && car.xf<8.19 && car.yl<3.06);
+ assert.equal(at(140,8.3,2.91).yl,2.91);
+ assert.equal(at(160,8.5,3,{lead:1}).xf,8.5);
+ assert.equal(m.size,0);assert.equal(o.vx,5);
+});

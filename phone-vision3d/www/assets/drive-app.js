@@ -32,7 +32,7 @@ import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
 import { leadEnvelope } from "./drive-view.mjs";
-import {settleWidth,cornerOpening,turnPaint} from "./live-detail.mjs";
+import {sideMotion,settleWidth,cornerOpening,turnPaint} from "./live-detail.mjs";
 import {accessView,restBody,garageSignal} from "./facilities.mjs";
 import { fitDrawingBuffer, lensTransition, wearSection, trafficMotion, divergingMask, junctionFade, doubleBend, regainEdge, busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
 import { vehicleSky, duskLook, duskAmount } from "./dusk.mjs";
@@ -6434,7 +6434,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.48.0";
+const appVersion = "4.49.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7534,6 +7534,9 @@ function kb(e) {
     if(n?.speedKnown && streamAge('carState',laneClock)<200 && !Ty.reverse && Math.abs(measuredYaw)<.08)
       restBody(car,vehicleCamera.fusion.evidence.get(car.id),laneClock,n.vEgo);
   }
+  if(liveRoad && modelAge<200 && n?.speedKnown && !Ty.reverse && Math.abs(measuredYaw)<.12)
+    sideMotion(ty.sideBodies??=new Map(),c,laneClock);
+  else ty.sideBodies?.clear();
   if (Ny === 'sim' && My instanceof ge) My.styleDemo(c);
   if (trafficPlan.active) {
     trafficPlan.update(e, Ny, stopped, c, my.limit, d.MAX_RANGE_M, o, Mt);
