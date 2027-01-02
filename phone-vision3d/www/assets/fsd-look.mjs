@@ -33,7 +33,7 @@ export const themes = {
     ok: "#1B7F3B", okBg: "rgba(52,199,89,0.22)",
     track: "rgba(60,60,67,0.16)", bar: "rgba(60,60,67,0.78)",
     warn: "#B25000", danger: "#D70015", zone: "#FF8A00",
-    roadUser: "#59636E",
+    roadUser: "#B2CEE0",
     carBody: "#C6CBD1", leadBody: "#F7F9FB",
     carGlass: "#3A424B", carTire: "#23272C", carTrim: "#454C54", carRim: "#B9C0C7",
     post: "#A7AEB6", shadow: .34,

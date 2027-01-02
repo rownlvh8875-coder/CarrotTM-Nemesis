@@ -79,3 +79,32 @@ test("guard rails have grounded posts with a hard mesh budget",()=>{
  assert.ok(build(5000).length<=400);
  assert.ok(g.some((x,i)=>i%3===1&&x===0));
 });
+
+import {RoadUsers} from "../www/assets/road-users.mjs";
+test("body-edge noise cannot toggle visibility or restart stale steps",()=>{
+ const r=new RoadUsers(),t={id:7,kind:"person",hits:6,shown:true,v:4.3,xf:12,yl:1,opacity:.8,seen:0,at:0,drawn:0};
+ r.tracks=[t];
+ const sample=(now,y)=>r.sample(now,0,[{xf:12,yl:y,opacity:1}])[0];
+ assert.equal(sample(10,4).kind,"bike");
+ t.v=3.8;
+ assert.equal(sample(20,4).kind,"bike");
+ assert.equal(sample(30,2.1),undefined);
+ assert.equal(sample(50,2.29),undefined);
+ t.v=2;
+ const visible=sample(70,2.5);
+ assert.ok(visible.opacity>0&&visible.opacity<.3);
+ assert.equal(visible.kind,"person");
+ assert.equal(sample(800,5).along,0);
+ assert.equal(sample(1300,5),undefined);
+});
+
+import {RoadUserFigures} from "../www/assets/road-user-figures.mjs";
+test("road user height shading stays normalized on every shared mesh",()=>{
+ const figures=new RoadUserFigures({add(){}}, "#B2CEE0");
+ for(const [kind,pose] of [["person",null],["person",0],["bike",null]]){
+  const {position,color}=figures.shape(kind,pose).attributes;
+  assert.equal(color.count,position.count);
+  assert.ok(color.array.every(x=>x>=0 && x<=1));
+  assert.ok(color.array.some(x=>x<.1)&&color.array.some(x=>x>.9));
+ }
+});

@@ -19,7 +19,7 @@ function turned(outline, at, {flat = 1, lean = 0, side = false, steps = 18} = {}
   }
   return {position, index};
 }
-function build(parts) {
+function build(parts, gradient = true) {
   const position = [], index = [];
   for (const part of parts) {
     const base = position.length/3;
@@ -28,6 +28,17 @@ function build(parts) {
   }
   const geometry = new Geometry();
   geometry.setAttribute("position", new Attribute(new Float32Array(position), 3));
+  // Fixed height contrast keeps the silhouette readable across both
+  // asphalt and bright zebra stripes. Shared poses need no per-frame work.
+  if (gradient) {
+    const tint = new Float32Array(position.length);
+    for (let i=0;i<position.length;i+=3) {
+      const y=position[i+1];
+      const shade=0.05+0.95*Math.max(0,Math.min(1,(y-.72)/.62));
+      tint.fill(shade,i,i+3);
+    }
+    geometry.setAttribute("color", new Attribute(tint,3));
+  }
   geometry.setIndex(index);
   geometry.computeVertexNormals();
   return geometry;
@@ -115,9 +126,9 @@ export class RoadUserFigures {
     return this.geometry[kind+(pose ?? "")] ??= kind === "bike" ? bike() : person(pose === null ? null : pose/poses);
   }
   add() {
-    this.shadow ??= build([turned([[.34,.035],[0,.035]], [0,0,0])]);
+    this.shadow ??= build([turned([[.34,.035],[0,.035]], [0,0,0])], false);
     const figure = new Mesh(this.shape("person", null),
-      new Standard({color: this.colour, roughness: .85, metalness: 0, transparent: true}));
+      new Standard({color: this.colour, vertexColors: true, roughness: .85, metalness: 0, transparent: true}));
     const shadow = new Mesh(this.shadow, new Basic({color: 0, transparent: true, depthWrite: false}));
     figure.visible = shadow.visible = false;
     this.scene.add(figure, shadow);

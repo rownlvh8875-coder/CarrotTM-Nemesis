@@ -145,10 +145,18 @@ export class RoadUsers {
       const along = clear && Math.abs(t.pace) > least ? t.pace : 0, side = clear && Math.abs(t.side) > least ? t.side : 0;
       t.moving = along !== 0 || side !== 0;
       if (age >= 1150 || t.opacity < .02 || t.x < .5) continue;
-      if (cars.some(c => c.opacity > .2 && Math.abs(c.xf-t.x) < 2.5+t.x*.1 && Math.abs(c.yl-t.y) < 1.2)) continue;
+      // Separate entry/release bounds stop one noisy car edge from
+      // repeatedly revealing a person. Do not prolong a stale observation.
+      const margin=t.covered?.18:0;
+      t.covered=cars.some(c=>c.opacity>(t.covered?.15:.2) &&
+        Math.abs(c.xf-t.x)<2.5+t.x*.1+margin && Math.abs(c.yl-t.y)<1.2+margin);
+      if(t.covered){t.reveal=0;continue;}
+      t.reveal=Math.min(1,(t.reveal??1)+dt/.13);
       // Nobody walks this fast: a rider whose vehicle was not recognised.
-      const riding = t.kind === "bike" || (t.hits >= 5 && t.v > Math.max(4,speed*.5));
-      out.push({id:t.id,kind:riding ? "bike" : "person",xf:t.x,yl:t.y,opacity:t.opacity,along,side});
+      const riding = t.kind === "bike" ||
+        (t.hits>=5 && t.v>Math.max(4,speed*.5)*(t.riding?.86:1));
+      t.riding=riding;
+      out.push({id:t.id,kind:riding ? "bike" : "person",xf:t.x,yl:t.y,opacity:t.opacity*t.reveal,along:age<700?along:0,side:age<700?side:0});
     }
     return out;
   }
