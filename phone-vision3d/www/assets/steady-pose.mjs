@@ -22,7 +22,7 @@ export class SteadyPose {
   }
 
   // candidates: poses in order of preference, null where a source has none.
-  update(candidates, speed, now) {
+  update(candidates, speed, now, yaw=NaN) {
     if (!Number.isFinite(now)) return null;
     const dt = Math.min(.25, Math.max(0, (now - this.at) / 1000));
     // Rendering can pause while the vehicle still travels. A later stop
@@ -70,7 +70,14 @@ export class SteadyPose {
     }
 
     const step = Math.max(0, Number.isFinite(speed) ? speed : 0) * dt;
-    const carried = forward(this.shown, step);
+    // Integrate only as far as the same position source confirms the turn.
+    // Use its midpoint for translation, including turns across north.
+    const delta = target ? turn(target.course - this.shown.course) : 0;
+    const advance = speed >= 2 && dt <= .1 && target?.source === this.shown.source &&
+      Math.abs(yaw) <= 1.2 && delta * yaw > 0 && Math.abs(delta) < .6
+        ? Math.sign(delta) * Math.min(Math.abs(delta), Math.abs(yaw) * dt) : 0;
+    const carried = forward(advance ? { ...this.shown, course:this.shown.course + advance/2 } : this.shown, step);
+    carried.course += advance/2;
     if (!target) return this.shown = carried;
     const off = Math.hypot(target.x - carried.x, target.y - carried.y) * target.scale;
     if (off > STEADY.snapM) return this.shown = target;

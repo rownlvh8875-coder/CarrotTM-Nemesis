@@ -81,3 +81,40 @@ test("arched lining and soffit trims fade at subpixel sizes",()=>{
  assert.match(source("passage-layer.js"),/ribFade=1.-smoothstep.*frameWidth/);
  assert.match(source("map-scenery.js"),/underside\*bevel/);
 });
+
+import {SteadyPose} from "../www/assets/steady-pose.mjs";
+import {CameraFusion} from "../www/assets/camera-fusion.mjs";
+import {leadMetres} from "../www/assets/demo-street.mjs";
+
+test("the simulated bend uses arc length but a radar range remains unchanged",()=>{
+  assert.equal(leadMetres({xf:11,stationGap:13},true),13);
+  assert.equal(leadMetres({xf:11,stationGap:13},false),11);
+  assert.equal(leadMetres({xf:11},true),11);
+});
+test("map rotation follows a confirmed turn up to the observed heading only",()=>{
+  for(const sign of [-1,1]){
+    const start=sign*(Math.PI-.01);
+    const a={source:"gps",lat:0,lon:0,x:0,y:0,scale:1,course:start};
+    const b={...a,course:-start};
+    const run=(yaw,v=7,t=50)=>{
+      const s=new SteadyPose();s.update([a],v,0);
+      return s.update([b],v,t,yaw).course;
+    };
+    assert.ok(Math.abs(run(sign*.6)-start-sign*.02)<1e-8);
+    assert.equal(run(-sign*.6),run(NaN));
+    assert.equal(run(sign*2),run(NaN));
+    assert.equal(run(sign*.6,7,200),run(NaN,7,200));
+    assert.equal(run(sign*.6,0),start);
+    assert.equal(a.course,start);
+  }
+});
+test("a fast bend skips uncertain crops, preserving radar and bracketed observations",()=>{
+  const f=new CameraFusion(),car={id:"test",lead:1,opacity:1};
+  const put=at=>f.remember([{...car,observation:{at,last:at,xf:32,yl:0,vx:0,vy:0,radar:true}}],at);
+  put(100);
+  for(const yaw of [-.4,.4]) assert.equal(f.targets(200,[car],yaw).length,0);
+  assert.equal(f.targets(200,[car],0)[0].xf,32);
+  assert.equal(f.targets(125,[car],.4)[0].xf,32);
+  put(220);
+  assert.equal(f.targets(200,[car],.4)[0].xf,32);
+});

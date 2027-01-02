@@ -8,6 +8,11 @@ export function citySection(s) {
   return lapType(s)!==0 && x>=40 && x<650;
 }
 
+// Only the synthetic route has a measured arc length. Radar stays in its own frame.
+export function leadMetres(car,sim) {
+  return sim && Number.isFinite(car.stationGap) && car.stationGap>=0 ? car.stationGap : car.xf;
+}
+
 export function castCars(sim) {
   const cars=[], lead=sim.leadAgent();
   for(const actor of sim.agents){

@@ -89,7 +89,7 @@ import {
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate, portalLight, portalAdapt, enclosedVerge } from "./passage-layer.js";
 import { gazeBend } from "./drive-view.mjs";
-import { demoAxles, joinStreet, tourWeight, citySection, streetFrame, tourTraffic, tourBend, straightPath, bendBuffer } from "./demo-street.mjs";
+import { leadMetres, demoAxles, joinStreet, tourWeight, citySection, streetFrame, tourTraffic, tourBend, straightPath, bendBuffer } from "./demo-street.mjs";
 import { DemoCrossing, demoTurn, demoBend, demoPace, demoBlink, lapType, lapLength } from "./demo-corners.mjs";
 import { SimulationMap, nextExit, structurePreview, structureZone, onTownStreet } from "./simulation-map.js";
 import { FirstDraw } from "./first-draw.mjs";
@@ -5438,7 +5438,7 @@ var y_ = class {
   placeLeadTag(e, t, n, rangeOnly = false, type = null, level = 0, frame = null) {
     const { leadTag: card, leadType, leadValue } = this.el;
     const now = performance.now();
-    const lead = this.presence.update(t == null || n < 0.05 ? null : { id: frame?.trackId, yl:frame?.yl, t, n, rangeOnly, type }, now);
+    const lead = this.presence.update(t == null || n < 0.05 ? null : { id: frame?.trackId, yl:frame?.yl, anchorXf:frame?.anchorXf, t, n, rangeOnly, type }, now);
     if (lead) ({ t, rangeOnly, type } = lead), (n = lead.held ? Math.min(lead.n,retainedLabel(now-this.presence.seenAt)) : n), (e = lead.held ? null : e);
     else t = null;
     // Keep the observation history while orbiting, but never reuse a
@@ -6372,7 +6372,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.99.0";
+const appVersion = "4.0.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7364,7 +7364,7 @@ function projectHeldLead(lead,frame) {
   frame.viewWidth=ty.width;
   frame.viewHeight=ty.height;
   frame.egoTop=ty.egoTop(hy.dims);
-  Xe(lead.t,lead.yl,0,nb);
+  Xe(lead.anchorXf ?? lead.t,lead.yl,0,nb);
   return ty.project(nb,rb);
 }
 function kb(e) {
@@ -7419,9 +7419,11 @@ function kb(e) {
   const liveRoad = Ny === "live" && My?.state === "live" && !My.paused;
   // A missing speed sample cannot establish a standstill for video trials.
   const stopped = liveRoad && n?.speedKnown && Math.abs(n.vEgo) <= .25 && streamAge("carState", e) < 500;
+  const laneClock = performance.now();
+  const measuredYaw=passageYawRate(zv.get("livePose"),zv.age("livePose",laneClock));
   vehicleCamera.update(c, liveRoad ? My.host : "",
     thermalEffects === d.QUALITY.levels.low ? "low" : thermalEffects === d.QUALITY.levels.medium ? "medium" : "high",
-    Ny === "live" && !stopped, n?.vEgo ?? 0);
+    Ny === "live" && !stopped, n?.vEgo ?? 0, liveRoad ? measuredYaw : NaN);
   signalPictures.update(liveRoad && n?.speedKnown ? vehicleCamera.video : null, { recording: Wv.active, speed: Math.abs(n?.vEgo ?? 0),
     road: mapScenery.guide.state, frame: vehicleCamera.frameStamp }, (row, at) => Wv.active && Wv.add(row, at), e);
   if (Ny === 'sim' && My instanceof ge) My.styleDemo(c);
@@ -7452,7 +7454,6 @@ function kb(e) {
   }
   let p = modelAge,
     m = My?.connection ?? { state: `idle`, text: `` };
-  const laneClock = performance.now();
   const carStateAge = Ny === "live" ? streamAge("carState", laneClock) : zv.age("carState", laneClock);
   gb(m, e);
   let h = Pv(p, m, My?.recovery, Ny),
@@ -7541,7 +7542,6 @@ function kb(e) {
   const inChange=autoView && laneChangeActive(laneClock);
   const pathBend = autoView && eb.count>2 && !inChange ?
     (street ? tourBend(My,viewSpeed) : curvePreview(sb,viewSpeed,Z[eb.count-1])) : 0;
-  const measuredYaw=passageYawRate(zv.get("livePose"),zv.age("livePose",laneClock));
   const rawBend=autoView && !inChange ? fusedBend(pathBend,viewSpeed,
     zv.get("carState")?.steeringAngleDeg,Oy.steerRatio || 15,
     santaFe.wheelbase,measuredYaw) : 0;
@@ -7615,7 +7615,7 @@ function kb(e) {
         // only a vehicle pose here. No live subscription or route guidance.
         Ny === "replay" ? mapPose(zv.get("carrotNavi"), streamAge("carrotNavi", laneClock),
           null, Infinity, mapSpeed) : null,
-      ], mapSpeed, laneClock);
+      ], mapSpeed, laneClock, liveRoad ? measuredYaw : NaN);
   // Still in the parked view: the streets of the simulation are ready before the drive begins.
   if (simulatedScenery && !sceneryPose && $.scenery === "map" && My?.ego?.s > 30) simulatedScenery.prepare(My.ego.s);
   mapScenery.update({
@@ -7669,14 +7669,14 @@ function kb(e) {
     ty.render() && (phoneDiagnostics.frame(), Ny === "live" && driveCheck.frame(e)),
     f
       ? (Xe(f.xf, f.yl, 0, nb),
-        xy.placeLeadTag(ty.project(nb, rb), f.xf,
+        xy.placeLeadTag(ty.project(nb, rb), leadMetres(f,Ny==="sim"),
           f.rangeOpacity == null ? f.leadBlend * f.opacity : f.rangeOpacity * l,
           f.rangeOnly || f.handoff, f.vehicleType, xy.approach.update({
             id: f.id, metres: f.xf, speed: n?.vEgo, leadSpeed: f.vAbs,
             // Colour only a distance the radar has just measured, never an estimate.
             measured: !h && !f.rangeOnly && !f.handoff && !!f.observation?.radar && !f.observation.lost &&
               e - f.observation.last < 300,
-          }, e), { trackId:f.id, roof:leadRoof(f), yl:f.yl, viewWidth: ty.width, viewHeight:ty.height, egoTop: ty.egoTop(hy.dims) }))
+          }, e), { trackId:f.id, anchorXf:f.xf, roof:leadRoof(f), yl:f.yl, viewWidth: ty.width, viewHeight:ty.height, egoTop: ty.egoTop(hy.dims) }))
       : (xy.approach.reset(), h || T || Ty.reverse ? xy.presence.reset() : 0, xy.placeLeadTag(null)),
     e - Cb > 50 &&
       ((Cb = e),

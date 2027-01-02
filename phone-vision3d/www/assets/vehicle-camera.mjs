@@ -208,7 +208,7 @@ export class VehicleCamera {
   }
 
   // Invoked by the existing scene clock. Never block that clock on network or inference.
-  update(cars,host,thermal,moving,speed=0) {
+  update(cars,host,thermal,moving,speed=0,yaw=NaN) {
     this.speed = speed;
     const now=performance.now();
     this.coolUntil=coolingUntil(this.coolUntil,thermal,now);
@@ -239,7 +239,7 @@ export class VehicleCamera {
     } else if (video.currentTime===this.lastTime) return;
     const at=this.frameStamp ?? now;
     if (!this.file && (!Number.isFinite(at) || at>now || at<=this.lastAccepted)) return;
-    const projected=this.file ? [] : this.fusion.targets(at,cars);
+    const projected=this.file ? [] : this.fusion.targets(at,cars,now-at<=150 ? yaw : NaN);
     // People need no radar echo. An empty road is checked a little less often.
     const empty = !this.file && !projected.length;
     if (empty && !this.users) {

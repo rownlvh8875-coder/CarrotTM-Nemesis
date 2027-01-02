@@ -232,7 +232,7 @@ export class CameraFusion {
     }
   }
 
-  targets(at,cars) {
+  targets(at,cars,yaw=NaN) {
     const aligned=[];
     if (!Number.isFinite(at) || at<=this.last) return aligned;
     for (const c of cars) {
@@ -253,6 +253,10 @@ export class CameraFusion {
         const t=(at-prev.at)/(next.at-prev.at);
         xf=rangeAt(prev.xf,next.xf,prev.vx,next.vx,(next.at-prev.at)/1000,t);
         yl=lateralAt(prev.yl,next.yl,prev.vy,next.vy,(next.at-prev.at)/1000,t);
+      } else if (dt>.05 && Math.abs(yaw)<=1.2 && Math.abs(yaw)*dt*xf>.75) {
+        // A single extrapolation may put the crop on another car while turning.
+        // Skip this image association only. Never move or discard the radar track.
+        continue;
       }
       if (xf<2 || xf>48 || Math.abs(yl)>8) continue;
       const stationary=c.lead===1 && prev.vision && !ring.supported && !prev.radar &&
