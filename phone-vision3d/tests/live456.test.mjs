@@ -59,3 +59,12 @@ test("concrete divider keeps its shoulder inside the surveyed footprint",()=>{
  assert.ok(p.count>=52);
  for(let i=0;i<p.count;i++)assert.ok(Math.abs(p.getZ(i))<=.301 && p.getY(i)>=0 && p.getY(i)<=1);
 });
+
+import {fixtureContrast} from "../www/assets/live-detail.mjs";
+test("fast tunnel lamps lose contrast without an abrupt speed step",()=>{
+ assert.equal(fixtureContrast(30,false),1);
+ assert.equal(fixtureContrast(NaN,true),1);
+ assert.equal(fixtureContrast(8,true),1);
+ assert.ok(fixtureContrast(27,true)<fixtureContrast(20,true));
+ assert.ok(fixtureContrast(40,true)>=.6);
+});

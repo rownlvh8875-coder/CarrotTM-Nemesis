@@ -68,12 +68,14 @@ export class PassageLayer {
     shape.setAttribute('lining', this.coords);
     this.portalSpan = {value:0};
     this.daylight = {value:0};
+    this.fixture={value:1};
     this.material.onBeforeCompile = shader => {
       shader.uniforms.portalSpan = this.portalSpan;
       shader.uniforms.portalDay = this.daylight;
+      shader.uniforms.fixtureContrast=this.fixture;
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 lining; varying vec3 vLining;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLining = lining;');
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float portalSpan, portalDay; varying vec3 vLining;')
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float portalSpan, portalDay, fixtureContrast; varying vec3 vLining;')
         .replace('#include <color_fragment>', `#include <color_fragment>
         // Sheet normals point out of the tunnel. Never show the outer skin
         // between a high orbit camera and the vehicles it is looking at.
@@ -95,7 +97,7 @@ export class PassageLayer {
           float daylight = portalDay*(1.-smoothstep(0.,28.,max(0.,mouth)));
           float skylight=portalDay*(1.-smoothstep(0.,9.,max(0.,mouth)));
           float spread = clamp(fwidth(vLining.x)/9.,.001,.45);
-          float clarity = 1.-smoothstep(.12,.45,spread);
+          float clarity = (1.-smoothstep(.12,.45,spread))*fixtureContrast;
           float pool = mix(.46,1.-smoothstep(.0,.46,station),clarity);
           float bandAA=min(.18,.5*fwidth(edge));
           float stripe = (1.-smoothstep(.10-bandAA,.14+bandAA,abs(edge-1.05)))*(1.-smoothstep(.08,.18,bandAA));
@@ -109,6 +111,7 @@ export class PassageLayer {
             *(1.-smoothstep(.15,.85,frameWidth));
           diffuseColor.rgb*=1.-.21*lip;
           diffuseColor.rgb+=vec3(.046,.05,.054)*apron*portalDay;
+          float lampHalo=1.-smoothstep(.02,.19+bandAA,abs(edge-.54));
           float lamp = lamps*(1.-smoothstep(.023,.04+min(.04,fwidth(edge)),abs(edge-.54)));
           if (vLining.z > 1.5) {
             if (vLining.z>2.5) {
@@ -127,6 +130,7 @@ export class PassageLayer {
             diffuseColor.rgb *= 1.-.32*groove;
             diffuseColor.rgb *= .28 + .5*edge + .18*(1.0-phase*2.0);
             diffuseColor.rgb += vec3(.094,.086,.065)*pool*(1.-.55*daylight)*(1.-smoothstep(.04,.34,abs(edge-.54)));
+            diffuseColor.rgb += vec3(.085,.081,.068)*lampHalo*pool*(1.-.7*daylight);
             diffuseColor.rgb += vec3(.92,.89,.74)*lamp + vec3(.08,.075,.06)*lamp*(1.0-edge);
           } else {
             diffuseColor.rgb *= (.42 + .58*smoothstep(.0,1.6,edge))*(1.06-.5*phase);
@@ -135,6 +139,9 @@ export class PassageLayer {
             vec2 aa = max(fwidth(tile),vec2(.001));
             vec2 seam = (1.-smoothstep(vec2(.012),vec2(.014)+aa,grid))*(1.-smoothstep(vec2(.025),vec2(.23),aa));
             diffuseColor.rgb *= 1.-.23*max(seam.x,seam.y);
+            float plinth=(1.-smoothstep(.23,.36+bandAA,edge));
+            float toe=1.-smoothstep(.018,.051+bandAA,abs(edge-.34));
+            diffuseColor.rgb *= 1.-.29*plinth+.12*toe*clarity;
             float sheen = max(0.,1.-abs(edge-2.65)*.51);
             diffuseColor.rgb += vec3(.076,.066,.047)*pool*(1.-.55*daylight)*smoothstep(1.,4.,edge);
             diffuseColor.rgb += vec3(.040,.045,.048)*sheen*sheen*(.3+pool)*(1.-daylight);

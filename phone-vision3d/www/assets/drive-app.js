@@ -32,7 +32,7 @@ import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
 import { leadEnvelope } from "./drive-view.mjs";
-import {sideMotion,settleWidth,cornerOpening,turnPaint} from "./live-detail.mjs";
+import {fixtureContrast,sideMotion,settleWidth,cornerOpening,turnPaint} from "./live-detail.mjs";
 import {accessView,restBody,garageSignal} from "./facilities.mjs";
 import { fitDrawingBuffer, lensTransition, wearSection, trafficMotion, divergingMask, junctionFade, doubleBend, regainEdge, busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
 import { vehicleSky, duskLook, duskAmount } from "./dusk.mjs";
@@ -6435,7 +6435,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.51.0";
+const appVersion = "4.52.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7609,6 +7609,8 @@ function kb(e) {
   const exposureBias = liveRoad ? vehicleCamera.exposure?.bias(mapScenery.passageState,e) ?? 0 : 0;
   const envelope=lightWindow(ny.lightCache??={},mapScenery.passageState,n?.speedKnown?n.vEgo:NaN,t,liveRoad && carStateAge<300);
   const eye = Math.max(0,Math.min(1,portalLight(ny.portals.value,envelope,t)+exposureBias));
+  const fixture=mapScenery.passage.fixture;
+  if(fixture)fixture.value+=(fixtureContrast(n?.vEgo,liveRoad && n?.speedKnown && carStateAge<300)-fixture.value)*(1-Math.exp(-Math.min(t,.1)*4));
   const adapted = portalAdapt(eye,mapScenery.passageState,n?.vEgo);
   const rate = adapted<ny.tunnelShade.value ? 4.8 : 2.8;
   ny.tunnelShade.value += (adapted-ny.tunnelShade.value)*(1-Math.exp(-Math.min(t,.1)*rate));

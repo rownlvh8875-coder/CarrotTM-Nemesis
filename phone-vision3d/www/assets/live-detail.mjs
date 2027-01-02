@@ -56,3 +56,10 @@ export function sideMotion(rows,cars,now){
   }
   for(const [id,r] of rows)if(r.at!==now)rows.delete(id);
 }
+
+// Temporal contrast of regularly spaced tunnel lamps, not scene exposure.
+export function fixtureContrast(speed,active){
+  if(!active || !Number.isFinite(speed))return 1;
+  const t=Math.min(1,Math.max(0,(speed-10)/21));
+  return 1-.38*t*t*(3-2*t);
+}
