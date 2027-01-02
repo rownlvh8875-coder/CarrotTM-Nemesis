@@ -32,7 +32,7 @@ import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
 import { leadEnvelope } from "./drive-view.mjs";
-import { regainEdge, busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
+import { doubleBend, regainEdge, busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
 import { vehicleSky, duskLook, duskAmount } from "./dusk.mjs";
 import { bindSignalReview } from "./signal-panel.mjs";
 import { pictureService, SignalPictures } from "./signal-pictures.mjs";
@@ -6411,7 +6411,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.27.0";
+const appVersion = "4.28.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7626,7 +7626,9 @@ function kb(e) {
   const inChange=autoView && laneChangeActive(laneClock);
   const pathBend = autoView && eb.count>2 && !inChange ?
     (street ? tourBend(My,viewSpeed) : curvePreview(sb,viewSpeed,Z[eb.count-1])) : 0;
-  const rawBend=autoView && !inChange ? fusedBend(pathBend,viewSpeed,
+  const nearBend=Ny==="live" && autoView && !inChange && modelAge<200 && eb.count>2 ?
+    doubleBend(pathBend,sb,Z[eb.count-1],viewSpeed,zv.get("carState")?.steeringAngleDeg,measuredYaw) : pathBend;
+  const rawBend=autoView && !inChange ? fusedBend(nearBend,viewSpeed,
     zv.get("carState")?.steeringAngleDeg,Oy.steerRatio || 15,
     santaFe.wheelbase,measuredYaw) : 0;
   const cameraCue=curveMemory(ty.contextView.curveHold??={},rawBend,measuredYaw,laneClock,

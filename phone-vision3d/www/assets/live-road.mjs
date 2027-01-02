@@ -239,3 +239,19 @@ export function regainEdge(memory,edge,path,sign,dt) {
       edge.yl[k]-=sign*delta*retain;
   }
 }
+
+// For an S curve, the far lobe must not swing the view across the
+// road while the steering and gyro still support the near lobe.
+export function doubleBend(raw,heading,end,speed,steer,yaw) {
+  if (!(speed>=4 && speed<=40 && end>=24 && Math.abs(steer)>=1 &&
+        Math.abs(steer)<550 && Math.abs(yaw)>.02 && Math.abs(yaw)<.75 && steer*yaw<0)) return raw;
+  const x=Math.min(end,Math.max(24,Math.min(48,14+speed*1.25)));
+  const a=heading(5),b=heading(5+(x-5)*.25),c=heading(5+(x-5)*.5);
+  const d=heading(5+(x-5)*.75),f=heading(x);
+  const first=c-a,last=f-c;
+  if(!((b-a)*(c-b)>0 && (d-c)*(f-d)>0 && first*steer>0 && first*last<0 &&
+       Math.abs(first)<.48 && Math.abs(last)<.55 && Math.abs(last)>.04)) return raw;
+  const support=Math.min(1,Math.abs(first)/.05,Math.abs(yaw)*12,(Math.abs(last)-.04)/.08);
+  const angle=Math.sign(first)*Math.min(.38,Math.abs(first)*1.45,Math.abs(yaw)*1.6);
+  return raw+(angle-raw)*support*.68;
+}

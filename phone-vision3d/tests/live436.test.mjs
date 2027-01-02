@@ -18,3 +18,14 @@ test("returning edges follow the new path and never delay narrowing",()=>{
    assert.equal(narrow.yl[0],s*7.9);
  }
 });
+
+import {doubleBend} from "../www/assets/live-road.mjs";
+test("S bend uses the near lobe only with consistent sensors",()=>{
+ for(const s of [1,-1]){
+   const h=x=>s*(x<=17.5?(x-5)*.012:.15-(x-17.5)*.018);
+   assert.ok(s*doubleBend(0,h,40,12,s*20,-s*.17)>.1);
+   for(const yaw of [.17*s,NaN]) assert.equal(doubleBend(.01,h,40,12,s*20,yaw),.01);
+   assert.equal(doubleBend(0,h,22,12,s*20,-s*.17),0);
+   assert.equal(doubleBend(.05,x=>.006*x,40,12,s*20,-s*.17),.05);
+ }
+});
