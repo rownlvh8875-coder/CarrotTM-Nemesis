@@ -95,3 +95,27 @@ export function rampView(view,guide,speed,dt,active,tall){
   view.ramp=prev+(target-prev)*(1-Math.exp(-Math.min(.1,dt)*(target>prev?4:2.6)));
   return view.ramp;
 }
+
+// Require both ends of a single, unambiguous mapped span on our route.
+export function bridgeAhead(guide){
+  if(!guide || guide.unsure || guide.uncertain || guide.way?.deck || guide.level!==0)return null;
+  const span=guide.events?.find(e=>e.type==="bridge" && e.distance>0 && e.distance<75);
+  if(!span || !Number.isFinite(span.ref?.end) || span.ref.end-span.distance<12 ||
+    guide.events.some(e=>e.distance<=span.distance && ["merge","exit","junction"].includes(e.type)))return null;
+  return span;
+}
+// Keep small corrections to the light envelope separate from measured portal positions.
+export function lightWindow(cache,p,speed,dt,live){
+  if(!live || !p || p.estimated || p.recovering || p.held || !Number.isFinite(speed) ||
+     !(speed>=0 && speed<65 && dt>0 && dt<=.1 && p.exit>p.entry)){
+    cache.last=null;return p;
+  }
+  const old=cache.last, advance=dt*speed;
+  let offset=0;
+  if(old && old.kind===p.kind){
+    const a=old.entry-advance-p.entry,b=old.exit-advance-p.exit;
+    if(Math.abs(a)<2 && Math.abs(b)<2 && Math.abs(a-b)<.6)offset=(a+b)*.5*Math.exp(-dt*9);
+  }
+  cache.last={kind:p.kind,entry:p.entry+offset,exit:p.exit+offset};
+  return offset ? {...p,entry:p.entry+offset,exit:p.exit+offset}:p;
+}

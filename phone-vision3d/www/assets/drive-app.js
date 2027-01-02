@@ -89,7 +89,7 @@ import {
 import { T_ } from "./wake-runtime.js";
 import { PassageMotion, passageYawRate, portalLight, portalAdapt, enclosedVerge } from "./passage-layer.js";
 import { gazeBend } from "./drive-view.mjs";
-import { rampView, matchedCrossing, insideCrossing, dividerEvidence, settleEdge, curveMemory, parkedBodies } from "./live-road.mjs";
+import { bridgeAhead, lightWindow, rampView, matchedCrossing, insideCrossing, dividerEvidence, settleEdge, curveMemory, parkedBodies } from "./live-road.mjs";
 import { deckHeight } from "./road-levels.mjs";
 import { mergeCar, highwayFrame, onMotorway, upperTraffic } from "./demo-interchange.mjs";
 import { cityGuide } from "./demo-boulevard.mjs";
@@ -3817,7 +3817,7 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
         (e.valid[t] = s.valid[t] && c.valid[t] ? 1 : 0),
           (e.yl[t] = (s.yl[t] + c.yl[t]) / 2),
           (e.zu[t] = Math.min(s.zu[t], c.zu[t]) - d.GROUND_LIFT_M);
-      this.surfaceColor.copy(this.groundColor).lerp(this.roadColor, this.level).multiplyScalar(1+.08*this.bridgeAmount),
+      this.surfaceColor.copy(this.groundColor).lerp(this.roadColor, this.level).multiplyScalar(1+.08*this.bridgeAmount*(1-Math.min(1,(this.bridgeStart||0)/12))),
         this.surfaceStrip(e, s, c),
         this.surface.commit(),
         this.level <= 0.01 && (this.surface.mesh.visible = !1);
@@ -3850,7 +3850,8 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
       for (let e = 0; e < qm; e += 1) {
         // A street or a ramp joins here: asphalt instead of a kerb.
         const distance = Z[Math.min(e,m)];
-        const rail = m<1 ? 0 : this.bridgeAmount * parapet(span,distance,confidence);
+        const rail = m<1 ? 0 : this.bridgeAmount * parapet(span,distance,confidence) *
+          (this.bridgeStart>0 ? Ym(-1,5,distance-this.bridgeStart) : 1);
         const open = m < 1 ? 0 : mouthAt(this.mouths, distance, side), top = (shut + .63*rail) * (1 - open);
         const s = open ? stone.copy(plain).lerp(this.roadColor, open) : plain;
         const lining = m<1 ? 0 : enclosedVerge(this.portals.value,distance);
@@ -6385,7 +6386,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.12.0";
+const appVersion = "4.13.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7418,6 +7419,10 @@ function kb(e) {
   const preview = Ny==="sim" ? structurePreview(My) : null;
   ny.bridgeSpan = preview ? preview.bridge : (Ny !== "live" || modelAge < d.STALL.fadeMs) && mapScenery.placed.visible && !mapScenery.passageState?.confirmedInside
     ? ownSpan(mapScenery.guide.state) : 0;
+  const nextSpan=Ny==="live" && !waiting && modelAge<200 && mapScenery.placed.visible &&
+    !mapScenery.underground && !mapScenery.passageState ? bridgeAhead(mapScenery.guide.state) : null;
+  ny.bridgeStart=nextSpan?.distance??0;
+  if(nextSpan)ny.bridgeSpan=Math.min(120,nextSpan.ref.end);
   const validGrade = painted && !waiting && (Ny !== 'live' || modelAge<d.STALL.fadeMs);
   ny.grade.value += ((validGrade ? ny.gradeTarget || 0 : 0)-ny.grade.value)*(1-Math.exp(-t*3));
   const terrain = validGrade ? (preview?.slope ?? ny.gradeTarget ?? 0) : 0;
@@ -7529,7 +7534,8 @@ function kb(e) {
   ty.backdrop.setting({ raining: !!overhead.kind, cover: overhead === dry ? .32 : overhead.cloud, night: Zv !== "light", tunnelLight, low: thermalEffects === d.QUALITY.levels.low }, t);
   ty.backdrop.setCity(mapScenery.placed.visible ? mapScenery.city : Ny === "live" ? 0 : null, t);
   const exposureBias = liveRoad ? vehicleCamera.exposure?.bias(mapScenery.passageState,e) ?? 0 : 0;
-  const eye = Math.max(0,Math.min(1,portalLight(ny.portals.value,mapScenery.passageState,t)+exposureBias));
+  const envelope=lightWindow(ny.lightCache??={},mapScenery.passageState,n?.speedKnown?n.vEgo:NaN,t,liveRoad && carStateAge<300);
+  const eye = Math.max(0,Math.min(1,portalLight(ny.portals.value,envelope,t)+exposureBias));
   const adapted = portalAdapt(eye,mapScenery.passageState,n?.vEgo);
   const rate = adapted<ny.tunnelShade.value ? 4.8 : 2.8;
   ny.tunnelShade.value += (adapted-ny.tunnelShade.value)*(1-Math.exp(-Math.min(t,.1)*rate));

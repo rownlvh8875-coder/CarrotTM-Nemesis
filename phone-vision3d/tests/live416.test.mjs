@@ -66,3 +66,18 @@ test("merge and major fork widen framing progressively and yield to manual view"
   assert.equal(rampView(v,g,20,.05,false,true),0);
  }
 });
+
+import {bridgeAhead,lightWindow} from '../www/assets/live-road.mjs';
+test('do not extend an ambiguous bridge through a fork',()=>{
+ const e={type:'bridge',distance:30,ref:{end:90}},g={level:0,events:[e]};
+ assert.equal(bridgeAhead(g),e);assert.equal(bridgeAhead({...g,unsure:true}),null);
+ g.events.push({type:'exit',distance:24});assert.equal(bridgeAhead(g),null);
+});
+test('small portal corrections follow speed without shifting measured entry',()=>{
+ const c={},p={kind:5,entry:13,exit:113};
+ lightWindow(c,p,10,.05,true);
+ const x=lightWindow(c,p,10,.05,true);
+ assert.ok(x.entry<13 && x.entry>12.5 && p.entry===13);
+ const lost={...p,estimated:true};assert.equal(lightWindow(c,lost,10,.05,true),lost);
+ assert.equal(c.last,null);
+});
