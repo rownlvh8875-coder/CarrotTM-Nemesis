@@ -37,6 +37,7 @@ import {branchDivider} from "./live-finish.mjs";
 import {exitGaze} from "./live-finish.mjs";
 import {dayVector,shadeProgram} from "./live-finish.mjs";
 import {coveredSun} from "./live-finish.mjs";
+import {lineOpacity} from "./live-depth.mjs";
 import {advanceWidth} from "./live-finish.mjs";
 import {sceneryBudget,fixtureContrast,sideMotion,settleWidth,cornerOpening,turnPaint} from "./live-detail.mjs";
 import {accessView,restBody,garageSignal} from "./facilities.mjs";
@@ -3324,7 +3325,7 @@ var Lm = class {
   }
 };
 function Rm() {
-  return { on: [!1, !1, !1, !1], level: [0, 0, 0, 0], ready: !1 };
+  return { ink: [], on: [!1, !1, !1, !1], level: [0, 0, 0, 0], ready: !1 };
 }
 function zm(e, t, n, r = d.LANES) {
   let i = e?.lanes || [],
@@ -3783,6 +3784,7 @@ wearAt=trackCoord; vFlow = vec2(-position.z, -position.x); railY=position.y; roa
         this.widthMemory=null,
         this.shoulders.forEach(row=>row.fill(NaN)),
         this.laneGate.on.fill(false),
+        this.laneGate.ink.length=0,
         this.laneGate.level.fill(0),
         (this.laneGate.ready = !1),
         this.centre.t > 0 && (this.centre = Wm()),
@@ -3812,8 +3814,10 @@ wearAt=trackCoord; vFlow = vec2(-position.z, -position.x); railY=position.y; roa
         this.lines.hide(t);
         continue;
       }
+      const opacity=Ny==="live" ? lineOpacity(this.laneGate.ink,t,
+        laneDisplay.stability.lines[t]?.until,laneDisplay.drawAt,frameDt) : 1;
       let o = Jm(a, Z, this.rsLanes[t]),
-        s = (t === 1 || t === 2 ? 1 : 0.81) * r[t] * (0.48 + 0.52 * a.prob),
+        s = (t === 1 || t === 2 ? 1 : 0.81) * r[t] * opacity * (0.48 + 0.52 * a.prob),
         c =
           i[t] > 0.002
             ? this.lineColor.copy(this.laneColor).lerp(this.centreColor, i[t])
@@ -6451,7 +6455,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.68.0";
+const appVersion = "4.69.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

@@ -22,3 +22,14 @@ test("a missing fix during a relocation does not resurrect old map geometry",()=
  s.reset();
  assert.equal(s.update([p],0,300),p);
 });
+
+import {lineOpacity} from "../www/assets/live-depth.mjs";
+test("held markings fade on the existing deadline and ease back independently",()=>{
+ const a=[];
+ assert.equal(lineOpacity(a,1,400,5,.02),1);
+ assert.equal(lineOpacity(a,1,400,235,.02),.5);
+ assert.equal(lineOpacity(a,2,Infinity,235,.02),1);
+ assert.equal(lineOpacity(a,1,400,400,.02),0);
+ assert.equal(lineOpacity(a,1,Infinity,401,.02),.12);
+ assert.equal(lineOpacity(a,1,Infinity,900,.5),1);
+});

@@ -11,3 +11,14 @@ export function relocation(previous,target,now,speed){
   }
   return {x:target.x,y:target.y,since:now,source:target.source,speed};
 }
+
+// Use the existing lane hold deadline. No change to lane count or geometry.
+export function lineOpacity(memory,index,until,now,dt){
+  const held=Number.isFinite(until);
+  const remaining=held?Math.max(0,Math.min(1,(until-now)/330)):1;
+  const target=remaining*remaining*(3-2*remaining);
+  const prior=memory[index]??1;
+  const next=held || !(dt>0 && dt<.1) ? target : Math.min(1,prior+dt*6);
+  memory[index]=next;
+  return next;
+}
