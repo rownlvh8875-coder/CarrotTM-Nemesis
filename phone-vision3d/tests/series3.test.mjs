@@ -312,7 +312,11 @@ test("one simulation alternates town, turns and rotary, revisiting the river and
    assert.equal(onTownStreet(base+100),false);
    assert.equal(visit(300).tunnel,null);
    assert.equal(onTownStreet(base+300),!section);
-   if(section===1)assert.equal(map.map.objects.filter(o=>o.kind==='crossing').length,4);
+   if(section===1){
+     const crossings=map.map.objects.filter(o=>o.kind==='crossing');
+     assert.equal(crossings.length,8);
+     assert.equal(new Set(crossings.map(o=>o.center.join(','))).size,8);
+   }
    else if(section===2)assert.ok(map.map.objects.some(o=>o.kind==='island'));
    else {
    assert.equal(map.map.net.signs.get("m"+(base+308)).traffic_sign,"KR:133");
