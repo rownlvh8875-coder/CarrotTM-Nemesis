@@ -78,3 +78,18 @@ test("island rim follows a concave footprint and never crosses the unpaved notch
  assert.equal(rim,24);
  g.dispose();
 });
+
+import {goreEdges,goreAligned} from "../www/assets/ramp-gore.mjs";
+test("IC noses stop before a projection doubles back or swaps sides",()=>{
+ for(const side of [-1,1]) {
+   const samples=Array.from({length:12},(_,i)=>({point:[side*(6+i*.22),i*3],
+     at:[0,i*3],away:6+i*.22,out:[side,0]}));
+   const valid=goreEdges(samples,4,2,1);
+   assert.ok(valid.length>=11);
+   const last=valid.at(-1);
+   assert.equal(goreAligned(last,[[side*4,36],[side*2,36]]),false);
+   samples[10].at=[0,20];
+   const cut=goreEdges(samples,4,2,1);
+   assert.equal(cut.length,10);
+ }
+});

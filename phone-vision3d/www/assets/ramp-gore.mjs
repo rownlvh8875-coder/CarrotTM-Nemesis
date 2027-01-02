@@ -27,6 +27,7 @@ export function goreEdges(samples, roadHalf, rampHalf, scale) {
       const prior = out.at(-1), pair = edges(at, point, side);
       // Interpolate the very last station. Extending a full sample past
       // the width limit leaves a spur on a sharply diverging exit.
+      if (!goreAligned(prior,pair)) break;
       const f = Math.min(1, (limits.long-run)/length,
         gap>limits.wide ? (limits.wide-prior[3])/(gap-prior[3]) : 1);
       if (f<1) {
@@ -54,6 +55,17 @@ function place(edges, run, share) {
   const at = k => [a[k][0] + (b[k][0] - a[k][0]) * t, a[k][1] + (b[k][1] - a[k][1]) * t];
   const p = at(0), q = at(1);
   return { point: [p[0] + (q[0] - p[0]) * share, p[1] + (q[1] - p[1]) * share], gap: a[3] + (b[3] - a[3]) * t };
+}
+
+// If a nearest-road projection jumps to another arm of an interchange,
+// never stretch the paint backwards or across the mapped carriageway.
+export function goreAligned([a,b],[c,d]) {
+  const ux=c[0]-a[0],uy=c[1]-a[1],vx=d[0]-b[0],vy=d[1]-b[1];
+  const l=Math.hypot(ux,uy),r=Math.hypot(vx,vy);
+  if (!(l>1e-5 && r>1e-5 && ux*vx+uy*vy>.12*l*r && l<4*r && r<4*l)) return false;
+  const x=b[0]-a[0],y=b[1]-a[1],p=d[0]-c[0],q=d[1]-c[1];
+  if (Math.hypot(x,y)<1e-6) return true;
+  return x*p+y*q>0 && (ux*y-uy*x)*(vx*q-vy*p)>0;
 }
 
 function shape(engine, quads, center, height, extra) {
@@ -89,7 +101,9 @@ export function hatchGeometry(engine, { edges, center }) {
     if (gap < .6) continue;
     // Narrow chevrons taper into the painted nose rather than forming a solid bar.
     const back = Math.min(1.6, gap * .5), wide = Math.min(.75,gap*.42);
-    for (const side of [0, 1]) quads.push([at(s, side), at(s + wide, side), at(s - back, .5), at(s - back + wide, .5)]);
+    // Leave a strip of asphalt between the chevrons and both border lines.
+    const inset=Math.min(.41,.24/gap);
+    for (const side of [inset,1-inset]) quads.push([at(s, side), at(s + wide, side), at(s - back, .5), at(s - back + wide, .5)]);
   }
   return shape(engine, quads, center, -.004, []);
 }
