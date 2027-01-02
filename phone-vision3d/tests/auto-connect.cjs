@@ -92,6 +92,14 @@ const cases = {
     assert.equal(await page.evaluate(() => document.getElementById("panelStructures") === null), true);
     assert.equal(await page.locator("#toast").isVisible(), false);
     await page.waitForFunction(() => window.__cv.scenery.passage.mesh.visible);
+    assert.equal(await page.locator("#tourStop").isVisible(),true);
+    await page.evaluate(()=>{
+      const menu=document.getElementById("tourStop");
+      menu.value=Array.from(menu.options).find(o=>o.text==="주차 구획").value;
+      menu.dispatchEvent(new Event("change"));
+    });
+    await page.waitForFunction(()=>window.__cv.scenery.onAccess &&
+      window.__cv.scenery.map.objects.some(o=>o.kind==="stall"));
     await page.locator("#simExit").click();
     await page.locator("#connect[data-kind=searching]").waitFor();
     await page.waitForTimeout(1500);

@@ -2,6 +2,7 @@
 // Use distance along that route even when a turn has several points at the
 // same forward depth. All layers share one render-time pose.
 import {islandWidth,urbanMix,laneShift,tangent,boulevardCars} from "./demo-boulevard.mjs";
+import {courtMix} from "./demo-tour.mjs";
 import {lapLength,lapType} from "./demo-corners.mjs";
 
 export function citySection(s) {
@@ -83,8 +84,8 @@ export function streetFrame(road,sim,count,extra,map){
     const toTurn=city?Math.min(Math.abs(at-base-220),Math.abs(at-base-327)):Infinity;
     const fade=Math.max(0,Math.min(1,(172-d)/42));
     const x=at-base,mix=city?urbanMix(x):0, shift=laneShift(x)*mix;
-    const bay=city?islandWidth(x):0;
-    pair(surface,k,p,sin,cos,shift+3.5*mix+bay/2,5.85+3.4*mix+bay/2,0,asphalt,1);
+    const bay=city?islandWidth(x):0,court=courtMix(at);
+    pair(surface,k,p,sin,cos,shift+3.5*mix+bay/2,5.85-2.6*court+3.4*mix+bay/2,0,asphalt,1);
     if(city){
       const mid=shift+5.25;
       const alpha=mix*fade*Math.min(1,Math.max(0,(toTurn-31)/3));
@@ -104,7 +105,7 @@ export function streetFrame(road,sim,count,extra,map){
       const inside=line===1||line===2;
       const a=city&&line===3&&x>=140&&x<=146?0:inside?(guide?0:.98*(mix>.9&&toTurn>48&&at%10>=6?0:1)):Math.min(1,Math.max(0,(toTurn-30)/3));
       const width=.075;
-      pair(lines,k+line*count*2,p,sin,cos,shift+5.25-line*3.5,width,.021,line===0&&mix>.5?gold:white,a*fade);
+      pair(lines,k+line*count*2,p,sin,cos,shift+(5.25-line*3.5)*(1-.44*court),width,.021,line===0&&mix>.5?gold:white,a*fade*(inside?1-court:1));
     }
   }
   if(!city){lines.hide(4);lines.hide(5);}

@@ -1,5 +1,6 @@
 import {approachLane,exitLane,loopRamp} from "./demo-interchange.mjs";
 import {edgeAt,laneShift} from './demo-boulevard.mjs';
+import {demoSite} from "./demo-tour.mjs";
 import { lapType } from './demo-corners.mjs';
 import { sceneryObject, addRoadLevels } from './map-scenery.js';
 import { RoadNet, roadWay, assignPiers } from './road-levels.mjs';
@@ -66,6 +67,7 @@ export class SimulationMap {
       // Continue the synthetic asphalt beneath the sensor ribbons.
       // Beyond their shared horizon only this unmarked map surface remains.
       const at=station%circuit;
+      if(lapType(station)===2 && at>=440 && at<616)continue;
       if(lapType(station) && at>=88 && at<660 && (lapType(station)!==1||at>=440)){
         const path=Array.from({length:12},(_,i)=>this.point(station+i*4,0));
         features.push(sceneryObject('road',false,[path],0,
@@ -135,12 +137,21 @@ export class SimulationMap {
       if (tags.id !== 'main' && !tags.id.startsWith('arm')) objects.push({...sceneryObject('road', false, [points], 0, way.width), way});
     };
     const main = [], mainKeys = [], joints = new Map();
+    this.map.entrances=[];
     for (let loop = Math.floor(from / circuit) - 1; loop <= Math.ceil(to / circuit); loop++) {
       // Keep the coast, railway and town on the same repeating route.
       // Only create complete features within the sampled road buffer.
       const base = loop * circuit;
       const pt = (at, side) => this.point(base + at, side);
       const fits = (a,b) => base+a >= from && base+b < to;
+      if(loop%3===2 && fits(435,585)){
+        demoSite(objects,pt,sceneryObject);
+        this.map.entrances.push(pt(550,0));
+      }
+      if(loop%3===0 && fits(490,520)){
+        net.tolls??=new Map();
+        net.tolls.set('m'+(base+506),true);
+      }
       if (fits(432,636)) {
         const shore = [];
         for (let i=0; i<=17; i++) shore.push(pt(432+12*i, 19+2*Math.sin(i*.55)));
@@ -256,6 +267,7 @@ export class SimulationMap {
         if (river) objects.push(river);
       }
       for (const [name, at] of Object.entries(places)) {
+        if(loop%3===2 && name==='exit')continue;
         if(lapType(base) && (name==='junction'||name==='overpass'))continue;
         const s = loop * circuit + at;
         if (s < from + 170 && name === 'merge' || s < from + 30 || s > to - 190) continue;
@@ -346,9 +358,10 @@ export class SimulationMap {
 export function structurePreview(source) {
   const at = source.ego.s % circuit;
   const bridge = at >= 675 && at < 886 ? 886-at : 0;
-  const underpass = at >= 868; // 126 m, the passage mesh horizon
-  const entry = (underpass ? 994 : 65)-at, exit = (underpass ? 1032 : 196)-at;
-  const tunnel = (underpass||!lapType(source.ego.s)) && exit > -24 ? {entry, exit, underpass,
+  const garage=lapType(source.ego.s)===2 && at>=474 && at<610;
+  const underpass = garage || at >= 868; // 126 m, the passage mesh horizon
+  const entry = (garage ? 550 : underpass ? 994 : 65)-at, exit = (garage ? 585 : underpass ? 1032 : 196)-at;
+  const tunnel = (underpass||!lapType(source.ego.s)) && exit > -24 ? {entry, exit, underpass, garage,
     center: x => -source.toEgo(source.ego.s+x,0).yl} : null;
   // Preview a crest at each end of the river crossing.
   return {bridge,tunnel,slope:previewSlope(at+22),farSlope:previewSlope(at+54)};

@@ -275,7 +275,7 @@ export class PassageLayer {
     this.material.opacity = fade*fade*(3-2*fade);
     this.mesh.visible = true;
     this.badge.hidden = exit <= 0 || (profile.underpass && entry>34);
-    const text = (profile.underpass ? '모의 지하차도 · ' : '모의 터널 · ') + (entry>0 ? '입구 '+Math.round(entry) : '출구까지 '+Math.max(0,Math.round(exit))) + ' m';
+    const text = (profile.garage ? '모의 지하주차장 · ' : profile.underpass ? '모의 지하차도 · ' : '모의 터널 · ') + (entry>0 ? '입구 '+Math.round(entry) : '출구까지 '+Math.max(0,Math.round(exit))) + ' m';
     if(this.badge.textContent!==text) this.badge.textContent=text;
     return this.state = {kind,entry,exit,alpha:1,confirmedInside:entry<=0 && exit>=0,interiorLighting:entry<=0 && exit>0};
   }
@@ -284,9 +284,9 @@ export class PassageLayer {
     if(this.portalSpan) this.portalSpan.value = Math.max(0,exit-entry);
     const start = Math.max(-24, entry);
     const end = Math.min(126, exit);
-    const width = profile ? 6.8 : geometry.widthMetres() / 2;
+    const width = profile?.garage ? 3.55 : profile ? 6.8 : geometry.widthMetres() / 2;
     const covered = kind !== passageKinds.cutting;
-    const height = covered ? 4.7 : 2.4;
+    const height = profile?.garage ? 3.1 : covered ? 4.7 : 2.4;
     let i = 0;
     const steps = kind === passageKinds.tunnel ? (this.low ? 6 : 12) : 1;
     const vertex = (v, offset, surface, tone) => {

@@ -97,6 +97,7 @@ import { deckHeight } from "./road-levels.mjs";
 import { mergeCar, highwayFrame, onMotorway, upperTraffic } from "./demo-interchange.mjs";
 import { cityGuide } from "./demo-boulevard.mjs";
 import { leadMetres, demoAxles, joinStreet, tourWeight, citySection, streetFrame, tourTraffic, tourBend, straightPath, bendBuffer } from "./demo-street.mjs";
+import {tourStops,startTour,courtMix,courtyard} from "./demo-tour.mjs";
 import { DemoCrossing, demoTurn, demoBend, cityYaw, demoPace, demoBlink, lapType, lapLength } from "./demo-corners.mjs";
 import { SimulationMap, nextExit, structurePreview, structureZone, onTownStreet } from "./simulation-map.js";
 import { FirstDraw } from "./first-draw.mjs";
@@ -813,9 +814,9 @@ var ge = class {
       }
     return { d: e >= 71 && e < 80 ? S[0] : S[1], state: 0, dir: 0, blinker: 0 };
   }
-  events(e) {
+  events(e, skipPast=false) {
     let t = (t, n, r) => {
-      e >= n && !this.firedEvents.has(t) && (this.firedEvents.add(t), r());
+      e >= n && !this.firedEvents.has(t) && (this.firedEvents.add(t), !skipPast && r());
     };
     for (let e of [2, 15, 28, 41, 88, 100, 112])
       t(`L${e}`, e, () => {
@@ -968,7 +969,7 @@ var ge = class {
       vEgo: n.v,
       aEgo: n.a,
       vEgoCluster: n.v * 1.015,
-      vCruiseCluster: 100,
+      vCruiseCluster: courtMix(n.s)>.4 ? 20 : lapType(n.s) && n.s%lapLength<410 ? 50 : 100,
       steeringAngleDeg: i + (this.rand() - 0.5) * 0.1,
       brakeHoldActive: !1,
       softHoldActive: 0,
@@ -1313,8 +1314,8 @@ var ge = class {
   }
   buildCarrotMan() {
     return { activeCarrot: 2, xPosLat: 0, xPosLon: 0, xPosSpeed: this.ego.v * 3.6, trafficState: 0,
-      nRoadLimitSpeed: lapType(this.ego.s) && this.ego.s%lapLength<410 ? 50 : this.loopT() > 45 && this.loopT() < 75 ? 80 : 100,
-      xTurnInfo: nextExit(this.ego.s) < 700 ? 4 : -1, xDistToTurn: Math.round(nextExit(this.ego.s)) };
+      nRoadLimitSpeed: courtMix(this.ego.s)>.4 ? 20 : lapType(this.ego.s) && this.ego.s%lapLength<410 ? 50 : this.loopT() > 45 && this.loopT() < 75 ? 80 : 100,
+      xTurnInfo: lapType(this.ego.s)!==2 && nextExit(this.ego.s) < 700 ? 4 : -1, xDistToTurn: Math.round(nextExit(this.ego.s)) };
   }
   buildLiveCalibration() {
     return {
@@ -6437,7 +6438,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.56.0";
+const appVersion = "4.57.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -6798,6 +6799,7 @@ function Fy(e, t = {}) {
   if (e === `live`) return new Ke(zv, { host: t.host ?? $.host, tracks: $.tracks });
   if (e === `replay`) return new Te(zv, { url: t.url ?? null, file: t.file ?? null, rate: $.rate });
   let n = new ge(zv, { tracks: $.tracks, intro: false });
+  if(t.tour!=null){startTour(n,t.tour);Vv=n.ego.s%Hv;return n;}
   return (
     Fv.has(`simStart`) &&
       n.fastForward(Math.max(0, Math.min(600, Number(Fv.get(`simStart`)) || 0))),
@@ -7202,6 +7204,14 @@ function _b(e) {
     showMapNotice();
 }
 const simBar = document.getElementById("simBar");
+const tourStop = document.getElementById("tourStop");
+tourStops.forEach(([title],i)=>tourStop.add(new Option(title,String(i))));
+tourStop.addEventListener("change",()=>{
+  if(Ny!=="sim" || !tourStop.value)return;
+  const index=Number(tourStop.value);
+  tourStop.value="";
+  if(tourStops[index])Iy("sim",{tour:index});
+});
 function toggleSim() {
   if (Ny !== "sim") Iy("sim");
   else Iy("live"), Ry.refresh(), showMapNotice();
@@ -7495,10 +7505,11 @@ function kb(e) {
   ty.terrainLift.far.value += (far-ty.terrainLift.far.value)*blend*.9;
   ny.bridgeAmount += (Number(ny.bridgeSpan>0)-ny.bridgeAmount)*(1-Math.exp(-Math.min(.1,t)*5));
   let s = Bv.traffic(tb.count > 1 ? ob : null);
-  ny.busGuide = Ny==="live" && !waiting && modelAge<200 && mapScenery.placed.visible &&
+  const demoRoad=Ny==="sim" && My instanceof ge && !!painted && !My.paused;
+  ny.busGuide = (Ny==="live" || demoRoad) && !waiting && modelAge<200 && mapScenery.placed.visible &&
     !mapScenery.underground && !laneChangeActive(e) && !Ty.reverse ? mapScenery.guide.state : null;
-  ny.branchOpening = Ny==="live" && !waiting && modelAge<200 && !ny.crossOpening && mapScenery.placed.visible && !mapScenery.underground ? branchMouth(mapScenery.guide.state,ny.mouths) : null;
-  ny.coast = Ny==="live" && !waiting && modelAge<200;
+  ny.branchOpening = (Ny==="live" || demoRoad) && !waiting && modelAge<200 && !ny.crossOpening && mapScenery.placed.visible && !mapScenery.underground ? branchMouth(mapScenery.guide.state,ny.mouths) : null;
+  ny.coast = (Ny==="live" || demoRoad) && !waiting && modelAge<200;
   (ny.traffic = ny.centreOn ? s : null), ny.update(painted, t, laneObservation);
   const street=Ny==="sim" && My instanceof ge && citySection(My.ego.s) && !!painted;
   const routeMix=Ny==="sim" && My instanceof ge && painted ? tourWeight(My.ego.s) : 0;
@@ -7511,8 +7522,14 @@ function kb(e) {
   let c = Bv.sample(e, tb.count > 1 ? ob : null, Ob(o));
   if(Ny==="sim" && My instanceof ge && painted){
     c=tourTraffic(My,c,simulatedScenery);
-    mergeCar(My,c);
-    highwayFrame(highwayBands,My,qm,c,ny);
+    if(lapType(My.ego.s)===2 && My.ego.s%lapLength<675){
+      highwayBands.mesh.visible=false;
+      courtyard(My,c);
+      if(n && courtMix(My.ego.s)>.5)n={...n,leftBlindspot:false,rightBlindspot:false};
+    }else{
+      mergeCar(My,c);
+      highwayFrame(highwayBands,My,qm,c,ny);
+    }
   }else highwayBands.mesh.visible=false;
   if(n && street && lapType(My.ego.s)===1 && cityGuide(My.ego.s%lapLength)){
     // The sensor demo drives three parallel tracks. Only the cars actually
@@ -7533,6 +7550,7 @@ function kb(e) {
   signalPictures.update(liveRoad && n?.speedKnown ? vehicleCamera.video : null, { recording: Wv.active, speed: Math.abs(n?.vEgo ?? 0),
     road: mapScenery.guide.state, frame: vehicleCamera.frameStamp }, (row, at) => Wv.active && Wv.add(row, at), e);
   parkedBodies(stoppedNeighbours,c,liveRoad && n?.speedKnown && streamAge("carState",laneClock)<200 ? n.vEgo : NaN,laneClock);
+  if(demoRoad && !street && modelAge<200) for(const car of c)trafficMotion(car,laneClock);
   if(liveRoad && modelAge<200) for(const car of c){
     trafficMotion(car,laneClock);
     if(n?.speedKnown && streamAge('carState',laneClock)<200 && !Ty.reverse && Math.abs(measuredYaw)<.08)
@@ -7610,10 +7628,10 @@ function kb(e) {
   ty.backdrop.setting({ raining: !!overhead.kind, cover: overhead === dry ? .32 : overhead.cloud, night: Zv !== "light", tunnelLight, low: thermalEffects === d.QUALITY.levels.low }, t);
   ty.backdrop.setCity(mapScenery.placed.visible ? mapScenery.city : Ny === "live" ? 0 : null, t);
   const exposureBias = liveRoad ? vehicleCamera.exposure?.bias(mapScenery.passageState,e) ?? 0 : 0;
-  const envelope=lightWindow(ny.lightCache??={},mapScenery.passageState,n?.speedKnown?n.vEgo:NaN,t,liveRoad && carStateAge<300);
+  const envelope=lightWindow(ny.lightCache??={},mapScenery.passageState,n?.speedKnown?n.vEgo:NaN,t,(liveRoad || demoRoad) && carStateAge<300);
   const eye = Math.max(0,Math.min(1,portalLight(ny.portals.value,envelope,t)+exposureBias));
   const fixture=mapScenery.passage.fixture;
-  if(fixture)fixture.value+=(fixtureContrast(n?.vEgo,liveRoad && n?.speedKnown && carStateAge<300)-fixture.value)*(1-Math.exp(-Math.min(t,.1)*4));
+  if(fixture)fixture.value+=(fixtureContrast(n?.vEgo,(liveRoad || demoRoad) && n?.speedKnown && carStateAge<300)-fixture.value)*(1-Math.exp(-Math.min(t,.1)*4));
   const adapted = portalAdapt(eye,mapScenery.passageState,n?.vEgo);
   const rate = adapted<ny.tunnelShade.value ? 4.8 : 2.8;
   ny.tunnelShade.value += (adapted-ny.tunnelShade.value)*(1-Math.exp(-Math.min(t,.1)*rate));
@@ -7686,15 +7704,15 @@ function kb(e) {
       !ty.driveOrbit.touching && laneClock>=ty.driveOrbit.manualUntil));
   const spread=curveLens(ty.contextView,t,bend,viewSpeed,ty.height>ty.width,autoView && !inChange);
   const turnMouth=ny.crossOpening || (ny.branchOpening?.[turnStrength>0?2:3]?ny.branchOpening:null);
-  const parkingView=accessView(ty.contextView,t,viewSpeed,Ny==="live" && autoView && !inChange && liveRoad,
+  const parkingView=accessView(ty.contextView,t,viewSpeed,autoView && !inChange && (liveRoad || demoRoad),
     mapScenery.placed.visible && mapScenery.onAccess && !mapScenery.underground);
   const crossLift=turnMouth && autoView && !inChange && Math.abs(turnStrength)>.05
     ? Math.min(1,Math.max(0,(32-turnMouth[0])/22))*Math.abs(turnStrength)*.045 : 0;
   ty.contextView.crossLift=autoView ? (ty.contextView.crossLift||0)+
     (crossLift+.16*parkingView-(ty.contextView.crossLift||0))*(1-Math.exp(-t*6)) : 0;
   const ramp=rampView(ty.contextView,contextGuide,viewSpeed,t,
-    Ny==="live" && autoView && !inChange && !mapScenery.underground,ty.height>ty.width);
-  const lens=Ny==="live" ? lensTransition(ty.contextView,Math.max(spread,ramp,.095*parkingView),viewSpeed,t,autoView) : Math.max(spread,ramp);
+    (Ny==="live" || demoRoad) && autoView && !inChange && !mapScenery.underground,ty.height>ty.width);
+  const lens=Ny==="live" || demoRoad ? lensTransition(ty.contextView,Math.max(spread,ramp,.095*parkingView),viewSpeed,t,autoView) : Math.max(spread,ramp);
   const zoom=(ty.baseZoom||1)/(1+lens);
   if(Math.abs(ty.camera.zoom-zoom)>.00015){
     ty.camera.zoom=zoom;ty.camera.updateProjectionMatrix();
@@ -7775,7 +7793,9 @@ function kb(e) {
       liveRoad && useSceneryMap && forwardGear && viewSpeed>=0 && viewSpeed<6 && !continuingPassage))
     Vy("위치 신호 대기 중 · 지하 내부 지도 없음",2500);
   turnLine.show(forwardGear && !h && !Ty.reverse && !T && carStateAge < 1500
-    ? (Ny==='sim' ? (My.crossing?.waiting ? {text:"횡단보도 정차",arrow:"right",toward:"",near:true} : demoTurn(My?.ego?.s)) : null) ?? primaryTurn(turnGuide(vehicle, vehicleAge, n.vEgo, mapScenery.placed.visible && !mapScenery.guide.state?.unsure ? mapScenery.guide.state?.events : []), mapScenery.passageState) : null);
+    ? (Ny==='sim' && (lapType(My.ego.s)===2 && My.ego.s%lapLength>=395 && My.ego.s%lapLength<640 ||
+        lapType(My.ego.s)===0 && My.ego.s%lapLength>=375 && My.ego.s%lapLength<510) ? null :
+        (Ny==='sim' ? (My.crossing?.waiting ? {text:"횡단보도 정차",arrow:"right",toward:"",near:true} : demoTurn(My?.ego?.s)) : null) ?? primaryTurn(turnGuide(vehicle, vehicleAge, n.vEgo, mapScenery.placed.visible && !mapScenery.guide.state?.unsure ? mapScenery.guide.state?.events : []), mapScenery.passageState)) : null);
   if (standing && mapScenery.placed.visible) parkedMap.seenAt = laneClock;
   parkedMap.on = standing && laneClock - parkedMap.seenAt < 3000;
   const changingLanes = laneChangeActive(laneClock);

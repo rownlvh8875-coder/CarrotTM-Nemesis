@@ -50,6 +50,7 @@ export function demoPace(s){
   const x=s%lapLength;
   const out=lap===1?361:397;
   const cruise=100/3.6;
+  if(lap===2 && x>=397)return 7-2.8*blend((x-397)/60)+(cruise-4.2)*blend((x-578)/240);
   const v=cruise-(cruise-7)*blend((x-3)/172)+(cruise-7)*blend((x-out)/282);
   return lap===1?Math.min(v,cruise-(cruise-18)*blend((x-396)/78)*(1-blend((x-614)/110))):v;
 }

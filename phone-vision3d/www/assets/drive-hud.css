@@ -291,6 +291,15 @@
 
 .check-lines { margin: 6px 0 0; padding: 0; list-style: none; font-size: 13.5px; line-height: 1.55; opacity: .82; }
 .record-buttons { display: flex; gap: 8px; }
+.sim-bar:not([data-kind=sim]) #tourStop, .is-pip #tourStop { display:none; }
+.sim-bar #tourStop {
+  width:84px; height:40px; border:0; border-radius:18px; padding-left:7px;
+  background:#324665; color:white; font:600 12px sans-serif; pointer-events:auto;
+}
+@media (max-width:410px) {
+  .sim-bar[data-kind=sim] { bottom:calc(30px + var(--safe-b)); gap:5px; font-size:12px; }
+  .sim-bar[data-kind=sim] button { padding:0 9px; }
+}
 .sim-bar:not([data-kind=replay]) .play-only { display: none; }
 .sim-bar[data-kind=replay] { gap: 5px; padding-left: 4px; white-space: nowrap; }
 .sim-bar[data-kind=replay] button { padding: 0 10px; }
