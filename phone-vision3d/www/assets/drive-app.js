@@ -32,6 +32,7 @@ import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
 import { leadEnvelope } from "./drive-view.mjs";
+import {advanceWidth} from "./live-finish.mjs";
 import {sceneryBudget,fixtureContrast,sideMotion,settleWidth,cornerOpening,turnPaint} from "./live-detail.mjs";
 import {accessView,restBody,garageSignal} from "./facilities.mjs";
 import { fitDrawingBuffer, lensTransition, wearSection, trafficMotion, divergingMask, junctionFade, doubleBend, regainEdge, busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
@@ -3836,6 +3837,8 @@ wearAt=trackCoord; vFlow = vec2(-position.z, -position.x); railY=position.y; roa
       settleEdge(r, Ny==="live" && measured[anchor] && e.lanes[anchor]?.xf.length>1 &&
         e.lanes[anchor].prob>=.5 ? this.rsLanes[anchor] : null,
         this.shoulders[t],frameDt,t===0?1:-1);
+      if(Ny==="live")advanceWidth(this.widthMemory?.[t]?.relative,Z,
+        junction ? NaN : this.edgeSpeed,frameDt);
       settleWidth(this.widthMemory?.[t],r,widthPath,t===0?1:-1,n.std,frameDt);
       regainEdge(this.widthMemory?.[t],r,widthPath,t===0?1:-1,frameDt);
       this.lines.setRibbon(4 + t, r, o, o, this.edgeColor, (e, x) => i * ribbonFade[e] * endPaint(x,Z[r.count-1]) * (1 - 0.8 * this.openings[t][e]));
@@ -6438,7 +6441,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.57.0";
+const appVersion = "4.58.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7510,6 +7513,8 @@ function kb(e) {
     !mapScenery.underground && !laneChangeActive(e) && !Ty.reverse ? mapScenery.guide.state : null;
   ny.branchOpening = (Ny==="live" || demoRoad) && !waiting && modelAge<200 && !ny.crossOpening && mapScenery.placed.visible && !mapScenery.underground ? branchMouth(mapScenery.guide.state,ny.mouths) : null;
   ny.coast = (Ny==="live" || demoRoad) && !waiting && modelAge<200;
+  ny.edgeSpeed=Ny==="live" && ny.coast && n?.speedKnown && !Ty.reverse &&
+    !laneChangeActive(modelClock) && streamAge("carState",e)<200 ? n.vEgo : NaN;
   (ny.traffic = ny.centreOn ? s : null), ny.update(painted, t, laneObservation);
   const street=Ny==="sim" && My instanceof ge && citySection(My.ego.s) && !!painted;
   const routeMix=Ny==="sim" && My instanceof ge && painted ? tourWeight(My.ego.s) : 0;
