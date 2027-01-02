@@ -1,6 +1,15 @@
 // Analyze only a file the user picks. Never run in the drive renderer.
 import {candidate,signShapes} from "./signal-study.mjs";
 const MB=1024*1024;
+
+// Only aggregate photos from the same apparent pair, in normalized units.
+export function alignedPair(a,b){
+  if(!a && !b)return true;
+  if(!(a?.gap>0 && b?.gap>0))return false;
+  const span=Math.min(a.gap,b.gap);
+  return Math.abs(a.x-b.x)<.48*span && Math.abs(a.y-b.y)<.35*span &&
+    b.gap>=.78*a.gap && b.gap<=1.65*a.gap;
+}
 export async function review(file, classify=colourOf) {
   if (!file?.size || file.size>192*MB) throw Error("size");
   const magic=new Uint8Array(await file.slice(0,2).arrayBuffer());
@@ -22,6 +31,7 @@ export async function review(file, classify=colourOf) {
       totals.shapes??={round:0,board:0};
       if(observation.shapes.round) totals.shapes.round++;
       if(observation.shapes.board) totals.shapes.board++;
+      if(observation.shapes.board && observation.strokes) totals.strokeBoards=(totals.strokeBoards||0)+1;
     }
     totals[result || "unknown"]++;
     // Count a run once. Do not link different junctions or repeat a frame.
@@ -29,14 +39,14 @@ export async function review(file, classify=colourOf) {
     if(result && row.decoded?.mapped===true && Number.isFinite(distance) &&
        distance>=0 && distance<=130 && Number.isFinite(row.t)) {
       const dt=row.t-prior?.at;
-      const join=prior && prior.colour===result && dt>=.25 && dt<=3.6 &&
+      const join=prior && alignedPair(prior.geometry,observation?.geometry) && prior.colour===result && dt>=.25 && dt<=3.6 &&
         distance<=prior.distance+3 && prior.distance-distance<=dt*45+3;
       consecutive=join ? consecutive+1 : 1;
       if (consecutive===3) {
         totals.runs ??= {red:0,amber:0,green:0};
         totals.runs[result]++;
       }
-      prior={at:row.t,colour:result,distance};
+      prior={at:row.t,colour:result,distance,geometry:observation?.geometry};
     } else {
       prior=null;
       consecutive=0;
@@ -72,7 +82,8 @@ async function colourOf(photo) {
     const ctx=new OffscreenCanvas(width,height).getContext("2d",{willReadFrequently:true});
     ctx.drawImage(picture,0,0,width,height);
     const rgba=ctx.getImageData(0,0,width,height).data;
-    return {colour:candidate(rgba,width,height),shapes:signShapes(rgba,width,height)};
+    const geometry={},detail={};
+    return {colour:candidate(rgba,width,height,geometry),geometry,shapes:signShapes(rgba,width,height,detail),strokes:detail.strokes};
   } finally { picture.close(); }
 }
 

@@ -7,8 +7,8 @@ function hue(r,g,b) {
   return 0;
 }
 
-export function candidate(rgba,w,h) {
-  if (!(w>=128 && w<=640 && h>=40 && h<=320 && rgba.length===4*w*h)) return null;
+export function candidate(rgba,w,h,geometry=null) {
+  if (!(Number.isInteger(w) && Number.isInteger(h) && w>=128 && w<=640 && h>=40 && h<=320 && rgba?.length===4*w*h)) return null;
   const mask=new Uint8Array(w*h), stack=new Int32Array(w*h);
   const border=Math.floor(.18*w);
   for(let y=3;y<h-6;y++) for(let x=border;x<w-border;x++){
@@ -48,7 +48,7 @@ export function candidate(rgba,w,h) {
     spots.push({c,x:(l+r)/2,y:(t+b)/2,size:Math.max(dx,dy)});
     if(spots.length>50) return null;
   }
-  let result=0, row=0, diameter=0;
+  let result=0, row=0, diameter=0, middle=0, separation=0;
   for(const a of spots) for(const b of spots) {
     const gap=b.x-a.x, size=Math.max(a.size,b.size);
     if(gap<w*.034 || gap>w*.21 || gap<4*size || gap>19*size ||
@@ -57,17 +57,23 @@ export function candidate(rgba,w,h) {
     if(a.c!==b.c || (result && result!==a.c)) return null;
     // Two distinct vertical rows may serve different movements.
     if (result && Math.abs(row-(a.y+b.y)/2)>2*Math.max(size,diameter)) return null;
+    // Repeated colours on the same row may be different movements.
+    // Reject overlapping pair hypotheses instead of tracking their average.
+    if(result && Math.abs(middle-(a.x+b.x)/2)>size)return null;
+    middle=(a.x+b.x)/2;
+    separation=gap;
     row=(a.y+b.y)/2;
     diameter=size;
     result=a.c;
   }
+  if(geometry && result)Object.assign(geometry,{x:middle/w,y:row/w,gap:separation/w});
   return [null,"red","amber","green"][result];
 }
 
 
 // Offline only. Count photos with a red rim around a pale interior, or a
 // blue/green rectangle containing light glyphs. No speed or direction inference.
-export function signShapes(data,w,h) {
+export function signShapes(data,w,h,detail=null) {
   const found={round:false,board:false};
   if(!(w>=128 && h>=40 && w<=640 && h<=320 && data?.length===4*w*h))return found;
   const mask=new Uint8Array(w*h),work=new Int32Array(w*h);
@@ -110,8 +116,25 @@ export function signShapes(data,w,h) {
         if(r>.095&&r<.29)rim++;
       }
       if(rim>.8*n && white>.37*inside)found.round=true;
-    }else if(white>.035*inside && white<.39*inside)found.board=true;
-    if(found.round&&found.board)break;
+    }else if(white>.035*inside && white<.39*inside){
+      found.board=true;
+      if(detail && dx>=64 && dy>=22){
+        // Ignore a continuous white rim or arrow. Count separated groups
+        // of interior strokes only. This does not decode a destination.
+        let groups=0,run=0;
+        for(let x=left+4;x<=right-3;x++){
+          let lit=0;
+          for(let y=top+3;y<=bottom-3;y++){
+            const z=4*(y*w+x);
+            if(Math.min(data[z],data[z+1],data[z+2])>168)lit++;
+          }
+          if(lit>=2 && lit<.7*dy)run++;
+          else {if(run>=2 && run<dy)groups++;run=0;}
+        }
+        if(groups>=3)detail.strokes=true;
+      }
+    }
+    if(found.round && found.board && (!detail || detail.strokes))break;
   }
   return found;
 }

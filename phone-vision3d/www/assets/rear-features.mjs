@@ -95,7 +95,13 @@ export function rearTrend(prev,s,at,track){
  const rise=same && s.pair>=base+4 && s.pair>=6 ? prev.rise+1:0;
  const side=s.flash || (same?prev.side:0);
  const pulses=same && side===prev.side && at-prev.start<2400;
- const count=(pulses?prev.count:0)+Number(!!s.flash && (!pulses||!prev.on));
- return {at,track,paint:s.paint,streak,base,rise,side,count,start:pulses?prev.start:at,on:!!s.flash,
-   blinkCandidate:count>=3?side:0};
+ const rising=!!s.flash && (!pulses || !prev.on);
+ const period=pulses ? at-prev.lastPulse : 0;
+ const coherent=period>=360 && period<=1140 &&
+   (!prev?.period || Math.abs(period-prev.period)<=Math.max(185,prev.period*.38));
+ const restart=!pulses || rising && !coherent;
+ const count=(restart?0:prev.count)+Number(rising);
+ return {at,track,paint:s.paint,streak,base,rise,side,count,start:restart?at:prev.start,on:!!s.flash,
+   lastPulse:rising?at:pulses?prev.lastPulse:0,period:restart?0:rising?period:prev.period,
+   blinkCandidate:count>=3 && (rising || period<=600)?side:0};
 }

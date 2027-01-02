@@ -195,3 +195,34 @@ test("a report stores only totals, ignores duplicate samples and resets at a gap
  assert.match(paintLines(d.drive).join("|"),/점선/);
  assert.equal(d.drive.pair,undefined);
 });
+
+import {candidate as signals480,signShapes as sign480} from "../www/assets/signal-study.mjs";
+import {review as review480} from "../www/assets/signal-review.mjs";
+import {rearTrend as pulse480} from "../www/assets/rear-features.mjs";
+test("review separates pairs that occupy different positions despite identical hue",async()=>{
+ const lamp=offset=>{
+  const p=new Uint8ClampedArray(320*100*4), geometry={};
+  for(const x of [126,166])for(let i=0;i<4;i++)for(let j=0;j<4;j++)
+    p.set([200,52,42,255],4*(320*(30+j)+x+i+offset));
+  return {colour:signals480(p,320,100,geometry),geometry};
+ };
+ const trial=async offsets=>{
+  const rows=offsets.map((shift,i)=>JSON.stringify({t:i*.5,service:"signalPicture",decoded:{mapped:true,junction:40-i,shift}}));
+  return review480(new Blob([rows.join("\n")]),row=>lamp(row.shift));
+ };
+ assert.equal((await trial([0,1,2])).runs.red,1);
+ assert.equal((await trial([0,1,30])).runs,undefined);
+});
+test("a featureless direction board does not qualify for character review",()=>{
+ const p=new Uint8ClampedArray(320*100*4),d={};
+ for(let y=20;y<60;y++)for(let x=80;x<200;x++) p.set([18,110,70,255],4*(y*320+x));
+ for(const x of [90,113,136,159])for(let i=0;i<6;i++)for(let j=0;j<15;j++)
+   p.set([227,221,226,255],4*((30+j)*320+x+i));
+ assert.equal(sign480(p,320,100,d).board,true);assert.ok(d.strokes);
+});
+test("brief flicker and irregular amber pulses cannot count as a turn candidate",()=>{
+ const flash=times=>times.reduce((p,t,i)=>pulse480(p,{pair:0,flash:i%2===0?-1:0},t,"a"),null).blinkCandidate;
+ assert.equal(flash([0,250,500,750,1000]),-1);
+ assert.equal(flash([0,90,180,270,360]),0);
+ assert.equal(flash([0,200,400,890,1380]),0);
+});
