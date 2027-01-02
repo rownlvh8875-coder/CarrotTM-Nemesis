@@ -76,6 +76,7 @@ export class DriveCheck {
     if (camera) d.cameraMs += dt;
     if (camera && moving && marks && now>=marks.at && now-marks.at<600 && this.markAt!==marks.at) {
       this.markAt=marks.at;
+      if(marks.arrow?.kind==="straight")d.forwardPaint=(d.forwardPaint||0)+1;
       d.markFrames=(d.markFrames||0)+1;
       d.markSolid=(d.markSolid||0)+Number(!!marks.solid);
       d.markBroken=(d.markBroken||0)+Number(!!marks.broken);
@@ -105,6 +106,7 @@ export function driveLines(drive) {
       : `휴대폰 발열 최고 ${heat[drive.heat]}${drive.limitedMs >= 1000 ? `, 화질 낮춤 ${minutes(drive.limitedMs)}` : ""}`,
     `카메라 인식 작동 ${share(drive.cameraMs, drive.ms)}%`];
   if (drive.markFrames>=10) lines.push(`영상 차선 후보 · 대조 ${drive.markFrames}장 중 실선 ${drive.markSolid}장, 점선 ${drive.markBroken}장 (중복 가능)`);
+  if(drive.forwardPaint>=3)lines.push(`직진 노면 화살표 후보 ${drive.forwardPaint}장`);
   if (drive.laneMs >= 5000) lines.push(`정밀 차선 맞음 ${share(drive.laneOkMs, drive.laneMs)}% (지도 구간 ${minutes(drive.laneMs)} 중)`);
   if (drive.renderMs >= 5000) {
     const fps = Math.round(1000 * drive.intervals / drive.renderMs);

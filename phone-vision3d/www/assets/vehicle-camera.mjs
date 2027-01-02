@@ -316,7 +316,7 @@ export class VehicleCamera {
     this.nextFrame=0;
   }
 
-  receive({boxes,users,riders,elapsed,sceneLight,stripes}) {
+  receive({boxes,users,riders,elapsed,sceneLight,stripes,arrow}) {
     const job=this.pending;
     this.pending=null;
     if (!job) return;
@@ -361,6 +361,7 @@ export class VehicleCamera {
       return;
     }
     this.marks=stripeRun(this.marks,now-at<=500?stripes:null,at);
+    if(this.marks && arrow)this.marks.arrow=arrow;
     this.lastAccepted=at;
     this.exposure?.observe(sceneLight,at);
     this.stale=0;
