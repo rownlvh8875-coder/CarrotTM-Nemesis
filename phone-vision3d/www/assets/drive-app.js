@@ -4,7 +4,7 @@ import { SteadyPose } from "./steady-pose.mjs";
 import { themes, pathBand, leadSpot, gradeCue, GradeWindow, bendScene, roadLift } from "./fsd-look.mjs";
 import { farHaze, Hills, PathArrows } from "./road-dressing.mjs";
 import { connectKind, pickHost, scanDue, mayOpenPanel, ConnectCard, PhonePanel } from "./connect-flow.mjs";
-import { ApproachCue, LeadPresence, LeadReadout, driveFrame, followView, leadLabel, retainedLabel, adaptView, primaryTurn, curvePreview, laneGlance, sampleRibbon, roadFraming } from "./drive-view.mjs";
+import { ApproachCue, LeadPresence, LeadReadout, driveFrame, followView, leadLabel, retainedLabel, adaptView, primaryTurn, curvePreview, fusedBend, laneGlance, sampleRibbon, roadFraming } from "./drive-view.mjs";
 import { bindUpdates, updateAllowed } from './phone-updates.mjs';
 import { SurroundingsPosition } from "./surroundings-position.mjs";
 import { startPhoneDiagnostics } from "./phone-diagnostics.js";
@@ -6248,7 +6248,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.71.0";
+const appVersion = "3.72.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7388,7 +7388,11 @@ function kb(e) {
     !ty.driveOrbit.touching && laneClock>=ty.driveOrbit.manualUntil &&
     Number.isFinite(viewSpeed) && laneDisplay.fresh(modelClock);
   const inChange=autoView && laneChangeActive(laneClock);
-  const bend = autoView && eb.count>2 && !inChange ? curvePreview(sb,viewSpeed,Z[eb.count-1]) : 0;
+  const pathBend = autoView && eb.count>2 && !inChange ? curvePreview(sb,viewSpeed,Z[eb.count-1]) : 0;
+  const measuredYaw=passageYawRate(zv.get("livePose"),zv.age("livePose",laneClock));
+  const bend=autoView && !inChange ? fusedBend(pathBend,viewSpeed,
+    zv.get("carState")?.steeringAngleDeg,Oy.steerRatio || 15,
+    santaFe.wheelbase,measuredYaw) : 0;
   laneGlance(ty.contextView,t,inChange,inChange ? ot(zv.get("lateralPlan")).dir : 0);
   adaptView(ty.contextView,t,viewSpeed,bend,contextGuide?.events,autoView);
   roadFraming(ty.contextView,t,viewSpeed,inChange,down,ty.height>ty.width,
@@ -7450,7 +7454,7 @@ function kb(e) {
     demo: preview?.tunnel,
     trackPassage: Ny === "live",
     motion: passageMotion.at(laneClock),
-    yawRate: passageYawRate(zv.get("livePose"), zv.age("livePose", laneClock)),
+    yawRate: measuredYaw,
     now: laneClock,
     dt: t,
     theme: Zv,

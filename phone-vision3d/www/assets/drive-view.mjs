@@ -288,3 +288,23 @@ export function roadFraming(view,dt,speed,changing,portal,tall,active) {
 export function retainedLabel(age){
  return Number.isFinite(age)? .75*clamp01(1-age/360):0;
 }
+
+// Positive lateral coordinates point left. Device yaw in the NED frame
+// points right. Require two independent cues before supplementing the path.
+export function fusedBend(path,speed,steer,ratio,wheelbase,yaw) {
+  if (!Number.isFinite(path) || !Number.isFinite(speed) || speed<.8) return 0;
+  const wheel=Number.isFinite(steer) && Math.abs(steer)<=720 && ratio>=8 && ratio<=25 &&
+    wheelbase>2 && wheelbase<4 && Math.abs(steer/ratio)<48 ?
+    speed*Math.tan(steer*Math.PI/(180*ratio))/wheelbase : NaN;
+  const gyro=Number.isFinite(yaw) && Math.abs(yaw)<=1.2 ? -yaw : NaN;
+  const measured=Number.isFinite(gyro);
+  const rate=measured ? gyro : wheel;
+  if (!Number.isFinite(rate) || Math.abs(rate)<.018 || path*rate<0) return path;
+  if (measured && Number.isFinite(wheel) && Math.abs(wheel)>.02 && wheel*gyro<0) return path;
+  const pair=measured && wheel*gyro>0 && Math.abs(wheel-gyro)<.08+.45*Math.abs(gyro);
+  if (!pair && Math.abs(path)<.017) return path;
+  const value=pair ? .75*gyro+.25*wheel : rate;
+  const look=Math.min(1.55,.8+7/speed);
+  const cue=Math.min(.42,Math.abs(value)*look);
+  return path+Math.sign(rate)*Math.max(0,cue-Math.abs(path))*(pair ? .76 : .25);
+}
