@@ -91,6 +91,13 @@ export class PassageLayer {
           // Conserve average illumination when a pixel spans several fixtures.
           float phase=mix(.25,station,clarity);
           float lamps = mix(.29,1.-smoothstep(.13-.4*spread,.16+.4*spread,station),clarity);
+          // Light falloff at the first lining panels, fixed to both portals.
+          float apron=smoothstep(0.,3.,mouth)*(1.-smoothstep(4.,17.,mouth));
+          float frameWidth=max(.008,fwidth(vLining.x));
+          float lip=(1.-smoothstep(.09,.13+frameWidth,abs(mouth-.6)))
+            *(1.-smoothstep(.15,.85,frameWidth));
+          diffuseColor.rgb*=1.-.21*lip;
+          diffuseColor.rgb+=vec3(.046,.05,.054)*apron*portalDay;
           float lamp = lamps*(1.-smoothstep(.023,.04+min(.04,fwidth(edge)),abs(edge-.54)));
           if (vLining.z > 1.5) {
             if (vLining.z>2.5) {
@@ -98,6 +105,12 @@ export class PassageLayer {
               float seam=1.-smoothstep(.022,.024+max(.01,fwidth(vLining.x)/9.),.5-station);
               diffuseColor.rgb *= 1.-.28*seam*(1.-smoothstep(.3,1.6,fwidth(vLining.x)));
             }
+            // Shallow transverse arch joints with a lit leading edge.
+            float ribDistance=abs(fract(vLining.x/6.+.5)-.5)*6.;
+            float ribFade=1.-smoothstep(.12,.85,frameWidth);
+            float archJoint=(1.-smoothstep(.045,.065+frameWidth,ribDistance))*ribFade;
+            float archTrim=(1.-smoothstep(.035,.06+frameWidth,abs(ribDistance-.145)))*ribFade;
+            if(vLining.z<2.5) diffuseColor.rgb*=1.-.24*archJoint+.095*archTrim;
             // Two recessed conduits bracket the light rows. Fade at subpixel size.
             float groove = (1.-smoothstep(.009,.018+fwidth(edge),abs(edge-.76)))*clarity;
             diffuseColor.rgb *= 1.-.32*groove;

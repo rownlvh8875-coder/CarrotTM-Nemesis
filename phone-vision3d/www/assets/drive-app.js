@@ -3680,6 +3680,11 @@ vFlow = vec2(-position.z, -position.x); railY=position.y; roadSide=(gl_VertexID 
                 float joint=(1.-smoothstep(.018,.025+px,panel))*(1.-smoothstep(.10,.65,px));
                 float capLine=1.-smoothstep(.014,.026+fwidth(railY),abs(railY-.59));
                 diffuseColor.rgb *= 1.-smoothstep(.19,.34,railY)*(.22*joint+.16*capLine);
+                // Recessed panel foot and reflective top edge on high parapets.
+                float railFace=smoothstep(.28,.43,railY);
+                float ribShade=1.-smoothstep(.03,.24+px,panel);
+                float topEdge=1.-smoothstep(.014,.035+fwidth(railY),abs(railY-.69));
+                diffuseColor.rgb *= 1.+railFace*(.135*topEdge-.12*ribShade*(1.-smoothstep(.1,.55,px)));
                 float lampD=abs(fract((vFlow.x-portals.x)/9.)-.5);
                 float pool=(1.-smoothstep(.0,.48,lampD))*(1.-smoothstep(.8,3.,fwidth(vFlow.x)));
                 float sides=smoothstep(1.5,5.,abs(vFlow.y));
@@ -6367,7 +6372,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "3.98.0";
+const appVersion = "3.99.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

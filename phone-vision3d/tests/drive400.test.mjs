@@ -74,3 +74,10 @@ test("demo street lamps sit off the carriageway and clear both crossings",async(
      assert.ok(Math.hypot(o.center[0]-c.center[0],o.center[1]-c.center[1])>6);
  }
 });
+
+import {readFileSync} from "node:fs";
+test("arched lining and soffit trims fade at subpixel sizes",()=>{
+ const source=file=>readFileSync(new URL("../www/assets/"+file,import.meta.url),"utf8");
+ assert.match(source("passage-layer.js"),/ribFade=1.-smoothstep.*frameWidth/);
+ assert.match(source("map-scenery.js"),/underside\*bevel/);
+});
