@@ -64,3 +64,14 @@ test("private service paths stay out of the road matcher, gates require a node",
  assert.equal(i.gates.length,1);
  assert.ok(groundDetail({Geometry,Attribute},i,.8).attributes.position.array.includes(1));
 });
+
+import {Ic as Shape,xl as ShapeGeometry} from "../www/assets/three-runtime.js";
+const outline=[pt(37),pt(37.00005),pt(37.00005,127.00003),pt(37,127.00003),pt(37)];
+test("only explicit ground stalls get lines",()=>{
+ const m=scene(way({amenity:"parking",parking:"surface"},outline),
+   way({amenity:"parking",parking:"underground"},outline),
+   way({amenity:"parking_space",level:"-1"},outline),way({amenity:"parking_space"},outline));
+ assert.equal(m.count.lot,1);assert.equal(m.count.stall,1);
+ const draw=kind=>groundDetail({Geometry,Attribute,Shape,ShapeGeometry},m.objects.find(i=>i.kind===kind),.8);
+ assert.ok(draw("stall").attributes.position.count>draw("lot").attributes.position.count);
+});

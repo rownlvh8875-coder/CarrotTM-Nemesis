@@ -270,7 +270,7 @@ function osmFeature(kind, tags, type, coordinates) {
 
 const validPoint = p => Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) < 85 && Math.abs(p.lon) <= 180;
 
-import {accessPath} from "./facilities.mjs";
+import {accessPath,parkingKind} from "./facilities.mjs";
 export function overpassFeatures(data,box) {
   const coast=[];
   if (!Array.isArray(data?.elements) || data.remark) throw new Error(reason('UPSTREAM_ERROR'));
@@ -329,6 +329,13 @@ export function overpassFeatures(data,box) {
     }
     if (element.type !== 'way') continue;
     const tags=element.tags ?? {};
+    const parking=parkingKind(tags);
+    if(parking){
+      const pts=osmPoints(element.geometry);
+      if(pts.length<=48 && pts.length===element.geometry.length && closed(pts))
+        features.push({type:"Feature",properties:{kind:parking},geometry:{type:"Polygon",coordinates:[pts]}});
+      continue;
+    }
     if(accessPath(tags)){
       const pts=osmPoints(element.geometry);
       if(pts.length>=2 && pts.length<=512 && pts.length===element.geometry.length)

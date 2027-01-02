@@ -98,3 +98,10 @@ export function accessPath(t){
     t.area!=="yes" && !t.indoor && !t.covered && !t.tunnel && !t.bridge &&
     Number(t.layer??0)===0 && Number(t.level??0)===0;
 }
+
+export function parkingKind(tags){
+  if(tags.building || tags.indoor || tags.covered==="yes" || tags.bridge || tags.tunnel ||
+     Number(tags.layer??0)!==0 || Number(tags.level??0)!==0 ||
+     (tags.parking && tags.parking!=="surface") || tags.location==="underground")return null;
+  return tags.amenity==="parking_space"?"stall":tags.amenity==="parking"?"lot":null;
+}

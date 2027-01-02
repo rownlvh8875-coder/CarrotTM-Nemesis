@@ -225,8 +225,8 @@ export function parseSceneryMap(input) {
       if (crossingPoint(p) && validPosition(...feature.geometry.coordinates)) crossingPoints.push(feature.geometry.coordinates);
       continue;
     }
-    if(["access","track","bank","island"].includes(p.kind)){
-      const area=p.kind==="island", geo=feature.geometry;
+    if(["lot","stall","access","track","bank","island"].includes(p.kind)){
+      const area=["lot","stall","island"].includes(p.kind), geo=feature.geometry;
       if((area ? geo.type!=="Polygon" || geo.coordinates?.length!==1 : geo.type!=="LineString") ||
          p.bridge || p.tunnel || Number(p.layer??0)!==0)continue;
       const raw=area ? geo.coordinates[0] : geo.coordinates;
@@ -239,7 +239,7 @@ export function parseSceneryMap(input) {
       for(const section of area?[line]:roadSections(line,scale)){
         if((count[p.kind]||0)>=128 || objects.length>=maxObjects)break;
         const item=sceneryObject(p.kind,area,[section],0,1);
-        if(item && (!area || item.radius*scale<=36)){
+        if(item && (!area || item.radius*scale<=(p.kind==="lot"?90:p.kind==="stall"?9:36))){
           if(p.kind==="access"){
             item.width=Math.max(2.5,Math.min(8,metres(p.width)??(p.service==="driveway"?3.8:5)))/scale;
             item.gates=section.filter(p=>posts.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<.001));
@@ -856,7 +856,7 @@ export class SceneryMapLayer {
     // Surface markings must not cross the floor of a tunnel. Retain the
     // surrounding skyline for the open cross-section and the exit view.
     if (this.underground) return item.kind === 'building' && !item.barrier ? 'flat' : null;
-    if(item.kind==="access")return this.aloft || this.guide.state?.unsure ? null : 'flat';
+    if(["lot","stall","access"].includes(item.kind))return this.aloft || this.guide.state?.unsure ? null : 'flat';
     if (["toll","bank","track","island"].includes(item.kind) || item.stopLine || item.barrier)
       return this.aloft || !this.guide.state || this.guide.state.unsure ? null : 'flat';
     if (item.kind === 'water') return 'flat';
@@ -907,10 +907,11 @@ export class SceneryMapLayer {
       this.city = cityShare(candidates.filter(({ distance, item }) => !item.barrier && distance < 100).map(({ item }) => item), pose.scale);
       this.parkedScan=speed===0 ? {objects,x0,y0,course:pose.course,scale:pose.scale,range,cone,candidates} : null;
     }
-    const budget = { access:low?4:12, toll:low?4:12, track:low?3:7, bank:low?2:6, island:low?3:7, stop:low?2:6, lamp:low?5:14, rail:low?6:16, water:low?2:6, gore:low?1:3, hatch:low?1:3, deck:low?8:16, patch:low?8:16, crossing:low?6:12, road: low ? 24 : 48, building: low ? 24 : 45, sidewalk: low ? 18 : 32 };
+    const budget = { lot:low?2:5, stall:low?6:24, access:low?4:12, toll:low?4:12, track:low?3:7, bank:low?2:6, island:low?3:7, stop:low?2:6, lamp:low?5:14, rail:low?6:16, water:low?2:6, gore:low?1:3, hatch:low?1:3, deck:low?8:16, patch:low?8:16, crossing:low?6:12, road: low ? 24 : 48, building: low ? 24 : 45, sidewalk: low ? 18 : 32 };
     const keep = new Set();
     for (const { item, distance } of candidates) {
-      if(item.kind==='access' && (speed>12 || distance>80))continue;
+      if(item.kind==='stall' && (speed>7 || distance>38))continue;
+      if((item.kind==='lot'||item.kind==='access') && (speed>12 || distance>80))continue;
       if (budget[item.kind] <= 0) continue;
       // Paint on the ground is too flat to be seen from far away.
       if (item.edges && distance > 120) continue;
@@ -967,7 +968,7 @@ export class SceneryMapLayer {
     for (const item of this.waiting) {
       if (done && performance.now() >= end) break;
       done++;
-      if(["access","bank","track","island"].includes(item.kind)){
+      if(["lot","stall","access","bank","track","island"].includes(item.kind)){
         const mesh=new this.engine.Mesh(groundDetail(this.engine,item,pose.scale),this.furniture);
         mesh.position.set(item.center[0],0,-item.center[1]);
         mesh.renderOrder=-7;
@@ -1388,16 +1389,17 @@ export function furnitureGeometry(engine,item,scale) {
 
 
 export function groundDetail(engine,item,scale) {
-  if(item.kind==="island"){
+  const lot=item.kind==="lot",stall=item.kind==="stall";
+  if(lot || stall || item.kind==="island"){
     // Keep the triangulated top (including holes) and add a recessed
     // two-tone curb at its surveyed outline in the same draw.
-    const top=footprint(engine,item).rotateX(-Math.PI/2).translate(0,.14,0);
+    const top=footprint(engine,item).rotateX(-Math.PI/2).translate(0,lot?-.016:stall?-.009:.14,0);
     const pos=Array.from(top.getAttribute("position").array);
-    const fill=item.demoGarden?[.14,.255,.09]:[.44,.45,.42];
+    const fill=lot?[.115,.122,.13]:stall?[.18,.19,.21]:item.demoGarden?[.14,.255,.09]:[.44,.45,.42];
     const colors=pos.map((_,i)=>fill[i%3]);
     const idx=Array.from(top.index.array);
     top.dispose();
-    if(item.radius>0 && !item.demoGarden && idx.length<=144){
+    if(!lot && item.radius>0 && !item.demoGarden && idx.length<=144){
       // Work in triangulated space: each lip stays inside its face,
       // including concave islands. Interior diagonals have two owners.
       const boundary=new Map();
@@ -1416,14 +1418,14 @@ export function groundDetail(engine,item,scale) {
         if(altitude*scale<.08)continue;
         const fraction=Math.min(.28,.145/(scale*altitude)), base=pos.length/3;
         for(const v of [a,b])for(const f of [0,fraction]){
-          pos.push(pos[v]+f*(pos[c]-pos[v]),f?.15:.164,pos[v+2]+f*(pos[c+2]-pos[v+2]));
+          pos.push(pos[v]+f*(pos[c]-pos[v]),stall?-.005:f?.15:.164,pos[v+2]+f*(pos[c+2]-pos[v+2]));
           const light=f?.49:.78;
           colors.push(light,light,light*.96);
         }
         idx.push(base,base+1,base+2,base+1,base+3,base+2);
       }
     }
-    for(const ring of item.rings) for(let i=0;i<ring.length;i++){
+    if(!lot && !stall)for(const ring of item.rings) for(let i=0;i<ring.length;i++){
       const a=ring[i],b=ring[(i+1)%ring.length];
       if(a[0]===b[0] && a[1]===b[1]) continue;
       const k=pos.length/3;
