@@ -20,7 +20,7 @@ import { TrafficTracker, trafficDefaults } from './traffic-tracker.mjs';
 import { TrafficPlan, sceneVehicles } from './traffic-plan.mjs';
 import { VehicleCamera } from './vehicle-camera.mjs';
 import { RoadUserFigures } from './road-user-figures.mjs';
-import { carFinish, projectedShade, axleAngle, frontSteer, trafficYaw, laneBodyYaw, slowTurn, beamOffset } from "./car-finish.mjs";
+import { fitContact, carFinish, projectedShade, axleAngle, frontSteer, trafficYaw, laneBodyYaw, slowTurn, beamOffset } from "./car-finish.mjs";
 import { LeadBrake, LeadBrakeGlow } from "./lead-brake.mjs";
 import { CutIn, CutInWay } from "./cut-in.mjs";
 import { kinds, shadeWidth, treeGeometry, paintTree, treeMaterial, uploadTrees } from "./trees.mjs";
@@ -4137,7 +4137,7 @@ function _g(e, { instanced: t = !1 } = {}) {
         transparent: n,
       }),
     ),
-    Tire: r(new Pl({ color: e.carTire, roughness: 0.92, envMapIntensity: 0.4, transparent: n })),
+    Tire: r(new Pl({ color: e.carTire, roughness: 0.92, envMapIntensity: 0.4, transparent: n }), "rubber"),
     Trim: r(new Pl({ color: e.carTrim, roughness: 0.7, envMapIntensity: 0.5, transparent: n })),
     Rim: r(
       new Pl({
@@ -4474,7 +4474,8 @@ var Pg = class {
         this.meshes.push(n),
         this.scene.add(n);
     }
-    let r = new bl(e.width + 0.7, e.length + 0.9);
+    let r = new bl(e.width + 0.7, e.length + 0.9, n?3:1, n?3:1);
+    if(n) fitContact(r,n.sites,e.length,e.width);
     r.rotateX(-Math.PI / 2),
       r.translate(0, 0.012, -e.length / 2),
       r.setAttribute(`instanceOpacity`, new _s(new Float32Array(this.max), 1).setUsage(wr));
@@ -6401,7 +6402,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.23.0";
+const appVersion = "4.24.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];

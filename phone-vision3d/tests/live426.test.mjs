@@ -119,3 +119,17 @@ test("portal cuts put the resolution on the occupied bend without exceeding 30 b
  }
  assert.equal(nextLiningCut(15.1,15.2),15.2);
 });
+
+import {fitContact} from "../www/assets/car-finish.mjs";
+test("four tyre patches line up with wheel sites without stretching the shadow bounds",()=>{
+ const p=[],uv=[];
+ for(let y=0;y<4;y++)for(let x=0;x<4;x++){p.push([x,y]);uv.push([x/3,1-y/3]);}
+ const attr=rows=>({setXY(i,x,y){rows[i]=[x,y];}});
+ const geo={attributes:{position:attr(p),uv:attr(uv)}};
+ const sites=[-1,1].flatMap(s=>[-3.7,-.9].map(z=>({x:s*.78,z})));
+ assert.equal(fitContact(geo,sites,4.8,1.86),true);
+ assert.deepEqual(p[5],[-.78,3.7-2.4]);
+ assert.deepEqual(p[10],[.78,.9-2.4]);
+ assert.deepEqual(p[15],[3,3]);
+ assert.equal(fitContact(geo,[],4,2),false);
+});

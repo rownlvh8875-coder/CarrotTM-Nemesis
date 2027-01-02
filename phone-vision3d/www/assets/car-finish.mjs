@@ -1,7 +1,32 @@
 // Light on the cars around: the sky in paint and glass, and shade towards the road.
 // Three short terms in the shader that runs anyway: no texture, no second pass.
 
+// Reuse the same contact texture on different wheelbases. The 4x4
+// vertices lie at the four texture borders and tyre patch centres.
+export function fitContact(plane,sites,length,width) {
+  if (sites?.length!==4) return false;
+  const xs=sites.map(s=>s.x), zs=sites.map(s=>s.z);
+  const left=Math.min(...xs), right=Math.max(...xs);
+  const front=-Math.min(...zs)-length/2, rear=-Math.max(...zs)-length/2;
+  if (!(left<0 && right>0 && -left<=width/2 && right<=width/2 &&
+        front>0 && rear<0 && front<length/2 && -rear<length/2)) return false;
+  const {position,uv}=plane.attributes;
+  const x=[-(width+.7)/2,left,right,(width+.7)/2];
+  const y=[(length+.9)/2,front,rear,-(length+.9)/2];
+  for(let row=0;row<4;row++) for(let col=0;col<4;col++) {
+    const index=row*4+col;
+    if ((row===0||row===3) && (col===0||col===3)) continue;
+    position.setXY(index,x[col],y[row]);
+    uv.setXY(index,[0,.145,.855,1][col],[1,.755,.245,0][row]);
+  }
+  return true;
+}
+
 const finishes = {
+  rubber: `
+    // Use instance space so the tyre's contact shade does not spin.
+    float wheelY = vCarHeight;
+    diffuseColor.rgb *= .58+.42*smoothstep(.015,.24,wheelY);`,
   // Upright and low panels get less light than the roof. At a flat angle paint mirrors the sky.
   paint: `
 	diffuseColor.rgb *= mix(.46, 1.0, smoothstep(.12, .95, vCarHeight)) * mix(.74, 1.0, smoothstep(.05, .85, vCarUp));`,
@@ -10,6 +35,9 @@ const finishes = {
     diffuseColor.rgb *= mix(.68, 1.0, smoothstep(-.15,.65,vCarUp)) * mix(.76,1.,smoothstep(.91,1.47,vCarHeight));`,
 };
 const mirrors = {
+  rubber: `
+    float rubberRim=1.-clamp(dot(normalize(vViewPosition),normal),0.,1.);
+    totalEmissiveRadiance+=carSky*vInstOpacity*.028*rubberRim*rubberRim*smoothstep(.06,.34,vCarHeight);`,
   paint: `
 	// Painted rocker panels pick up a soft ground shadow with a narrow upper edge.
     float rocker=1.-smoothstep(.025,.14,abs(vCarHeight-.37));
@@ -45,6 +73,7 @@ export function carFinish(shader, kind, sky) {
   shader.uniforms.carSky = sky;
   shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying float vCarHeight;\nvarying float vCarUp;")
     .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCarHeight = position.y;\nvCarUp = normal.y;");
+  if (kind==="rubber") shader.vertexShader=shader.vertexShader.replace("vCarHeight = position.y;","vCarHeight = (instanceMatrix * vec4(position,1.)).y;");
   shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vCarHeight;\nvarying float vCarUp;\nuniform vec3 carSky;")
     .replace("#include <color_fragment>", "#include <color_fragment>" + finishes[kind])
     .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>" + mirrors[kind]);
