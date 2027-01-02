@@ -223,7 +223,9 @@ test('preview tunnel follows a curved simulated road and resets beyond the bridg
   assert.equal(at(400).tunnel,null);
   assert.equal(at(705).bridge,181);
   assert.equal(at(900).bridge,0);
-  assert.equal(at(1056).tunnel.entry,65);
+  assert.equal(at(1056).tunnel,null); // city block
+  assert.equal(at(2112).tunnel,null); // roundabout
+  assert.equal(at(3168).tunnel.entry,65);
 });
 
 import {PassageLayer} from '../www/assets/passage-layer.js';

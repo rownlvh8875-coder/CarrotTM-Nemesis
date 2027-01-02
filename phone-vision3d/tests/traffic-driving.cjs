@@ -174,8 +174,17 @@ async function main() {
     assert.match(await tag.getAttribute("aria-label"),/승합 추정.*4\.2 m/);
     assert.equal(await page.evaluate(()=>window.__cv.vehicles.typed.get("suv")?.count || 0),0);
     // The simulation in the left lane: posts beside the road are never cars, also not for a moment.
-    await page.goto(origin + "/index.html?src=sim&simStart=71.5&weather=0");
-    await page.waitForFunction(() => window.__cv?.source?.time > 71.5);
+    // The first left-lane run is after the rotary. At 71.5 s the new
+    // course is between two turns and distance along the road is not x.
+    await page.goto(origin + "/index.html?src=sim&simStart=205&weather=0");
+    await page.waitForFunction(() => window.__cv?.source?.time > 205);
+    await page.evaluate(()=>{
+      const sim=__cv.source;
+      while(sim.ego.s<3760 && sim.time<320)sim.step(.01);
+      sim.wall=performance.now();
+    });
+    await page.waitForFunction(()=>__cv.source.ego.s>3780);
+    assert.ok(await page.evaluate(()=>__cv.source.ego.d>3.4));
     const roadside = await page.evaluate(async () => {
       const { tracker, source } = window.__cv, real = tracker.sample, seen = new Set(); let pictures = 0, posts = 0;
       tracker.sample = function (...args) {
@@ -189,6 +198,25 @@ async function main() {
     });
     assert.ok(roadside.pictures > 30 && roadside.posts > 30, JSON.stringify(roadside));
     assert.deepEqual(roadside.seen, []);
+    // In a turn, compare against actual post IDs, not a straight-line
+    // approximation of the centre of the road.
+    await page.goto(origin + "/index.html?src=sim&simStart=71.5&weather=0");
+    await page.waitForFunction(() => window.__cv?.source?.time > 71.5);
+    const corner=await page.evaluate(async()=>{
+      const {source,tracker}=__cv, sample=tracker.sample;
+      const posts=new Set(), cars=new Set();let frames=0;
+      tracker.sample=function(...args){
+        frames++;
+        for(const t of source.radarTargets(false))if(!t.moving)posts.add("r"+t.trackId);
+        const current=sample.apply(this,args);
+        for(const c of current)if(!c.marker)cars.add(c.sensorId);
+        return current;
+      };
+      await new Promise(resolve=>setTimeout(resolve,5000));
+      return {frames,posts:posts.size,cars:cars.size,ghosts:[...cars].filter(id=>posts.has(id))};
+    });
+    assert.ok(corner.frames>30 && corner.posts>0 && corner.cars>0,JSON.stringify(corner));
+    assert.deepEqual(corner.ghosts,[]);
     assert.deepEqual(errors, []);
     console.log("Range-only lead, radar handoff, stationary estimate fade, expiry and a jittering close van passed.");
   } finally {
