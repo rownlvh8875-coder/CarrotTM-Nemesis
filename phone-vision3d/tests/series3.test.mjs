@@ -979,3 +979,18 @@ test("lane bead lighting follows the live lamp and wet surface without a second 
  assert.equal(shader.fragmentShader.match(/texture2D/g).length,1);
  assert.doesNotMatch(shader.fragmentShader,/discard|diffuseColor\.a/);
 });
+
+import {neighbourVelocity as alongside,lateralAt as lateralCurve} from "../www/assets/lateral-motion.mjs";
+test("adjacent turn speed follows the same measured arc in both directions",()=>{
+ for(const sign of [-1,1]){
+  const a={t:0,y:0,vy:sign*1.6}, b={t:100,y:sign*.1,vy:sign*.4};
+  const y=t=>lateralCurve(a.y,b.y,a.vy,b.vy,.1,t);
+  for(let i=1;i<20;i++){
+    const t=i/20;
+    assert.ok(Math.abs(alongside(a,b,t)-(y(t+.001)-y(t-.001))/.0002)<.0001);
+  }
+  assert.equal(alongside(a,{...b,t:300},.5),sign);
+  assert.equal(alongside(a,{...b,y:.001},.5),sign);
+  assert.ok(alongside({...a,vy:-sign},{...b,vy:-sign},.5)*sign>=0);
+ }
+});

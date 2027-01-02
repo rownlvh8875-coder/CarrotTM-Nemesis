@@ -27,3 +27,23 @@ export function rangeAt(x0,x1,v0,v1,dt,t) {
   const start=Math.min(1.5,v0/secant), end=Math.min(1.5,v1/secant);
   return linear+dx*t*(1-t)*((1-t)*(start-1)-t*(end-1));
 }
+
+// A car alongside can finish changing lanes while a delayed velocity
+// estimate still points across the stripe. Within a measured segment
+// follow the derivative of lateralAt, bounded by credible lateral speed.
+// Leave stationary jitter, gaps, sensor positions and lead range alone.
+export function neighbourVelocity(a,b,t) {
+  const dt=(b.t-a.t)/1000, delta=b.y-a.y;
+  const fallback=a.vy+(b.vy-a.vy)*t;
+  if(!(dt>=.02 && dt<=.15) || Math.abs(delta)<.001 || Math.abs(delta)>4*dt ||
+     !Number.isFinite(fallback)) return fallback;
+  const slope=delta/dt;
+  if(Math.abs(slope)<.3) return fallback;
+  const start=Math.min(1.5,Math.max(0,a.vy/slope));
+  const end=Math.min(1.5,Math.max(0,b.vy/slope));
+  const tangent=slope*(6*t*(1-t)+start*(1-t)*(1-3*t)+end*t*(3*t-2));
+  // Avoid turning a single noisy interval into a large steering cue.
+  const limit=Math.min(4,Math.max(Math.abs(a.vy),Math.abs(b.vy))+.45);
+  const share=Math.min(1,(Math.abs(slope)-.3)/.5);
+  return fallback+share*(Math.max(-limit,Math.min(limit,tangent))-fallback);
+}
