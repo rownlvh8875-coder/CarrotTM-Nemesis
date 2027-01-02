@@ -22,7 +22,7 @@ export function collectUsers(raw, w, h, rows, light=255) {
       if (group < 0 || score < .35) continue;
       const s = step*scale, cx = (gx+raw[i])*s, cy = (gy+raw[i+1])*s;
       const hw = Math.exp(raw[i+2])*s/2, hh = Math.exp(raw[i+3])*s/2;
-      found[group].push({score,x:Math.max(0,cx-hw),y:Math.max(0,cy-hh),r:Math.min(w,cx+hw),b:Math.min(h,cy+hh)});
+      found[group].push({...(id===3 && score>=Math.max(.55,least)?{motor:true}:{}),score,x:Math.max(0,cx-hw),y:Math.max(0,cy-hh),r:Math.min(w,cx+hw),b:Math.min(h,cy+hh)});
     }
   }
   const [people,bikes,vehicles] = [0,1,2].map(group => {
@@ -42,7 +42,7 @@ export function collectUsers(raw, w, h, rows, light=255) {
       p.b > v.y && p.b < v.b+(v.b-v.y)*.25 && p.y < v.y);
     if (bike) ridden.add(bike);
     if (Math.max(p.score,bike?.score || 0) < least) continue;
-    out.push(bike ? {kind:"bike",score:Math.max(p.score,bike.score),
+    out.push(bike ? {kind:"bike",...(bike.motor?{motor:true}:{}),score:Math.max(p.score,bike.score),
       x:Math.min(p.x,bike.x),y:Math.min(p.y,bike.y),r:Math.max(p.r,bike.r),b:Math.max(p.b,bike.b)} : {kind:"person",...p});
   }
   return out;
@@ -142,13 +142,17 @@ export class RoadUsers {
       track.yl += (s.place.yl-track.yl)*.5;
       track.v = Math.max(-9,Math.min(25,v+off*.12/Math.max(.1,dt)));
       track.kind = s.box.kind;
+      const recent=at-track.seen<600;
+      track.motorVotes=s.box.motor ? (recent?track.motorVotes:0)+1 : 0;
+      track.motor=track.motorVotes>=3 || (recent && track.motor && track.lastMotor && !s.box.motor);
+      track.lastMotor=!!s.box.motor;
       track.at = track.seen = at;
       track.hits++;
     }
     // Until it is confirmed, one miss starts the count again.
     this.tracks = this.tracks.filter(t => taken.has(t) || (t.shown && at-t.seen < 1200));
     for (const s of seen) if (!taken.has(s) && s.box.score >= .45 && this.tracks.length < 12)
-      this.tracks.push({id:++this.count,kind:s.box.kind,...s.place,rawY:s.place.yl,v:0,at,seen:at,hits:1,shown:false,opacity:0,drawn:now});
+      this.tracks.push({id:++this.count,kind:s.box.kind,motorVotes:s.box.motor?1:0,...s.place,rawY:s.place.yl,v:0,at,seen:at,hits:1,shown:false,opacity:0,drawn:now});
   }
 
   /** Where they are now. Between pictures the own car's movement carries them on. */
@@ -193,7 +197,7 @@ export class RoadUsers {
       const riding = t.kind === "bike" ||
         (t.hits>=5 && t.v>Math.max(4,speed*.5)*(t.riding?.86:1));
       t.riding=riding;
-      out.push({id:t.id,kind:riding ? "bike" : "person",xf:t.x,yl:t.y,opacity:t.opacity*t.reveal,along:age<700?along:0,side:age<700?side:0});
+      out.push({id:t.id,...(riding && t.motor?{motor:true}:{}),kind:riding ? "bike" : "person",xf:t.x,yl:t.y,opacity:t.opacity*t.reveal,along:age<700?along:0,side:age<700?side:0});
     }
     return out;
   }

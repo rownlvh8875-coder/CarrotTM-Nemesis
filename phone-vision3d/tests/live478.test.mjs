@@ -86,3 +86,16 @@ test("facade depth uses the existing detail fade and no extra textures",()=>{
  assert.match(s.fragmentShader,/officeSpandrel/);
  assert.doesNotMatch(s.fragmentShader,/texture2D|undefined/);
 });
+
+import {RoadUsers} from "../www/assets/road-users.mjs";
+import {RoadUserFigures} from "../www/assets/road-user-figures.mjs";
+test("motorcycle silhouette requires repeated camera classifications",()=>{
+ const u=new RoadUsers(),box={kind:"bike",score:.9,x:250,r:280,y:140,b:185};
+ const frame=(i,motor)=>{u.observe([{...box,motor}],526,330,i*250,i*250+100,0);return u.sample(i*250+100,0,[])[0]};
+ frame(1,false); frame(2,true);frame(3,true);
+ assert.ok(!frame(4,false).motor);
+ frame(5,true);frame(6,true);assert.equal(frame(7,true).motor,true);
+ assert.ok(frame(8,false).motor);assert.ok(!frame(9,false).motor);
+ const f={geometry:{},shape:RoadUserFigures.prototype.shape};
+ assert.ok(f.shape("motor",null).attributes.position.count>f.shape("bike",null).attributes.position.count);
+});

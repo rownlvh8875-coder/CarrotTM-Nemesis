@@ -87,11 +87,13 @@ function person(phase) {
   }
   return build(parts);
 }
-function bike() {
+function bike(powered=false) {
   const parts = [turned(tyre, [0,.36,-.52], {side:true}), turned(tyre, [0,.36,.52], {side:true})];
   const seat = [0,.86,.2], crank = [0,.34,.04], head = [0,.86,-.38];
   for (const [p, q, r] of [[seat,crank,.02],[crank,head,.024],[seat,head,.02],[seat,[0,.36,.52],.014],[crank,[0,.36,.52],.014],
     [[0,1.02,-.36],[0,.36,-.52],.018],[[-.25,1.03,-.4],[.25,1.03,-.4],.016]]) parts.push(limb(p, q, r, r, 6));
+  if(powered) parts.push(limb([0,.76,.57],[0,.76,-.22],.13,.21),
+    limb([0,.44,.05],[0,.72,-.28],.16,.2),turned(ball(.155),[0,1.63,-.13]));
   // Leaning to the handlebar, one foot up and one down.
   parts.push(limb([0,.97,.2], [0,1.36,-.02], .15, .165, 10), turned(ball(.12), [0,1.63,-.13]), limb([0,1.4,-.05], [0,1.55,-.11], .05, .05, 6));
   for (const side of [-1, 1]) {
@@ -123,7 +125,7 @@ export class RoadUserFigures {
   }
   /** Every pose is built once and shared by all figures. */
   shape(kind, pose) {
-    return this.geometry[kind+(pose ?? "")] ??= kind === "bike" ? bike() : person(pose === null ? null : pose/poses);
+    return this.geometry[kind+(pose ?? "")] ??= kind === "motor" ? bike(true) : kind === "bike" ? bike() : person(pose === null ? null : pose/poses);
   }
   add() {
     this.shadow ??= build([turned([[.34,.035],[0,.035]], [0,0,0])], false);
@@ -147,7 +149,7 @@ export class RoadUserFigures {
       const walks = user.kind === "person" && walking(speed,figure.userData.id === user.id && figure.userData.walks);
       const gone = (this.walked.get(user.id) ?? user.id*.37)+(walks ? Math.min(speed, 3)*Math.min(.1,dt) : 0);
       this.walked.set(user.id, gone);
-      figure.geometry = this.shape(user.kind, walks ? walkPose(gone) : null);
+      figure.geometry = this.shape(user.motor ? 'motor' : user.kind, walks ? walkPose(gone) : null);
       const heading = walks || user.kind === "bike" && speed > .8 ? Math.atan2(side, along) : figure.userData.id === user.id ? figure.userData.heading : 0;
       const turn = figure.userData.id === user.id ? Math.atan2(Math.sin(heading-figure.rotation.y), Math.cos(heading-figure.rotation.y))*(1-Math.exp(-Math.min(dt,.1)*6)) : heading-figure.rotation.y;
       figure.rotation.y += turn;
