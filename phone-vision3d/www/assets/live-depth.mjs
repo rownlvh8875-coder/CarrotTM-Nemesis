@@ -22,3 +22,20 @@ export function lineOpacity(memory,index,until,now,dt){
   memory[index]=next;
   return next;
 }
+
+// Project each registered ground-level side arm to the edge of the
+// measured carriageway. Keep the original node for guidance and distance.
+export function skewMouth(m,arms,half,sin,cos){
+  if(!(half>=2 && half<=15 && m[1]>=3 && m[1]<=18))return m;
+  for(const arm of arms){
+    const side=arm[0]*cos-arm[1]*sin,forward=arm[0]*sin+arm[1]*cos;
+    if(!(Math.abs(side)>=.64 && Math.abs(forward)<=.78))continue;
+    const k=side<0?4:5;
+    const shift=Math.max(-6,Math.min(6,half*forward/Math.abs(side)));
+    const centre=m[0]+shift;
+    const low=Math.min(centre-m[1],m[k]?.[0]??Infinity);
+    const high=Math.max(centre+m[1],m[k]?.[1]??-Infinity);
+    m[k]=[low,high];
+  }
+  return m;
+}

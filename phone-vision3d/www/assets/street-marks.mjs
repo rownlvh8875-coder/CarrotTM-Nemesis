@@ -1,3 +1,4 @@
+import {skewMouth} from "./live-depth.mjs";
 import { headLight, roadHaze } from "./backdrop.mjs";
 import { goreEdges } from "./ramp-gore.mjs";
 
@@ -162,7 +163,7 @@ export function atJoints(x, y, joints, scale) {
 }
 
 /** Where the kerb of the own road is open, for the road ahead: [metres ahead, half the gap, left, right]. */
-export function streetMouths(ways, pose, origin) {
+export function streetMouths(ways, pose, origin, project=false) {
   const sin = Math.sin(pose.course), cos = Math.cos(pose.course), out = [];
   for (const way of ways) for (const { point, half, corner, arms, from, to, out: side } of way.joints ?? []) {
     if (from) {
@@ -183,7 +184,10 @@ export function streetMouths(ways, pose, origin) {
       if(lateral>.3)right=true;
       if(left&&right)break;
     }
-    out.push([ahead,half+corner,left,right]);
+    const mouth=[ahead,half+corner,left,right];
+    if(project && way.measured && !way.vague && way.level===0)
+      skewMouth(mouth,arms,way.width/2,sin,cos);
+    out.push(mouth);
   }
   return out;
 }

@@ -33,3 +33,15 @@ test("held markings fade on the existing deadline and ease back independently",(
  assert.equal(lineOpacity(a,1,Infinity,401,.02),.12);
  assert.equal(lineOpacity(a,1,Infinity,900,.5),1);
 });
+
+import {skewMouth} from "../www/assets/live-depth.mjs";
+import {sampleOpenings} from "../www/assets/live-road.mjs";
+test("skew crossing shifts the kerbs independently and a fifth arm broadens only its side",()=>{
+ const m=skewMouth([20,4,true,true],[[-.8,.6],[.8,-.6]],4,0,1);
+ const grid=[16,17,23,24],rows=[new Float32Array(4),new Float32Array(4)];
+ sampleOpenings(grid,rows,[m]);
+ assert.deepEqual(rows.map(a=>Array.from(a)),[[0,0,1,1],[1,1,0,0]]);
+ skewMouth(m,[[1,0]],4,0,1);
+ assert.deepEqual(m[5],[13,24]);assert.equal(m[0],20);
+ assert.equal(skewMouth([20,4,true,true],[[.8,.6]],NaN,0,1).length,4);
+});

@@ -143,7 +143,8 @@ export function sampleOpenings(grid,rows,mouths){
   rows[0].fill(0);rows[1].fill(0);
   if(!mouths?.length)return;
   for(const m of mouths){
-    const low=m[0]-m[1],high=m[0]+m[1];
+    const low=Math.min(m[4]?.[0]??Infinity,m[5]?.[0]??Infinity,m[0]-m[1]);
+    const high=Math.max(m[4]?.[1]??-Infinity,m[5]?.[1]??-Infinity,m[0]+m[1]);
     let a=0,b=grid.length;
     while(a<b){
       const mid=(a+b)>>>1;
@@ -151,8 +152,10 @@ export function sampleOpenings(grid,rows,mouths){
     }
     for(let k=a;k<grid.length && grid[k]<=high;k++){
       const f=Math.min(1,(m[1]-Math.abs(grid[k]-m[0]))/1.5);
-      if(m[2]&&f>rows[0][k])rows[0][k]=f;
-      if(m[3]&&f>rows[1][k])rows[1][k]=f;
+      for(let side=0;side<2;side++){
+        const r=m[4+side],amount=r?Math.min(1,(grid[k]-r[0])/1.5,(r[1]-grid[k])/1.5):f;
+        if(m[side+2] && amount>rows[side][k])rows[side][k]=amount;
+      }
     }
   }
 }

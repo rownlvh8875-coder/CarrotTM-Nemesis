@@ -21,7 +21,8 @@ export function settleWidth(memory,edge,path,sign,std,dt){
 // and high-confidence paint even at a side street.
 export function cornerOpening(m,side,x,base){
   if(!m || !m[side+2] || !(m[1]>=3 && m[1]<=18))return base;
-  const d=m[1]-Math.abs(x-m[0]);
+  const r=m[4+side];
+  const d=r?Math.min(x-r[0],r[1]-x):m[1]-Math.abs(x-m[0]);
   const t=Math.max(0,Math.min(1,(d+.85)/2.35));
   return Math.max(base,t*t*(3-2*t));
 }

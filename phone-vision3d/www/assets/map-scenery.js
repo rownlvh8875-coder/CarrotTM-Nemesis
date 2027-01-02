@@ -976,7 +976,7 @@ export class SceneryMapLayer {
 
   // Where streets and ramps meet the own road ahead: there its kerb is open.
   mouths() {
-    return this.placed.visible && this.pose && !this.underground && this.ownWays?.length ? streetMouths(this.ownWays, this.pose, this.map.origin) : null;
+    return this.placed.visible && this.pose && !this.underground && this.ownWays?.length ? streetMouths(this.ownWays, this.pose, this.map.origin, !this.guide.state?.unsure && !this.guide.state?.uncertain && this.source!=="simulation" && this.source!=="demo") : null;
   }
 
   // Shapes for at most this many milliseconds, but always one.
