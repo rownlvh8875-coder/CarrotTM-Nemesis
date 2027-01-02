@@ -277,3 +277,22 @@ export function junctionFade(m,mask,slot,x,prob){
   const reach=Math.min(1,Math.max(0,(m[0]-x+Math.min(14,m[1]))/3));
   return base*(1-.8*reach*(1-base));
 }
+
+// Dampen residual body yaw after lateral movement has stopped. The
+// radar position and velocity used by association and range stay intact.
+export function trafficMotion(car,now) {
+  const o=car.observation;
+  if(!o?.radar || o.lost || o.roadside || car.rangeOnly || car.marker ||
+      car.handoff || car.oncoming || !(now>=o.last && now-o.last<180))return;
+  const speed=car.vAbs;
+  if(car.wheelSpeed==null && speed>=-.2 && speed<1.2){
+    const t=Math.min(1,Math.max(0,(speed-.08)/.38));
+    car.wheelSpeed=Math.max(0,speed)*t*t*(3-2*t);
+  }
+  if(!(speed>2 && speed<45 && Math.abs(o.vy)<4 && Math.abs(car.vyl)<4))return;
+  const y=car.vyl;
+  const support=Math.min(1,Math.max(0,o.vy*Math.sign(y)/Math.max(.28,Math.abs(y)*.65)));
+  car.bodyVy=y*(.32+.68*support);
+  if (speed>3 && speed<16 && support>.85)
+    car.wheelSpeed=Math.hypot(speed,Math.min(1.8,Math.abs(y)));
+}

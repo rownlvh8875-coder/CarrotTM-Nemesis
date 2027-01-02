@@ -32,7 +32,7 @@ import { Backdrop, gridTexture, headLight, roadHaze } from "./backdrop.mjs";
 import { ownSpan, parapet } from "./road-levels.mjs";
 import { branchPaint } from './hd-lanes/match.mjs';
 import { leadEnvelope } from "./drive-view.mjs";
-import { divergingMask, junctionFade, doubleBend, regainEdge, busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
+import { trafficMotion, divergingMask, junctionFade, doubleBend, regainEdge, busDivider, approachingAxis, branchMouth, sideStreetFade, coastWidth, sampleOpenings } from "./live-road.mjs";
 import { vehicleSky, duskLook, duskAmount } from "./dusk.mjs";
 import { bindSignalReview } from "./signal-panel.mjs";
 import { pictureService, SignalPictures } from "./signal-pictures.mjs";
@@ -4640,7 +4640,7 @@ var Fg = class {
       const length = typed?.batch.length ?? this.length;
       let i = e.oncoming ?? (e.vAbs < -d.MOVING_ABS_SPEED),
         baseYaw = t(e.xf + length / 2),
-        u = i ? (Ny==="live" && e.oncoming ? laneBodyYaw(e,length,lanes,Mt,baseYaw,true) : baseYaw) + Math.PI : laneBodyYaw(e,length,lanes,Mt,baseYaw) + Nt(e.vyl, e.vAbs) + slowTurn(e,length,baseYaw);
+        u = i ? (Ny==="live" && e.oncoming ? laneBodyYaw(e,length,lanes,Mt,baseYaw,true) : baseYaw) + Math.PI : laneBodyYaw(e,length,lanes,Mt,baseYaw) + Nt(e.bodyVy ?? e.vyl, e.vAbs) + slowTurn(e,length,baseYaw);
       if (e.rangeOnly) {
         // Keep the lead range and ground cue without drawing a car body.
         if (e.leadBlend > 0.01 && (!l || e.leadBlend > l.leadBlend)) l = { ...e, yaw: u };
@@ -6412,7 +6412,7 @@ var Hv = d.ROAD_FLOW.cellsM[0] * d.ROAD_FLOW.cellsM[1] * d.ROAD_FLOW.seamM * d.R
 var Uv = new Ft();
 var Wv = new we(zv);
 var Gv = new Ce(zv);
-const appVersion = "4.29.0";
+const appVersion = "4.30.0";
 const trafficPlan = new TrafficPlan();
 const vehicleCamera = new VehicleCamera();
 let roadUserFigures = null, shownUsers = [];
@@ -7507,6 +7507,7 @@ function kb(e) {
   signalPictures.update(liveRoad && n?.speedKnown ? vehicleCamera.video : null, { recording: Wv.active, speed: Math.abs(n?.vEgo ?? 0),
     road: mapScenery.guide.state, frame: vehicleCamera.frameStamp }, (row, at) => Wv.active && Wv.add(row, at), e);
   parkedBodies(stoppedNeighbours,c,liveRoad && n?.speedKnown && streamAge("carState",laneClock)<200 ? n.vEgo : NaN,laneClock);
+  if(liveRoad && modelAge<200) for(const car of c) trafficMotion(car,laneClock);
   if (Ny === 'sim' && My instanceof ge) My.styleDemo(c);
   if (trafficPlan.active) {
     trafficPlan.update(e, Ny, stopped, c, my.limit, d.MAX_RANGE_M, o, Mt);

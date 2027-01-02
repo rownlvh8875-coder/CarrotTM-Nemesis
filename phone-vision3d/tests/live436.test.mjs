@@ -43,3 +43,13 @@ test("only exclusive turning boundaries fade, protecting shared-use arrows and o
  g.uncertain=true;
  assert.equal(read(),0);
 });
+
+import {trafficMotion} from "../www/assets/live-road.mjs";
+test("lane change settles on cessation, queue wheels ease from rest and sensor data stays intact",()=>{
+ const c={xf:10,vAbs:8,vyl:.9,observation:{radar:true,last:102,vy:0}};
+ trafficMotion(c,150);assert.ok(c.bodyVy<.32 && c.vyl===.9 && c.xf===10);
+ c.observation.vy=.8;trafficMotion(c,160);assert.equal(c.bodyVy,.9);assert.ok(c.wheelSpeed>8);
+ const q={...c,wheelSpeed:undefined,vAbs:.18};
+ trafficMotion(q,160);assert.ok(q.wheelSpeed>0 && q.wheelSpeed<.18);
+ const old={...q,wheelSpeed:undefined};trafficMotion(old,400);assert.equal(old.wheelSpeed,undefined);
+});
